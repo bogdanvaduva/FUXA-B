@@ -167,6 +167,8 @@ async function _bind() {
         }
         // per-user project permissions column (additive, idempotent)
         await pool.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS permission JSON`);
+        await _ensureDefaultProject();
+        projectId = await _resolveProjectId(settings);
         logger.info(`prjstorage.connected-to ${_describe(options)}${connection.schema ? ' schema ' + connection.schema : ''} database`, true);
         if (changeCallback) {
             _startListener();
@@ -198,6 +200,28 @@ async function _runMigrationSql() {
         client.release();
     }
     logger.info('prjstorage: PostgreSQL schema migrated to single-store', true);
+}
+
+/**
+ * Ensure the default project row exists.
+ */
+async function _ensureDefaultProject() {
+    await pool.query(
+        `INSERT INTO projects (name, title) VALUES ($1, $1) ON CONFLICT (name) DO NOTHING`,
+        [projectName.DEFAULT_PROJECT]
+    );
+}
+
+/**
+ * Resolve the active project id from settings.storage.project (creating it if missing).
+ */
+async function _resolveProjectId(_settings) {
+    const name = projectName.getProjectName(_settings) || projectName.DEFAULT_PROJECT;
+    var row = await pool.query('SELECT id FROM projects WHERE name = $1', [name]);
+    if (!row.rows.length) {
+        row = await pool.query('INSERT INTO projects (name, title) VALUES ($1, $1) RETURNING id', [name]);
+    }
+    return row.rows[0].id;
 }
 
 /**

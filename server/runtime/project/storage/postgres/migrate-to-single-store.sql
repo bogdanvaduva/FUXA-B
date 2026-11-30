@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS permission JSON;
 -- Full access for the imported project (all groups), not an implicit null permission.
-INSERT INTO projects (name, title, permission) VALUES ('default', 'default', '{"groups":255,"roles":[]}') ON CONFLICT (name) DO NOTHING;
+INSERT INTO projects (name, title, permission) VALUES ('default', 'default', '{"groups":255,"roles":[]}')
+    ON CONFLICT (name) DO NOTHING;
 
 -- 2. add the project_id column to every scoped table (temporarily default 0)
 ALTER TABLE general ADD COLUMN IF NOT EXISTS project_id INTEGER NOT NULL DEFAULT 0;
@@ -72,19 +73,19 @@ ALTER TABLE reports ADD PRIMARY KEY (name, project_id);
 ALTER TABLE locations ADD PRIMARY KEY (name, project_id);
 ALTER TABLE arMarkers ADD PRIMARY KEY (name, project_id);
 
--- 4. assign all existing rows to the default project
-UPDATE general SET project_id = 1 WHERE project_id = 0;
-UPDATE views SET project_id = 1 WHERE project_id = 0;
-UPDATE devices SET project_id = 1 WHERE project_id = 0;
-UPDATE devicesSecurity SET project_id = 1 WHERE project_id = 0;
-UPDATE texts SET project_id = 1 WHERE project_id = 0;
-UPDATE alarms SET project_id = 1 WHERE project_id = 0;
-UPDATE recipes SET project_id = 1 WHERE project_id = 0;
-UPDATE notifications SET project_id = 1 WHERE project_id = 0;
-UPDATE scripts SET project_id = 1 WHERE project_id = 0;
-UPDATE reports SET project_id = 1 WHERE project_id = 0;
-UPDATE locations SET project_id = 1 WHERE project_id = 0;
-UPDATE arMarkers SET project_id = 1 WHERE project_id = 0;
+-- 4. assign all existing rows to the default project (resolve the real id, do not assume 1)
+UPDATE general SET project_id = (SELECT id FROM projects WHERE name = 'default') WHERE project_id = 0;
+UPDATE views SET project_id = (SELECT id FROM projects WHERE name = 'default') WHERE project_id = 0;
+UPDATE devices SET project_id = (SELECT id FROM projects WHERE name = 'default') WHERE project_id = 0;
+UPDATE devicesSecurity SET project_id = (SELECT id FROM projects WHERE name = 'default') WHERE project_id = 0;
+UPDATE texts SET project_id = (SELECT id FROM projects WHERE name = 'default') WHERE project_id = 0;
+UPDATE alarms SET project_id = (SELECT id FROM projects WHERE name = 'default') WHERE project_id = 0;
+UPDATE recipes SET project_id = (SELECT id FROM projects WHERE name = 'default') WHERE project_id = 0;
+UPDATE notifications SET project_id = (SELECT id FROM projects WHERE name = 'default') WHERE project_id = 0;
+UPDATE scripts SET project_id = (SELECT id FROM projects WHERE name = 'default') WHERE project_id = 0;
+UPDATE reports SET project_id = (SELECT id FROM projects WHERE name = 'default') WHERE project_id = 0;
+UPDATE locations SET project_id = (SELECT id FROM projects WHERE name = 'default') WHERE project_id = 0;
+UPDATE arMarkers SET project_id = (SELECT id FROM projects WHERE name = 'default') WHERE project_id = 0;
 
 -- 5. foreign keys and indexes
 ALTER TABLE general ADD CONSTRAINT fk_general_project FOREIGN KEY (project_id) REFERENCES projects(id);
