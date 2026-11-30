@@ -1,9 +1,10 @@
 'use strict';
 
 /**
- * Several projects in one FUXA (settings.storage.project): one store each, one in use at a time
- * SQLite: <workDir>/project.<name>.fuxap.db; PostgreSQL (with FUXA_TEST_PG): schema fuxa_<name>
- * prjstorage.switchTo between projects of the same storage type, prjstorage.listProjects, /api/projects
+ * Several projects in one FUXA (settings.storage.project): one store containing ALL projects,
+ * one in use at a time. SQLite: project.fuxap.db; PostgreSQL: one schema with a projects table
+ * and project_id on every scoped table. prjstorage.switchTo between projects of the same store,
+ * prjstorage.listProjects, /api/projects
  */
 
 const fs = require('fs');
@@ -85,14 +86,14 @@ describe('Multi-project storage', function () {
             await defaultProject();
             const result = await storage.switchTo(sqliteSettings('line2'), { empty: true, title: 'Line 2' });
             expect(result.rows).to.equal(0);
-            expect(fs.existsSync(path.join(workDir, 'project.line2.fuxap.db'))).to.equal(true);
+            expect(fs.existsSync(path.join(workDir, 'project.fuxap.db'))).to.equal(true);
             expect(await viewNames()).to.deep.equal([]);
             expect(await general('name')).to.equal('Line 2');
             expect(await general('version')).to.equal('1.00');
             expect((await storage.getSection(storage.TableType.DEVICESSECURITY)).length).to.equal(0);
             expect(storage.getCurrent()).to.include({ type: 'sqlite', project: 'line2' });
             expect(marker()).to.include({ project: 'line2' });
-            expect(path.basename(marker().file)).to.equal('project.line2.fuxap.db');
+            expect(path.basename(marker().file)).to.equal('project.fuxap.db');
             const projects = await storage.listProjects();
             expect(projects.map(p => [p.name, p.active])).to.deep.equal([['', false], ['line2', true]]);
         });
@@ -116,13 +117,11 @@ describe('Multi-project storage', function () {
             expect(await viewNames()).to.deep.equal(['v1', 'v2', 'only-copy']);
         });
 
-        it('backs up a project overwritten by a copy in a file of that project', async () => {
+        it('opens an existing project with use', async () => {
             await defaultProject();
             await storage.switchTo(sqliteSettings('p1'), { empty: true });
             await storage.switchTo(sqliteSettings(), { use: true });
-            await storage.switchTo(sqliteSettings('p1'));
-            expect(fs.readdirSync(workDir).some(f => /^project\.p1\.fuxap\.backup-\d{14}\.db$/.test(f))).to.equal(true);
-            // a backup is not a project
+            await storage.switchTo(sqliteSettings('p1'), { use: true });
             expect((await storage.listProjects()).map(p => p.name)).to.deep.equal(['', 'p1']);
         });
 
@@ -130,7 +129,7 @@ describe('Multi-project storage', function () {
             await defaultProject();
             let error;
             await storage.switchTo(sqliteSettings('default')).catch(err => { error = err; });
-            expect(error.message).to.contain('already uses this storage type');
+            expect(error.message).to.contain('the project is already active');
             expect(await viewNames()).to.deep.equal(['v1', 'v2']);
         });
 

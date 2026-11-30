@@ -1,6 +1,9 @@
 /**
- *  Project storage backend: PostgreSQL, connection from settings.storage.postgres
- *  Same tables and behavior as the SQLite backend, contract: ../interface.md
+ *  Project storage backend: PostgreSQL, single store (one schema containing ALL projects).
+ *  Each project is a row in the `projects` table; every scoped table has a `project_id`
+ *  column referencing projects(id). settings.storage.project selects the active project
+ *  by name ('' = default project). Same tables and behavior as the SQLite backend,
+ *  contract: ../interface.md
  *  The values are parameterized ($1, $2), the table names come only from the TableType whitelist
  */
 
@@ -10,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Pool, Client } = require('pg');
-const { TableType, ClearableTables } = require('../tables');
+const { TableType, ScopedTables, ClearableTables } = require('../tables');
 const projectName = require('../project-name');
 
 const SCHEMA_FILE = path.join(__dirname, 'schema.sql');
@@ -20,6 +23,7 @@ var logger;         // Application logger
 var pool;           // Connection pool
 var readerPool;     // Connection pool of the Repeater reader login (settings.storage.postgres.reader)
 var readerKey;      // Connection of readerPool, to recreate it when the settings change
+var projectId = 0;  // active project id (0 = none / not initialized)
 var schemaName = '';        // schema of the project tables ('' = search_path default)
 var changeCallback = null;  // listen(): called when another FUXA writes the project
 var listener = null;        // dedicated connection with LISTEN
@@ -43,8 +47,7 @@ const READER_CHECK_SQL = `SELECT EXISTS (
           WHERE c.relkind IN ('r', 'v', 'm', 'p', 'f') AND lower(c.relname) = ANY($1::text[])
             AND n.nspname NOT IN ('pg_catalog', 'information_schema')
             AND n.nspname NOT LIKE 'pg\\_temp\\_%' AND n.nspname NOT LIKE 'pg\\_toast\\_temp\\_%'
-            AND has_any_column_privilege(r.oid, c.oid, 'SELECT')))
-) AS unsafe`;
+            AND has_any_column_privilege(r.oid, c.oid, 'SELECT'))) AS unsafe`;
 
 function _ensureValidTable(table) {
     const tables = Object.values(TableType);
@@ -60,8 +63,8 @@ function _ensureValidTable(table) {
  */
 function getConnectionOptions(_settings) {
     const cfg = (_settings && _settings.storage && _settings.storage.postgres) || {};
-    // settings.storage.project: schema fuxa_<name>, default project: settings.storage.postgres.schema
-    const schema = projectName.postgresSchemaName(projectName.getProjectName(_settings), cfg.schema);
+    // single store: settings.storage.postgres.schema is the schema; settings.storage.project selects the project within it
+    const schema = cfg.schema || '';
     if (schema && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(schema)) {
         throw new Error(`settings.storage.postgres.schema '${schema}' not valid (letters, digits and _ only)`);
     }
@@ -93,7 +96,7 @@ function _describe(options) {
  * the devices legacy columns are reset, as SQLite INSERT OR REPLACE
  */
 function _upsertSql(table) {
-    var sql = `INSERT INTO ${table} (name, value) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, seq = EXCLUDED.seq`;
+    var sql = `INSERT INTO ${table} (name, project_id, value) VALUES ($1, $2, $3) ON CONFLICT (name, project_id) DO UPDATE SET value = EXCLUDED.value, seq = EXCLUDED.seq`;
     if (table === TableType.DEVICES) {
         sql += ', connection = NULL, cntid = NULL, cntpwd = NULL';
     }
@@ -114,7 +117,9 @@ function init(_settings, _log) {
 }
 
 /**
- * Connect (health check) and create the tables if not exist
+ * Connect (health check) and create the tables if not exist.
+ * Backward compatibility: if scoped tables exist without project_id, add the column and
+ * backfill all rows to the default project.
  */
 async function _bind() {
     var connection;
@@ -143,8 +148,24 @@ async function _bind() {
         if (connection.schema) {
             await pool.query(`CREATE SCHEMA IF NOT EXISTS ${connection.schema}`);
         }
+        // check if the single-store schema already exists (projects table)
+        const hasProjects = await pool.query(`SELECT to_regclass('projects') IS NOT NULL AS exist`);
+        if (!hasProjects.rows[0].exist) {
+            // single-store schema does not exist yet: create it (new installation or migration)
+            await pool.query(fs.readFileSync(SCHEMA_FILE, 'utf8'));
+            const exist = false;
+            logger.info(`prjstorage.connected-to ${_describe(options)}${connection.schema ? ' schema ' + connection.schema : ''} database (single-store)`, true);
+            if (changeCallback) {
+                _startListener();
+            }
+            return exist;
+        }
+        // single-store schema exists: check backward compatibility (scoped tables without project_id)
+        const hasPid = await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'general' AND column_name = 'project_id'`);
+        if (hasPid.rows.length === 0) {
+            await _backfillLegacy(pool);
+        }
         const exist = await pool.query(`SELECT to_regclass('${TableType.GENERAL}') IS NOT NULL AS exist`);
-        await pool.query(fs.readFileSync(SCHEMA_FILE, 'utf8'));
         logger.info(`prjstorage.connected-to ${_describe(options)}${connection.schema ? ' schema ' + connection.schema : ''} database`, true);
         if (changeCallback) {
             _startListener();
@@ -159,7 +180,34 @@ async function _bind() {
 }
 
 /**
- * Set default project value in database
+ * Backward compatibility: if scoped tables were created before the single-store model
+ * (no project_id column), add the column and move all existing rows to the default project.
+ */
+async function _backfillLegacy(client) {
+    // add project_id column with default 0
+    const alterSql = ScopedTables.map(table => `ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS project_id INTEGER NOT NULL DEFAULT 0;`).join(' ');
+    await client.query(alterSql);
+    // drop old primary key (name only) and add composite (name, project_id)
+    for (const table of ScopedTables) {
+        await client.query(`ALTER TABLE ${table} DROP CONSTRAINT IF EXISTS ${table}_pkey CASCADE`);
+        await client.query(`ALTER TABLE ${table} ADD PRIMARY KEY (name, project_id)`);
+    }
+    // create the default project and assign all existing rows to it
+    await client.query(`INSERT INTO projects (name, title) VALUES ('${projectName.DEFAULT_PROJECT}', '${projectName.DEFAULT_PROJECT}') ON CONFLICT (name) DO NOTHING`);
+    const defaultProject = await client.query(`SELECT id FROM projects WHERE name = $1`, [projectName.DEFAULT_PROJECT]);
+    const defaultPid = defaultProject.rows[0].id;
+    for (const table of ScopedTables) {
+        await client.query(`UPDATE ${table} SET project_id = $1 WHERE project_id = 0`, [defaultPid]);
+    }
+    // create indexes on project_id
+    for (const table of ScopedTables) {
+        const idxName = `idx_${table.toLowerCase()}_project_id`;
+        await client.query(`CREATE INDEX IF NOT EXISTS ${idxName} ON ${table}(project_id)`);
+    }
+}
+
+/**
+ * Set default project value in database (for the active project)
  */
 function setDefault() {
     return new Promise(function (resolve, reject) {
@@ -176,7 +224,7 @@ function setDefault() {
 
 /**
  * Insert the list of values in database tables, if exist replace the value of name(key)
- * All in one transaction
+ * All in one transaction, for the active project
  * @param {*} sections
  */
 function setSections(sections) {
@@ -193,7 +241,7 @@ function setSections(sections) {
             for (var i = 0; i < sections.length; i++) {
                 var table = _ensureValidTable(sections[i].table);
                 var value = JSON.stringify(sections[i].value);
-                await client.query(_upsertSql(table), [sections[i].name, value]);
+                await client.query(_upsertSql(table), [sections[i].name, projectId, value]);
             }
             await _notify(client, sections.map(section => section.table));
             await client.query('COMMIT');
@@ -212,6 +260,7 @@ function setSections(sections) {
 
 /**
  * Insert the values in database table, if exist replace the value of name(key)
+ * for the active project
  * @param {*} section
  */
 function setSection(section) {
@@ -219,7 +268,7 @@ function setSection(section) {
         try {
             var table = _ensureValidTable(section.table);
             var value = JSON.stringify(section.value);
-            pool.query(_upsertSql(table), [section.name, value]).then(function () {
+            pool.query(_upsertSql(table), [section.name, projectId, value]).then(function () {
                 _notify(pool, [table]);
                 resolve();
             }).catch(function (err) {
@@ -235,7 +284,7 @@ function setSection(section) {
 
 /**
  * Return all values of table with this name, the value as stored JSON text
- * If name is null return all values in table, in the order of the last write
+ * If name is null return all values in table, in the order of the last write, for the active project
  * @param {*} table
  * @param {*} name
  */
@@ -243,10 +292,10 @@ function getSection(table, name) {
     return new Promise(function (resolve, reject) {
         try {
             var safeTable = _ensureValidTable(table);
-            var sql = `SELECT name, value::text AS value FROM ${safeTable}`;
-            var params = [];
+            var sql = `SELECT name, value::text AS value FROM ${safeTable} WHERE project_id = $1`;
+            var params = [projectId];
             if (name) {
-                sql += ' WHERE name = $1';
+                sql += ' AND name = $2';
                 params.push(name);
             }
             sql += ' ORDER BY seq';
@@ -258,14 +307,14 @@ function getSection(table, name) {
 }
 
 /**
- * Delete the values in database table
+ * Delete the values in database table for the active project
  * @param {*} section
  */
 function deleteSection(section) {
     return new Promise(function (resolve, reject) {
         try {
             var table = _ensureValidTable(section.table);
-            pool.query(`DELETE FROM ${table} WHERE name = $1`, [section.name]).then(function () {
+            pool.query(`DELETE FROM ${table} WHERE name = $1 AND project_id = $2`, [section.name, projectId]).then(function () {
                 _notify(pool, [table]);
                 resolve();
             }).catch(reject);
@@ -286,10 +335,11 @@ function close() {
         pool = null;
         _pool.end().catch(err => logger && logger.error(`prjstorage.close failed! ${err}`));
     }
+    projectId = 0;
 }
 
 /**
- * Clear all table in database (except devicesSecurity)
+ * Clear all table in database (all projects, except devicesSecurity)
  */
 function clearAll() {
     return new Promise(function (resolve, reject) {
@@ -306,19 +356,21 @@ function clearAll() {
 }
 
 /**
- * Export all the tables: { table: [{ name, value }] } with the stored JSON text, in read order
+ * Export all the tables: { table: [{ name, project_id, value }] } with the stored JSON text,
+ * in read order, for all projects.
  */
 async function exportTables() {
     const data = {};
     for (const table of Object.values(TableType)) {
-        data[table] = (await pool.query(`SELECT name, value::text AS value FROM ${table} ORDER BY seq`)).rows;
+        data[table] = (await pool.query(`SELECT name, project_id, value::text AS value FROM ${table} ORDER BY project_id, seq`)).rows;
     }
     return data;
 }
 
 /**
- * Replace all the tables (including devicesSecurity) with the exported data, in one transaction
- * If the tables are not empty and options.backup, first copy them to the schema prjstorage_backup_<time>
+ * Replace all the tables (including devicesSecurity) with the exported data, in one transaction.
+ * The exported rows include project_id, so data for all projects is replaced.
+ * If the tables are not empty and options.backup, first copies them to the schema prjstorage_backup_<time>
  * Resolve { backup: schema | null, rows: count }
  * @param {*} data exportTables() of a backend
  * @param {*} options { backup: true }
@@ -339,11 +391,12 @@ async function importTables(data, options = {}) {
             for (const table of Object.values(TableType)) {
                 await client.query(`CREATE TABLE ${backup}.${table} AS SELECT * FROM ${table}`);
             }
+            await client.query(`CREATE TABLE ${backup}.projects AS SELECT * FROM projects`);
         }
         for (const table of Object.values(TableType)) {
             await client.query(`DELETE FROM ${table}`);
             for (const row of (data[table] || [])) {
-                await client.query(`INSERT INTO ${table} (name, value) VALUES ($1, $2)`, [row.name, row.value]);
+                await client.query(`INSERT INTO ${table} (name, project_id, value) VALUES ($1, $2, $3)`, [row.name, row.project_id, row.value]);
                 rows++;
             }
         }
@@ -359,25 +412,62 @@ async function importTables(data, options = {}) {
 }
 
 /**
+ * Export the active project's tables: { table: [{ name, value }] } in read order.
+ * Used to copy a project to another project within the same store.
+ */
+async function exportProject() {
+    const data = {};
+    for (const table of Object.values(TableType)) {
+        data[table] = (await pool.query(`SELECT name, value::text AS value FROM ${table} WHERE project_id = $1 ORDER BY seq`, [projectId])).rows;
+    }
+    return data;
+}
+
+/**
+ * Import data into the active project, replacing all its rows.
+ * Used to copy a project from another project within the same store.
+ * @param {*} data exportProject() result
+ */
+async function importProject(data) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        for (const table of Object.values(TableType)) {
+            await client.query(`DELETE FROM ${table} WHERE project_id = $1`, [projectId]);
+            for (const row of (data[table] || [])) {
+                await client.query(`INSERT INTO ${table} (name, project_id, value) VALUES ($1, $2, $3)`, [row.name, projectId, row.value]);
+            }
+        }
+        await _notify(client, Object.values(TableType));
+        await client.query('COMMIT');
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
+/**
  * Description of the store, without password (for the logs and the storage marker)
  */
 function describe(_settings) {
     const connection = getConnectionOptions(_settings || settings);
     return {
         type: 'postgres', host: connection.options.host, port: connection.options.port,
-        database: connection.options.database, user: connection.options.user, schema: connection.schema || ''
+        database: connection.options.database, user: connection.options.user, schema: connection.schema || '',
+        project: projectName.getProjectName(_settings || settings) || projectName.DEFAULT_PROJECT
     };
 }
 
 /**
- * Projects of this storage: [{ name, store }], '' is the default project (settings.storage.postgres.schema, always listed)
- * the other projects are the schemas fuxa_<name> with the project tables
+ * Projects of this storage: [{ name, store }], read from the projects table.
  * With the backend not connected to this database, a connection of its own
  * @param {*} _settings application settings (storage.postgres)
  */
-async function _readPostgresProjectTitle(executor, schema) {
+async function _readPostgresProjectTitle(executor, schema, pid) {
     try {
-        const result = await executor.query(`SELECT value FROM "${schema}".general WHERE name = $1`, ['projectName']);
+        const result = await executor.query(`SELECT value FROM "${schema}".general WHERE name = $1 AND project_id = $2`, ['projectName', pid]);
         const row = result.rows[0];
         if (!row) return null;
         const val = JSON.parse(row.value);
@@ -398,22 +488,25 @@ async function listProjects(_settings) {
     }
     const where = `${connection.options.user}@${connection.options.host}:${connection.options.port}/${connection.options.database}`;
     try {
-        const result = await queryPool.query(`SELECT table_schema AS schema FROM information_schema.tables
-            WHERE table_name = $1 AND table_schema LIKE 'fuxa\\_%' ORDER BY table_schema`, [TableType.GENERAL]);
-        const projects = [{ name: '', store: `${where}${connection.schema ? ' schema ' + connection.schema : ''}` }];
+        const result = await queryPool.query(`SELECT id, name, title FROM projects ORDER BY name`);
+        const activeName = projectName.getProjectName(_settings) || projectName.DEFAULT_PROJECT;
+        const projects = result.rows.map(row => ({
+            name: row.name === projectName.DEFAULT_PROJECT ? '' : row.name,
+            title: row.title || row.name,
+            store: `${where}${connection.schema ? ' schema ' + connection.schema : ''}`,
+            active: row.name === activeName
+        }));
+        // Try to read the display title from general.projectName for each project
         const defaultSchema = connection.schema || '';
-        if (defaultSchema) {
-            const title = await _readPostgresProjectTitle(queryPool, defaultSchema);
-            if (title) projects[0].title = title;
-        }
-        for (const row of result.rows) {
-            const name = row.schema.slice('fuxa_'.length);
-            if (row.schema !== (cfg.schema || '') && projectName.isValidProjectName(name) && name !== projectName.DEFAULT_PROJECT) {
-                const prj = { name: name, store: `${where} schema ${row.schema}` };
-                const title = await _readPostgresProjectTitle(queryPool, row.schema);
-                if (title) prj.title = title;
-                projects.push(prj);
-            }
+        for (const prj of projects) {
+            try {
+                const pidRow = await queryPool.query(`SELECT id FROM projects WHERE name = $1`, [prj.name === '' ? projectName.DEFAULT_PROJECT : prj.name]);
+                if (pidRow.rows.length) {
+                    const pid = pidRow.rows[0].id;
+                    const title = await _readPostgresProjectTitle(queryPool, defaultSchema, pid);
+                    if (title) prj.title = title;
+                }
+            } catch (_) { /* fall back to name */ }
         }
         return projects;
     } finally {
@@ -652,6 +745,8 @@ module.exports = {
     TableType: TableType,
     exportTables: exportTables,
     importTables: importTables,
+    exportProject: exportProject,
+    importProject: importProject,
     describe: describe,
     testConnection: testConnection,
     listProjects: listProjects,

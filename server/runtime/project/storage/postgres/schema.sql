@@ -1,20 +1,39 @@
 -- FUXA project storage, PostgreSQL schema (idempotent, run on every init)
--- Same tables as the SQLite project.fuxap.db, see docs/storage-schema.md
---  value: JSON (not JSONB) keeps the stored text byte for byte (key order) and validates it
---  seq:   renewed on every write, reads are ORDER BY seq like the SQLite rowid order after INSERT OR REPLACE
+-- Single-store model: ALL projects live in one schema. Each project is a row in the
+-- `projects` table; every scoped table has a `project_id` column referencing projects(id).
+-- value: JSON (not JSONB) keeps the stored text byte for byte (key order) and validates it
+-- seq:   renewed on every write, reads are ORDER BY seq like the SQLite rowid order after INSERT OR REPLACE
 -- The tables are created in the first schema of the search_path (settings.storage.postgres.schema, default public)
 
-CREATE SEQUENCE IF NOT EXISTS prjstorage_seq;
+CREATE TABLE IF NOT EXISTS projects (
+    id SERIAL PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,
+    title TEXT
+);
 
-CREATE TABLE IF NOT EXISTS general (name TEXT PRIMARY KEY, value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'));
-CREATE TABLE IF NOT EXISTS views (name TEXT PRIMARY KEY, value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'));
-CREATE TABLE IF NOT EXISTS devices (name TEXT PRIMARY KEY, value JSON, connection TEXT, cntid TEXT, cntpwd TEXT, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'));
-CREATE TABLE IF NOT EXISTS devicesSecurity (name TEXT PRIMARY KEY, value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'));
-CREATE TABLE IF NOT EXISTS texts (name TEXT PRIMARY KEY, value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'));
-CREATE TABLE IF NOT EXISTS alarms (name TEXT PRIMARY KEY, value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'));
-CREATE TABLE IF NOT EXISTS recipes (name TEXT PRIMARY KEY, value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'));
-CREATE TABLE IF NOT EXISTS notifications (name TEXT PRIMARY KEY, value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'));
-CREATE TABLE IF NOT EXISTS scripts (name TEXT PRIMARY KEY, value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'));
-CREATE TABLE IF NOT EXISTS reports (name TEXT PRIMARY KEY, value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'));
-CREATE TABLE IF NOT EXISTS locations (name TEXT PRIMARY KEY, value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'));
-CREATE TABLE IF NOT EXISTS arMarkers (name TEXT PRIMARY KEY, value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'));
+CREATE TABLE IF NOT EXISTS general (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
+CREATE TABLE IF NOT EXISTS views (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
+CREATE TABLE IF NOT EXISTS devices (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, connection TEXT, cntid TEXT, cntpwd TEXT, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
+CREATE TABLE IF NOT EXISTS devicesSecurity (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
+CREATE TABLE IF NOT EXISTS texts (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
+CREATE TABLE IF NOT EXISTS alarms (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
+CREATE TABLE IF NOT EXISTS recipes (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
+CREATE TABLE IF NOT EXISTS notifications (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
+CREATE TABLE IF NOT EXISTS scripts (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
+CREATE TABLE IF NOT EXISTS reports (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
+CREATE TABLE IF NOT EXISTS locations (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
+CREATE TABLE IF NOT EXISTS arMarkers (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
+
+-- index on project_id for lookups (primary key already covers (name, project_id))
+CREATE INDEX IF NOT EXISTS idx_general_project_id ON general(project_id);
+CREATE INDEX IF NOT EXISTS idx_views_project_id ON views(project_id);
+CREATE INDEX IF NOT EXISTS idx_devices_project_id ON devices(project_id);
+CREATE INDEX IF NOT EXISTS idx_devicessecurity_project_id ON devicessecurity(project_id);
+CREATE INDEX IF NOT EXISTS idx_texts_project_id ON texts(project_id);
+CREATE INDEX IF NOT EXISTS idx_alarms_project_id ON alarms(project_id);
+CREATE INDEX IF NOT EXISTS idx_recipes_project_id ON recipes(project_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_project_id ON notifications(project_id);
+CREATE INDEX IF NOT EXISTS idx_scripts_project_id ON scripts(project_id);
+CREATE INDEX IF NOT EXISTS idx_reports_project_id ON reports(project_id);
+CREATE INDEX IF NOT EXISTS idx_locations_project_id ON locations(project_id);
+CREATE INDEX IF NOT EXISTS idx_armarkers_project_id ON armarkers(project_id);

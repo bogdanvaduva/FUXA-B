@@ -23,11 +23,18 @@ const TableType = {
 }
 
 /**
+ * Scoped tables: every row belongs to a project (has a project_id column).
+ * All TableType tables except the new `projects` table itself.
+ */
+const ScopedTables = Object.values(TableType);
+
+/**
  * Tables emptied by clearAll (all except devicesSecurity)
  */
 const ClearableTables = Object.values(TableType).filter(table => table !== TableType.DEVICESSECURITY);
 
 module.exports = {
     TableType: TableType,
+    ScopedTables: ScopedTables,
     ClearableTables: ClearableTables,
 };

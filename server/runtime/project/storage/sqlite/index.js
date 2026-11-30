@@ -1,7 +1,10 @@
 /**
- *  Project storage backend: SQLite (default), file <workDir>/project.fuxap.db
- *  (other projects: <workDir>/project.<name>.fuxap.db, settings.storage.project)
- *  Table: 'general', 'views', 'devices', 'chart', 'texts', 'alarms', 'recipes', 'notifications', 'scripts', 'reports', 'locations', 'arMarkers'
+ *  Project storage backend: SQLite (default), single store <workDir>/project.fuxap.db
+ *  containing ALL projects. Each project is a row in the `projects` table and every
+ *  scoped table has a `project_id` column. settings.storage.project selects the active
+ *  project by name ('' = default project).
+ *  Table: 'projects', 'general', 'views', 'devices', 'devicesSecurity', 'texts',
+ *  'alarms', 'recipes', 'notifications', 'scripts', 'reports', 'locations', 'arMarkers'
  *  Contract: ../interface.md
  */
 
@@ -10,12 +13,13 @@
 const fs = require('fs');
 const path = require('path');
 var sqlite3 = require('sqlite3').verbose();
-const { TableType } = require('../tables');
+const { TableType, ScopedTables, ClearableTables } = require('../tables');
 const projectName = require('../project-name');
 
 var settings        // Application settings
 var logger;         // Application logger
 var db_prj;         // Database of project
+var projectId = 0;  // active project id (0 = none / not initialized)
 
 function _run(sql, params = []) {
     return new Promise((resolve, reject) => {
@@ -41,12 +45,41 @@ function _all(sql, params = []) {
     });
 }
 
+function _get(sql, params = []) {
+    return new Promise((resolve, reject) => {
+        db_prj.get(sql, params, function (err, row) {
+            if (err) {
+                reject(err);
+            } else {
+                resolve(row);
+            }
+        });
+    });
+}
+
 function _ensureValidTable(table) {
     const tables = Object.values(TableType);
     if (!tables.includes(table)) {
         throw new Error(`invalid table '${table}'`);
     }
     return table;
+}
+
+/**
+ * Project id of the active project (settings.storage.project), resolving 'default' to the
+ * default project row. Resolves the id, creating the default project if it does not exist.
+ * @param {*} _settings
+ */
+async function _resolveProjectId(_settings) {
+    const name = projectName.getProjectName(_settings); // '' for default
+    const row = await _get('SELECT id FROM projects WHERE name = ?', [name || projectName.DEFAULT_PROJECT]);
+    if (row) {
+        return row.id;
+    }
+    // create the project (default or named)
+    const title = name || projectName.DEFAULT_PROJECT;
+    const result = await _run('INSERT INTO projects (name, title) VALUES(?, ?)', [title, title]);
+    return result.lastID;
 }
 
 /**
@@ -57,50 +90,134 @@ function _ensureValidTable(table) {
 function init(_settings, _log) {
     settings = _settings;
     logger = _log;
-
     return _bind();
 }
 
 /**
- * Bind the database resource by create the table if not exist
+ * Bind the database resource: create tables (with project_id on every scoped table),
+ * ensure the default project exists, select the active project.
  */
 function _bind() {
     return new Promise(function (resolve, reject) {
         var dbfile = _dbFile(settings);
         var dbfileExist = fs.existsSync(dbfile);
+        var existingProjectId = null;
         db_prj = new sqlite3.Database(dbfile, function (err) {
             if (err) {
                 logger.error(`prjstorage.bind failed! ${err}`);
                 reject();
-            }
-            logger.info(`prjstorage.connected-to ${dbfile} database`, true);
-        });
-        // prepare query
-        var sql = "CREATE TABLE if not exists general (name TEXT PRIMARY KEY, value TEXT);";
-        sql += "CREATE TABLE if not exists views (name TEXT PRIMARY KEY, value TEXT);";
-        sql += "CREATE TABLE if not exists devices (name TEXT PRIMARY KEY, value TEXT, connection TEXT, cntid TEXT, cntpwd TEXT);";
-        sql += "CREATE TABLE if not exists devicesSecurity (name TEXT PRIMARY KEY, value TEXT);";
-        sql += "CREATE TABLE if not exists texts (name TEXT PRIMARY KEY, value TEXT);";
-        sql += "CREATE TABLE if not exists alarms (name TEXT PRIMARY KEY, value TEXT);";
-        sql += "CREATE TABLE if not exists recipes (name TEXT PRIMARY KEY, value TEXT);";
-        sql += "CREATE TABLE if not exists notifications (name TEXT PRIMARY KEY, value TEXT);";
-        sql += "CREATE TABLE if not exists scripts (name TEXT PRIMARY KEY, value TEXT);";
-        sql += "CREATE TABLE if not exists reports (name TEXT PRIMARY KEY, value TEXT);";
-        sql += "CREATE TABLE if not exists locations (name TEXT PRIMARY KEY, value TEXT);";
-        sql += "CREATE TABLE if not exists arMarkers (name TEXT PRIMARY KEY, value TEXT);";
-        db_prj.exec(sql, function (err) {
-            if (err) {
-                logger.error(`prjstorage.bind failed! ${err}`);
-                reject();
             } else {
-                resolve(dbfileExist);
+                logger.info(`prjstorage.connected-to ${dbfile} database`, true);
             }
+        });
+        // detect pre-single-store tables (no project_id column) to backfill later
+        const checkSql = [
+            "SELECT name FROM pragma_table_info('general') WHERE name = 'project_id' AS has_pid",
+        ];
+        db_prj.serialize(function () {
+            db_prj.run("CREATE TABLE if not exists projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, title TEXT)");
+            // scoped tables: add project_id column if missing (backward compatibility), composite PK (name, project_id)
+            var sql = "";
+            sql += "CREATE TABLE if not exists general (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+            sql += "CREATE TABLE if not exists views (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+            sql += "CREATE TABLE if not exists devices (name TEXT, project_id INTEGER NOT NULL, value TEXT, connection TEXT, cntid TEXT, cntpwd TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+            sql += "CREATE TABLE if not exists devicesSecurity (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+            sql += "CREATE TABLE if not exists texts (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+            sql += "CREATE TABLE if not exists alarms (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+            sql += "CREATE TABLE if not exists recipes (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+            sql += "CREATE TABLE if not exists notifications (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+            sql += "CREATE TABLE if not exists scripts (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+            sql += "CREATE TABLE if not exists reports (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+            sql += "CREATE TABLE if not exists locations (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+            sql += "CREATE TABLE if not exists arMarkers (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+            db_prj.exec(sql, function (err) {
+                if (err) {
+                    logger.error(`prjstorage.bind failed! ${err}`);
+                    reject();
+                    return;
+                }
+                // backfill: if tables existed without project_id, add the column and assign all rows to the default project
+                _backfillLegacy().then(() => {
+                    return _ensureDefaultProject();
+                }).then(pid => {
+                    existingProjectId = pid;
+                    return _resolveProjectId(settings);
+                }).then(pid => {
+                    projectId = pid;
+                    resolve(dbfileExist);
+                }).catch(err => {
+                    logger.error(`prjstorage.bind failed! ${err}`);
+                    reject();
+                });
+            });
         });
     });
 }
 
 /**
- * Set default project value in database
+ * Backward compatibility: if the scoped tables were created before the single-store model
+ * (no project_id column), add the column and move all existing rows to the default project.
+ */
+async function _backfillLegacy() {
+    const row = await _get("SELECT name FROM pragma_table_info('general') WHERE name = 'project_id'");
+    if (row) {
+        return; // already migrated
+    }
+    const alterSql = ScopedTables.map(table => `ALTER TABLE ${table} ADD COLUMN project_id INTEGER NOT NULL DEFAULT 0;`).join(' ');
+    await _run(alterSql);
+    // drop old primary key (name only) is not supported in older SQLite; instead recreate tables.
+    // Simpler: recreate each scoped table with composite PK and copy data.
+    for (const table of ScopedTables) {
+        await _run(`ALTER TABLE ${table} RENAME TO ${table}_legacy`);
+    }
+    var sql = "";
+    sql += "CREATE TABLE general (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+    sql += "CREATE TABLE views (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+    sql += "CREATE TABLE devices (name TEXT, project_id INTEGER NOT NULL, value TEXT, connection TEXT, cntid TEXT, cntpwd TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+    sql += "CREATE TABLE devicesSecurity (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+    sql += "CREATE TABLE texts (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+    sql += "CREATE TABLE alarms (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+    sql += "CREATE TABLE recipes (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+    sql += "CREATE TABLE notifications (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+    sql += "CREATE TABLE scripts (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+    sql += "CREATE TABLE reports (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+    sql += "CREATE TABLE locations (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+    sql += "CREATE TABLE arMarkers (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+    await _run(sql);
+    // copy data from legacy tables, assign to default project (id = 1)
+    for (const table of ScopedTables) {
+        const cols = table === TableType.DEVICES ? 'name, value, connection, cntid, cntpwd' : 'name, value';
+        const rows = await _all(`SELECT ${cols} FROM ${table}_legacy`);
+        const defaultPid = 1;
+        if (table === TableType.DEVICES) {
+            for (const r of rows) {
+                await _run(`INSERT INTO ${table} (name, project_id, value, connection, cntid, cntpwd) VALUES(?, ?, ?, ?, ?, ?)`,
+                    [r.name, defaultPid, r.value, r.connection, r.cntid, r.cntpwd]);
+            }
+        } else {
+            for (const r of rows) {
+                await _run(`INSERT INTO ${table} (name, project_id, value) VALUES(?, ?, ?)`,
+                    [r.name, defaultPid, r.value]);
+            }
+        }
+        await _run(`DROP TABLE ${table}_legacy`);
+    }
+}
+
+/**
+ * Ensure the default project row exists, return its id.
+ */
+async function _ensureDefaultProject() {
+    const row = await _get("SELECT id FROM projects WHERE name = ?", [projectName.DEFAULT_PROJECT]);
+    if (row) {
+        return row.id;
+    }
+    const result = await _run('INSERT INTO projects (name, title) VALUES(?, ?)', [projectName.DEFAULT_PROJECT, projectName.DEFAULT_PROJECT]);
+    return result.lastID;
+}
+
+/**
+ * Set default project value in database (for the active project)
  */
 function setDefault() {
     return new Promise(function (resolve, reject) {
@@ -117,7 +234,7 @@ function setDefault() {
 
 /**
  * Insert the list of values in database tables, if exist replace the value of name(key)
- * The section contains the name of table, name(key) and value
+ * All in one transaction, for the active project
  * @param {*} sections
  */
 function setSections(sections) {
@@ -127,7 +244,8 @@ function setSections(sections) {
             for (var i = 0; i < sections.length; i++) {
                 var table = _ensureValidTable(sections[i].table);
                 var value = JSON.stringify(sections[i].value);
-                await _run(`INSERT OR REPLACE INTO ${table} (name, value) VALUES(?, ?)`, [sections[i].name, value]);
+                await _run(`INSERT OR REPLACE INTO ${table} (name, project_id, value) VALUES(?, ?, ?)`,
+                    [sections[i].name, projectId, value]);
             }
             await _run('COMMIT');
             resolve();
@@ -143,7 +261,7 @@ function setSections(sections) {
 
 /**
  * Insert the values in database table, if exist replace the value of name(key)
- * The section contains the name of table, name(key) and value
+ * for the active project
  * @param {*} section
  */
 function setSection(section) {
@@ -151,7 +269,8 @@ function setSection(section) {
         try {
             var table = _ensureValidTable(section.table);
             var value = JSON.stringify(section.value);
-            _run(`INSERT OR REPLACE INTO ${table} (name, value) VALUES(?, ?)`, [section.name, value]).then(function () {
+            _run(`INSERT OR REPLACE INTO ${table} (name, project_id, value) VALUES(?, ?, ?)`,
+                [section.name, projectId, value]).then(function () {
                 resolve();
             }).catch(function (err) {
                 logger.error(`prjstorage.set failed! ${err}`);
@@ -165,8 +284,8 @@ function setSection(section) {
 }
 
 /**
- * Return all values of table with this name
- * If name is null return all values in table
+ * Return all values of table with this name for the active project
+ * If name is null return all values in table for the active project
  * @param {*} table
  * @param {*} name
  */
@@ -174,10 +293,10 @@ function getSection(table, name) {
     return new Promise(function (resolve, reject) {
         try {
             var safeTable = _ensureValidTable(table);
-            var sql = `SELECT name, value FROM ${safeTable}`;
-            var params = [];
+            var sql = `SELECT name, value FROM ${safeTable} WHERE project_id = ?`;
+            var params = [projectId];
             if (name) {
-                sql += " WHERE name = ?";
+                sql += " AND name = ?";
                 params.push(name);
             }
             _all(sql, params).then(resolve).catch(reject);
@@ -188,15 +307,14 @@ function getSection(table, name) {
 }
 
 /**
- * Delete the values in database table
- * The section contains the name of table, name(key)
+ * Delete the values in database table for the active project
  * @param {*} section
  */
 function deleteSection(section) {
     return new Promise(function (resolve, reject) {
         try {
             var table = _ensureValidTable(section.table);
-            _run(`DELETE FROM ${table} WHERE name = ?`, [section.name]).then(function () {
+            _run(`DELETE FROM ${table} WHERE name = ? AND project_id = ?`, [section.name, projectId]).then(function () {
                 resolve();
             }).catch(reject);
         } catch (err) {
@@ -212,25 +330,19 @@ function close() {
     if (db_prj) {
         db_prj.close();
     }
+    projectId = 0;
 }
 
 /**
- * Clear all table in database
+ * Clear all table in database (all projects, except devicesSecurity)
  */
 function clearAll() {
     return new Promise(function (resolve, reject) {
         // prepare query
-        var sql = "DELETE FROM general;";
-        sql += "DELETE FROM views;";
-        sql += "DELETE FROM devices;";
-        sql += "DELETE FROM texts;";
-        sql += "DELETE FROM alarms;";
-        sql += "DELETE FROM recipes;";
-        sql += "DELETE FROM notifications;";
-        sql += "DELETE FROM scripts;";
-        sql += "DELETE FROM reports;";
-        sql += "DELETE FROM locations;";
-        sql += "DELETE FROM arMarkers;";
+        var sql = "";
+        for (const table of ClearableTables) {
+            sql += `DELETE FROM ${table};\n`;
+        }
         db_prj.exec(sql, function (err) {
             if (err) {
                 logger.error(`prjstorage.clear failed! ${err}`);
@@ -243,19 +355,21 @@ function clearAll() {
 }
 
 /**
- * Export all the tables: { table: [{ name, value }] } with the stored JSON text, in read order
+ * Export all the tables: { table: [{ name, project_id, value }] } with the stored JSON text,
+ * in read order, for all projects.
  */
 async function exportTables() {
     const data = {};
     for (const table of Object.values(TableType)) {
-        data[table] = await _all(`SELECT name, value FROM ${table} ORDER BY rowid`);
+        data[table] = await _all(`SELECT name, project_id, value FROM ${table} ORDER BY project_id, rowid`);
     }
     return data;
 }
 
 /**
- * Replace all the tables (including devicesSecurity) with the exported data, in one transaction
- * If the tables are not empty and options.backup, first copy the database to project[.<name>].fuxap.backup-<time>.db
+ * Replace all the tables (including devicesSecurity) with the exported data, in one transaction.
+ * The exported rows include project_id, so data for all projects is replaced.
+ * If the tables are not empty and options.backup, first copies the database.
  * Resolve { backup: file | null, rows: count }
  * @param {*} data exportTables() of a backend
  * @param {*} options { backup: true }
@@ -276,7 +390,8 @@ async function importTables(data, options = {}) {
         for (const table of Object.values(TableType)) {
             await _run(`DELETE FROM ${table}`);
             for (const row of (data[table] || [])) {
-                await _run(`INSERT INTO ${table} (name, value) VALUES(?, ?)`, [row.name, row.value]);
+                await _run(`INSERT INTO ${table} (name, project_id, value) VALUES(?, ?, ?)`,
+                    [row.name, row.project_id, row.value]);
                 rows++;
             }
         }
@@ -290,6 +405,42 @@ async function importTables(data, options = {}) {
     return { backup: backup, rows: rows };
 }
 
+/**
+ * Export the active project's tables: { table: [{ name, value }] } in read order.
+ * Used to copy a project to another project within the same store.
+ */
+async function exportProject() {
+    const data = {};
+    for (const table of Object.values(TableType)) {
+        data[table] = await _all(`SELECT name, value FROM ${table} WHERE project_id = ? ORDER BY rowid`, [projectId]);
+    }
+    return data;
+}
+
+/**
+ * Import data into the active project, replacing all its rows.
+ * Used to copy a project from another project within the same store.
+ * @param {*} data exportProject() result
+ */
+async function importProject(data) {
+    await _run('BEGIN TRANSACTION');
+    try {
+        for (const table of Object.values(TableType)) {
+            await _run(`DELETE FROM ${table} WHERE project_id = ?`, [projectId]);
+            for (const row of (data[table] || [])) {
+                await _run(`INSERT INTO ${table} (name, project_id, value) VALUES(?, ?, ?)`,
+                    [row.name, projectId, row.value]);
+            }
+        }
+        await _run('COMMIT');
+    } catch (err) {
+        try {
+            await _run('ROLLBACK');
+        } catch (_) {}
+        throw err;
+    }
+}
+
 function _timestamp() {
     return new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
 }
@@ -298,7 +449,7 @@ function _timestamp() {
  * Description of the store (for the logs and the storage marker)
  */
 function describe(_settings) {
-    return { type: 'sqlite', file: _dbFile(_settings || settings) };
+    return { type: 'sqlite', file: _dbFile(_settings || settings), project: projectName.getProjectName(_settings || settings) || projectName.DEFAULT_PROJECT };
 }
 
 function _dbFile(_settings) {
@@ -308,7 +459,8 @@ function _dbFile(_settings) {
         const file = storage.sqlite.file;
         return path.isAbsolute(file) ? file : path.join(s.workDir, file);
     }
-    return path.join(s.workDir, projectName.sqliteFileName(projectName.getProjectName(s)));
+    // single store: always project.fuxap.db (all projects live here)
+    return path.join(s.workDir, projectName.sqliteFileName(''));
 }
 
 /**
@@ -320,7 +472,7 @@ async function _readProjectTitle(dbFile) {
     return new Promise((resolve, reject) => {
         const db = new sqlite3.Database(dbFile, sqlite3.OPEN_READONLY, err => {
             if (err) { reject(err); return; }
-            db.get("SELECT value FROM general WHERE name = ?", ['projectName'], (err, row) => {
+            db.get("SELECT value FROM general WHERE name = ? AND project_id = ?", ['projectName', projectId], (err, row) => {
                 db.close();
                 if (err) { reject(err); return; }
                 if (!row) { resolve(null); return; }
@@ -334,26 +486,32 @@ async function _readProjectTitle(dbFile) {
 }
 
 /**
- * Projects of this storage: [{ name, store, title? }], '' is the default project (project.fuxap.db, always listed)
- * title is read from each store's general.projectName when available
+ * Projects of this storage: [{ name, store, title? }], read from the projects table.
  * @param {*} _settings application settings (workDir)
  */
 async function listProjects(_settings) {
     const s = _settings || settings;
     const workDir = s.workDir;
-    const projects = [{ name: '', store: path.join(workDir, projectName.sqliteFileName('')) }];
-    const files = fs.existsSync(workDir) ? fs.readdirSync(workDir) : [];
-    files.sort().forEach(file => {
-        const match = projectName.SQLITE_FILE_REGEX.exec(file);
-        if (match && match[1] !== projectName.DEFAULT_PROJECT) {
-            projects.push({ name: match[1], store: path.join(workDir, file) });
-        }
-    });
-    // Try to read the display title from each project store
+    const store = path.join(workDir, projectName.sqliteFileName(''));
+    const rows = await _all('SELECT name, title FROM projects ORDER BY name');
+    const activeName = projectName.getProjectName(s) || projectName.DEFAULT_PROJECT;
+    const projects = rows.map(row => ({
+        name: row.name === projectName.DEFAULT_PROJECT ? '' : row.name,
+        title: row.title || row.name,
+        store: store,
+        active: row.name === activeName
+    }));
+    // Try to read the display title from general.projectName for each project
     for (const prj of projects) {
         try {
-            const title = await _readProjectTitle(prj.store);
-            if (title) prj.title = title;
+            const pid = await _get('SELECT id FROM projects WHERE name = ?', [prj.name === '' ? projectName.DEFAULT_PROJECT : prj.name]);
+            if (pid) {
+                const oldPid = projectId;
+                projectId = pid.id;
+                const title = await _readProjectTitle(store);
+                projectId = oldPid;
+                if (title) prj.title = title;
+            }
         } catch (_) { /* fall back to name */ }
     }
     return projects;
@@ -371,6 +529,8 @@ module.exports = {
     TableType: TableType,
     exportTables: exportTables,
     importTables: importTables,
+    exportProject: exportProject,
+    importProject: importProject,
     describe: describe,
     listProjects: listProjects,
 };

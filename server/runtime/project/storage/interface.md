@@ -1,12 +1,20 @@
-# Project storage backend contract
+# Project storage backend contract (single-store model)
 
 `server/runtime/project/prjstorage.js` is the only module the rest of the server uses.
 It selects a backend with `storage/index.js` (`getStorage(settings)`, from
 `settings.storage.type`, default `'sqlite'`) on `init()` and forwards every call to it.
 
-A backend is a module (a singleton, like the SQLite one) that exports the members below
-with exactly the behavior described. The behavior is the behavior of the original
-SQLite `prjstorage.js`; a backend must not add or change semantics.
+## Single-store model
+
+ALL projects live in one store (one SQLite file `project.fuxap.db`, or one PostgreSQL
+schema). A `projects` table lists the projects and every scoped table has a
+`project_id` column referencing `projects(id)`. `settings.storage.project` selects the
+active project by name (`''` = default project); all reads and writes are filtered by the
+active project's `project_id`.
+
+A backend is a module (a singleton) that exports the members below with exactly the
+behavior described. The behavior is the behavior of the original SQLite `prjstorage.js`;
+a backend must not add or change semantics.
 
 The schema is documented in [`docs/storage-schema.md`](../../../../docs/storage-schema.md).
 
@@ -19,11 +27,13 @@ TableType = {
     SCRIPTS: 'scripts', REPORTS: 'reports', LOCATIONS: 'locations', ARMARKERS: 'arMarkers'
 }
 Section = { table: TableType value, name: string, value: any }   // value is JSON.stringify'd
-Row     = { name: string, value: string | null }                // value is the stored JSON text
+Row     = { name: string, value: string | null, project_id?: number }
+                                                      // project_id included on exportTables
 ```
 
-Every table is a key/value store. A `table` that is not one of the `TableType` values is
-an error (the table name is never taken from outside the whitelist).
+Every scoped table is a key/value store scoped to a project: `name` is the key within the
+project, `value` is the JSON text of the object. A `table` that is not one of the
+`TableType` values is an error (the table name is never taken from outside the whitelist).
 
 ## Methods
 
@@ -31,35 +41,43 @@ All methods return Promises, except `close()`.
 
 | Method | Resolves | Rejects | Notes |
 |--------|----------|---------|-------|
-| `init(settings, logger)` | `true` if the store already existed, `false` if it was created now | after `logger.error`, if the store cannot be opened or the tables cannot be created: SQLite without a value; PostgreSQL with an `Error` whose message names the connection (never the password) and `settings.storage.postgres`. An unknown `settings.storage.type` rejects with an `Error` from the factory. | Creates the missing tables. The caller writes the defaults (`setDefault`) when it resolves `false`. |
-| `close()` | - (returns nothing) | - | Releases the connection, without waiting. Does nothing before the first `init`. Call it once per `init`: the SQLite backend throws `SQLITE_MISUSE` (asynchronously) on a second `close` of the same database (PostgreSQL ignores it). |
-| `setDefault()` | nothing | with the error of `setSections` (`undefined`) | Writes `general.version = '1.00'` and the `devices.server` FUXA server device. |
-| `setSection(section)` | nothing | without a value (after `logger.error`) | Insert or replace the row `section.name` of `section.table` with `JSON.stringify(section.value)`. Invalid table: rejects without a value. |
+| `init(settings, logger)` | `true` if the store already existed, `false` if it was created now | after `logger.error`, if the store cannot be opened or the tables cannot be created: SQLite without a value; PostgreSQL with an `Error` whose message names the connection (never the password) and `settings.storage.postgres`. An unknown `settings.storage.type` rejects with an `Error` from the factory. | Creates the `projects` table and all scoped tables (with `project_id`). Ensures the default project exists. Resolves the active project from `settings.storage.project`. The caller writes the defaults (`setDefault`) when it resolves `false`. |
+| `close()` | - (returns nothing) | - | Releases the connection, without waiting. Does nothing before the first `init`. Call it once per `init`. |
+| `setDefault()` | nothing | with the error of `setSections` (`undefined`) | Writes `general.version = '1.00'` and the `devices.server` FUXA server device for the active project. |
+| `setSection(section)` | nothing | without a value (after `logger.error`) | Insert or replace the row `section.name` of `section.table` with `JSON.stringify(section.value)`, for the active project. Invalid table: rejects without a value. |
 | `setSections(sections)` | nothing | without a value (after `logger.error`) | Like `setSection` for each item, all in one transaction: if one fails nothing is written. An empty list resolves. |
-| `getSection(table, name?)` | `Row[]` | with the `Error` (invalid table or database error) | All the rows of the table when `name` is falsy (`undefined`, `null`, `''`), else the rows (0 or 1) with that name. Rows are in the order of their last write (oldest first). `value` is the stored text, never parsed. |
-| `deleteSection(section)` | nothing | with the `Error` (invalid table or database error) | Deletes the row `section.name` of `section.table`. A missing row is not an error. |
-| `clearAll()` | `true` | without a value (after `logger.error`) | Deletes the rows of every table **except `devicesSecurity`**, in one statement batch. |
+| `getSection(table, name?)` | `Row[]` | with the `Error` (invalid table or database error) | All the rows of the table for the active project when `name` is falsy (`undefined`, `null`, `''`), else the rows (0 or 1) with that name. Rows are in the order of their last write (oldest first). `value` is the stored text, never parsed. |
+| `deleteSection(section)` | nothing | with the `Error` (invalid table or database error) | Deletes the row `section.name` of `section.table` for the active project. A missing row is not an error. |
+| `clearAll()` | `true` | without a value (after `logger.error`) | Deletes the rows of every table **except `devicesSecurity`**, for **all projects**, in one statement batch. |
 | `TableType` | - | - | The table constants above (property, not a method). |
-| `exportTables()` | `{ <table>: Row[] }` for every table, in read order | with the error | Used to copy the project to another backend. |
-| `importTables(data, { backup })` | `{ backup, rows }` | with the error (nothing changed) | Replaces **all** the tables (including `devicesSecurity`) with `data` in one transaction, inserting the stored text as is. With `backup` and a non-empty store, first saves the content: SQLite `project.fuxap.backup-<yyyyMMddHHmmss>.db` next to the database, PostgreSQL the schema `prjstorage_backup_<yyyyMMddHHmmss>`. |
-| `describe(settings)` | - | - | Returns the store description without password (`{ type: 'sqlite', file }` / `{ type: 'postgres', host, port, database, user, schema }`). |
+| `exportTables()` | `{ <table>: Row[] }` for every table, in read order | with the error | Exports ALL projects' data (rows include `project_id`). Used to copy the store to another backend. |
+| `exportProject()` | `{ <table>: Row[] }` for the active project, in read order | with the error | Exports only the active project's data (rows without `project_id`). Used to copy a project to another project within the same store. |
+| `importTables(data, { backup })` | `{ backup, rows }` | with the error (nothing changed) | Replaces **all** the tables (including `devicesSecurity`) with `data` in one transaction. The exported rows include `project_id`. With `backup` and a non-empty store, first saves the content: SQLite `project.fuxap.backup-<yyyyMMddHHmmss>.db`, PostgreSQL schema `prjstorage_backup_<yyyyMMddHHmmss>`. |
+| `importProject(data)` | - | with the error (nothing changed) | Replaces the active project's rows in every table with `data` in one transaction. `data` is `exportProject()` output (rows without `project_id`). |
+| `describe(settings)` | - | - | Returns the store description without password (`{ type: 'sqlite', file, project }` / `{ type: 'postgres', host, port, database, user, schema, project }`). |
 | `testConnection(settings)` (optional) | nothing | with the error | Checks a connection without changing the backend (PostgreSQL). |
+| `listProjects(settings)` | `[{ name, title, store, active }]` | with the error | Lists all projects from the `projects` table. `name` is `''` for the default project. `active` marks the project selected by `settings.storage.project`. |
 
-### Switching the storage
+### Switching the project
 
-`prjstorage.switchTo(settings)` copies the project from the backend in use to the backend of
-`settings.storage` (`importTables` with backup) and uses it; on error the current backend is kept.
-`<workDir>/prjstorage.json` records the store that holds the current project: when `init` finds a
+`prjstorage.switchTo(settings)` changes the active project:
+
+- Same store, different project: just re-init the backend with the new `settings.storage.project`. No data is copied.
+- Same store, `options.copy` or no options: copies the current project's data to the target project (creating it if needed, refusing if it already has data).
+- Same store, `options.use`: switches to the target project, refusing if it has no data.
+- Same store, `options.empty`: creates a new empty project with `setDefault()` and `options.title`, refusing if it already has data.
+- Different backend (SQLite <-> PostgreSQL): exports all projects' data (`exportTables`) and imports into the target (`importTables` with backup); on error the current backend is kept.
+
+`<workDir>/prjstorage.json` records the store and the active project: when `init` finds a
 different `settings.storage.type` (settings edited by hand) it copies the project from that store
-first, and keeps using it if the copy fails. Only SQLite <-> PostgreSQL switches copy the project
-(one connection per backend type).
+first, and keeps using it if the copy fails.
 
 ### Write semantics
 
 - Insert or replace: writing an existing `name` replaces its value and the row moves to
-  the end of the read order (SQLite `INSERT OR REPLACE` gives the row a new `rowid`).
+  the end of the read order.
 - `devices` has the legacy columns `connection`, `cntid`, `cntpwd`; a write resets them to
-  `NULL` (as `INSERT OR REPLACE` does).
+  `NULL`.
 - `value` is `JSON.stringify(section.value)`; `undefined` is stored as `NULL`
   (read back as `value: null`).
 - The stored text is returned byte for byte: key order and formatting are preserved.
@@ -75,8 +93,8 @@ log with their own messages.
 
 | `settings.storage.type` | Module | Store |
 |-------------------------|--------|-------|
-| `'sqlite'` (default) | `storage/sqlite` | `<workDir>/project.fuxap.db` |
-| `'postgres'` | `storage/postgres` | the database in `settings.storage.postgres` |
+| `'sqlite'` (default) | `storage/sqlite` | `<workDir>/project.fuxap.db` (all projects) |
+| `'postgres'` | `storage/postgres` | the schema in `settings.storage.postgres.schema` (all projects) |
 
 ## Adding a backend
 

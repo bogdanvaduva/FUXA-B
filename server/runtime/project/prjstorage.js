@@ -102,8 +102,8 @@ function _describeText(description) {
  */
 function _previousSettings(settings, marker) {
     if (marker.type === 'sqlite') {
-        const match = projectName.SQLITE_FILE_REGEX.exec(path.basename(marker.file || ''));
-        return Object.assign({}, settings, { storage: { type: 'sqlite', project: match ? match[1] : '' } });
+        // single store: the marker records the project name (older markers without it are the default project)
+        return Object.assign({}, settings, { storage: { type: 'sqlite', project: marker.project || '' } });
     }
     const candidate = Object.assign({}, settings, { storage: Object.assign({}, settings.storage, { type: 'postgres' }) });
     try {
@@ -232,17 +232,67 @@ async function _copyLegacySqlite(_settings) {
  * the current project stays where it is
  * With options.empty: no copy, new project in the storage of _settings (refused if it has one), with
  * the default content and general.projectName = options.title
+ * Without options (and same store): copy the current project's data to the target project
+ * (creating it if needed, refusing if it already has data).
+ * When staying in the same store (same backend type + same connection): no connection close/reopen,
+ * just re-init the backend with the new project selection.
  * Resolve { from, to, rows, backup, used }
  * @param {*} _settings application settings with the new storage block
- * @param {*} options { use: true } | { empty: true, title }
+ * @param {*} options { use: true } | { empty: true, title } | { copy: true }
  */
 async function switchTo(_settings, options = {}) {
     const target = storage.getStorage(_settings);
     const from = backend.describe(currentSettings);
     const to = target.describe(_settings);
+    const fromProject = projectName.getProjectName(currentSettings) || projectName.DEFAULT_PROJECT;
+    const toProject = projectName.getProjectName(_settings) || projectName.DEFAULT_PROJECT;
+
+    // same backend, same store: projects live in the single store, separated by project_id
     if (target === backend && _sameStore(from, to)) {
-        throw new Error('the project already uses this storage type and project, switch between sqlite and postgres or to another project');
+        if (fromProject === toProject) {
+            throw new Error('the project is already active');
+        }
+        try {
+            // export current project data BEFORE switching (in case we need to copy it)
+            const currentData = await backend.exportProject();
+            // init resolves/creates the target project and sets the active projectId
+            await target.init(_settings, logger);
+            let rows = 0;
+            if (options.copy || (!options.use && !options.empty)) {
+                // default: copy the current project's data to the target project
+                const targetHasData = await _projectHasData(target);
+                if (targetHasData) {
+                    throw new Error(`the project '${toProject}' already has data, use { use: true } to open it`);
+                }
+                await target.importProject(currentData);
+                rows = _countRows(currentData);
+            } else if (options.use) {
+                const targetHasData = await _projectHasData(target);
+                if (!targetHasData) {
+                    throw new Error(`there is no project in ${_describeText(to)}, use 'Switch and copy project'`);
+                }
+            } else if (options.empty) {
+                const targetHasData = await _projectHasData(target);
+                if (targetHasData) {
+                    throw new Error(`there is already a project in ${_describeText(to)}`);
+                }
+                await target.setDefault();
+                if (options.title) {
+                    await target.setSection({ table: TableType.GENERAL, name: PROJECT_TITLE, value: String(options.title) });
+                }
+            }
+            currentSettings = _settings;
+            _writeMarker(_settings, backend);
+            logger.info(`prjstorage: project switched from '${fromProject}' to '${toProject}' in ${_describeText(to)}` +
+                (options.copy ? ' (copied)' : rows ? ` (${rows} rows copied)` : ''), true);
+            return { from: from, to: to, rows: rows, backup: null, used: !!options.use };
+        } catch (err) {
+            // restore the previous project on failure
+            try { await target.init(currentSettings, logger); } catch (_) {}
+            throw err;
+        }
     }
+
     // same backend (one connection): read the current project before closing it, reopen it on error
     const sameBackend = target === backend;
     const data = (options.use || options.empty) ? null : await backend.exportTables();
@@ -302,6 +352,22 @@ async function switchTo(_settings, options = {}) {
             : options.empty ? 'new empty project' : `${result.rows} rows`) +
         (result.backup ? `, previous content saved in ${result.backup}` : ''), true);
     return { from: from, to: to, rows: result.rows, backup: result.backup, used: !!options.use };
+}
+
+/**
+ * Check whether the active project (already resolved in the backend) has any data in its tables.
+ * @param {*} backend the storage backend
+ */
+async function _projectHasData(backend) {
+    for (const table of Object.values(backend.TableType || [])) {
+        try {
+            const rows = await backend.getSection(table);
+            if (rows && rows.length) {
+                return true;
+            }
+        } catch (_) {}
+    }
+    return false;
 }
 
 /**

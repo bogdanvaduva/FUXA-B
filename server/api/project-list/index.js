@@ -91,7 +91,9 @@ module.exports = {
                     return res.status(409).json({ error: 'project_exists', message: `the project '${name}' already exists` });
                 }
                 const title = typeof req.body.title === 'string' && req.body.title.trim() ? req.body.title.trim() : name;
-                const result = await projectStorageApi.runSwitch(storageWithProject(name), mode === 'empty' ? { empty: true, title: title } : {});
+                const options = mode === 'empty' ? { empty: true, title: title }
+                    : mode === 'copy' ? { copy: true } : {};
+                const result = await projectStorageApi.runSwitch(storageWithProject(name), options);
                 runtime.logger.info(`api projects: project '${name}' created (${mode}) and opened by ${req.userId || 'unknown'}`, true);
                 res.json({ ok: true, name: name, rows: result.rows, to: result.to });
             } catch (err) {
