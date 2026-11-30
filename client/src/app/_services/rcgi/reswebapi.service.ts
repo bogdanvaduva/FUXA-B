@@ -147,6 +147,11 @@ export class ResWebApiService implements ResourceStorageService {
         let header = new HttpHeaders({ 'Content-Type': 'application/json' });
         return this.http.delete<any>(this.endPointConfig + `/api/projects/${encodeURIComponent(name)}`, { headers: header });
     }
+
+    setProjectPermission(name: string, permission: any): Observable<any> {
+        let header = new HttpHeaders({ 'Content-Type': 'application/json' });
+        return this.http.put<any>(this.endPointConfig + `/api/projects/${encodeURIComponent(name)}/permission`, { permission: permission }, { headers: header });
+    }
     //#endregion
 
     getAppId() {

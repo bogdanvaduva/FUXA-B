@@ -202,6 +202,12 @@ export class ResClientService implements ResourceStorageService {
             observer.error('Not supported!');
         });
     }
+
+    setProjectPermission(name: string, permission: any): Observable<any> {
+        return new Observable((observer) => {
+            observer.error('Not supported!');
+        });
+    }
     //#endregion
 
     getAppId() {

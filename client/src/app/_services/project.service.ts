@@ -323,6 +323,11 @@ export class ProjectService {
     deleteProject(name: string): Observable<any> {
         return this.storage.deleteProject(name);
     }
+
+    /** Set/clear access permission of a project */
+    setProjectPermission(name: string, permission: any): Observable<any> {
+        return this.storage.setProjectPermission(name, permission);
+    }
     //#endregion
 
     /**

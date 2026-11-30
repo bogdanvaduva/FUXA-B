@@ -10,6 +10,9 @@
                 <span *ngIf="prj.active" class="active-badge">{{'dlg.projects-active' | translate}}</span>
                 <span class="project-actions">
                     <button *ngIf="!prj.active" mat-button (click)="onOpen(prj.name)">{{'dlg.projects-open' | translate}}</button>
+                    <button mat-icon-button title="{{'dlg.projects-permission' | translate}}" (click)="onEditPermission(prj)">
+                        <mat-icon>{{prj.permission ? 'lock' : 'lock_open'}}</mat-icon>
+                    </button>
                     <button *ngIf="prj.name !== 'default'" mat-icon-button title="{{'dlg.projects-rename' | translate}}" (click)="onRename(prj)"><mat-icon>edit</mat-icon></button>
                     <button *ngIf="!prj.active && prj.name !== 'default'" mat-icon-button title="{{'dlg.projects-delete' | translate}}" (click)="onDelete(prj)"><mat-icon>delete</mat-icon></button>
                 </span>
@@ -29,6 +32,19 @@
             <div class="actions-row">
                 <button mat-raised-button color="primary" (click)="onConfirmRename()" [disabled]="loading || !renameName">{{'dlg.projects-rename-save' | translate}}</button>
                 <button mat-raised-button (click)="onCancelRename()">{{'dlg.cancel' | translate}}</button>
+            </div>
+        </div>
+
+        <div *ngIf="permissionEditing !== null" class="rename-project">
+            <h3 class="section-title">{{'dlg.projects-permission' | translate}}: {{permissionEditing}}</h3>
+            <mat-checkbox [(ngModel)]="permissionUnrestricted">{{'dlg.projects-permission-all' | translate}}</mat-checkbox>
+            <div *ngIf="!permissionUnrestricted" class="my-form-field block" style="margin-top: 10px;">
+                <span>{{isRolePermission() ? ('dlg.projects-permission-roles' | translate) : ('dlg.projects-permission-groups' | translate)}}</span>
+                <sel-options class="block" #permissionSel [selected]="permissionSelected" [options]="permissionOptions"></sel-options>
+            </div>
+            <div class="actions-row">
+                <button mat-raised-button color="primary" (click)="onSavePermission()" [disabled]="loading">{{'dlg.save' | translate}}</button>
+                <button mat-raised-button (click)="onCancelPermission()">{{'dlg.cancel' | translate}}</button>
             </div>
         </div>
 

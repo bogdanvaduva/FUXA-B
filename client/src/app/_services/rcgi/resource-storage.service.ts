@@ -60,6 +60,9 @@ export abstract class ResourceStorageService {
     /** Multi-project support: delete a project */
     public abstract deleteProject(name: string): Observable<any>;
 
+    /** Multi-project support: set/clear access permission of a project */
+    public abstract setProjectPermission(name: string, permission: any): Observable<any>;
+
     public abstract getDaqValues(query: DaqQuery): Observable<any>;
 
     public abstract getSchedulerData(id: string): Observable<any>;

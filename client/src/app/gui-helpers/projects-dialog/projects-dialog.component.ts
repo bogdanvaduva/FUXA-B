@@ -1,13 +1,17 @@
-import { Component, Inject } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Component, Inject, ViewChild } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { Observable } from 'rxjs';
 
 import { ProjectService } from '../../_services/project.service';
 import { TranslateService } from '@ngx-translate/core';
 import { ToastrService } from 'ngx-toastr';
+import { SelOptionType, SelOptionsComponent } from '../sel-options/sel-options.component';
+import { UserGroups, Role } from '../../_models/user';
+import { SettingsService } from '../../_services/settings.service';
+import { UserService } from '../../_services/user.service';
+import { map, take } from 'rxjs';
 
 export interface ProjectsDialogData {
-    projects: { name: string; active: boolean }[];
+    projects: { name: string; title?: string; active: boolean; permission?: any }[];
     active: string;
 }
 
@@ -25,7 +29,7 @@ export interface ProjectsDialogResult {
 })
 export class ProjectsDialogComponent {
 
-    projects: { name: string; title?: string; active: boolean }[] = [];
+    projects: { name: string; title?: string; active: boolean; permission?: any }[] = [];
     active = '';
     creating = false;
     newName = '';
@@ -34,14 +38,23 @@ export class ProjectsDialogComponent {
     renaming: string | null = null;
     renameName = '';
     renameTitle = '';
+    permissionEditing: string | null = null;
+    permissionUnrestricted = true;
+    permissionSelected: SelOptionType[] = [];
+    permissionOptions: SelOptionType[] = [];
     error = '';
     loading = false;
+
+    @ViewChild('permissionSel', { static: false }) permissionSel: SelOptionsComponent;
 
     constructor(public dialogRef: MatDialogRef<ProjectsDialogComponent>,
         @Inject(MAT_DIALOG_DATA) public data: ProjectsDialogData,
         private projectService: ProjectService,
         private translateService: TranslateService,
-        private toastr: ToastrService) {
+        private toastr: ToastrService,
+        private settingsService: SettingsService,
+        private userService: UserService,
+        private cdr: ChangeDetectorRef) {
         this.projects = data.projects || [];
         this.active = data.active || '';
     }
@@ -90,6 +103,75 @@ export class ProjectsDialogComponent {
         this.renameName = '';
         this.renameTitle = '';
         this.error = '';
+    }
+
+    isRolePermission(): boolean {
+        return !!this.settingsService.getSettings()?.userRole;
+    }
+
+    onEditPermission(prj: { name: string; permission?: any }): void {
+        this.permissionEditing = prj.name;
+        this.error = '';
+        const permission = prj.permission;
+        this.permissionUnrestricted = !permission || (!permission.groups && (!permission.roles || !permission.roles.length));
+        if (this.isRolePermission()) {
+            this.userService.getRoles().pipe(
+                map(roles => roles.sort((a, b) => a.index - b.index)),
+                take(1)
+            ).subscribe((roles: Role[]) => {
+                this.permissionOptions = roles?.map(role => <SelOptionType>{ id: role.id, label: role.name }) || [];
+                this.permissionSelected = this.permissionOptions.filter(role => permission?.roles?.includes(role.id));
+                this.cdr.detectChanges();
+            }, err => {
+                console.error('get Roles err: ' + err);
+                this.permissionOptions = [];
+                this.permissionSelected = [];
+            });
+        } else {
+            this.permissionOptions = UserGroups.Groups;
+            this.permissionSelected = UserGroups.ValueToGroups(permission?.groups || 0);
+            this.permissionUnrestricted = !permission;
+            this.cdr.detectChanges();
+        }
+    }
+
+    onCancelPermission(): void {
+        this.permissionEditing = null;
+        this.permissionSelected = [];
+        this.permissionOptions = [];
+        this.permissionUnrestricted = true;
+        this.error = '';
+    }
+
+    onSavePermission(): void {
+        if (!this.permissionEditing) {
+            return;
+        }
+        let permission = null;
+        if (!this.permissionUnrestricted) {
+            if (this.isRolePermission()) {
+                const roles = this.permissionSel?.selected?.map(r => r.id) || [];
+                permission = { groups: 0, roles: roles };
+            } else {
+                const groups = UserGroups.GroupsToValue(this.permissionSel?.selected || []);
+                permission = { groups: groups, roles: [] };
+            }
+        }
+        this.loading = true;
+        const name = this.permissionEditing;
+        this.projectService.setProjectPermission(name, permission).subscribe({
+            next: () => {
+                this.loading = false;
+                const prj = this.projects.find(p => p.name === name);
+                if (prj) { prj.permission = permission; }
+                this.onCancelPermission();
+            },
+            error: err => {
+                this.loading = false;
+                const msg = err && err.error && err.error.message ? err.error.message : (err && err.error ? err.error : String(err));
+                this.error = msg || 'Failed to set project permission';
+            }
+        });
     }
 
     onDelete(prj: { name: string }): void {
