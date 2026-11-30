@@ -16,7 +16,7 @@ import { ApiKey } from '../../_models/apikey';
 export class ResDemoService implements ResourceStorageService {
 
     public endPointConfig = '';
-    public onRefreshProject: () => boolean;
+    public onRefreshProject!: () => boolean;
 
     constructor(private http: HttpClient) {
     }
@@ -115,6 +115,24 @@ export class ResDemoService implements ResourceStorageService {
             observer.next(null);
         });
     }
+
+    //#region Multi-project support (demo: single default project)
+    getProjects(): Observable<any> {
+        return of({ active: 'default', projects: [{ name: 'default', active: true }] });
+    }
+
+    createProject(name: string, title: string, mode: string): Observable<any> {
+        return new Observable((observer) => {
+            observer.error('Not supported!');
+        });
+    }
+
+    openProject(name: string): Observable<any> {
+        return new Observable((observer) => {
+            observer.error('Not supported!');
+        });
+    }
+    //#endregion
 
     getAppId() {
         return ResourceStorageService.prjresource;

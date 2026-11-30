@@ -22,6 +22,7 @@ import { ResWebApiService } from './rcgi/reswebapi.service';
 import { AppService } from './app.service';
 import { Utils } from '../_helpers/utils';
 
+// @ts-ignore file-saver does not provide TypeScript declarations in this project.
 import * as FileSaver from 'file-saver';
 import { Report } from '../_models/report';
 import { MapsLocation } from '../_models/maps';
@@ -38,12 +39,12 @@ export class ProjectService {
     private projectData = new ProjectData();            // Project data
     public AppId = '';
 
-    public serverSettings: ServerSettings;
+    public serverSettings!: ServerSettings;
     private storage: ResourceStorageService;
 
     private projectOld = '';
     private ready = false;
-    private loadingViews = new Map<string, Promise<View>>();
+    private loadingViews = new Map<string, Promise<View | null>>();
     private projectLoadRequestId = 0;
     public static MainViewName = 'MainView';
 
@@ -217,7 +218,7 @@ export class ProjectService {
 
         const validDevices = devices.filter(device => device?.id && device?.name);
         const nameOwners = new Map<string, string>();
-        Object.values(this.getDevices() || {}).forEach((device: Device) => {
+        (Object.values(this.getDevices() || {}) as Device[]).forEach((device: Device) => {
             if (device?.id && device?.name) {
                 nameOwners.set(device.name, device.id);
             }
@@ -232,7 +233,7 @@ export class ProjectService {
             nameOwners.set(device.name, device.id);
         }
 
-        validDevices.forEach(device => this.setDevice(device, null, null));
+        validDevices.forEach(device => this.setDevice(device, undefined, null));
     }
 
     exportAlarms() {
@@ -283,6 +284,37 @@ export class ProjectService {
         return this.load(loadFull);
     }
 
+    //#region Multi-project support
+    /** List projects of the current storage: { active, projects: [{ name, active }] } */
+    getProjects(): Observable<any> {
+        return this.storage.getProjects();
+    }
+
+    /** Create a new project (empty or copy of current) and open it */
+    createProject(name: string, title: string, mode: string): Observable<any> {
+        return new Observable((observer) => {
+            this.storage.createProject(name, title, mode).subscribe({
+                next: () => {
+                    this.reload().then(() => observer.next(null)).catch(err => observer.error(err));
+                },
+                error: err => observer.error(err)
+            });
+        });
+    }
+
+    /** Open an existing project by name and reload */
+    openProject(name: string): Observable<any> {
+        return new Observable((observer) => {
+            this.storage.openProject(name).subscribe({
+                next: () => {
+                    this.reload().then(() => observer.next(null)).catch(err => observer.error(err));
+                },
+                error: err => observer.error(err)
+            });
+        });
+    }
+    //#endregion
+
     /**
      * Remove Tag value to save without value
      * Value was added by HmiService from socketIo event
@@ -302,8 +334,8 @@ export class ProjectService {
         return result;
     }
 
-    getProjectName(): string {
-        return (this.projectData) ? this.projectData.name : null;
+    getProjectName(): string | null {
+        return this.projectData?.name ?? null;
     }
 
     setProjectName(name: string) {
@@ -319,9 +351,9 @@ export class ProjectService {
      * @param device
      * @param old
      */
-    setDevice(device: Device, old: Device, security?: any) {
+    setDevice(device: Device, old?: Device, security?: any) {
         if (this.projectData.devices) {
-            this.projectData.devices[device.id] = device;
+            (this.projectData.devices as Record<string, Device>)[device.id] = device;
             this.storage.setDeviceSecurity(device.id, security).subscribe(() => {
                 this.storage.setServerProjectData(ProjectDataCmdType.SetDevice, device, this.projectData).subscribe(result => {
                     if (old && old.id !== device.id) {
@@ -339,7 +371,7 @@ export class ProjectService {
     }
 
     setDeviceTags(device: Device) {
-        this.projectData.devices[device.id] = device;
+        (this.projectData.devices as Record<string, Device>)[device.id] = device;
         this.storage.setServerProjectData(ProjectDataCmdType.SetDevice, device, this.projectData).subscribe(result => {
         }, err => {
             console.error(err);
@@ -353,7 +385,7 @@ export class ProjectService {
      * @param device
      */
     removeDevice(device: Device) {
-        delete this.projectData.devices[device.id];
+        delete (this.projectData.devices as Record<string, Device>)[device.id];
         this.storage.setServerProjectData(ProjectDataCmdType.DelDevice, device, this.projectData).subscribe(result => {
         }, err => {
             console.error(err);
@@ -451,7 +483,7 @@ export class ProjectService {
         return this.getViews().some(view => this.isViewLazy(view));
     }
 
-    async ensureViewLoaded(id: string): Promise<View> {
+    async ensureViewLoaded(id: string): Promise<View | null> {
         const view = this.getViewFromId(id);
         if (!view) {
             return null;
@@ -460,7 +492,7 @@ export class ProjectService {
             return view;
         }
         if (this.loadingViews.has(id)) {
-            return this.loadingViews.get(id);
+            return this.loadingViews.get(id)!;
         }
 
         const loadingView = firstValueFrom(this.storage.getStorageView(id)).then(loadedView => {
@@ -477,7 +509,7 @@ export class ProjectService {
         return loadingView;
     }
 
-    async ensureViewLoadedByName(name: string): Promise<View> {
+    async ensureViewLoadedByName(name: string): Promise<View | null> {
         const id = this.getViewId(name);
         return id ? this.ensureViewLoaded(id) : null;
     }
@@ -626,7 +658,7 @@ export class ProjectService {
      * @returns
      */
     getGraphs(): Graph[] {
-        return (this.projectData) ? (this.projectData.graphs) ? this.projectData.graphs : [] : null;
+        return (this.projectData) ? (this.projectData.graphs) ? this.projectData.graphs : [] : [];
     }
 
     /**
@@ -670,7 +702,7 @@ export class ProjectService {
     /**
      * save the alarm to project
      */
-    setAlarm(alarm: Alarm, old?: Alarm) {
+    setAlarm(alarm: Alarm, old?: Alarm | null) {
         return new Observable((observer) => {
             if (!this.projectData.alarms) {
                 this.projectData.alarms = [];
@@ -687,18 +719,21 @@ export class ProjectService {
             } else {
                 this.projectData.alarms.push(alarm);
             }
-            this.storage.setServerProjectData(ProjectDataCmdType.SetAlarm, alarm, this.projectData).subscribe(result => {
-                if (old?.name && old.name !== alarm.name) {
-                    this.removeAlarm(old).subscribe(result => {
+            this.storage.setServerProjectData(ProjectDataCmdType.SetAlarm, alarm, this.projectData).subscribe({
+                next: result => {
+                    if (old?.name && old.name !== alarm.name) {
+                        this.removeAlarm(old).subscribe(result => {
+                            observer.next(null);
+                        });
+                    } else {
                         observer.next(null);
-                    });
-                } else {
-                    observer.next(null);
+                    }
+                },
+                error: err => {
+                    console.error(err);
+                    this.notifySaveError(err);
+                    observer.error(err);
                 }
-            }, err => {
-                console.error(err);
-                this.notifySaveError(err);
-                observer.error(err);
             });
         });
     }
@@ -912,7 +947,7 @@ export class ProjectService {
      * get scripts
      */
     getScripts(): Script[] {
-        return (this.projectData) ? (this.projectData.scripts) ? this.projectData.scripts : [] : null;
+        return (this.projectData) ? (this.projectData.scripts) ? this.projectData.scripts : [] : [];
     }
 
     /**
@@ -978,7 +1013,7 @@ export class ProjectService {
      * get reports
      */
     getReports(): Report[] {
-        return (this.projectData) ? (this.projectData.reports) ? this.projectData.reports : [] : null;
+        return (this.projectData) ? (this.projectData.reports) ? this.projectData.reports : [] : [] as Report[];
     }
 
     /**
@@ -1113,7 +1148,7 @@ export class ProjectService {
      * get client access
      */
     getClientAccess(): ClientAccess {
-        return (this.projectData) ? (this.projectData.clientAccess) ? this.projectData.clientAccess : new ClientAccess() : null;
+        return (this.projectData) ? (this.projectData.clientAccess) ? this.projectData.clientAccess : new ClientAccess() : new ClientAccess();
     }
 
     /**
@@ -1366,7 +1401,7 @@ export class ProjectService {
         if (!this.appService.isClientApp) {
             this.projectData.server = server;
         } else {
-            delete this.projectData.server;
+            delete (this.projectData as Partial<ProjectData>).server;
         }
         let mainView = this.getNewView(ProjectService.MainViewName);
         this.projectData.hmi.views.push(mainView);
@@ -1391,16 +1426,16 @@ export class ProjectService {
         return this.storage.checkServer();
     }
 
-    getServer(): Device {
+    getServer(): Device | null {
         return (this.projectData) ? this.projectData.server : null;
     }
 
     getServerDevices(): Device[] {
-        return <Device[]>Object.values(this.getDevices()).filter((device: Device) => device.type !== DeviceType.internal);
+        return (Object.values(this.getDevices()) as Device[]).filter((device: Device) => device.type !== DeviceType.internal);
     }
 
     getDevices(): any {
-        let result = {};
+        let result: Record<string, Device> = {};
         if (this.projectData) {
             result = this.projectData.devices;
             if (this.projectData.server && !result[this.projectData.server?.id]) {
@@ -1420,15 +1455,16 @@ export class ProjectService {
 
     getDeviceFromId(id: string): any {
         let result;
-        Object.keys(this.projectData.devices).forEach(k => {
-            if (this.projectData.devices[k].id === id) {
-                result = this.projectData.devices[k];
+        const devices = this.projectData.devices as Record<string, Device>;
+        Object.keys(devices).forEach(k => {
+            if (devices[k].id === id) {
+                result = devices[k];
             }
         });
         return result;
     }
 
-    getDeviceFromTagId(tagId: string): Device {
+    getDeviceFromTagId(tagId: string): Device | undefined {
         let devices = <Device[]>Object.values(this.projectData.devices);
         for (let i = 0; i < devices.length; i++) {
             if (devices[i].tags[tagId]) {
@@ -1437,7 +1473,7 @@ export class ProjectService {
         }
     }
 
-    getTagFromId(tagId: string, withDeviceRef?: boolean): Tag | TagDevice {
+    getTagFromId(tagId: string, withDeviceRef?: boolean): Tag | TagDevice | null {
         let devices = <Device[]>Object.values(this.projectData.devices);
         for (let i = 0; i < devices.length; i++) {
             if (devices[i].tags[tagId]) {
@@ -1455,7 +1491,7 @@ export class ProjectService {
         return null;
     }
 
-    getTagIdFromName(tagName: string, deviceName?: string): string {
+    getTagIdFromName(tagName: string, deviceName?: string): string | null {
         let devices = <Device[]>Object.values(this.projectData.devices);
         for (let i = 0; i < devices.length; i++) {
             if (!deviceName || devices[i].name === deviceName) {
@@ -1472,8 +1508,8 @@ export class ProjectService {
      * Check to add or remove system Tags, example connection status to add in device FUXA server
      */
     checkSystemTags() {
-        let devices = Object.values(this.projectData.devices).filter((device: Device) => device.id !== FuxaServer.id);
-        let fuxaServer = <Device>this.projectData.devices[FuxaServer.id];
+        let devices = (<Device[]>Object.values(this.projectData.devices)).filter((device: Device) => device.id !== FuxaServer.id);
+        let fuxaServer = (<Record<string, Device>>this.projectData.devices)[FuxaServer.id];
         if (fuxaServer) {
             let changed = false;
             devices.forEach((device: Device) => {
@@ -1516,89 +1552,6 @@ export class ProjectService {
 
     }
 
-    private _deepEquals(x, y) {
-        if (JSON.stringify(x) === JSON.stringify(y)) {
-            return true; // if both x and y are null or undefined and exactly the same
-
-        } else {
-            try {
-                for (const p in x) {
-                    if (!x.hasOwnProperty(p)) {
-                        continue; // other properties were tested using x.constructor === y.constructor
-                    }
-                    if (!y.hasOwnProperty(p)) {
-                        return false; // allows to compare x[ p ] and y[ p ] when set to undefined
-                    }
-                    if (p === 'svgcontent') {
-                        // the xml have to be transform in json
-                        const parser = new DOMParser();  // initialize dom parser
-                        const aDOM = parser.parseFromString(x[p], 'text/xml');
-                        const bDOM = parser.parseFromString(y[p], 'text/xml');
-                        let a = this._xml2json(aDOM);
-                        let b = this._xml2json(bDOM);
-                        return this._deepEquals(a, b);
-                    }
-                    if (x[p] === y[p]) {
-                        continue; // if they have the same strict value or identity then they are equal
-                    }
-                    if (!this._deepEquals(x[p], y[p])) {
-                        return false;
-                    }
-                }
-                for (const p in y) {
-                    if (y.hasOwnProperty(p) && !x.hasOwnProperty(p)) {
-                        return false;
-                    }
-                }
-            } catch (ex) {
-                console.error(ex);
-                return false;
-            }
-            return true;
-        }
-    }
-
-    /**
-     * This function coverts a DOM Tree into JavaScript Object.
-     * @param srcDOM: DOM Tree to be converted.
-     */
-    private _xml2json(xml) {
-        // Create the return object
-        var obj = {};
-
-        if (xml.nodeType == 1) { // element
-            // do attributes
-            if (xml.attributes.length > 0) {
-                obj['@attributes'] = {};
-                for (var j = 0; j < xml.attributes.length; j++) {
-                    var attribute = xml.attributes.item(j);
-                    obj['@attributes'][attribute.nodeName] = attribute.nodeValue;
-                }
-            }
-        } else if (xml.nodeType == 3) { // text
-            obj = xml.nodeValue;
-        }
-
-        // do children
-        if (xml.hasChildNodes()) {
-            for (var i = 0; i < xml.childNodes.length; i++) {
-                var item = xml.childNodes.item(i);
-                var nodeName = item.nodeName;
-                if (typeof (obj[nodeName]) == 'undefined') {
-                    obj[nodeName] = this._xml2json(item);
-                } else {
-                    if (typeof (obj[nodeName].push) == 'undefined') {
-                        var old = obj[nodeName];
-                        obj[nodeName] = [];
-                        obj[nodeName].push(old);
-                    }
-                    obj[nodeName].push(this._xml2json(item));
-                }
-            }
-        }
-        return obj;
-    }
-
     private notifySuccessMessage(msgKey: string) {
         var msg = '';
         this.translateService.get(msgKey).subscribe((txt: string) => { msg = txt; });
@@ -1607,8 +1560,8 @@ export class ProjectService {
 }
 
 export class ServerSettings {
-    version: string;
-    secureEnabled: boolean;
+    version!: string;
+    secureEnabled!: boolean;
 }
 
 export enum SaveMode {

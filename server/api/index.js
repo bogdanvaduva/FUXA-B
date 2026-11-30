@@ -13,6 +13,7 @@ var prjApi = require('./projects');
 var authApi = require('./auth');
 var oidcApi = require('./auth/oidc');
 var projectStorageApi = require('./project-storage');
+var projectListApi = require('./project-list');
 var usersApi = require('./users');
 var apiKeysApi = require('./apikeys');
 var alarmsApi = require('./alarms');
@@ -76,6 +77,8 @@ function init(_server, _runtime) {
             apiApp.use(usersApi.app());
             projectStorageApi.init(runtime, authMiddleware, verifyGroups);
             apiApp.use(projectStorageApi.app());
+            projectListApi.init(runtime, authMiddleware);
+            apiApp.use(projectListApi.app());
             alarmsApi.init(runtime, authMiddleware, verifyGroups);
             apiApp.use(alarmsApi.app());
             authApi.init(runtime, authJwt.secretCode, authJwt.tokenExpiresIn, runtime.settings.enableRefreshCookieAuth, runtime.settings.refreshTokenExpiresIn);

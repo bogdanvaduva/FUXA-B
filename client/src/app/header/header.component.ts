@@ -16,6 +16,8 @@ import { HelpData, DEVICE_READONLY } from '../_models/hmi';
 import { TutorialComponent } from '../help/tutorial/tutorial.component';
 import { TranslateService } from '@ngx-translate/core';
 import { EditNameComponent } from '../gui-helpers/edit-name/edit-name.component';
+import { ProjectsDialogComponent, ProjectsDialogData } from '../gui-helpers/projects-dialog/projects-dialog.component';
+import { ToastrService } from 'ngx-toastr';
 
 const editorModeRouteKey = ['/editor', '/device', '/messages', '/language', '/users', '/userRoles', '/notifications', '/scripts', '/recipes', '/reports', '/materials', '/logs', '/events', '/mapsLocations', '/arMarkers', '/flows', '/apikeys', '/plugins'];
 const saveFromEditorRouteKey = ['/device', '/messages', '/language', '/users', '/userRoles', '/notifications', '/scripts', '/reports', '/materials', '/logs', '/events', '/mapsLocations', '/arMarkers', '/flows', '/apikeys', '/plugins'];
@@ -28,20 +30,21 @@ const saveFromEditorRouteKey = ['/device', '/messages', '/language', '/users', '
 export class HeaderComponent implements AfterViewInit, OnDestroy {
 
     @ViewChild('sidenav', {static: false})sidenav: any;
-    @ViewChild('tutorial', {static: false}) tutorial: TutorialComponent;
+    @ViewChild('tutorial', {static: false}) tutorial!: TutorialComponent;
     @ViewChild('fileImportInput', {static: false}) fileImportInput: any;
 
     darkTheme = true;
     editorMode = false;
     saveFromEditor = false;
-    private subscriptionShowHelp: Subscription;
-    private subscriptionLoad: Subscription;
+    private subscriptionShowHelp!: Subscription;
+    private subscriptionLoad!: Subscription;
 
     constructor(private router: Router,
                 public dialog: MatDialog,
                 private translateService: TranslateService,
                 private themeService: ThemeService,
-                private projectService: ProjectService
+                private projectService: ProjectService,
+                private toastr: ToastrService
     ) {
         this.router.events.pipe(
             filter(val => val instanceof NavigationEnd),
@@ -69,14 +72,14 @@ export class HeaderComponent implements AfterViewInit, OnDestroy {
         //         this.editorMode = false;
         //     }
         // });
-        this.themeService.setTheme(this.projectService.getLayoutTheme());
+        this.themeService.setTheme(this.projectService.getLayoutTheme() ?? undefined);
     }
 
     ngAfterViewInit() {
         this.subscriptionLoad = this.projectService.onLoadHmi.subscribe(load => {
             let theme = this.projectService.getLayoutTheme();
             this.darkTheme = (theme !== ThemeService.ThemeType.Default);
-            this.themeService.setTheme(this.projectService.getLayoutTheme());
+            this.themeService.setTheme(this.projectService.getLayoutTheme() ?? undefined);
         }, error => {
             console.error('Error loadHMI');
         });
@@ -94,11 +97,11 @@ export class HeaderComponent implements AfterViewInit, OnDestroy {
         }
       }
 
-    public onClick(targetElement) {
+    public onClick() {
         this.sidenav.close();
     }
 
-    onShowHelp(page) {
+    onShowHelp(page: string) {
         let data = new HelpData();
         data.page = page;
         data.tag = 'device';
@@ -181,20 +184,27 @@ export class HeaderComponent implements AfterViewInit, OnDestroy {
      * open Project event file loaded
      * @param event file resource
      */
-    onFileChangeListener(event) {
-        let input = event.target;
+    onFileChangeListener(event: Event) {
+        let input = event.target as HTMLInputElement;
+        let file = input.files?.[0];
+        if (!file) {
+            return;
+        }
         let reader = new FileReader();
         reader.onload = (data) => {
-            let prj = JSON.parse(reader.result.toString());
+            if (typeof reader.result !== 'string') {
+                return;
+            }
+            let prj = JSON.parse(reader.result);
             this.projectService.setProject(prj, true);
         };
 
         reader.onerror = function() {
-            let msg = 'Unable to read ' + input.files[0];
-            // this.translateService.get('msg.project-load-error', {value: input.files[0]}).subscribe((txt: string) => { msg = txt });
+            let msg = 'Unable to read ' + file;
+            // this.translateService.get('msg.project-load-error', {value: file}).subscribe((txt: string) => { msg = txt });
             alert(msg);
         };
-        reader.readAsText(input.files[0]);
+        reader.readAsText(file);
         this.fileImportInput.nativeElement.value = null;
     }
 
@@ -226,6 +236,37 @@ export class HeaderComponent implements AfterViewInit, OnDestroy {
         dialogRef.afterClosed().subscribe(result => {
             if (result && result.name !== this.projectService.getProjectName()) {
                 this.projectService.setProjectName(result.name.replace(/ /g,''));
+            }
+        });
+    }
+
+    /**
+     * open the Projects dialog (list, open, create multi-projects)
+     */
+    onProjects() {
+        this.projectService.getProjects().subscribe({
+            next: (result: any) => {
+                const data: ProjectsDialogData = {
+                    projects: (result.projects || []).map((p: any) => ({ name: p.name, active: !!p.active })),
+                    active: result.active || ''
+                };
+                const dialogRef = this.dialog.open(ProjectsDialogComponent, {
+                    position: { top: '60px' },
+                    data: data,
+                    width: '480px'
+                });
+                dialogRef.afterClosed().subscribe((result: any) => {
+                    // projectService.createProject/openProject already call reload()
+                    if (result && result.action) {
+                        console.log('projects dialog:', result.action, result.name);
+                    }
+                });
+            },
+            error: err => {
+                console.error('projects list error', err);
+                let msg = '';
+                this.translateService.get('msg.projects-load-error').subscribe((txt: string) => { msg = txt; });
+                this.toastr.error(msg || String(err));
             }
         });
     }

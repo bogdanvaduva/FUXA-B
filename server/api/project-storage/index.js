@@ -48,7 +48,12 @@ function storageFromRequest(body) {
         postgres.maxPoolSize = Number(postgres.maxPoolSize);
     }
     postgres.ssl = !!(requested.ssl !== undefined ? requested.ssl : postgres.ssl);
-    return { type: type, postgres: postgres };
+    const storage = { type: type, postgres: postgres };
+    // the project in use stays the same (SQLite project.<name>.fuxap.db <-> PostgreSQL schema fuxa_<name>)
+    if (runtime.settings.storage && runtime.settings.storage.project) {
+        storage.project = runtime.settings.storage.project;
+    }
+    return storage;
 }
 
 function publicStorage(storage) {
@@ -59,7 +64,7 @@ function publicStorage(storage) {
         // Repeater reader login (settings only): the user name without password
         postgres.reader = { user: postgres.reader.user, passwordSet: !!postgres.reader.password };
     }
-    return { type: (storage && storage.type) || 'sqlite', postgres: Object.assign(postgres, { passwordSet: passwordSet }) };
+    return { type: (storage && storage.type) || 'sqlite', project: (storage && storage.project) || '', postgres: Object.assign(postgres, { passwordSet: passwordSet }) };
 }
 
 /**
@@ -76,6 +81,35 @@ function persistStorage(storage) {
     }
     mysettings.storage = storage;
     fs.writeFileSync(file, JSON.stringify(mysettings, null, 4));
+}
+
+/**
+ * Switch the project storage to the storage block (another storage type or another project), save it in
+ * mysettings.json and reload the project. One switch at a time (also with /api/projects).
+ * Reject with { status, error, message }
+ * @param {*} storage the new settings.storage
+ * @param {*} options of prjstorage.switchTo ({ use } | { empty, title })
+ */
+async function runSwitch(storage, options) {
+    if (switching) {
+        throw { status: 409, error: 'switch_in_progress', message: 'A storage switch is already running' };
+    }
+    switching = true;
+    try {
+        const newSettings = Object.assign({}, runtime.settings, { storage: storage });
+        const result = await prjstorage.switchTo(newSettings, options);
+        runtime.settings.storage = storage;
+        persistStorage(storage);
+        await runtime.restart(true);
+        return result;
+    } catch (err) {
+        if (err && err.status) {
+            throw err;
+        }
+        throw { status: 400, error: 'switch_failed', message: err && err.message ? err.message : String(err) };
+    } finally {
+        switching = false;
+    }
 }
 
 function checkAdmin(req, res, name) {
@@ -99,6 +133,9 @@ module.exports = {
         checkGroupsFnc = _checkGroupsFnc;
     },
     persistStorage: persistStorage,
+    runSwitch: runSwitch,
+    checkAdmin: (req, res, name) => checkAdmin(req, res, name),
+    isSwitching: () => switching,
     app: function () {
         var storageApp = express();
         storageApp.use(function (req, res, next) {
@@ -177,24 +214,15 @@ module.exports = {
             if (!checkAdmin(req, res, 'post project-storage/switch')) {
                 return;
             }
-            if (switching) {
-                return res.status(409).json({ error: 'switch_in_progress', message: 'A storage switch is already running' });
-            }
-            switching = true;
             try {
                 const storage = storageFromRequest(req.body);
-                const newSettings = Object.assign({}, runtime.settings, { storage: storage });
-                const result = await prjstorage.switchTo(newSettings, { use: req.body && req.body.mode === 'use' });
-                runtime.settings.storage = storage;
-                persistStorage(storage);
+                const result = await runSwitch(storage, { use: req.body && req.body.mode === 'use' });
                 runtime.logger.info(`api project-storage/switch: ${result.from.type} -> ${result.to.type} by ${req.userId || 'unknown'}`, true);
-                await runtime.restart(true);
                 res.json({ ok: true, from: result.from, to: result.to, rows: result.rows, backup: result.backup, used: result.used });
             } catch (err) {
-                runtime.logger.error(`api project-storage/switch failed: ${err.message}`);
-                res.status(400).json({ error: 'switch_failed', message: err.message });
-            } finally {
-                switching = false;
+                const message = err && err.message ? err.message : String(err);
+                runtime.logger.error(`api project-storage/switch failed: ${message}`);
+                res.status(err && err.status || 400).json({ error: err && err.error || 'switch_failed', message: message });
             }
         });
 

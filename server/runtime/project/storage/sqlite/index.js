@@ -1,5 +1,6 @@
 /**
  *  Project storage backend: SQLite (default), file <workDir>/project.fuxap.db
+ *  (other projects: <workDir>/project.<name>.fuxap.db, settings.storage.project)
  *  Table: 'general', 'views', 'devices', 'chart', 'texts', 'alarms', 'recipes', 'notifications', 'scripts', 'reports', 'locations', 'arMarkers'
  *  Contract: ../interface.md
  */
@@ -10,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 var sqlite3 = require('sqlite3').verbose();
 const { TableType } = require('../tables');
+const projectName = require('../project-name');
 
 var settings        // Application settings
 var logger;         // Application logger
@@ -64,7 +66,7 @@ function init(_settings, _log) {
  */
 function _bind() {
     return new Promise(function (resolve, reject) {
-        var dbfile = path.join(settings.workDir, 'project.fuxap.db');
+        var dbfile = _dbFile(settings);
         var dbfileExist = fs.existsSync(dbfile);
         db_prj = new sqlite3.Database(dbfile, function (err) {
             if (err) {
@@ -253,7 +255,7 @@ async function exportTables() {
 
 /**
  * Replace all the tables (including devicesSecurity) with the exported data, in one transaction
- * If the tables are not empty and options.backup, first copy the database to project.fuxap.backup-<time>.db
+ * If the tables are not empty and options.backup, first copy the database to project[.<name>].fuxap.backup-<time>.db
  * Resolve { backup: file | null, rows: count }
  * @param {*} data exportTables() of a backend
  * @param {*} options { backup: true }
@@ -265,7 +267,7 @@ async function importTables(data, options = {}) {
     }
     let backup = null;
     if (existing && options.backup) {
-        backup = path.join(settings.workDir, `project.fuxap.backup-${_timestamp()}.db`);
+        backup = _dbFile(settings).replace(/\.db$/, `.backup-${_timestamp()}.db`);
         await _run('VACUUM INTO ?', [backup]);
     }
     let rows = 0;
@@ -296,7 +298,65 @@ function _timestamp() {
  * Description of the store (for the logs and the storage marker)
  */
 function describe(_settings) {
-    return { type: 'sqlite', file: path.join((_settings || settings).workDir, 'project.fuxap.db') };
+    return { type: 'sqlite', file: _dbFile(_settings || settings) };
+}
+
+function _dbFile(_settings) {
+    const s = _settings || settings;
+    const storage = s && s.storage || {};
+    if (storage.sqlite && storage.sqlite.file) {
+        const file = storage.sqlite.file;
+        return path.isAbsolute(file) ? file : path.join(s.workDir, file);
+    }
+    return path.join(s.workDir, projectName.sqliteFileName(projectName.getProjectName(s)));
+}
+
+/**
+ * Read the display title (general.projectName) from a SQLite project file.
+ * Resolves null when the file cannot be opened or has no projectName.
+ * @param {string} dbFile path to the SQLite project file
+ */
+async function _readProjectTitle(dbFile) {
+    return new Promise((resolve, reject) => {
+        const db = new sqlite3.Database(dbFile, sqlite3.OPEN_READONLY, err => {
+            if (err) { reject(err); return; }
+            db.get("SELECT value FROM general WHERE name = ?", ['projectName'], (err, row) => {
+                db.close();
+                if (err) { reject(err); return; }
+                if (!row) { resolve(null); return; }
+                try {
+                    const val = JSON.parse(row.value);
+                    resolve(typeof val === 'string' && val ? val : null);
+                } catch (_) { resolve(null); }
+            });
+        });
+    });
+}
+
+/**
+ * Projects of this storage: [{ name, store, title? }], '' is the default project (project.fuxap.db, always listed)
+ * title is read from each store's general.projectName when available
+ * @param {*} _settings application settings (workDir)
+ */
+async function listProjects(_settings) {
+    const s = _settings || settings;
+    const workDir = s.workDir;
+    const projects = [{ name: '', store: path.join(workDir, projectName.sqliteFileName('')) }];
+    const files = fs.existsSync(workDir) ? fs.readdirSync(workDir) : [];
+    files.sort().forEach(file => {
+        const match = projectName.SQLITE_FILE_REGEX.exec(file);
+        if (match && match[1] !== projectName.DEFAULT_PROJECT) {
+            projects.push({ name: match[1], store: path.join(workDir, file) });
+        }
+    });
+    // Try to read the display title from each project store
+    for (const prj of projects) {
+        try {
+            const title = await _readProjectTitle(prj.store);
+            if (title) prj.title = title;
+        } catch (_) { /* fall back to name */ }
+    }
+    return projects;
 }
 
 module.exports = {
@@ -312,4 +372,5 @@ module.exports = {
     exportTables: exportTables,
     importTables: importTables,
     describe: describe,
+    listProjects: listProjects,
 };

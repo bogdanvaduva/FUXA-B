@@ -1,6 +1,6 @@
 
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { map, Observable, of, switchMap } from 'rxjs';
 
 import { EndPointApi } from '../../_helpers/endpointapi';
@@ -19,7 +19,7 @@ import { ApiKey } from '../../_models/apikey';
 export class ResWebApiService implements ResourceStorageService {
 
     public endPointConfig = EndPointApi.getURL();
-    public onRefreshProject: () => boolean;
+    public onRefreshProject!: () => boolean;
 
     constructor(
         private http: HttpClient,
@@ -78,8 +78,8 @@ export class ResWebApiService implements ResourceStorageService {
 
     getAlarmsValues(alarmFilter?: AlarmsFilter): Observable<AlarmBaseType[]> {
         let header = new HttpHeaders({ 'Content-Type': 'application/json' });
-        let params = alarmFilter ? { filter: JSON.stringify(alarmFilter) } : null;
-        return this.http.get<any>(this.endPointConfig + '/api/alarms', { headers: header, params });
+        let params = alarmFilter ? new HttpParams().set('filter', JSON.stringify(alarmFilter)) : new HttpParams();
+        return this.http.get<AlarmBaseType[]>(this.endPointConfig + '/api/alarms', { headers: header, params });
     }
 
     getAlarmsHistory(query: AlarmQuery): Observable<AlarmBaseType[]> {
@@ -122,6 +122,23 @@ export class ResWebApiService implements ResourceStorageService {
         return this.http.get<any>(this.endPointConfig + '/api/settings');
     }
 
+    //#region Multi-project support
+    getProjects(): Observable<any> {
+        let header = new HttpHeaders({ 'Content-Type': 'application/json' });
+        return this.http.get<any>(this.endPointConfig + '/api/projects', { headers: header });
+    }
+
+    createProject(name: string, title: string, mode: string): Observable<any> {
+        let header = new HttpHeaders({ 'Content-Type': 'application/json' });
+        return this.http.post<any>(this.endPointConfig + '/api/projects', { name, title, mode }, { headers: header });
+    }
+
+    openProject(name: string): Observable<any> {
+        let header = new HttpHeaders({ 'Content-Type': 'application/json' });
+        return this.http.post<any>(this.endPointConfig + `/api/projects/${encodeURIComponent(name)}/open`, {}, { headers: header });
+    }
+    //#endregion
+
     getAppId() {
         return ResourceStorageService.prjresource;
     }
@@ -151,7 +168,10 @@ export class ResWebApiService implements ResourceStorageService {
 
     getTagsValues(tagsIds: string[], sourceScriptName?: string): Observable<any> {
         let header = new HttpHeaders({ 'Content-Type': 'application/json' });
-        let params = { ids: JSON.stringify(tagsIds), sourceScriptName: sourceScriptName };
+        let params = {
+            ids: JSON.stringify(tagsIds),
+            ...(sourceScriptName !== undefined ? { sourceScriptName } : {})
+        };
         return this.http.get<any>(this.endPointConfig + '/api/getTagValue', { headers: header, params });
     }
 
@@ -237,7 +257,7 @@ export class ResWebApiService implements ResourceStorageService {
                 let header = new HttpHeaders({ 'Content-Type': 'application/json' });
                 let params = report;
                 this.http.post<void>(this.endPointConfig + '/api/reportBuild', { headers: header, params: params }).subscribe(result => {
-                    observer.next(null);
+                    observer.next(undefined);
                     var msg = '';
                     this.translateService.get('msg.report-build-forced').subscribe((txt: string) => { msg = txt; });
                     this.toastr.success(msg);

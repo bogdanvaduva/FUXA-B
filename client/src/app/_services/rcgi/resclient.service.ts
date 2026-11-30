@@ -17,10 +17,10 @@ export class ResClientService implements ResourceStorageService {
 
     endPointConfig = '';
     bridge: any = null;
-    id: string = null;
+    id: string = '';
     get isReady() { return (this.bridge) ? true : false; }
 
-    public onRefreshProject: () => boolean;
+    public onRefreshProject!: () => boolean;
 
     constructor(private http: HttpClient) {
     }
@@ -80,7 +80,7 @@ export class ResClientService implements ResourceStorageService {
         });
     }
 
-    setServerProject(prj: ProjectData) {
+    setServerProject(prj: ProjectData): Observable<any> {
         return new Observable((observer) => {
             if (!prj) {
                 observer.next(null);
@@ -98,7 +98,7 @@ export class ResClientService implements ResourceStorageService {
         });
     }
 
-    setServerProjectData(cmd: ProjectDataCmdType, data: any, prj: ProjectData) {
+    setServerProjectData(cmd: ProjectDataCmdType, data: any, prj: ProjectData): Observable<any> {
         return new Observable((observer) => {
             if (!prj) {
                 observer.next(null);
@@ -171,6 +171,26 @@ export class ResClientService implements ResourceStorageService {
             observer.next(null);
         });
     }
+
+    //#region Multi-project support (client: not supported)
+    getProjects(): Observable<any> {
+        return new Observable((observer) => {
+            observer.error('Not supported!');
+        });
+    }
+
+    createProject(name: string, title: string, mode: string): Observable<any> {
+        return new Observable((observer) => {
+            observer.error('Not supported!');
+        });
+    }
+
+    openProject(name: string): Observable<any> {
+        return new Observable((observer) => {
+            observer.error('Not supported!');
+        });
+    }
+    //#endregion
 
     getAppId() {
         return ResourceStorageService.prjresource;

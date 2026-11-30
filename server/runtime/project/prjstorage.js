@@ -6,6 +6,10 @@
  *  Switch between SQLite and PostgreSQL: the project is copied to the new storage (its previous content is
  *  backed up), live with switchTo() or at start when settings.storage.type differs from the storage of the
  *  last run (marker file <workDir>/prjstorage.json, the storage that holds the current project).
+ *
+ *  Several projects: settings.storage.project selects the store of the project in use (SQLite
+ *  <workDir>/project.<name>.fuxap.db, PostgreSQL schema fuxa_<name>; empty = the default project).
+ *  switchTo() also opens another project of the same storage type (see storage/project-name.js).
  */
 
 'use strict';
@@ -14,8 +18,10 @@ const fs = require('fs');
 const path = require('path');
 const storage = require('./storage');
 const { TableType } = require('./storage/tables');
+const projectName = require('./storage/project-name');
 
 const MARKER_FILE = 'prjstorage.json';
+const PROJECT_TITLE = 'name';    // general row with the title of the project (ProjectData.name)
 
 var backend = storage.getStorage();     // sqlite until init selects the configured backend
 var currentSettings;
@@ -39,7 +45,7 @@ function _readMarker(settings) {
 function _writeMarker(settings, _backend) {
     _listen();
     try {
-        const marker = Object.assign(_backend.describe(settings), { updated: new Date().toISOString() });
+        const marker = Object.assign(_backend.describe(settings), { project: projectName.getProjectName(settings) || projectName.DEFAULT_PROJECT, updated: new Date().toISOString() });
         fs.writeFileSync(_markerFile(settings), JSON.stringify(marker, null, 2));
     } catch (err) {
         logger && logger.warn(`prjstorage.marker write failed: ${err.message}`);
@@ -53,7 +59,8 @@ function _sameStore(a, b) {
     if (a.type === 'postgres') {
         return a.host === b.host && Number(a.port) === Number(b.port) && a.database === b.database && (a.schema || '') === (b.schema || '');
     }
-    return true;
+    // SQLite: the project file (markers of older versions without file are the default project)
+    return path.basename(a.file || projectName.sqliteFileName('')) === path.basename(b.file || projectName.sqliteFileName(''));
 }
 
 /**
@@ -95,7 +102,8 @@ function _describeText(description) {
  */
 function _previousSettings(settings, marker) {
     if (marker.type === 'sqlite') {
-        return Object.assign({}, settings, { storage: { type: 'sqlite' } });
+        const match = projectName.SQLITE_FILE_REGEX.exec(path.basename(marker.file || ''));
+        return Object.assign({}, settings, { storage: { type: 'sqlite', project: match ? match[1] : '' } });
     }
     const candidate = Object.assign({}, settings, { storage: Object.assign({}, settings.storage, { type: 'postgres' }) });
     try {
@@ -219,22 +227,42 @@ async function _copyLegacySqlite(_settings) {
  * Switch the live project storage: copy the current project to the storage of _settings
  * (its content backed up first), then use it. On error the current storage is kept.
  * The caller persists the settings and reloads the project.
+ * The storage of _settings can be of the same type with another project (settings.storage.project).
  * With options.use: no copy, use the project already in the storage of _settings (refused if it has none),
  * the current project stays where it is
+ * With options.empty: no copy, new project in the storage of _settings (refused if it has one), with
+ * the default content and general.projectName = options.title
  * Resolve { from, to, rows, backup, used }
  * @param {*} _settings application settings with the new storage block
- * @param {*} options { use: true }
+ * @param {*} options { use: true } | { empty: true, title }
  */
 async function switchTo(_settings, options = {}) {
     const target = storage.getStorage(_settings);
-    if (target === backend) {
-        throw new Error('the project already uses this storage type, switch between sqlite and postgres');
-    }
     const from = backend.describe(currentSettings);
     const to = target.describe(_settings);
+    if (target === backend && _sameStore(from, to)) {
+        throw new Error('the project already uses this storage type and project, switch between sqlite and postgres or to another project');
+    }
+    // same backend (one connection): read the current project before closing it, reopen it on error
+    const sameBackend = target === backend;
+    const data = (options.use || options.empty) ? null : await backend.exportTables();
+    const reopen = async () => {
+        if (sameBackend) {
+            try { target.close(); } catch (_) {}
+            await backend.init(currentSettings, logger);
+        } else {
+            try { target.close(); } catch (_) {}
+        }
+    };
+    if (sameBackend) {
+        backend.close();
+    }
     try {
         await target.init(_settings, logger);
     } catch (err) {
+        if (sameBackend) {
+            await backend.init(currentSettings, logger);
+        }
         throw new Error(`cannot open ${_describeText(to)}: ${err && err.message ? err.message : 'init failed'}`);
     }
     let result;
@@ -245,22 +273,44 @@ async function switchTo(_settings, options = {}) {
                 throw new Error(`there is no project in ${_describeText(to)}, use 'Switch and copy project'`);
             }
             result = { rows: rows, backup: null };
+        } else if (options.empty) {
+            if (_countRows(await target.exportTables())) {
+                throw new Error(`there is already a project in ${_describeText(to)}`);
+            }
+            await target.setDefault();
+            if (options.title) {
+                await target.setSection({ table: TableType.GENERAL, name: PROJECT_TITLE, value: String(options.title) });
+            }
+            result = { rows: 0, backup: null };
         } else {
-            result = await _copy(backend, target);
+            const imported = await target.importTables(data, { backup: true });
+            result = { rows: _countRows(data), backup: imported.backup };
         }
     } catch (err) {
-        try { target.close(); } catch (_) {}
-        throw options.use ? err : new Error(`copy of the project to ${_describeText(to)} failed: ${err.message}`);
+        await reopen();
+        throw (options.use || options.empty) ? err : new Error(`copy of the project to ${_describeText(to)} failed: ${err && err.message ? err.message : err}`);
     }
     const previous = backend;
     backend = target;
     currentSettings = _settings;
-    previous.close();
+    if (!sameBackend) {
+        previous.close();
+    }
     _writeMarker(_settings, backend);
     logger.info(`prjstorage: project storage switched from ${_describeText(from)} to ${_describeText(to)}: ` +
-        (options.use ? `project in the storage used (${result.rows} rows), the previous project stays in ${_describeText(from)}` : `${result.rows} rows`) +
+        (options.use ? `project in the storage used (${result.rows} rows), the previous project stays in ${_describeText(from)}`
+            : options.empty ? 'new empty project' : `${result.rows} rows`) +
         (result.backup ? `, previous content saved in ${result.backup}` : ''), true);
     return { from: from, to: to, rows: result.rows, backup: result.backup, used: !!options.use };
+}
+
+/**
+ * Projects of the storage type in use: [{ name, store, active }], name '' is the default project
+ */
+async function listProjects() {
+    const active = projectName.getProjectName(currentSettings);
+    const projects = backend.listProjects ? await backend.listProjects(currentSettings) : [{ name: '', store: '' }];
+    return projects.map(prj => Object.assign({}, prj, { active: prj.name === active }));
 }
 
 /**
@@ -280,7 +330,7 @@ async function testConnection(_settings) {
  * Description (without password) of the storage in use
  */
 function getCurrent() {
-    return currentSettings ? backend.describe(currentSettings) : null;
+    return currentSettings ? Object.assign(backend.describe(currentSettings), { project: projectName.getProjectName(currentSettings) }) : null;
 }
 
 module.exports = {
@@ -293,6 +343,8 @@ module.exports = {
     deleteSection: (section) => backend.deleteSection(section),
     setDefault: () => backend.setDefault(),
     switchTo: switchTo,
+    listProjects: listProjects,
+    PROJECT_TITLE: PROJECT_TITLE,
     testConnection: testConnection,
     getCurrent: getCurrent,
     onExternalChange: onExternalChange,

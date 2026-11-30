@@ -7,6 +7,7 @@
 
 const SqliteStorage = require('./sqlite');
 const PostgresStorage = require('./postgres');
+const { getProjectName, isValidProjectName, DEFAULT_PROJECT } = require('./project-name');
 
 const StorageTypeEnum = {
     sqlite: 'sqlite',
@@ -40,5 +41,8 @@ module.exports = {
     getStorage: getStorage,
     getBackends: getBackends,
     getStorageType: getStorageType,
+    getProjectName: getProjectName,
+    isValidProjectName: isValidProjectName,
+    DEFAULT_PROJECT: DEFAULT_PROJECT,
     StorageTypeEnum: StorageTypeEnum,
 };

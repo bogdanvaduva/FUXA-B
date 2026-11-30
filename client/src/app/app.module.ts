@@ -82,6 +82,7 @@ import { ConfirmDialogComponent } from './gui-helpers/confirm-dialog/confirm-dia
 import { SelOptionsComponent } from './gui-helpers/sel-options/sel-options.component';
 import { NgxSwitchComponent } from './gui-helpers/ngx-switch/ngx-switch.component';
 import { EditNameComponent } from './gui-helpers/edit-name/edit-name.component';
+import { ProjectsDialogComponent } from './gui-helpers/projects-dialog/projects-dialog.component';
 import { DaterangeDialogComponent } from './gui-helpers/daterange-dialog/daterange-dialog.component';
 import { BitmaskComponent } from './gui-helpers/bitmask/bitmask.component';
 import { RangeNumberComponent } from './gui-helpers/range-number/range-number.component';
@@ -309,6 +310,7 @@ export const myCustomTooltipDefaults: MatTooltipDefaultOptions = {
         ViewPropertyComponent,
         DialogLinkProperty,
         EditNameComponent,
+        ProjectsDialogComponent,
         EditPlaceholderComponent,
         ConfirmDialogComponent,
         DialogInfo,

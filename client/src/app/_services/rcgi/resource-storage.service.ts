@@ -25,9 +25,9 @@ export abstract class ResourceStorageService {
 
     public abstract getStorageView(id: string): Observable<View>;
 
-    public abstract setServerProject(prj: ProjectData);
+    public abstract setServerProject(prj: ProjectData): Observable<any>;
 
-    public abstract setServerProjectData(cmd: ProjectDataCmdType, data: any, prj: ProjectData);
+    public abstract setServerProjectData(cmd: ProjectDataCmdType, data: any, prj: ProjectData): Observable<any>;
 
     public abstract uploadFile(file: any, destination?: string): Observable<UploadFile>;
 
@@ -44,6 +44,15 @@ export abstract class ResourceStorageService {
     public abstract checkServer(): Observable<any>;
 
     public abstract getAppId(): string;
+
+    /** Multi-project support: list projects of the current storage */
+    public abstract getProjects(): Observable<any>;
+
+    /** Multi-project support: create a new project ({ name, title, mode: 'empty' | 'copy' }) */
+    public abstract createProject(name: string, title: string, mode: string): Observable<any>;
+
+    /** Multi-project support: open an existing project by name */
+    public abstract openProject(name: string): Observable<any>;
 
     public abstract getDaqValues(query: DaqQuery): Observable<any>;
 
@@ -86,9 +95,9 @@ export abstract class ResourceStorageService {
     public static defileProject(source: ProjectData): ProjectData {
         if (!source) {return source;}
         let destination = JSON.parse(JSON.stringify(source));
-        let devices = {};
+        let devices: Record<string, Device> = {};
         for (let i = 0; i < destination.devices.length; i++) {
-            let tags = {};
+            let tags: any = {};
             for (let x = 0; x < destination.devices[i].tags.length; x++) {
                 tags[destination.devices[i].tags[x].id] = destination.devices[i].tags[x];
             }

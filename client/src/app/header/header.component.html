@@ -10,6 +10,8 @@
         <mat-divider class="menu-separator"></mat-divider>
         <button mat-menu-item (click)="onOpenProject();$event.stopPropagation()">{{'header.open-project' | translate}}</button>
         <mat-divider class="menu-separator"></mat-divider>
+        <button mat-menu-item (click)="onProjects();$event.stopPropagation()">{{'header.projects' | translate}}</button>
+        <mat-divider class="menu-separator"></mat-divider>
         <button mat-menu-item (click)="onRenameProject()">{{'header.rename-project' | translate}}</button>
         <input type="file" #fileImportInput style="display: none" id="projectFileUpload" (change)="onFileChangeListener($event)" accept=".json" />
     </mat-menu>

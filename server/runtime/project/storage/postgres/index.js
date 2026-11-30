@@ -11,6 +11,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { Pool, Client } = require('pg');
 const { TableType, ClearableTables } = require('../tables');
+const projectName = require('../project-name');
 
 const SCHEMA_FILE = path.join(__dirname, 'schema.sql');
 
@@ -59,7 +60,8 @@ function _ensureValidTable(table) {
  */
 function getConnectionOptions(_settings) {
     const cfg = (_settings && _settings.storage && _settings.storage.postgres) || {};
-    const schema = cfg.schema || '';
+    // settings.storage.project: schema fuxa_<name>, default project: settings.storage.postgres.schema
+    const schema = projectName.postgresSchemaName(projectName.getProjectName(_settings), cfg.schema);
     if (schema && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(schema)) {
         throw new Error(`settings.storage.postgres.schema '${schema}' not valid (letters, digits and _ only)`);
     }
@@ -368,6 +370,60 @@ function describe(_settings) {
 }
 
 /**
+ * Projects of this storage: [{ name, store }], '' is the default project (settings.storage.postgres.schema, always listed)
+ * the other projects are the schemas fuxa_<name> with the project tables
+ * With the backend not connected to this database, a connection of its own
+ * @param {*} _settings application settings (storage.postgres)
+ */
+async function _readPostgresProjectTitle(executor, schema) {
+    try {
+        const result = await executor.query(`SELECT value FROM "${schema}".general WHERE name = $1`, ['projectName']);
+        const row = result.rows[0];
+        if (!row) return null;
+        const val = JSON.parse(row.value);
+        return typeof val === 'string' && val ? val : null;
+    } catch (_) { return null; }
+}
+
+async function listProjects(_settings) {
+    const cfg = (_settings && _settings.storage && _settings.storage.postgres) || {};
+    const defaultSettings = Object.assign({}, _settings, { storage: Object.assign({}, _settings.storage, { project: '' }) });
+    const connection = getConnectionOptions(defaultSettings);
+    const current = pool ? getConnectionOptions(settings).options : null;
+    const own = !current || current.host !== connection.options.host || current.port !== connection.options.port
+        || current.database !== connection.options.database;
+    const queryPool = own ? new Pool(Object.assign({}, connection.options, { max: 1 })) : pool;
+    if (own) {
+        queryPool.on('error', () => {});
+    }
+    const where = `${connection.options.user}@${connection.options.host}:${connection.options.port}/${connection.options.database}`;
+    try {
+        const result = await queryPool.query(`SELECT table_schema AS schema FROM information_schema.tables
+            WHERE table_name = $1 AND table_schema LIKE 'fuxa\\_%' ORDER BY table_schema`, [TableType.GENERAL]);
+        const projects = [{ name: '', store: `${where}${connection.schema ? ' schema ' + connection.schema : ''}` }];
+        const defaultSchema = connection.schema || '';
+        if (defaultSchema) {
+            const title = await _readPostgresProjectTitle(queryPool, defaultSchema);
+            if (title) projects[0].title = title;
+        }
+        for (const row of result.rows) {
+            const name = row.schema.slice('fuxa_'.length);
+            if (row.schema !== (cfg.schema || '') && projectName.isValidProjectName(name) && name !== projectName.DEFAULT_PROJECT) {
+                const prj = { name: name, store: `${where} schema ${row.schema}` };
+                const title = await _readPostgresProjectTitle(queryPool, row.schema);
+                if (title) prj.title = title;
+                projects.push(prj);
+            }
+        }
+        return projects;
+    } finally {
+        if (own) {
+            await queryPool.end().catch(() => {});
+        }
+    }
+}
+
+/**
  * Check a connection (settings.storage.postgres) without changing the backend: SELECT 1
  */
 async function testConnection(_settings) {
@@ -598,6 +654,7 @@ module.exports = {
     importTables: importTables,
     describe: describe,
     testConnection: testConnection,
+    listProjects: listProjects,
     queryAsReader: queryAsReader,
     listen: listen,
     INSTANCE_ID: INSTANCE_ID,

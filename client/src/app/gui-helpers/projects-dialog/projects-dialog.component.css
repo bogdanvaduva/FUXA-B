@@ -1,0 +1,70 @@
+.projects-list {
+    margin: 16px 0;
+    max-height: 300px;
+    overflow-y: auto;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background: #aaaaaa;
+}
+
+.project-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid #eee;
+    cursor: pointer;
+}
+
+.project-row:last-child {
+    border-bottom: none;
+}
+
+.project-row.active-row {
+    background: #afafaf;
+    font-weight: 600;
+}
+
+.project-name {
+    flex: 1;
+}
+
+.active-badge {
+    font-size: 11px;
+    background: #4caf50;
+    color: #fff;
+    padding: 2px 8px;
+    border-radius: 10px;
+    text-transform: uppercase;
+}
+
+.new-project {
+    margin-top: 16px;
+    padding: 12px;
+    background: #aaaaaa;
+    border-radius: 4px;
+}
+
+.error-msg {
+    color: #d32f2f;
+    margin: 8px 0;
+    font-size: 13px;
+}
+
+.my-form-field.block {
+    display: block;
+    margin: 8px 0;
+}
+
+.my-form-field.block span {
+    display: block;
+    font-size: 12px;
+    margin-bottom: 4px;
+    color: #555;
+}
+
+.my-form-field.block input {
+    width: 100%;
+    padding: 6px 10px;
+    box-sizing: border-box;
+}
