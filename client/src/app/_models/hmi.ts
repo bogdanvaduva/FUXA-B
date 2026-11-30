@@ -27,6 +27,8 @@ export class View {
     type: ViewType;
     /** Property with events of view like Open or Close */
     property: ViewProperty;
+    /** Parent folder id for hierarchical view folders ('' = root) */
+    parentId?: string;
 
     constructor(id?: string, type?: ViewType, name?: string) {
         this.id = id;
@@ -38,7 +40,8 @@ export class View {
 export enum ViewType {
     svg = 'svg',
     cards = 'cards',
-    maps = 'maps'
+    maps = 'maps',
+    folder = 'folder'
 }
 
 export class LayoutSettings {

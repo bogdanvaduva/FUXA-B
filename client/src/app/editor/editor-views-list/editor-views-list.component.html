@@ -1,27 +1,38 @@
 <div *ngIf="views && views.length <= 0">
     <br>
 </div>
-<div *ngFor="let item of getViewsSorted()"
-     (click)="onSelectView(item, false)"
-     [ngClass]="{'leftbar-item-active': isViewActive(item)}"
-     class="leftbar-item pointer">
-    <mat-icon *ngIf="!item.type || item.type === svgViewType"
+<div class="views-folders-toolbar" *ngIf="views && views.length > 0">
+    <button mat-button (click)="onCreateFolder()">
+        <mat-icon>create_new_folder</mat-icon> {{'editor.view-folder-new' | translate}}
+    </button>
+</div>
+<div *ngFor="let node of getViewsTree()"
+     (click)="onSelectView(node.view, false)"
+     [ngClass]="{'leftbar-item-active': isViewActive(node.view), 'view-folder-item': isFolder(node.view)}"
+     class="leftbar-item pointer"
+     [style.padding-left.px]="12 + node.depth * 16">
+    <mat-icon *ngIf="isFolder(node.view)"
+              matTooltip="{{'editor.view-folder' | translate}}"
+              class="leftbar-item-type item-icon-folder">
+        {{isCollapsed(node.view) ? 'folder' : 'folder_open'}}
+    </mat-icon>
+    <mat-icon *ngIf="!node.view.type || node.view.type === svgViewType"
               matTooltip="{{'editor.view-svg' | translate}}"
               class="leftbar-item-type item-icon-view">
         wysiwyg
     </mat-icon>
-    <mat-icon *ngIf="item.type === cardViewType"
+    <mat-icon *ngIf="node.view.type === cardViewType"
               matTooltip="{{'editor.view-cards' | translate}}"
               class="leftbar-item-type item-icon-cards">
         grid_view
     </mat-icon>
-    <mat-icon *ngIf="item.type === mapsViewType"
+    <mat-icon *ngIf="node.view.type === mapsViewType"
               matTooltip="{{'editor.view-maps' | translate}}"
               class="leftbar-item-type item-icon-maps">
         map
     </mat-icon>
     <span class="view-item-text">
-        {{item.name}}
+        {{node.view.name}}
     </span>
     <mat-icon aria-label="More"
               [matMenuTriggerFor]="menuview">
@@ -29,11 +40,16 @@
     </mat-icon>
     <mat-menu #menuview="matMenu"
               class="leftbar-item-menu">
-        <button mat-menu-item (click)="onDeleteView(item)">{{'editor.view-delete' | translate}}</button>
-        <button mat-menu-item (click)="onRenameView(item)">{{'editor.view-rename' | translate}}</button>
-        <button mat-menu-item (click)="onPropertyView(item)">{{'editor.view-property' | translate}}</button>
-        <button mat-menu-item (click)="onCloneView(item)" *ngIf="item.type !== cardViewType && item.type !== mapsViewType">{{'editor.view-clone' | translate}}</button>
-        <button mat-menu-item (click)="onExportView(item)" *ngIf="item.type !== cardViewType && item.type !== mapsViewType">{{'editor.view-export' | translate}}</button>
-        <button mat-menu-item (click)="onCleanView(item)" *ngIf="item.type !== cardViewType && item.type !== mapsViewType">{{'editor.view-clean' | translate}}</button>
+        <button mat-menu-item (click)="onDeleteView(node.view)">{{'editor.view-delete' | translate}}</button>
+        <button mat-menu-item (click)="onRenameView(node.view)">{{'editor.view-rename' | translate}}</button>
+        <button mat-menu-item (click)="onPropertyView(node.view)">{{'editor.view-property' | translate}}</button>
+        <button mat-menu-item (click)="onCloneView(node.view)" *ngIf="!isFolder(node.view) && node.view.type !== cardViewType && node.view.type !== mapsViewType">{{'editor.view-clone' | translate}}</button>
+        <button mat-menu-item (click)="onExportView(node.view)" *ngIf="!isFolder(node.view) && node.view.type !== cardViewType && node.view.type !== mapsViewType">{{'editor.view-export' | translate}}</button>
+        <button mat-menu-item (click)="onCleanView(node.view)" *ngIf="!isFolder(node.view) && node.view.type !== cardViewType && node.view.type !== mapsViewType">{{'editor.view-clean' | translate}}</button>
+        <button mat-menu-item *ngIf="!isFolder(node.view)" [matMenuTriggerFor]="movemenu">{{'editor.view-move-to-folder' | translate}}</button>
+    </mat-menu>
+    <mat-menu #movemenu="matMenu" class="leftbar-item-menu">
+        <button mat-menu-item (click)="onMoveToFolder(node.view, '')">{{'editor.view-folder-root' | translate}}</button>
+        <button mat-menu-item *ngFor="let folder of getFolders()" (click)="onMoveToFolder(node.view, folder.id)">{{folder.name}}</button>
     </mat-menu>
 </div>
