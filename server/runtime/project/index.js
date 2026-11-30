@@ -805,7 +805,8 @@ function setProject(prjcontent, pid) {
                 }
                 prjcontent = Object.assign({}, prjcontent, {hmi: Object.assign({}, prjcontent.hmi, {views: fullViews})});
             }
-            (pid === undefined || pid === null ? prjstorage.clearAll() : prjstorage.clearProject(pid)).then(result => {
+            // Replace only THIS project's rows (clearAll removes every project in a single store).
+            prjstorage.clearProject(pid).then(result => {
                 var scs = [];
                 Object.keys(prjcontent).forEach((key) => {
                     if (key === 'devices') {

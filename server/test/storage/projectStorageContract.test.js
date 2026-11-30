@@ -393,6 +393,26 @@ describe('Project storage contract', function () {
                     expect(await storage.getSection(storage.TableType.VIEWS, 'vx')).to.deep.equal([]);
                 });
 
+                it('a full project save replaces only the active project, not all projects', async () => {
+                    // default project has a view
+                    expect((await request('POST', '/api/projectData', { cmd: 'set-view', data: { id: 'default-view', name: 'DefaultView', svgcontent: '<svg/>' } })).status).to.equal(200);
+                    // create a second project and switch to it
+                    const otherSettings = Object.assign({}, fixture.settings, {
+                        storage: Object.assign({}, fixture.settings.storage || { type: 'sqlite' }, { project: 'other' })
+                    });
+                    await storage.switchTo(otherSettings, { empty: true });
+                    // full project save on 'other' via POST /api/project
+                    const saved = { version: '1.00', hmi: { views: [{ id: 'other-view', name: 'OtherView', svgcontent: '<svg/>', items: {} }] }, devices: {} };
+                    expect((await request('POST', '/api/project', saved)).status).to.equal(200);
+                    expect((await storage.getSection(storage.TableType.VIEWS)).map(r => r.name)).to.deep.equal(['other-view']);
+                    // switch back to the default project: its view must still be there
+                    const activeStorage = Object.assign({}, fixture.settings.storage || { type: 'sqlite' });
+                    delete activeStorage.project;
+                    await storage.switchTo(Object.assign({}, fixture.settings, { storage: activeStorage }), { use: true });
+                    await project.load();
+                    expect((await request('GET', '/api/project')).body.hmi.views.map(v => v.id)).to.contain('default-view');
+                });
+
                 it('scopes a request to ?projectId= without switching the active project', async () => {
                     // create a second project and write a distinct view there
                     const otherSettings = Object.assign({}, fixture.settings, {

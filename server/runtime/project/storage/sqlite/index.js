@@ -239,11 +239,11 @@ async function getProjectId(name) {
  */
 async function clearProject(pid) {
     const targetPid = (pid === undefined || pid === null) ? projectId : pid;
-    var sql = '';
+    // sqlite3's run() executes only the first statement of a multi-statement string:
+    // issue one DELETE per table (parameterized), like clearAll does with exec().
     for (const table of ClearableTables) {
-        sql += `DELETE FROM ${table} WHERE project_id = ${Number(targetPid)};\n`;
+        await _run(`DELETE FROM ${table} WHERE project_id = ?`, [targetPid]);
     }
-    await _run(sql);
 }
 
 /**
