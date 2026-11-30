@@ -223,7 +223,8 @@ directly. When running it with `psql`, `-1` wraps the whole file in one transact
 
 Both scripts:
 
-- create the `projects` table (with the `default` project);
+- create the `projects` table (with the `default` project, given explicit full access
+  `{ "groups": 255, "roles": [] }` instead of a null permission);
 - add `project_id` to every project table and change its primary key to `(name, project_id)`;
 - assign every existing row to the default project;
 - add the `permission` column and the `project_id` indexes.

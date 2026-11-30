@@ -34,9 +34,11 @@ describe('single-store SQL migration', function () {
         const sqlite = fs.readFileSync(SQLITE_SQL, 'utf8');
         expect(sqlite).to.contain('CREATE TABLE IF NOT EXISTS projects');
         expect(sqlite).to.contain('project_id');
+        expect(sqlite).to.contain('"groups":255');
         const pg = fs.readFileSync(PG_SQL, 'utf8');
         expect(pg).to.contain('CREATE TABLE IF NOT EXISTS projects');
         expect(pg).to.contain('ALTER TABLE projects ADD COLUMN IF NOT EXISTS permission JSON');
+        expect(pg).to.contain('"groups":255');
     });
 
     it('migrates an old SQLite database, keeping rows and their order', async function () {
@@ -67,7 +69,7 @@ describe('single-store SQL migration', function () {
             await run(db, fs.readFileSync(SQLITE_SQL, 'utf8'));
 
             const projects = await all(db, 'SELECT id, name, title, permission FROM projects');
-            expect(projects).to.deep.equal([{ id: 1, name: 'default', title: 'default', permission: null }]);
+            expect(projects).to.deep.equal([{ id: 1, name: 'default', title: 'default', permission: '{"groups":255,"roles":[]}' }]);
             const views = await all(db, 'SELECT name, project_id, value FROM views ORDER BY rowid');
             expect(views.map(r => [r.name, r.project_id])).to.deep.equal([['v2', 1], ['v1', 1]]);
             const devices = await all(db, 'SELECT name, project_id, connection, cntid, cntpwd FROM devices');
@@ -118,10 +120,11 @@ describe('single-store SQL migration', function () {
             expect(logs.some(([level, msg]) => level === 'info' && msg.includes('applying single-store migration'))).to.equal(true);
             expect(await storage.getSection(storage.TableType.VIEWS)).to.deep.equal([{ name: 'v1', value: '{"id":"v1"}' }]);
             expect(await storage.getSection(storage.TableType.GENERAL, 'name')).to.deep.equal([{ name: 'name', value: '"Migrated on start"' }]);
+            expect(await storage.getProjectPermission('default')).to.deep.equal({ groups: 255, roles: [] });
             const verifyDb = new sqlite3.Database(dbFile);
-            const projects = await all(verifyDb, 'SELECT name FROM projects');
+            const projects = await all(verifyDb, 'SELECT name, permission FROM projects');
             await new Promise(resolve => verifyDb.close(resolve));
-            expect(projects.map(p => p.name)).to.deep.equal(['default']);
+            expect(projects).to.deep.equal([{ name: 'default', permission: '{"groups":255,"roles":[]}' }]);
         } finally {
             storage.close();
             fs.rmSync(dir, { recursive: true, force: true });

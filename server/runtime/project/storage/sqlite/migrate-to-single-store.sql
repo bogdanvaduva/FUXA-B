@@ -8,7 +8,8 @@
 --   sqlite3 _appdata/project.fuxap.db < runtime/project/storage/sqlite/migrate-to-single-store.sql
 --
 -- What it does:
---   1. creates the `projects` table (with the `default` project, id = 1)
+--   1. creates the `projects` table (with the `default` project, id = 1, with
+--      explicit full access: groups = 255, roles = [])
 --   2. recreates every scoped table with a `project_id` column and a composite
 --      primary key (name, project_id)
 --   3. copies all existing rows into the default project (project_id = 1),
@@ -29,7 +30,8 @@ CREATE TABLE IF NOT EXISTS projects (
     title TEXT,
     permission TEXT
 );
-INSERT OR IGNORE INTO projects (id, name, title) VALUES (1, 'default', 'default');
+-- Full access for the imported project (all groups), not an implicit null permission.
+INSERT OR IGNORE INTO projects (id, name, title, permission) VALUES (1, 'default', 'default', '{"groups":255,"roles":[]}');
 
 -- 2. general
 ALTER TABLE general RENAME TO general_old;

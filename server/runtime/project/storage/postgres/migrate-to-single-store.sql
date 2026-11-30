@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS projects (
     title TEXT
 );
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS permission JSON;
-INSERT INTO projects (name, title) VALUES ('default', 'default') ON CONFLICT (name) DO NOTHING;
+-- Full access for the imported project (all groups), not an implicit null permission.
+INSERT INTO projects (name, title, permission) VALUES ('default', 'default', '{"groups":255,"roles":[]}') ON CONFLICT (name) DO NOTHING;
 
 -- 2. add the project_id column to every scoped table (temporarily default 0)
 ALTER TABLE general ADD COLUMN IF NOT EXISTS project_id INTEGER NOT NULL DEFAULT 0;
