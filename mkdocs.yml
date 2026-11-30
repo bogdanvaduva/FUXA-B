@@ -1,5 +1,5 @@
 site_name: FUXA Documentation
-site_url: https://frangoteam.github.io/FUXA/
+site_url: https://bogdanvaduva.github.io/FUXA-B/
 
 theme:
   name: material
@@ -23,7 +23,7 @@ theme:
 
 nav:
   - Home: index.md
-  - Live Demo: https://frangoteam.github.io/
+  - Live Demo: https://bogdanvaduva.github.io/FUXA-B/
   - Getting Started:
       - Installing and Running: Installing-and-Running.md
   - HowTo:
@@ -56,7 +56,7 @@ nav:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/frangoteam/FUXA
+      link: https://github.com/bogdanvaduva/FUXA-B
       name: GitHub Repository
 
     - icon: fontawesome/brands/discord
