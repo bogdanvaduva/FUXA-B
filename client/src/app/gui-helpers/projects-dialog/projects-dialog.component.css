@@ -29,6 +29,24 @@
     flex: 1;
 }
 
+.project-name small {
+    color: #555;
+    font-size: 11px;
+}
+
+.project-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.rename-project {
+    margin: 16px 0;
+    padding: 12px;
+    background: #aaaaaa;
+    border-radius: 4px;
+}
+
 .active-badge {
     font-size: 11px;
     background: #4caf50;

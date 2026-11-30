@@ -517,6 +517,73 @@ async function listProjects(_settings) {
     return projects;
 }
 
+/**
+ * Rename a project (and optionally change its title). The default project cannot be renamed.
+ * Resolve { ok: true }. Reject if the new name is invalid/reserved or already used.
+ * @param {string} oldName public project name ('default' for the default project)
+ * @param {string} newName public project name (not 'default')
+ * @param {string} [title] new display title
+ */
+async function renameProject(oldName, newName, title) {
+    if (oldName === projectName.DEFAULT_PROJECT) {
+        throw new Error('the default project cannot be renamed');
+    }
+    if (!projectName.isValidProjectName(newName) || newName === projectName.DEFAULT_PROJECT) {
+        throw new Error(`project name not valid: letters, digits and _ only, max 40, not '${projectName.DEFAULT_PROJECT}'`);
+    }
+    if (newName === oldName) {
+        return { ok: true };
+    }
+    const exists = await _get('SELECT id FROM projects WHERE name = ?', [newName]);
+    if (exists) {
+        throw new Error(`the project '${newName}' already exists`);
+    }
+    const row = await _get('SELECT id FROM projects WHERE name = ?', [oldName]);
+    if (!row) {
+        throw new Error(`the project '${oldName}' does not exist`);
+    }
+    await _run('UPDATE projects SET name = ?, title = ? WHERE id = ?', [newName, title || newName, row.id]);
+    return { ok: true };
+}
+
+/**
+ * Delete a project and all its scoped rows. The default project cannot be deleted.
+ * With options.backup, first saves the whole store to a backup file (recoverable).
+ * Resolve { backup, rows }.
+ * @param {string} name public project name ('default' for the default project)
+ * @param {*} options { backup?: boolean }
+ */
+async function deleteProject(name, options = {}) {
+    if (name === projectName.DEFAULT_PROJECT) {
+        throw new Error('the default project cannot be deleted');
+    }
+    const row = await _get('SELECT id FROM projects WHERE name = ?', [name]);
+    if (!row) {
+        throw new Error(`the project '${name}' does not exist`);
+    }
+    const pid = row.id;
+    let backup = null;
+    if (options.backup) {
+        backup = _dbFile(settings).replace(/\.db$/, `.backup-${_timestamp()}.db`);
+        await _run('VACUUM INTO ?', [backup]);
+    }
+    let removed = 0;
+    try {
+        await _run('BEGIN TRANSACTION');
+        for (const table of ScopedTables) {
+            const count = (await _all(`SELECT count(*) AS count FROM ${table} WHERE project_id = ?`, [pid]))[0].count;
+            removed += count;
+            await _run(`DELETE FROM ${table} WHERE project_id = ?`, [pid]);
+        }
+        await _run('DELETE FROM projects WHERE id = ?', [pid]);
+        await _run('COMMIT');
+    } catch (err) {
+        try { await _run('ROLLBACK'); } catch (_) {}
+        throw err;
+    }
+    return { backup: backup, rows: removed };
+}
+
 module.exports = {
     init: init,
     close: close,
@@ -531,6 +598,8 @@ module.exports = {
     importTables: importTables,
     exportProject: exportProject,
     importProject: importProject,
+    renameProject: renameProject,
+    deleteProject: deleteProject,
     describe: describe,
     listProjects: listProjects,
 };

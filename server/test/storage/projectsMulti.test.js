@@ -167,6 +167,62 @@ describe('Multi-project storage', function () {
             expect(await viewNames()).to.deep.equal(['p2-view']);
             expect(logs.some(([l]) => l === 'warn')).to.equal(false);
         });
+
+        it('renames a project and keeps its data', async () => {
+            await defaultProject();
+            await storage.switchTo(sqliteSettings('old'), { empty: true });
+            await storage.setSection({ table: storage.TableType.VIEWS, name: 'keep', value: 1 });
+            await storage.switchTo(sqliteSettings(), { use: true });
+            await storage.renameProject('old', 'new', 'New Title');
+            expect((await storage.listProjects()).map(p => [p.name, p.title])).to.deep.equal([['', 'default'], ['new', 'New Title']]);
+            await storage.switchTo(sqliteSettings('new'), { use: true });
+            expect(await viewNames()).to.deep.equal(['keep']);
+        });
+
+        it('renames the active project and updates the marker', async () => {
+            await defaultProject();
+            await storage.switchTo(sqliteSettings('a1'), { empty: true });
+            await storage.renameProject('a1', 'a2', 'A2');
+            expect(storage.getCurrent().project).to.equal('a2');
+            expect(marker().project).to.equal('a2');
+            storage.close();
+            await settle();
+            expect(await storage.init(sqliteSettings('a2'), logger)).to.equal(true);
+            expect(storage.getCurrent().project).to.equal('a2');
+        });
+
+        it('refuses to rename the default project or to an existing name', async () => {
+            await defaultProject();
+            await storage.switchTo(sqliteSettings('x'), { empty: true });
+            await storage.switchTo(sqliteSettings(), { use: true });
+            let error;
+            await storage.renameProject('default', 'y').catch(err => { error = err; });
+            expect(error.message).to.contain('default project cannot be renamed');
+            error = null;
+            await storage.renameProject('x', 'default').catch(err => { error = err; });
+            expect(error.message).to.contain('not valid');
+            error = null;
+            await storage.renameProject('x', 'x').catch(err => { error = err; });
+            expect(error).to.equal(null);
+        });
+
+        it('deletes a project with a backup and refuses the default/active one', async () => {
+            await defaultProject();
+            await storage.switchTo(sqliteSettings('gone'), { empty: true });
+            await storage.setSection({ table: storage.TableType.VIEWS, name: 'gone-view', value: 1 });
+            await storage.switchTo(sqliteSettings(), { use: true });
+            const result = await storage.deleteProject('gone', { backup: true });
+            expect(result.rows).to.be.greaterThan(0);
+            expect(result.backup).to.not.equal(null);
+            expect(fs.existsSync(result.backup)).to.equal(true);
+            expect((await storage.listProjects()).map(p => p.name)).to.deep.equal(['']);
+            let error;
+            await storage.deleteProject('default').catch(err => { error = err; });
+            expect(error.message).to.contain('default project cannot be deleted');
+            error = null;
+            await storage.deleteProject('', { backup: true }).catch(err => { error = err; });
+            expect(error).to.not.equal(null);
+        });
     });
 
     describe('API /api/projects', () => {
@@ -251,6 +307,26 @@ describe('Multi-project storage', function () {
             expect(res.status, res.body).to.equal(200);
             expect(res.json.rows).to.equal(5);
             expect(await viewNames()).to.deep.equal(['v1', 'v2']);
+        });
+
+        it('renames and deletes projects through the API', async () => {
+            await start(-1);
+            let res = await call('POST', '/api/projects', { name: 'p', title: 'P', mode: 'empty' });
+            expect(res.status, res.body).to.equal(200);
+            res = await call('POST', '/api/projects/default/open');
+            expect(res.status).to.equal(200);
+            res = await call('PUT', '/api/projects/p', { name: 'q', title: 'Q' });
+            expect(res.status, res.body).to.equal(200);
+            expect(res.json.name).to.equal('q');
+            res = await call('GET', '/api/projects');
+            expect(res.json.projects.map(p => p.name)).to.deep.equal(['default', 'q']);
+            res = await call('DELETE', '/api/projects/q');
+            expect(res.status, res.body).to.equal(200);
+            expect(res.json.rows).to.be.greaterThan(0);
+            res = await call('GET', '/api/projects');
+            expect(res.json.projects.map(p => p.name)).to.deep.equal(['default']);
+            res = await call('DELETE', '/api/projects/default');
+            expect(res.status).to.equal(400);
         });
 
         it('keeps the project of the storage switch block (storage type change)', async () => {

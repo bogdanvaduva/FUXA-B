@@ -54,6 +54,12 @@ export abstract class ResourceStorageService {
     /** Multi-project support: open an existing project by name */
     public abstract openProject(name: string): Observable<any>;
 
+    /** Multi-project support: rename a project (and/or change its title) */
+    public abstract renameProject(name: string, newName: string, title: string): Observable<any>;
+
+    /** Multi-project support: delete a project */
+    public abstract deleteProject(name: string): Observable<any>;
+
     public abstract getDaqValues(query: DaqQuery): Observable<any>;
 
     public abstract getSchedulerData(id: string): Observable<any>;

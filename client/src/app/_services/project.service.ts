@@ -313,6 +313,16 @@ export class ProjectService {
             });
         });
     }
+
+    /** Rename a project (and/or change its title) */
+    renameProject(name: string, newName: string, title: string): Observable<any> {
+        return this.storage.renameProject(name, newName, title);
+    }
+
+    /** Delete a project */
+    deleteProject(name: string): Observable<any> {
+        return this.storage.deleteProject(name);
+    }
     //#endregion
 
     /**

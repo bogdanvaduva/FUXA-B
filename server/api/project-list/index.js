@@ -101,6 +101,63 @@ module.exports = {
             }
         });
 
+        // Rename a project (and/or change its title). The default project cannot be renamed.
+        projectsApp.put('/api/projects/:name', secureFnc, async function (req, res) {
+            if (!projectStorageApi.checkAdmin(req, res, 'put projects/rename')) {
+                return;
+            }
+            const name = req.params.name;
+            const newName = req.body && req.body.name;
+            if (!projectName.isValidProjectName(newName) || newName === projectName.DEFAULT_PROJECT) {
+                return res.status(400).json({ error: 'invalid_name', message: `project name not valid: letters, digits and _ only, max 40, not '${projectName.DEFAULT_PROJECT}'` });
+            }
+            try {
+                const existing = await prjstorage.listProjects();
+                if (!existing.some(prj => publicName(prj.name) === name)) {
+                    return res.status(404).json({ error: 'project_not_found', message: `the project '${name}' does not exist` });
+                }
+                const title = typeof req.body.title === 'string' && req.body.title.trim() ? req.body.title.trim() : newName;
+                await prjstorage.renameProject(name === projectName.DEFAULT_PROJECT ? projectName.DEFAULT_PROJECT : name, newName, title);
+                // if the renamed project is in use, persist the new name in the settings
+                const current = prjstorage.getCurrent() || {};
+                if ((current.project || projectName.DEFAULT_PROJECT) === name) {
+                    const storage = Object.assign({}, runtime.settings.storage || { type: 'sqlite' }, { project: newName });
+                    runtime.settings.storage = storage;
+                    projectStorageApi.persistStorage(storage);
+                }
+                runtime.logger.info(`api projects: project '${name}' renamed to '${newName}' by ${req.userId || 'unknown'}`, true);
+                res.json({ ok: true, name: newName });
+            } catch (err) {
+                sendError(res, err, 'put projects/rename');
+            }
+        });
+
+        // Delete a project (its rows only, the default project and the active one cannot be deleted).
+        projectsApp.delete('/api/projects/:name', secureFnc, async function (req, res) {
+            if (!projectStorageApi.checkAdmin(req, res, 'delete projects')) {
+                return;
+            }
+            const name = req.params.name;
+            if (name === projectName.DEFAULT_PROJECT) {
+                return res.status(400).json({ error: 'invalid_request', message: 'the default project cannot be deleted' });
+            }
+            try {
+                const existing = await prjstorage.listProjects();
+                const target = existing.find(prj => publicName(prj.name) === name);
+                if (!target) {
+                    return res.status(404).json({ error: 'project_not_found', message: `the project '${name}' does not exist` });
+                }
+                if (target.active) {
+                    return res.status(400).json({ error: 'invalid_request', message: 'the active project cannot be deleted, open another project first' });
+                }
+                const result = await prjstorage.deleteProject(name, { backup: true });
+                runtime.logger.info(`api projects: project '${name}' deleted by ${req.userId || 'unknown'} (${result.rows} rows, backup ${result.backup || 'none'})`, true);
+                res.json({ ok: true, name: name, rows: result.rows, backup: result.backup });
+            } catch (err) {
+                sendError(res, err, 'delete projects');
+            }
+        });
+
         projectsApp.post('/api/projects/:name/open', secureFnc, async function (req, res) {
             if (!projectStorageApi.checkAdmin(req, res, 'post projects/open')) {
                 return;

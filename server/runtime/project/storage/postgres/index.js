@@ -733,6 +733,77 @@ function _stopListener() {
     }
 }
 
+/**
+ * Rename a project (and optionally change its title). The default project cannot be renamed.
+ * Resolve { ok: true }. Reject if the new name is invalid/reserved or already used.
+ */
+async function renameProject(oldName, newName, title) {
+    if (oldName === projectName.DEFAULT_PROJECT) {
+        throw new Error('the default project cannot be renamed');
+    }
+    if (!projectName.isValidProjectName(newName) || newName === projectName.DEFAULT_PROJECT) {
+        throw new Error(`project name not valid: letters, digits and _ only, max 40, not '${projectName.DEFAULT_PROJECT}'`);
+    }
+    if (newName === oldName) {
+        return { ok: true };
+    }
+    const exists = await pool.query('SELECT id FROM projects WHERE name = $1', [newName]);
+    if (exists.rows.length) {
+        throw new Error(`the project '${newName}' already exists`);
+    }
+    const row = await pool.query('SELECT id FROM projects WHERE name = $1', [oldName]);
+    if (!row.rows.length) {
+        throw new Error(`the project '${oldName}' does not exist`);
+    }
+    await pool.query('UPDATE projects SET name = $1, title = $2 WHERE id = $3', [newName, title || newName, row.rows[0].id]);
+    await _notify(pool, Object.values(TableType));
+    return { ok: true };
+}
+
+/**
+ * Delete a project and all its scoped rows. The default project cannot be deleted.
+ * With options.backup, first saves the whole store in a backup schema (recoverable).
+ * Resolve { backup, rows }.
+ */
+async function deleteProject(name, options = {}) {
+    if (name === projectName.DEFAULT_PROJECT) {
+        throw new Error('the default project cannot be deleted');
+    }
+    const row = await pool.query('SELECT id FROM projects WHERE name = $1', [name]);
+    if (!row.rows.length) {
+        throw new Error(`the project '${name}' does not exist`);
+    }
+    const pid = row.rows[0].id;
+    const client = await pool.connect();
+    let backup = null;
+    let removed = 0;
+    try {
+        await client.query('BEGIN');
+        if (options.backup) {
+            backup = `prjstorage_backup_${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}`;
+            await client.query(`CREATE SCHEMA ${backup}`);
+            await client.query(`CREATE TABLE ${backup}.projects AS SELECT * FROM projects`);
+            for (const table of Object.values(TableType)) {
+                await client.query(`CREATE TABLE ${backup}.${table} AS SELECT * FROM ${table}`);
+            }
+        }
+        for (const table of Object.values(TableType)) {
+            const count = await client.query(`SELECT count(*)::int AS count FROM ${table} WHERE project_id = $1`, [pid]);
+            removed += count.rows[0].count;
+            await client.query(`DELETE FROM ${table} WHERE project_id = $1`, [pid]);
+        }
+        await client.query('DELETE FROM projects WHERE id = $1', [pid]);
+        await _notify(client, Object.values(TableType));
+        await client.query('COMMIT');
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+    } finally {
+        client.release();
+    }
+    return { backup: backup, rows: removed };
+}
+
 module.exports = {
     init: init,
     close: close,
@@ -747,6 +818,8 @@ module.exports = {
     importTables: importTables,
     exportProject: exportProject,
     importProject: importProject,
+    renameProject: renameProject,
+    deleteProject: deleteProject,
     describe: describe,
     testConnection: testConnection,
     listProjects: listProjects,

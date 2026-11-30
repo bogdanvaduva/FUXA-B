@@ -7,10 +7,28 @@
         <div class="projects-list">
             <h3>{{'dlg.projects-list' | translate}}</h3>
             <div *ngFor="let prj of projects" class="project-row" [class.active-row]="prj.active">
-                <span class="project-name">{{prj.name || 'default'}}</span>
+                <span class="project-name">{{prj.name || 'default'}} <small *ngIf="prj.title && prj.title !== prj.name">({{prj.title}})</small></span>
                 <span *ngIf="prj.active" class="active-badge">{{'dlg.projects-active' | translate}}</span>
-                <button *ngIf="!prj.active" mat-button (click)="onOpen(prj.name)">{{'dlg.projects-open' | translate}}</button>
+                <span class="project-actions">
+                    <button *ngIf="!prj.active" mat-button (click)="onOpen(prj.name)">{{'dlg.projects-open' | translate}}</button>
+                    <button *ngIf="prj.name !== 'default'" mat-icon-button title="{{'dlg.projects-rename' | translate}}" (click)="onRename(prj)"><mat-icon>edit</mat-icon></button>
+                    <button *ngIf="!prj.active && prj.name !== 'default'" mat-icon-button title="{{'dlg.projects-delete' | translate}}" (click)="onDelete(prj)"><mat-icon>delete</mat-icon></button>
+                </span>
             </div>
+        </div>
+
+        <div *ngIf="renaming !== null" class="rename-project">
+            <h3>{{'dlg.projects-rename' | translate}}: {{renaming}}</h3>
+            <div class="my-form-field block">
+                <span>{{'dlg.projects-name' | translate}}</span>
+                <input [(ngModel)]="renameName" type="text">
+            </div>
+            <div class="my-form-field block">
+                <span>{{'dlg.projects-title' | translate}}</span>
+                <input [(ngModel)]="renameTitle" type="text">
+            </div>
+            <button mat-raised-button color="primary" (click)="onConfirmRename()" [disabled]="loading || !renameName">{{'dlg.projects-rename-save' | translate}}</button>
+            <button mat-raised-button (click)="onCancelRename()">{{'dlg.cancel' | translate}}</button>
         </div>
 
         <mat-divider class="menu-separator"></mat-divider>

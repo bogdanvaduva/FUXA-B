@@ -399,6 +399,32 @@ function getCurrent() {
     return currentSettings ? Object.assign(backend.describe(currentSettings), { project: projectName.getProjectName(currentSettings) }) : null;
 }
 
+/**
+ * Rename a project. If the renamed project is the active one, update the in-use settings
+ * and the marker so the new name survives a restart.
+ * @param {string} oldName public project name ('default' cannot be renamed)
+ * @param {string} newName new public project name
+ * @param {string} [title] new display title
+ */
+async function renameProject(oldName, newName, title) {
+    const result = await backend.renameProject(oldName, newName, title);
+    const active = projectName.getProjectName(currentSettings) || projectName.DEFAULT_PROJECT;
+    if (active === oldName) {
+        const storage = Object.assign({}, currentSettings.storage, { project: newName });
+        currentSettings = Object.assign({}, currentSettings, { storage: storage });
+        _writeMarker(currentSettings, backend);
+    }
+    return result;
+}
+
+/**
+ * Delete a project and all its rows (with backup). The default project and the active
+ * project cannot be deleted.
+ */
+async function deleteProject(name, options) {
+    return backend.deleteProject(name, options);
+}
+
 module.exports = {
     init: init,
     close: () => backend.close(),
@@ -410,6 +436,8 @@ module.exports = {
     setDefault: () => backend.setDefault(),
     switchTo: switchTo,
     listProjects: listProjects,
+    renameProject: renameProject,
+    deleteProject: deleteProject,
     PROJECT_TITLE: PROJECT_TITLE,
     testConnection: testConnection,
     getCurrent: getCurrent,

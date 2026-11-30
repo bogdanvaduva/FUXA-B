@@ -132,6 +132,18 @@ export class ResDemoService implements ResourceStorageService {
             observer.error('Not supported!');
         });
     }
+
+    renameProject(name: string, newName: string, title: string): Observable<any> {
+        return new Observable((observer) => {
+            observer.error('Not supported!');
+        });
+    }
+
+    deleteProject(name: string): Observable<any> {
+        return new Observable((observer) => {
+            observer.error('Not supported!');
+        });
+    }
     //#endregion
 
     getAppId() {
