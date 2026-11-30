@@ -137,6 +137,140 @@ the API (`curl`) or by editing `settings.storage.sqlite.file` / `schema`. The UI
 
 ---
 
+## 6½. Using Multiple Project Files (Option A)
+
+The server supports multiple SQLite project files through the existing `settings.storage.project` mechanism. No backend changes are needed — the singleton backend simply switches which file it connects to.
+
+### Workflow
+
+#### 1. Create project files via API
+
+```bash
+# Create a new project → creates project.<name>.fuxap.db
+curl -X POST http://localhost:3000/api/projects \
+  -H "Content-Type: application/json" \
+  -d '{"name": "sales", "title": "Sales Project", "mode": "empty"}'
+
+# Create another project → creates project.<name>.fuxap.db
+curl -X POST http://localhost:3000/api/projects \
+  -H "Content-Type: application/json" \
+  -d '{"name": "inventory", "title": "Inventory Project", "mode": "empty"}'
+```
+
+#### 2. List all projects
+
+```bash
+curl http://localhost:3000/api/projects
+```
+
+Response includes `title` field (recent addition):
+
+```json
+{
+  "active": "inventory",
+  "type": "sqlite",
+  "switching": false,
+  "projects": [
+    {"name": "sales", "title": "Sales Project", "store": "...", "active": false},
+    {"name": "inventory", "title": "Inventory Project", "store": "...", "active": true}
+  ]
+}
+```
+
+#### 3. Open a specific project
+
+```bash
+# Switch to sales project → opens project.sales.fuxap.db
+curl -X POST http://localhost:3000/api/projects/sales/open
+
+# Switch to inventory project → opens project.inventory.fuxap.db
+curl -X POST http://localhost:3000/api/projects/inventory/open
+```
+
+Each switch:
+- Exports current project tables to memory
+- Closes the current SQLite file
+- Opens the target SQLite file
+- Imports the saved tables (with backup if copy mode)
+- Restarts the server with the new project active
+
+#### 4. Verify project data is independent
+
+```bash
+# Check current project data
+curl http://localhost:3000/api/project
+
+# Switch to other project and verify its data is separate
+curl -X POST http://localhost:3000/api/projects/other-project/open
+curl http://localhost:3000/api/project  # different data
+```
+
+Each SQLite file (`project.<name>.fuxap.db`) contains completely independent data. Tables (`general`, `views`, `devices`, etc.) are not shared between files.
+
+#### 5. Add data to current project
+
+```bash
+# Add a view to the currently active project
+curl -X POST http://localhost:3000/api/projectData \
+  -H "Content-Type: application/json" \
+  -d '{"cmd": "set-view", "data": {"id": "v3", "name": "ThirdView", "type": "svg", "svgcontent": "<svg/>", "items": {}}}'
+
+# Add a text
+curl -X POST http://localhost:3000/api/projectData \
+  -H "Content-Type: application/json" \
+  -d '{"cmd": "set-text", "data": {"id": "tx1", "name": "promo", "value": "Spring Sale"}}'
+```
+
+#### 5. Switch back and verify separation
+
+```bash
+# Switch back to sales project
+curl -X POST http://localhost:3000/api/projects/sales/open
+
+# sales project still has its original data (no v3, no tx1)
+curl http://localhost:3000/api/project
+
+# inventory project has the new data (has v3, tx1)
+# (reopen inventory to see its data)
+```
+
+#### 6. Use `settings.storage.project` for persistence
+
+The project selection is saved in `mysettings.json` (or via the App Settings UI):
+
+```bash
+# Save current settings with project specified
+curl -X POST http://localhost:3000/api/settings \
+  -H "Content-Type: application/json" \
+  -d '{"storage": {"type": "sqlite", "project": "sales"}}'
+
+# On next server restart, sales project loads automatically
+```
+
+Or via the App Settings UI (Editor → settings page → has test/switch/use buttons for project storage).
+
+### Key Points
+
+- **Zero backend changes needed** — the singleton backend already supports switching between different SQLite files via `settings.storage.project`
+- **Each project file is completely independent** — different `project.<name>.fuxap.db` files, no shared data
+- **All API endpoints already work** — `/api/projects` (list), `/api/projects/:name/open` (switch), `/api/projectData` (modify)
+- **UI already supports it** — Projects dialog in header, app-settings component has project storage controls
+- **Title displayed in list** — `general.projectName` read from each project's tables, shown as `title` in `GET /api/projects` response
+- **Backward compatible** — existing installs with just `project.fuxap.db` continue working unchanged
+
+### When You Need Option B (Backend Changes)
+
+This Option A workflow covers: creating, listing, switching between project files. If you need:
+
+- Two projects open **simultaneously** in the same process
+- `?projectId=` in URLs without server restart
+- Mixed SQLite + PostgreSQL projects at the same time
+- Per-project DAQ history isolation
+
+Then see the [Phase 2 roadmap](#7-phase-2-later-full-multi-project-model) which requires per-project backend instances.
+
+---
+
 ## 7. Phase 2 (later): full multi-project model
 
 Keep this from the original proposal for when we have the time. Each item builds on Phase 1 instead of replacing it:
