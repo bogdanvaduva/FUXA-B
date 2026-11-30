@@ -48,7 +48,7 @@ const READER_CHECK_SQL = `SELECT EXISTS (
           WHERE c.relkind IN ('r', 'v', 'm', 'p', 'f') AND lower(c.relname) = ANY($1::text[])
             AND n.nspname NOT IN ('pg_catalog', 'information_schema')
             AND n.nspname NOT LIKE 'pg\\_temp\\_%' AND n.nspname NOT LIKE 'pg\\_toast\\_temp\\_%'
-            AND has_any_column_privilege(r.oid, c.oid, 'SELECT'))) AS unsafe`;
+            AND has_any_column_privilege(r.oid, c.oid, 'SELECT')))) AS unsafe`;
 
 function _ensureValidTable(table) {
     const tables = Object.values(TableType);

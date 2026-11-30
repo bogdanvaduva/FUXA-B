@@ -5,6 +5,8 @@
 -- seq:   renewed on every write, reads are ORDER BY seq like the SQLite rowid order after INSERT OR REPLACE
 -- The tables are created in the first schema of the search_path (settings.storage.postgres.schema, default public)
 
+CREATE SEQUENCE IF NOT EXISTS prjstorage_seq;
+
 CREATE TABLE IF NOT EXISTS projects (
     id SERIAL PRIMARY KEY,
     name TEXT UNIQUE NOT NULL,
