@@ -6,7 +6,7 @@
         <mat-icon>create_new_folder</mat-icon> {{'editor.view-folder-new' | translate}}
     </button>
 </div>
-<div *ngFor="let node of getViewsTree()"
+<div *ngFor="let node of getViewsTree(); trackBy: trackByViewId"
      (click)="onSelectView(node.view, false)"
      [ngClass]="{'leftbar-item-active': isViewActive(node.view), 'view-folder-item': isFolder(node.view)}"
      class="leftbar-item pointer"
@@ -35,7 +35,8 @@
         {{node.view.name}}
     </span>
     <mat-icon aria-label="More"
-              [matMenuTriggerFor]="menuview">
+              [matMenuTriggerFor]="menuview"
+              (click)="$event.stopPropagation()">
         more_vert
     </mat-icon>
     <mat-menu #menuview="matMenu"

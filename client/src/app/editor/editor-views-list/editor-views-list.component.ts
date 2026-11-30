@@ -61,6 +61,10 @@ export class EditorViewsListComponent {
 
     isCollapsed(view: View): boolean { return !!view && this.collapsedFolders.has(view.id); }
 
+    trackByViewId(_index: number, node: { view: View }): string {
+        return node?.view?.id;
+    }
+
     constructor(private projectService: ProjectService,
         private translateService: TranslateService,
         public dialog: MatDialog,

@@ -580,9 +580,11 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
                 if (v) { this.projectService.cleanView(v); }
                 setTimeout(() => {
-                    for (let key in v.items) {
-                        let ga: GaugeSettings = this.getGaugeSettings(v.items[key]);
-                        this.checkGaugeAdded(ga);
+                    if (v?.items) {
+                        for (let key in v.items) {
+                            let ga: GaugeSettings = this.getGaugeSettings(v.items[key]);
+                            this.checkGaugeAdded(ga);
+                        }
                     }
                     this.winRef.nativeWindow.svgEditor.refreshCanvas();
                     this.checkSvgElementsMap(true);
