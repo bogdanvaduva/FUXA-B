@@ -1,19 +1,23 @@
+:host {
+    display: block;
+}
+
 .projects-list {
-    margin: 16px 0;
-    max-height: 300px;
+    margin: 8px 0 16px;
+    max-height: 280px;
     overflow-y: auto;
-    border: 1px solid #ddd;
+    border: 1px solid var(--formSeparatorColor, rgba(255, 255, 255, 0.1));
     border-radius: 4px;
-    background: #aaaaaa;
 }
 
 .project-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 10px 14px;
-    border-bottom: 1px solid #eee;
-    cursor: pointer;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--formSeparatorColor, rgba(255, 255, 255, 0.08));
+    min-height: 44px;
+    box-sizing: border-box;
 }
 
 .project-row:last-child {
@@ -21,52 +25,81 @@
 }
 
 .project-row.active-row {
-    background: #afafaf;
-    font-weight: 600;
+    background: rgba(255, 255, 255, 0.06);
 }
 
 .project-name {
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .project-name small {
-    color: #555;
+    color: rgba(255, 255, 255, 0.55);
     font-size: 11px;
+    margin-left: 4px;
 }
 
 .project-actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
+    flex-shrink: 0;
 }
 
-.rename-project {
-    margin: 16px 0;
-    padding: 12px;
-    background: #aaaaaa;
-    border-radius: 4px;
+.project-actions .mat-mdc-icon-button {
+    width: 34px;
+    height: 34px;
+    padding: 5px;
+    --mdc-icon-button-state-layer-size: 34px;
+}
+
+.project-actions .mat-mdc-icon-button mat-icon {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
 }
 
 .active-badge {
-    font-size: 11px;
+    font-size: 10px;
     background: #4caf50;
     color: #fff;
     padding: 2px 8px;
     border-radius: 10px;
     text-transform: uppercase;
+    flex-shrink: 0;
+    letter-spacing: 0.3px;
 }
 
+.section-title {
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.rename-project,
 .new-project {
-    margin-top: 16px;
+    margin: 12px 0;
     padding: 12px;
-    background: #aaaaaa;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--formSeparatorColor, rgba(255, 255, 255, 0.1));
     border-radius: 4px;
 }
 
+.rename-project .actions-row,
+.new-project .actions-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+}
+
 .error-msg {
-    color: #d32f2f;
+    color: #ff6b6b;
     margin: 8px 0;
-    font-size: 13px;
+    font-size: 12px;
 }
 
 .my-form-field.block {
@@ -78,11 +111,25 @@
     display: block;
     font-size: 12px;
     margin-bottom: 4px;
-    color: #555;
+    color: rgba(255, 255, 255, 0.65);
 }
 
 .my-form-field.block input {
     width: 100%;
     padding: 6px 10px;
     box-sizing: border-box;
+}
+
+.my-form-field.block mat-radio-group {
+    display: flex;
+    gap: 16px;
+    margin-top: 4px;
+}
+
+.menu-separator {
+    margin: 12px 0;
+}
+
+.dialog-action {
+    gap: 8px;
 }

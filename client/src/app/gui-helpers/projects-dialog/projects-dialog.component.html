@@ -5,7 +5,6 @@
         <div *ngIf="error" class="error-msg">{{error}}</div>
 
         <div class="projects-list">
-            <h3>{{'dlg.projects-list' | translate}}</h3>
             <div *ngFor="let prj of projects" class="project-row" [class.active-row]="prj.active">
                 <span class="project-name">{{prj.name || 'default'}} <small *ngIf="prj.title && prj.title !== prj.name">({{prj.title}})</small></span>
                 <span *ngIf="prj.active" class="active-badge">{{'dlg.projects-active' | translate}}</span>
@@ -18,7 +17,7 @@
         </div>
 
         <div *ngIf="renaming !== null" class="rename-project">
-            <h3>{{'dlg.projects-rename' | translate}}: {{renaming}}</h3>
+            <h3 class="section-title">{{'dlg.projects-rename' | translate}}: {{renaming}}</h3>
             <div class="my-form-field block">
                 <span>{{'dlg.projects-name' | translate}}</span>
                 <input [(ngModel)]="renameName" type="text">
@@ -27,14 +26,16 @@
                 <span>{{'dlg.projects-title' | translate}}</span>
                 <input [(ngModel)]="renameTitle" type="text">
             </div>
-            <button mat-raised-button color="primary" (click)="onConfirmRename()" [disabled]="loading || !renameName">{{'dlg.projects-rename-save' | translate}}</button>
-            <button mat-raised-button (click)="onCancelRename()">{{'dlg.cancel' | translate}}</button>
+            <div class="actions-row">
+                <button mat-raised-button color="primary" (click)="onConfirmRename()" [disabled]="loading || !renameName">{{'dlg.projects-rename-save' | translate}}</button>
+                <button mat-raised-button (click)="onCancelRename()">{{'dlg.cancel' | translate}}</button>
+            </div>
         </div>
 
         <mat-divider class="menu-separator"></mat-divider>
 
-        <div class="new-project">
-            <h3>{{'dlg.projects-new' | translate}}</h3>
+        <div *ngIf="creating" class="new-project">
+            <h3 class="section-title">{{'dlg.projects-new' | translate}}</h3>
             <div class="my-form-field block">
                 <span>{{'dlg.projects-name' | translate}}</span>
                 <input [(ngModel)]="newName" type="text" placeholder="{{'dlg.projects-name-placeholder' | translate}}">
@@ -50,13 +51,14 @@
                     <mat-radio-button value="copy">{{'dlg.projects-mode-copy' | translate}}</mat-radio-button>
                 </mat-radio-group>
             </div>
-            <div *ngIf="error" class="error-msg">{{error}}</div>
+            <div class="actions-row">
+                <button mat-raised-button (click)="onCreate()" [disabled]="loading || !newName" color="primary">{{'dlg.projects-create' | translate}}</button>
+                <button mat-raised-button (click)="onCancelCreate()">{{'dlg.cancel' | translate}}</button>
+            </div>
         </div>
     </div>
     <div mat-dialog-actions class="dialog-action">
-        <button *ngIf="!creating" mat-raised-button (click)="creating = true">{{'dlg.projects-create-btn' | translate}}</button>
-        <button *ngIf="creating" mat-raised-button (click)="onCreate()" [disabled]="loading || !newName" color="primary">{{'dlg.projects-create' | translate}}</button>
-        <button *ngIf="creating" mat-raised-button (click)="onCancelCreate()">{{'dlg.cancel' | translate}}</button>
+        <button *ngIf="!creating" mat-raised-button color="primary" (click)="creating = true">{{'dlg.projects-create-btn' | translate}}</button>
         <button mat-raised-button (click)="onNoClick()">{{'dlg.close' | translate}}</button>
     </div>
 </div>
