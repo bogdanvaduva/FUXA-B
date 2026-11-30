@@ -2,9 +2,9 @@ import { GaugeAction } from './hmi';
 
 export class MapsLocation {
     id: string;
-    name: string;
-    latitude: number;
-    longitude: number;
+    name?: string;
+    latitude?: number;
+    longitude?: number;
     description?: string;
     viewId?: string;
     pageId?: string;
