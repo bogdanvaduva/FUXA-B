@@ -8,7 +8,8 @@
 CREATE TABLE IF NOT EXISTS projects (
     id SERIAL PRIMARY KEY,
     name TEXT UNIQUE NOT NULL,
-    title TEXT
+    title TEXT,
+    permission JSON
 );
 
 CREATE TABLE IF NOT EXISTS general (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));

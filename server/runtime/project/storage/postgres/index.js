@@ -165,6 +165,8 @@ async function _bind() {
         if (hasPid.rows.length === 0) {
             await _backfillLegacy(pool);
         }
+        // per-user project permissions column (additive)
+        await pool.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS permission JSON`);
         const exist = await pool.query(`SELECT to_regclass('${TableType.GENERAL}') IS NOT NULL AS exist`);
         logger.info(`prjstorage.connected-to ${_describe(options)}${connection.schema ? ' schema ' + connection.schema : ''} database`, true);
         if (changeCallback) {
@@ -220,6 +222,22 @@ function setDefault(pid) {
             reject(err);
         });
     });
+}
+
+/**
+ * Access permission of a project: { groups: number, roles: string[] } or null (everyone).
+ */
+async function getProjectPermission(name) {
+    const result = await pool.query('SELECT permission FROM projects WHERE name = $1', [name || projectName.DEFAULT_PROJECT]);
+    if (!result.rows.length || result.rows[0].permission === null) {
+        return null;
+    }
+    return result.rows[0].permission;
+}
+
+async function setProjectPermission(name, permission) {
+    const value = permission ? JSON.stringify(permission) : null;
+    await pool.query('UPDATE projects SET permission = $1 WHERE name = $2', [value, name || projectName.DEFAULT_PROJECT]);
 }
 
 /**
@@ -843,6 +861,8 @@ module.exports = {
     renameProject: renameProject,
     deleteProject: deleteProject,
     getProjectId: getProjectId,
+    getProjectPermission: getProjectPermission,
+    setProjectPermission: setProjectPermission,
     clearProject: clearProject,
     describe: describe,
     testConnection: testConnection,

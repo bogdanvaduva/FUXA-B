@@ -380,6 +380,20 @@ async function listProjects() {
 }
 
 /**
+ * Access permission of a project: { groups, roles } or null (everyone).
+ */
+async function getProjectPermission(name) {
+    return backend.getProjectPermission ? backend.getProjectPermission(name) : null;
+}
+
+async function setProjectPermission(name, permission) {
+    if (!backend.setProjectPermission) {
+        throw new Error('per-project permissions are not supported by this backend');
+    }
+    return backend.setProjectPermission(name, permission);
+}
+
+/**
  * Check the connection of a storage block without changing anything
  * Resolve { project: { views, devices } | null } (PostgreSQL: the project already in the database/schema)
  * @param {*} _settings application settings with the storage block to test
@@ -435,6 +449,8 @@ module.exports = {
     deleteSection: (section, pid) => backend.deleteSection(section, pid),
     setDefault: (pid) => backend.setDefault(pid),
     getProjectId: (name) => backend.getProjectId ? backend.getProjectId(name) : Promise.resolve(null),
+    getProjectPermission: getProjectPermission,
+    setProjectPermission: setProjectPermission,
     clearProject: (pid) => backend.clearProject ? backend.clearProject(pid) : Promise.reject(new Error('clearProject not supported')),
     switchTo: switchTo,
     listProjects: listProjects,

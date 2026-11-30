@@ -77,7 +77,7 @@ function init(_server, _runtime) {
             apiApp.use(usersApi.app());
             projectStorageApi.init(runtime, authMiddleware, verifyGroups);
             apiApp.use(projectStorageApi.app());
-            projectListApi.init(runtime, authMiddleware);
+            projectListApi.init(runtime, authMiddleware, verifyGroups);
             apiApp.use(projectListApi.app());
             alarmsApi.init(runtime, authMiddleware, verifyGroups);
             apiApp.use(alarmsApi.app());

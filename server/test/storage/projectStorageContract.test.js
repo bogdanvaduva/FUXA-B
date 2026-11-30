@@ -311,7 +311,7 @@ describe('Project storage contract', function () {
             });
 
             describe('project manager and web API (integration)', () => {
-                let project, server, runtime;
+                let project, server, runtime, permission;
                 const projectsApi = require('../../api/projects');
 
                 function request(method, route, value) {
@@ -334,7 +334,8 @@ describe('Project storage contract', function () {
                         checkPermission: () => ({ enabled: true, show: true }), restart: () => project.load(), update: () => Promise.resolve() };
                     await project.init(fixture.settings, makeLogger(), runtime);
                     await project.load();
-                    projectsApi.init(runtime, (req, res, next) => { req.userId = 'fixture-admin'; next(); }, () => 255);
+                    permission = 255;
+                    projectsApi.init(runtime, (req, res, next) => { req.userId = 'fixture-admin'; next(); }, () => permission);
                     const app = express();
                     app.use(express.json({ limit: '10mb' }));
                     app.use(projectsApi.app());
@@ -416,6 +417,31 @@ describe('Project storage contract', function () {
                     // unknown project is refused
                     const missing = await request('GET', '/api/project?projectId=nope');
                     expect(missing.status).to.equal(404);
+                });
+
+                it('enforces per-project permissions on ?projectId= requests', async () => {
+                    // create a second project and restrict it to group bit 2
+                    const otherSettings = Object.assign({}, fixture.settings, {
+                        storage: Object.assign({}, fixture.settings.storage || { type: 'sqlite' }, { project: 'secret' })
+                    });
+                    await storage.switchTo(otherSettings, { empty: true });
+                    await storage.setProjectPermission('secret', { groups: 2 });
+                    const activeStorage = Object.assign({}, fixture.settings.storage || { type: 'sqlite' });
+                    delete activeStorage.project;
+                    await storage.switchTo(Object.assign({}, fixture.settings, { storage: activeStorage }), { use: true });
+
+                    // admin (255) can access the restricted project
+                    expect((await request('GET', '/api/project?projectId=secret')).status).to.equal(200);
+                    // a user without group 2 cannot
+                    permission = 1;
+                    const denied = await request('GET', '/api/project?projectId=secret');
+                    expect(denied.status).to.equal(403);
+                    // a user with group 2 can
+                    permission = 2;
+                    expect((await request('GET', '/api/project?projectId=secret')).status).to.equal(200);
+                    // the unrestricted default project stays accessible
+                    permission = 1;
+                    expect((await request('GET', '/api/project?projectId=default')).status).to.equal(200);
                 });
             });
 

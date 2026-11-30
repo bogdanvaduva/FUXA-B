@@ -4,6 +4,8 @@
 
 var express = require("express");
 const authJwt = require('../jwt-helper');
+const prjstorage = require('../../runtime/project/prjstorage');
+const { canAccessProject } = require('../project-permission');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -23,9 +25,17 @@ function resolveProjectId(req) {
     if (value === undefined || value === null || value === '') {
         return Promise.resolve(undefined);
     }
-    return runtime.project.getProjectIdByName(String(value)).then(pid => {
+    const permission = typeof checkGroupsFnc === 'function' ? checkGroupsFnc(req) : undefined;
+    const isAdmin = permission === -1 || permission === 255;
+    return Promise.all([
+        runtime.project.getProjectIdByName(String(value)),
+        prjstorage.getProjectPermission(String(value))
+    ]).then(([pid, projectPermission]) => {
         if (pid === null || pid === undefined) {
             throw { status: 404, error: 'project_not_found', message: `the project '${value}' does not exist` };
+        }
+        if (!canAccessProject(permission, projectPermission, isAdmin)) {
+            throw { status: 403, error: 'project_forbidden', message: `access to project '${value}' is denied` };
         }
         return pid;
     });

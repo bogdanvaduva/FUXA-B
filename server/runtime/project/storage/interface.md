@@ -68,6 +68,15 @@ call. `getProjectId(name)` resolves a project name to its numeric id. The API
 the active one; a missing value falls back to the active project. `prjstorage` and
 `runtime/project/index.js` forward the resolved id down to the backend.
 
+### Per-user project permissions
+
+The `projects` table has a `permission` column: `null` means everyone, otherwise
+`{ groups: <bitmask number>, roles: <string[]> }`. `getProjectPermission(name)` and
+`setProjectPermission(name, permission)` read/write it. `GET /api/projects` filters the
+list by the caller's permission; `?projectId=` requests (item 2) are refused with 403
+when the caller cannot access that project. Admins always pass. Setting a permission is
+admin-only (`PUT /api/projects/:name/permission`).
+
 ### Switching the project
 
 `prjstorage.switchTo(settings)` changes the active project:

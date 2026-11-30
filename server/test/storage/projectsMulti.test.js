@@ -251,7 +251,7 @@ describe('Multi-project storage', function () {
             const storageApi = require('../../api/project-storage');
             const listApi = require('../../api/project-list');
             storageApi.init(runtime, (req, res, next) => next(), () => permission);
-            listApi.init(runtime, (req, res, next) => next());
+            listApi.init(runtime, (req, res, next) => next(), () => permission);
             const app = express();
             app.use(express.json());
             app.use(storageApi.app());
@@ -329,6 +329,21 @@ describe('Multi-project storage', function () {
             expect(res.status).to.equal(400);
         });
 
+        it('sets a project permission (admin only) and filters the list', async () => {
+            await start(-1);
+            let res = await call('POST', '/api/projects', { name: 'locked', mode: 'empty' });
+            expect(res.status, res.body).to.equal(200);
+            res = await call('POST', '/api/projects/default/open');
+            expect(res.status).to.equal(200);
+            res = await call('PUT', '/api/projects/locked/permission', { permission: { groups: 2 } });
+            expect(res.status, res.body).to.equal(200);
+            expect(res.json.permission).to.deep.equal({ groups: 2 });
+            res = await call('GET', '/api/projects');
+            expect(res.json.projects.map(p => p.name)).to.deep.equal(['default', 'locked']);
+            res = await call('PUT', '/api/projects/locked/permission', { permission: null });
+            expect(res.status).to.equal(200);
+        });
+
         it('keeps the project of the storage switch block (storage type change)', async () => {
             await start(-1);
             await call('POST', '/api/projects', { name: 'line2' });
@@ -346,9 +361,9 @@ describe('Multi-project storage', function () {
             expect(fs.readdirSync(workDir).filter(f => f.endsWith('.db'))).to.deep.equal(['project.fuxap.db']);
         });
 
-        it('refuses non-admin users', async () => {
+        it('refuses non-admin users for mutations but lets them list', async () => {
             await start(0);
-            expect((await call('GET', '/api/projects')).status).to.equal(401);
+            expect((await call('GET', '/api/projects')).status).to.equal(200);
             expect((await call('POST', '/api/projects', { name: 'x' })).status).to.equal(401);
             expect((await call('POST', '/api/projects/default/open')).status).to.equal(401);
         });

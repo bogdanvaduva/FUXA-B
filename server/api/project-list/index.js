@@ -13,9 +13,11 @@ const express = require('express');
 const prjstorage = require('../../runtime/project/prjstorage');
 const projectName = require('../../runtime/project/storage/project-name');
 const projectStorageApi = require('../project-storage');
+const { canAccessProject } = require('../project-permission');
 
 var runtime;
 var secureFnc;
+var checkGroupsFnc;
 
 /**
  * settings.storage with the project (name '' or 'default': the default project)
@@ -41,9 +43,10 @@ function sendError(res, err, name) {
 }
 
 module.exports = {
-    init: function (_runtime, _secureFnc) {
+    init: function (_runtime, _secureFnc, _checkGroupsFnc) {
         runtime = _runtime;
         secureFnc = _secureFnc;
+        checkGroupsFnc = _checkGroupsFnc;
     },
     app: function () {
         var projectsApp = express();
@@ -56,17 +59,25 @@ module.exports = {
         });
 
         projectsApp.get('/api/projects', secureFnc, async function (req, res) {
-            if (!projectStorageApi.checkAdmin(req, res, 'get projects')) {
-                return;
-            }
+            // Any authenticated user may list projects; the list is filtered by per-project permission.
+            const permission = typeof checkGroupsFnc === 'function' ? checkGroupsFnc(req) : undefined;
+            const isAdmin = permission === -1 || permission === 255;
             try {
                 const projects = await prjstorage.listProjects();
                 const current = prjstorage.getCurrent() || {};
+                const visible = [];
+                for (const prj of projects) {
+                    const pp = await prjstorage.getProjectPermission(prj.name || projectName.DEFAULT_PROJECT);
+                    if (!canAccessProject(permission, pp, isAdmin)) {
+                        continue;
+                    }
+                    visible.push({ name: publicName(prj.name), title: prj.title || publicName(prj.name), store: prj.store, active: prj.active });
+                }
                 res.json({
                     active: publicName(current.project),
                     type: current.type,
                     switching: projectStorageApi.isSwitching(),
-                    projects: projects.map(prj => ({ name: publicName(prj.name), title: prj.title || publicName(prj.name), store: prj.store, active: prj.active })),
+                    projects: visible,
                 });
             } catch (err) {
                 sendError(res, err, 'get projects');
@@ -98,6 +109,31 @@ module.exports = {
                 res.json({ ok: true, name: name, rows: result.rows, to: result.to });
             } catch (err) {
                 sendError(res, err, 'post projects');
+            }
+        });
+
+        // Set/clear the access permission of a project (admin only).
+        // Body: { permission: null | { groups: <bitmask>, roles: <string[]> } }
+        projectsApp.put('/api/projects/:name/permission', secureFnc, async function (req, res) {
+            if (!projectStorageApi.checkAdmin(req, res, 'put projects/permission')) {
+                return;
+            }
+            const name = req.params.name;
+            try {
+                const existing = await prjstorage.listProjects();
+                if (!existing.some(prj => publicName(prj.name) === name)) {
+                    return res.status(404).json({ error: 'project_not_found', message: `the project '${name}' does not exist` });
+                }
+                const permission = req.body && req.body.permission;
+                if (permission !== null && permission !== undefined &&
+                    (typeof permission !== 'object' || Array.isArray(permission))) {
+                    return res.status(400).json({ error: 'invalid_permission', message: 'permission must be null or an object' });
+                }
+                await prjstorage.setProjectPermission(name, permission);
+                runtime.logger.info(`api projects: permission of '${name}' set by ${req.userId || 'unknown'}`, true);
+                res.json({ ok: true, name: name, permission: permission || null });
+            } catch (err) {
+                sendError(res, err, 'put projects/permission');
             }
         });
 

@@ -115,7 +115,7 @@ function _bind() {
             "SELECT name FROM pragma_table_info('general') WHERE name = 'project_id' AS has_pid",
         ];
         db_prj.serialize(function () {
-            db_prj.run("CREATE TABLE if not exists projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, title TEXT)");
+            db_prj.run("CREATE TABLE if not exists projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, title TEXT, permission TEXT)");
             // scoped tables: add project_id column if missing (backward compatibility), composite PK (name, project_id)
             var sql = "";
             sql += "CREATE TABLE if not exists general (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
@@ -138,6 +138,8 @@ function _bind() {
                 }
                 // backfill: if tables existed without project_id, add the column and assign all rows to the default project
                 _backfillLegacy().then(() => {
+                    return _ensureProjectPermissionColumn();
+                }).then(() => {
                     return _ensureDefaultProject();
                 }).then(pid => {
                     existingProjectId = pid;
@@ -207,6 +209,13 @@ async function _backfillLegacy() {
 /**
  * Ensure the default project row exists, return its id.
  */
+async function _ensureProjectPermissionColumn() {
+    const row = await _get("SELECT name FROM pragma_table_info('projects') WHERE name = 'permission'");
+    if (!row) {
+        await _run('ALTER TABLE projects ADD COLUMN permission TEXT');
+    }
+}
+
 async function _ensureDefaultProject() {
     const row = await _get("SELECT id FROM projects WHERE name = ?", [projectName.DEFAULT_PROJECT]);
     if (row) {
@@ -230,6 +239,26 @@ function setDefault(pid) {
             reject(err);
         });
     });
+}
+
+/**
+ * Access permission of a project: { groups: number, roles: string[] } or null (everyone).
+ */
+async function getProjectPermission(name) {
+    const row = await _get('SELECT permission FROM projects WHERE name = ?', [name || projectName.DEFAULT_PROJECT]);
+    if (!row || !row.permission) {
+        return null;
+    }
+    try {
+        return JSON.parse(row.permission);
+    } catch (_) {
+        return null;
+    }
+}
+
+async function setProjectPermission(name, permission) {
+    const value = permission ? JSON.stringify(permission) : null;
+    await _run('UPDATE projects SET permission = ? WHERE name = ?', [value, name || projectName.DEFAULT_PROJECT]);
 }
 
 /**
@@ -625,6 +654,8 @@ module.exports = {
     renameProject: renameProject,
     deleteProject: deleteProject,
     getProjectId: getProjectId,
+    getProjectPermission: getProjectPermission,
+    setProjectPermission: setProjectPermission,
     clearProject: clearProject,
     describe: describe,
     listProjects: listProjects,
