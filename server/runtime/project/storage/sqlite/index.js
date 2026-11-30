@@ -219,12 +219,12 @@ async function _ensureDefaultProject() {
 /**
  * Set default project value in database (for the active project)
  */
-function setDefault() {
+function setDefault(pid) {
     return new Promise(function (resolve, reject) {
         var scs = [];
         scs.push({ table: TableType.GENERAL, name: 'version', value: '1.00' });
         scs.push({ table: TableType.DEVICES, name: 'server', value: { 'id': '0', 'name': 'FUXA Server', 'type': 'FuxaServer', 'property': {} } });
-        setSections(scs).then(() => {
+        setSections(scs, pid).then(() => {
             resolve();
         }).catch(function (err) {
             reject(err);
@@ -233,11 +233,32 @@ function setDefault() {
 }
 
 /**
+ * Numeric id of a project by name ('' / 'default' -> default project). Resolves null if unknown.
+ */
+async function getProjectId(name) {
+    const row = await _get('SELECT id FROM projects WHERE name = ?', [name || projectName.DEFAULT_PROJECT]);
+    return row ? row.id : null;
+}
+
+/**
+ * Clear all scoped rows of one project (except devicesSecurity), used by setProject(pid).
+ */
+async function clearProject(pid) {
+    const targetPid = (pid === undefined || pid === null) ? projectId : pid;
+    var sql = '';
+    for (const table of ClearableTables) {
+        sql += `DELETE FROM ${table} WHERE project_id = ${Number(targetPid)};\n`;
+    }
+    await _run(sql);
+}
+
+/**
  * Insert the list of values in database tables, if exist replace the value of name(key)
  * All in one transaction, for the active project
  * @param {*} sections
  */
-function setSections(sections) {
+function setSections(sections, pid) {
+    const targetPid = (pid === undefined || pid === null) ? projectId : pid;
     return new Promise(async function (resolve, reject) {
         try {
             await _run('BEGIN TRANSACTION');
@@ -245,7 +266,7 @@ function setSections(sections) {
                 var table = _ensureValidTable(sections[i].table);
                 var value = JSON.stringify(sections[i].value);
                 await _run(`INSERT OR REPLACE INTO ${table} (name, project_id, value) VALUES(?, ?, ?)`,
-                    [sections[i].name, projectId, value]);
+                    [sections[i].name, targetPid, value]);
             }
             await _run('COMMIT');
             resolve();
@@ -264,13 +285,14 @@ function setSections(sections) {
  * for the active project
  * @param {*} section
  */
-function setSection(section) {
+function setSection(section, pid) {
+    const targetPid = (pid === undefined || pid === null) ? projectId : pid;
     return new Promise(function (resolve, reject) {
         try {
             var table = _ensureValidTable(section.table);
             var value = JSON.stringify(section.value);
             _run(`INSERT OR REPLACE INTO ${table} (name, project_id, value) VALUES(?, ?, ?)`,
-                [section.name, projectId, value]).then(function () {
+                [section.name, targetPid, value]).then(function () {
                 resolve();
             }).catch(function (err) {
                 logger.error(`prjstorage.set failed! ${err}`);
@@ -289,12 +311,13 @@ function setSection(section) {
  * @param {*} table
  * @param {*} name
  */
-function getSection(table, name) {
+function getSection(table, name, pid) {
+    const targetPid = (pid === undefined || pid === null) ? projectId : pid;
     return new Promise(function (resolve, reject) {
         try {
             var safeTable = _ensureValidTable(table);
             var sql = `SELECT name, value FROM ${safeTable} WHERE project_id = ?`;
-            var params = [projectId];
+            var params = [targetPid];
             if (name) {
                 sql += " AND name = ?";
                 params.push(name);
@@ -310,11 +333,12 @@ function getSection(table, name) {
  * Delete the values in database table for the active project
  * @param {*} section
  */
-function deleteSection(section) {
+function deleteSection(section, pid) {
+    const targetPid = (pid === undefined || pid === null) ? projectId : pid;
     return new Promise(function (resolve, reject) {
         try {
             var table = _ensureValidTable(section.table);
-            _run(`DELETE FROM ${table} WHERE name = ? AND project_id = ?`, [section.name, projectId]).then(function () {
+            _run(`DELETE FROM ${table} WHERE name = ? AND project_id = ?`, [section.name, targetPid]).then(function () {
                 resolve();
             }).catch(reject);
         } catch (err) {
@@ -600,6 +624,8 @@ module.exports = {
     importProject: importProject,
     renameProject: renameProject,
     deleteProject: deleteProject,
+    getProjectId: getProjectId,
+    clearProject: clearProject,
     describe: describe,
     listProjects: listProjects,
 };

@@ -13,6 +13,56 @@ var runtime;
 var secureFnc;
 var checkGroupsFnc;
 
+/**
+ * Resolve the project scope of a request from ?projectId= / :projectId.
+ * Accepts a project name or a numeric project id; undefined means the active project.
+ * Rejects with { status, error, message } for an unknown project.
+ */
+function resolveProjectId(req) {
+    const value = req.query?.projectId ?? req.params?.projectId;
+    if (value === undefined || value === null || value === '') {
+        return Promise.resolve(undefined);
+    }
+    return runtime.project.getProjectIdByName(String(value)).then(pid => {
+        if (pid === null || pid === undefined) {
+            throw { status: 404, error: 'project_not_found', message: `the project '${value}' does not exist` };
+        }
+        return pid;
+    });
+}
+
+function sendProjectError(res, err, action) {
+    if (err && err.status) {
+        return res.status(err.status).json({ error: err.error || 'project_failed', message: err.message });
+    }
+    const message = err && err.message ? err.message : String(err);
+    res.status(400).json({ error: 'unexpected_error', message: message });
+    runtime.logger.error(`api ${action}: ${message}`);
+}
+
+// Fall back to the unscoped methods when the project manager has no scoping support
+function getProjectFor(pid, userId, permission, options) {
+    if (pid === undefined || typeof runtime.project.getProjectScoped !== 'function') {
+        return runtime.project.getProject(userId, permission, options);
+    }
+    return runtime.project.getProjectScoped(userId, permission, options, pid);
+}
+function getProjectViewFor(pid, viewId, permission) {
+    if (pid === undefined || typeof runtime.project.getProjectViewScoped !== 'function') {
+        return runtime.project.getProjectView(viewId, permission);
+    }
+    return runtime.project.getProjectViewScoped(viewId, permission, pid);
+}
+function setProjectFor(pid, content) {
+    if (pid === undefined || typeof runtime.project.setProject !== 'function') {
+        return runtime.project.setProject(content);
+    }
+    return runtime.project.setProject(content, pid);
+}
+function setProjectDataFor(pid, cmd, data) {
+    return runtime.project.setProjectData(cmd, data, pid);
+}
+
 module.exports = {
     init: function (_runtime, _secureFnc, _checkGroupsFnc) {
         runtime = _runtime;
@@ -36,7 +86,7 @@ module.exports = {
         prjApp.get("/api/project", secureFnc, function(req, res) {
             const permission = checkGroupsFnc(req);
             const options = { lazyViews: runtime.settings.lazyViewLoading === true && req.query?.views === 'lazy' };
-            runtime.project.getProject(req.userId, permission, options).then(result => {
+            resolveProjectId(req).then(pid => getProjectFor(pid, req.userId, permission, options)).then(result => {
                 // res.header("Access-Control-Allow-Origin", "*");
                 // res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept");
                 if (result) {
@@ -49,6 +99,9 @@ module.exports = {
                     runtime.logger.error("api get project: Not Found!");
                 }
             }).catch(function(err) {
+                if (err && err.status) {
+                    return sendProjectError(res, err, 'get project');
+                }
                 if (err && err.code) {
                     if (err.code !== 'ERR_HTTP_HEADERS_SENT') {
                         res.status(400).json({error:err.code, message: err.message});
@@ -67,7 +120,7 @@ module.exports = {
          */
         prjApp.get("/api/project/view/:id", secureFnc, function(req, res) {
             const permission = checkGroupsFnc(req);
-            runtime.project.getProjectView(req.params.id, permission).then(result => {
+            resolveProjectId(req).then(pid => getProjectViewFor(pid, req.params.id, permission)).then(result => {
                 if (result) {
                     res.json(_isAdminRequest(req, permission) ? result : _sanitizeProjectForViewer({ hmi: { views: [result] } }).hmi.views[0]);
                 } else {
@@ -75,6 +128,9 @@ module.exports = {
                     runtime.logger.error("api get project view: Not Found!");
                 }
             }).catch(function(err) {
+                if (err && err.status) {
+                    return sendProjectError(res, err, 'get project view');
+                }
                 if (err && err.code) {
                     if (err.code !== 'ERR_HTTP_HEADERS_SENT') {
                         res.status(400).json({error:err.code, message: err.message});
@@ -99,11 +155,14 @@ module.exports = {
                 res.status(401).json({error:"unauthorized_error", message: "Unauthorized!"});
                 runtime.logger.error("api post project: Unauthorized");
             } else {
-                runtime.project.setProject(req.body).then(function(data) {
+                resolveProjectId(req).then(pid => setProjectFor(pid, req.body)).then(function(data) {
                     runtime.restart(true).then(function(result) {
                         res.end();
                     });
                 }).catch(function(err) {
+                    if (err && err.status) {
+                        return sendProjectError(res, err, 'post project');
+                    }
                     if (err && err.code) {
                         res.status(400).json({error:err.code, message: err.message});
                         runtime.logger.error("api post project: " + err.message);
@@ -127,11 +186,14 @@ module.exports = {
                 res.status(401).json({error:"unauthorized_error", message: "Unauthorized!"});
                 runtime.logger.error("api post projectData: Unauthorized");
             } else {
-                runtime.project.setProjectData(req.body.cmd, req.body.data).then(setres => {
+                resolveProjectId(req).then(pid => setProjectDataFor(pid, req.body.cmd, req.body.data)).then(setres => {
                     runtime.update(req.body.cmd, req.body.data).then(result => {
                         res.end();
                     });
                 }).catch(function(err) {
+                    if (err && err.status) {
+                        return sendProjectError(res, err, 'post projectData');
+                    }
                     if (err && err.code) {
                         res.status(400).json({error:err.code, message: err.message});
                         runtime.logger.error("api post projectData: " + err.message);

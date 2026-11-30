@@ -200,7 +200,7 @@ function load() {
  * @param {*} cmd
  * @param {*} data
  */
-function setProjectData(cmd, value) {
+function setProjectData(cmd, value, pid) {
     return new Promise(function (resolve, reject) {
         try {
             var toremove = false;
@@ -318,14 +318,14 @@ function setProjectData(cmd, value) {
                 reject('prjstorage.failed-to-setdata: Command not found!');
             }
             if (toremove) {
-                prjstorage.deleteSection(section).then(result => {
+                prjstorage.deleteSection(section, pid).then(result => {
                     resolve(true);
                 }).catch(function (err) {
                     logger.error(`prjstorage.deletedata failed! '${section.table}'`);
                     reject(err);
                 });
             } else {
-                prjstorage.setSection(section).then(result => {
+                prjstorage.setSection(section, pid).then(result => {
                     resolve(true);
                 }).catch(function (err) {
                     logger.error(`prjstorage.setdata failed! '${section.table}'`);
@@ -781,7 +781,7 @@ function getProjectView(viewId, userPermission) {
  * Set the new Project, clear all from database and add the new content
  * @param {*} prjcontent
  */
-function setProject(prjcontent) {
+function setProject(prjcontent, pid) {
     return new Promise(function (resolve, reject) {
         try {
             // Lazy responses contain view summaries, not replacement content.
@@ -805,7 +805,7 @@ function setProject(prjcontent) {
                 }
                 prjcontent = Object.assign({}, prjcontent, {hmi: Object.assign({}, prjcontent.hmi, {views: fullViews})});
             }
-            prjstorage.clearAll().then(result => {
+            (pid === undefined || pid === null ? prjstorage.clearAll() : prjstorage.clearProject(pid)).then(result => {
                 var scs = [];
                 Object.keys(prjcontent).forEach((key) => {
                     if (key === 'devices') {
@@ -908,7 +908,7 @@ function setProject(prjcontent) {
                         scs.push({ table: prjstorage.TableType.GENERAL, name: key, value: prjcontent[key] });
                     }
                 });
-                prjstorage.setSections(scs).then(() => {
+                prjstorage.setSections(scs, pid).then(() => {
                     logger.info(`project.prjstorage.set-project successfull!`, true);
                     resolve(true);
                 }).catch(function (err) {
@@ -977,9 +977,9 @@ function getDeviceProperty(query) {
 /**
  * Get the texts
  */
-function getTexts() {
+function getTexts(pid) {
     return new Promise(function (resolve, reject) {
-        prjstorage.getSection(prjstorage.TableType.TEXTS).then(drows => {
+        prjstorage.getSection(prjstorage.TableType.TEXTS, null, pid).then(drows => {
             if (drows.length > 0) {
                 var texts = [];
                 for (var id = 0; id < drows.length; id++) {
@@ -999,9 +999,9 @@ function getTexts() {
 /**
  * Get the alarms
  */
-function getAlarms() {
+function getAlarms(pid) {
     return new Promise(function (resolve, reject) {
-        prjstorage.getSection(prjstorage.TableType.ALARMS).then(drows => {
+        prjstorage.getSection(prjstorage.TableType.ALARMS, null, pid).then(drows => {
             if (drows.length > 0) {
                 var alarms = [];
                 for (var id = 0; id < drows.length; id++) {
@@ -1021,9 +1021,9 @@ function getAlarms() {
 /**
  * Get the recipe templates
  */
-function getRecipes() {
+function getRecipes(pid) {
     return new Promise(function (resolve, reject) {
-        prjstorage.getSection(prjstorage.TableType.RECIPES).then(drows => {
+        prjstorage.getSection(prjstorage.TableType.RECIPES, null, pid).then(drows => {
             if (drows.length > 0) {
                 var recipes = [];
                 for (var id = 0; id < drows.length; id++) {
@@ -1055,9 +1055,9 @@ function getRecipesSync() {
 /**
  * Get the notifications
  */
- function getNotifications() {
+ function getNotifications(pid) {
     return new Promise(function (resolve, reject) {
-        prjstorage.getSection(prjstorage.TableType.NOTIFICATIONS).then(drows => {
+        prjstorage.getSection(prjstorage.TableType.NOTIFICATIONS, null, pid).then(drows => {
             if (drows.length > 0) {
                 var notifications = [];
                 for (var id = 0; id < drows.length; id++) {
@@ -1077,9 +1077,9 @@ function getRecipesSync() {
 /**
  * Get the scripts
  */
- function getScripts() {
+ function getScripts(pid) {
     return new Promise(function (resolve, reject) {
-        prjstorage.getSection(prjstorage.TableType.SCRIPTS).then(drows => {
+        prjstorage.getSection(prjstorage.TableType.SCRIPTS, null, pid).then(drows => {
             if (drows.length > 0) {
                 var scripts = [];
                 for (var id = 0; id < drows.length; id++) {
@@ -1099,9 +1099,9 @@ function getRecipesSync() {
 /**
  * Get the reports
  */
- function getReports() {
+ function getReports(pid) {
     return new Promise(function (resolve, reject) {
-        prjstorage.getSection(prjstorage.TableType.REPORTS).then(drows => {
+        prjstorage.getSection(prjstorage.TableType.REPORTS, null, pid).then(drows => {
             if (drows.length > 0) {
                 var reports = [];
                 for (var id = 0; id < drows.length; id++) {
@@ -1121,9 +1121,9 @@ function getRecipesSync() {
 /**
  * Get the Maps Locations
  */
-function getMapsLocations() {
+function getMapsLocations(pid) {
     return new Promise(function (resolve, reject) {
-        prjstorage.getSection(prjstorage.TableType.LOCATIONS).then(drows => {
+        prjstorage.getSection(prjstorage.TableType.LOCATIONS, null, pid).then(drows => {
             if (drows.length > 0) {
                 var locations = [];
                 for (var id = 0; id < drows.length; id++) {
@@ -1143,9 +1143,9 @@ function getMapsLocations() {
 /**
  * Get the AR markers
  */
-function getArMarkers() {
+function getArMarkers(pid) {
     return new Promise(function (resolve, reject) {
-        prjstorage.getSection(prjstorage.TableType.ARMARKERS).then(drows => {
+        prjstorage.getSection(prjstorage.TableType.ARMARKERS, null, pid).then(drows => {
             if (drows.length > 0) {
                 var markers = [];
                 for (var id = 0; id < drows.length; id++) {
@@ -1192,8 +1192,8 @@ function getProjectDemo() {
     return JSON.parse(fs.readFileSync(demoProject, 'utf8'));;
 }
 
-function _filterProjectPermission(userPermission, options = {}) {
-    var result = JSON.parse(JSON.stringify(data));// = { devices: {}, hmi: { views: [] } };
+function _filterProjectPermission(userPermission, options = {}, source) {
+    var result = JSON.parse(JSON.stringify(source || data));// = { devices: {}, hmi: { views: [] } };
     if (options.viewId && result.hmi?.views) {
         result.hmi.views = result.hmi.views.filter(view => view.id === options.viewId || view.name === options.viewId);
     }
@@ -1376,9 +1376,83 @@ const ProjectDataCmdType = {
     DelArMarker: 'del-ar-marker',
 }
 
+/**
+ * Load a project's data from storage into a plain object without touching the active `data`.
+ * Used by per-request project scoping (?projectId=) in the single-store model.
+ */
+function readProject(pid) {
+    const result = { devices: {}, hmi: { views: [] }, texts: [], alarms: [], recipes: [], ar: { enabled: false, markers: [] } };
+    return new Promise(function (resolve, reject) {
+        prjstorage.getSection(prjstorage.TableType.GENERAL, null, pid).then(grows => {
+            for (const row of grows) {
+                if (row.name === ProjectDataCmdType.HmiLayout) {
+                    result.hmi[row.name] = JSON.parse(row.value);
+                } else if (row.name === ProjectDataCmdType.ClientAccess) {
+                    result.clientAccess = JSON.parse(row.value);
+                } else {
+                    result[row.name] = JSON.parse(row.value);
+                }
+            }
+            prjstorage.getSection(prjstorage.TableType.VIEWS, null, pid).then(vrows => {
+                for (const row of vrows) result.hmi.views.push(JSON.parse(row.value));
+                prjstorage.getSection(prjstorage.TableType.DEVICES, null, pid).then(drows => {
+                    for (const row of drows) {
+                        if (row.name === 'server') result[row.name] = JSON.parse(row.value);
+                        else result.devices[row.name] = JSON.parse(row.value);
+                    }
+                    Promise.all([
+                        getTexts(pid), getAlarms(pid), getRecipes(pid), getNotifications(pid),
+                        getScripts(pid), getReports(pid), getMapsLocations(pid), getArMarkers(pid)
+                    ]).then(([texts, alarms, recipes, notifications, scripts, reports, locations, markers]) => {
+                        result.texts = texts || [];
+                        result.alarms = alarms || [];
+                        result.recipes = recipes || [];
+                        result.notifications = notifications || [];
+                        result.scripts = scripts || [];
+                        result.reports = reports || [];
+                        result.mapsLocations = locations || [];
+                        result.ar.markers = markers || [];
+                        result.ar.enabled = !!result.ar.enabled || result.ar.markers.length > 0;
+                        resolve(result);
+                    }).catch(reject);
+                }).catch(reject);
+            }).catch(reject);
+        }).catch(reject);
+    });
+}
+
+/**
+ * Return project data for a scoped request. If pid is given (and differs from the active project),
+ * read that project's data from storage; otherwise use the in-memory active project.
+ */
+function getProjectScoped(userId, userPermission, options, pid) {
+    if (pid === undefined || pid === null) {
+        return getProject(userId, userPermission, options);
+    }
+    return readProject(pid).then(pdata => {
+        return _filterProjectPermission(userPermission, options, pdata);
+    });
+}
+
+/**
+ * Get a single view for a scoped request (?projectId=).
+ */
+function getProjectViewScoped(viewId, userPermission, pid) {
+    if (pid === undefined || pid === null) {
+        return getProjectView(viewId, userPermission);
+    }
+    return readProject(pid).then(pdata => {
+        const filtered = _filterProjectPermission(userPermission, { viewId: viewId }, pdata);
+        return filtered?.hmi?.views?.[0] || null;
+    });
+}
+
 module.exports = {
     init: init,
     load: load,
+    readProject: readProject,
+    getProjectViewScoped: getProjectViewScoped,
+    getProjectIdByName: (name) => prjstorage.getProjectId(name),
     getDevices: getDevices,
     getRepeaters: getRepeaters,
     getServer: getServer,
@@ -1399,6 +1473,7 @@ module.exports = {
     getProject: getProject,
     getProjectView: getProjectView,
     setProject: setProject,
+    getProjectScoped: getProjectScoped,
     getProjectDemo: getProjectDemo,
     ProjectDataCmdType, ProjectDataCmdType,
 };

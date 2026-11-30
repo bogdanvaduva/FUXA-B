@@ -58,6 +58,16 @@ All methods return Promises, except `close()`.
 | `testConnection(settings)` (optional) | nothing | with the error | Checks a connection without changing the backend (PostgreSQL). |
 | `listProjects(settings)` | `[{ name, title, store, active }]` | with the error | Lists all projects from the `projects` table. `name` is `''` for the default project. `active` marks the project selected by `settings.storage.project`. |
 
+### Per-request project scope
+
+`getSection`, `setSection`, `setSections`, `deleteSection`, `setDefault`, `clearProject`
+take an optional trailing `project_id` (`pid`) that overrides the active project for that
+call. `getProjectId(name)` resolves a project name to its numeric id. The API
+(`/api/project`, `/api/project/view/:id`, `/api/projectData`) uses
+`?projectId=` / `:projectId` (name or numeric id) to read/write a project without changing
+the active one; a missing value falls back to the active project. `prjstorage` and
+`runtime/project/index.js` forward the resolved id down to the backend.
+
 ### Switching the project
 
 `prjstorage.switchTo(settings)` changes the active project:

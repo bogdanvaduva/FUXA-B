@@ -391,6 +391,32 @@ describe('Project storage contract', function () {
                     expect((await request('POST', '/api/projectData', { cmd: 'del-view', data: { id: 'vx' } })).status).to.equal(200);
                     expect(await storage.getSection(storage.TableType.VIEWS, 'vx')).to.deep.equal([]);
                 });
+
+                it('scopes a request to ?projectId= without switching the active project', async () => {
+                    // create a second project and write a distinct view there
+                    const otherSettings = Object.assign({}, fixture.settings, {
+                        storage: Object.assign({}, fixture.settings.storage || { type: 'sqlite' }, { project: 'scoped' })
+                    });
+                    await storage.switchTo(otherSettings, { empty: true });
+                    await storage.setSection({ table: storage.TableType.VIEWS, name: 'scoped-view', value: { id: 'scoped-view', name: 'Scoped' } });
+                    // switch back to the active (default) project
+                    const activeStorage = Object.assign({}, fixture.settings.storage || { type: 'sqlite' });
+                    delete activeStorage.project;
+                    await storage.switchTo(Object.assign({}, fixture.settings, { storage: activeStorage }), { use: true });
+
+                    // active project has no scoped view
+                    const active = (await request('GET', '/api/project')).body;
+                    expect(active.hmi.views.some(v => v.id === 'scoped-view')).to.equal(false);
+                    // ?projectId=scoped reads that project from storage without switching
+                    const scoped = (await request('GET', '/api/project?projectId=scoped')).body;
+                    expect(scoped.hmi.views.map(v => v.id)).to.deep.equal(['scoped-view']);
+                    // active project is unchanged
+                    const activeAgain = (await request('GET', '/api/project')).body;
+                    expect(activeAgain.hmi.views.some(v => v.id === 'scoped-view')).to.equal(false);
+                    // unknown project is refused
+                    const missing = await request('GET', '/api/project?projectId=nope');
+                    expect(missing.status).to.equal(404);
+                });
             });
 
             if (backend.type === 'postgres') {
