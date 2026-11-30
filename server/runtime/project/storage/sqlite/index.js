@@ -16,6 +16,8 @@ var sqlite3 = require('sqlite3').verbose();
 const { TableType, ScopedTables, ClearableTables } = require('../tables');
 const projectName = require('../project-name');
 
+const MIGRATION_FILE = path.join(__dirname, 'migrate-to-single-store.sql');
+
 var settings        // Application settings
 var logger;         // Application logger
 var db_prj;         // Database of project
@@ -101,7 +103,6 @@ function _bind() {
     return new Promise(function (resolve, reject) {
         var dbfile = _dbFile(settings);
         var dbfileExist = fs.existsSync(dbfile);
-        var existingProjectId = null;
         db_prj = new sqlite3.Database(dbfile, function (err) {
             if (err) {
                 logger.error(`prjstorage.bind failed! ${err}`);
@@ -110,99 +111,63 @@ function _bind() {
                 logger.info(`prjstorage.connected-to ${dbfile} database`, true);
             }
         });
-        // detect pre-single-store tables (no project_id column) to backfill later
-        const checkSql = [
-            "SELECT name FROM pragma_table_info('general') WHERE name = 'project_id' AS has_pid",
-        ];
-        db_prj.serialize(function () {
-            db_prj.run("CREATE TABLE if not exists projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, title TEXT, permission TEXT)");
-            // scoped tables: add project_id column if missing (backward compatibility), composite PK (name, project_id)
-            var sql = "";
-            sql += "CREATE TABLE if not exists general (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-            sql += "CREATE TABLE if not exists views (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-            sql += "CREATE TABLE if not exists devices (name TEXT, project_id INTEGER NOT NULL, value TEXT, connection TEXT, cntid TEXT, cntpwd TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-            sql += "CREATE TABLE if not exists devicesSecurity (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-            sql += "CREATE TABLE if not exists texts (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-            sql += "CREATE TABLE if not exists alarms (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-            sql += "CREATE TABLE if not exists recipes (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-            sql += "CREATE TABLE if not exists notifications (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-            sql += "CREATE TABLE if not exists scripts (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-            sql += "CREATE TABLE if not exists reports (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-            sql += "CREATE TABLE if not exists locations (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-            sql += "CREATE TABLE if not exists arMarkers (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-            db_prj.exec(sql, function (err) {
-                if (err) {
-                    logger.error(`prjstorage.bind failed! ${err}`);
-                    reject();
-                    return;
-                }
-                // backfill: if tables existed without project_id, add the column and assign all rows to the default project
-                _backfillLegacy().then(() => {
-                    return _ensureProjectPermissionColumn();
-                }).then(() => {
-                    return _ensureDefaultProject();
-                }).then(pid => {
-                    existingProjectId = pid;
-                    return _resolveProjectId(settings);
-                }).then(pid => {
-                    projectId = pid;
-                    resolve(dbfileExist);
-                }).catch(err => {
-                    logger.error(`prjstorage.bind failed! ${err}`);
-                    reject();
-                });
+        // Check the schema BEFORE creating any table: an old database has the project
+        // tables but no `projects` table and must be migrated with the SQL script.
+        _detectAndMigrate().then(() => new Promise((res, rej) => {
+            db_prj.serialize(function () {
+                db_prj.run("CREATE TABLE if not exists projects (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, title TEXT, permission TEXT)");
+                var sql = "";
+                sql += "CREATE TABLE if not exists general (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+                sql += "CREATE TABLE if not exists views (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+                sql += "CREATE TABLE if not exists devices (name TEXT, project_id INTEGER NOT NULL, value TEXT, connection TEXT, cntid TEXT, cntpwd TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+                sql += "CREATE TABLE if not exists devicesSecurity (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+                sql += "CREATE TABLE if not exists texts (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+                sql += "CREATE TABLE if not exists alarms (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+                sql += "CREATE TABLE if not exists recipes (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+                sql += "CREATE TABLE if not exists notifications (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+                sql += "CREATE TABLE if not exists scripts (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+                sql += "CREATE TABLE if not exists reports (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+                sql += "CREATE TABLE if not exists locations (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+                sql += "CREATE TABLE if not exists arMarkers (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+                db_prj.exec(sql, function (err) { err ? rej(err) : res(); });
             });
+        })).then(() => {
+            return _ensureProjectPermissionColumn();
+        }).then(() => {
+            return _ensureDefaultProject();
+        }).then(() => {
+            return _resolveProjectId(settings);
+        }).then(pid => {
+            projectId = pid;
+            resolve(dbfileExist);
+        }).catch(err => {
+            logger.error(`prjstorage.bind failed! ${err}`);
+            reject();
         });
     });
 }
 
+async function _tableExists(name) {
+    const row = await _get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", [name]);
+    return !!row;
+}
+
 /**
- * Backward compatibility: if the scoped tables were created before the single-store model
- * (no project_id column), add the column and move all existing rows to the default project.
+ * Startup schema check: if a database exists in the OLD format (project tables but no
+ * `projects` table), apply the SQL migration file. A brand-new database is left to the
+ * normal CREATE TABLE IF NOT EXISTS statements in _bind; an already migrated database
+ * needs no work.
  */
-async function _backfillLegacy() {
-    const row = await _get("SELECT name FROM pragma_table_info('general') WHERE name = 'project_id'");
-    if (row) {
-        return; // already migrated
-    }
-    const alterSql = ScopedTables.map(table => `ALTER TABLE ${table} ADD COLUMN project_id INTEGER NOT NULL DEFAULT 0;`).join(' ');
-    await _run(alterSql);
-    // drop old primary key (name only) is not supported in older SQLite; instead recreate tables.
-    // Simpler: recreate each scoped table with composite PK and copy data.
-    for (const table of ScopedTables) {
-        await _run(`ALTER TABLE ${table} RENAME TO ${table}_legacy`);
-    }
-    var sql = "";
-    sql += "CREATE TABLE general (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-    sql += "CREATE TABLE views (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-    sql += "CREATE TABLE devices (name TEXT, project_id INTEGER NOT NULL, value TEXT, connection TEXT, cntid TEXT, cntpwd TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-    sql += "CREATE TABLE devicesSecurity (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-    sql += "CREATE TABLE texts (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-    sql += "CREATE TABLE alarms (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-    sql += "CREATE TABLE recipes (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-    sql += "CREATE TABLE notifications (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-    sql += "CREATE TABLE scripts (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-    sql += "CREATE TABLE reports (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-    sql += "CREATE TABLE locations (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-    sql += "CREATE TABLE arMarkers (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
-    await _run(sql);
-    // copy data from legacy tables, assign to default project (id = 1)
-    for (const table of ScopedTables) {
-        const cols = table === TableType.DEVICES ? 'name, value, connection, cntid, cntpwd' : 'name, value';
-        const rows = await _all(`SELECT ${cols} FROM ${table}_legacy`);
-        const defaultPid = 1;
-        if (table === TableType.DEVICES) {
-            for (const r of rows) {
-                await _run(`INSERT INTO ${table} (name, project_id, value, connection, cntid, cntpwd) VALUES(?, ?, ?, ?, ?, ?)`,
-                    [r.name, defaultPid, r.value, r.connection, r.cntid, r.cntpwd]);
-            }
-        } else {
-            for (const r of rows) {
-                await _run(`INSERT INTO ${table} (name, project_id, value) VALUES(?, ?, ?)`,
-                    [r.name, defaultPid, r.value]);
-            }
-        }
-        await _run(`DROP TABLE ${table}_legacy`);
+async function _detectAndMigrate() {
+    const hasProjects = await _tableExists('projects');
+    const hasGeneral = await _tableExists('general');
+    if (!hasProjects && hasGeneral) {
+        logger.info('prjstorage: old database schema detected, applying single-store migration', true);
+        const migration = fs.readFileSync(MIGRATION_FILE, 'utf8');
+        await new Promise((resolve, reject) => {
+            db_prj.exec(migration, err => err ? reject(err) : resolve());
+        });
+        logger.info('prjstorage: database schema migrated to single-store', true);
     }
 }
 

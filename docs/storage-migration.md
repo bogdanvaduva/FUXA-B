@@ -203,14 +203,23 @@ is never returned by the API nor written to the log.
 ## Upgrading an existing database to the single-store schema (SQL)
 
 If you are upgrading a FUXA installation created **before** the single-store multi-project
-change, the server migrates the database automatically on first start. If you prefer to do it
-explicitly (for example before switching `settings.storage.type`), run the matching one-way
-SQL script on a **backup copy** first.
+change, **the server detects the old format at startup and applies the SQL migration
+automatically** (the log shows `old database schema detected, applying single-store migration`).
+A store is considered old when the project tables exist but the `projects` table does not;
+a brand-new store is created with the current schema instead. No settings change is needed.
+
+You can also run the one-way SQL script yourself on a **backup copy** first, for example to
+inspect the change or before switching `settings.storage.type`:
 
 | Store | Script | Command |
 |-------|--------|---------|
 | SQLite | `server/runtime/project/storage/sqlite/migrate-to-single-store.sql` | `sqlite3 _appdata/project.fuxap.db < server/runtime/project/storage/sqlite/migrate-to-single-store.sql` |
-| PostgreSQL | `server/runtime/project/storage/postgres/migrate-to-single-store.sql` | `psql "<connection>" -v schema=<project-schema> -f server/runtime/project/storage/postgres/migrate-to-single-store.sql` |
+| PostgreSQL | `server/runtime/project/storage/postgres/migrate-to-single-store.sql` | `PGOPTIONS="-c search_path=<project-schema>" psql -1 "<connection>" -f server/runtime/project/storage/postgres/migrate-to-single-store.sql` |
+
+The PostgreSQL script contains plain SQL (no psql meta-commands) so the server can execute it
+directly. When running it with `psql`, `-1` wraps the whole file in one transaction and
+`PGOPTIONS` selects the project schema (omit it to use `public`). On Windows PowerShell set
+`$env:PGOPTIONS='-c search_path=myschema'` before calling `psql`.
 
 Both scripts:
 

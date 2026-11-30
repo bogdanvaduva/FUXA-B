@@ -1,44 +1,33 @@
 -- ============================================================================
 -- FUXA project storage: upgrade PostgreSQL from the OLD schema to the SINGLE-STORE schema
 -- ============================================================================
--- Run this in the database/schema that holds an EXISTING FUXA project created by a
--- version BEFORE the single-store multi-project change. One-way migration: take a
--- backup/schema dump first.
+-- Pure SQL, executed by FUXA on startup when an old-format database is detected.
+-- It is also runnable with psql; the caller must set the search_path to the project
+-- schema and wrap the whole file in one transaction, e.g.:
 --
--- Usage:
---   psql "<connection string>" -v schema=public -f runtime/project/storage/postgres/migrate-to-single-store.sql
---   (set schema to the project schema from settings.storage.postgres.schema, if any)
+--   PGOPTIONS="-c search_path=<project-schema>" psql -1 "<connection>" -f migrate-to-single-store.sql
+--
+-- Run on an EXISTING FUXA project from BEFORE the single-store change. One-way
+-- migration: take a backup/schema dump first.
 --
 -- What it does:
 --   1. creates the `projects` table (with the `default` project, id = 1)
 --   2. adds a `project_id` column to every scoped table
 --   3. drops the old single-column primary key (name) and adds (name, project_id)
 --   4. assigns all existing rows to the default project (project_id = 1)
---   5. adds the foreign key and project_id indexes
+--   5. adds the foreign keys and project_id indexes
 --
 -- The `seq` column and the stored JSON text are preserved unchanged, so the read
--- order and the exact values stay the same. After this, FUXA's normal startup is
--- a no-op on the schema and you can run the new version directly.
+-- order and the exact values stay the same.
 -- ============================================================================
-
--- Default to public if no -v schema=... was passed.
-\if :{?schema}
-\else
-\set schema public
-\endif
-
--- Work in the target schema (the same search_path FUXA uses).
-SET search_path TO :"schema", public;
-
-BEGIN;
 
 -- 1. projects table (the new project registry)
 CREATE TABLE IF NOT EXISTS projects (
     id SERIAL PRIMARY KEY,
     name TEXT UNIQUE NOT NULL,
-    title TEXT,
-    permission JSON
+    title TEXT
 );
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS permission JSON;
 INSERT INTO projects (name, title) VALUES ('default', 'default') ON CONFLICT (name) DO NOTHING;
 
 -- 2. add the project_id column to every scoped table (temporarily default 0)
@@ -122,9 +111,3 @@ CREATE INDEX IF NOT EXISTS idx_scripts_project_id ON scripts(project_id);
 CREATE INDEX IF NOT EXISTS idx_reports_project_id ON reports(project_id);
 CREATE INDEX IF NOT EXISTS idx_locations_project_id ON locations(project_id);
 CREATE INDEX IF NOT EXISTS idx_armarkers_project_id ON arMarkers(project_id);
-
-COMMIT;
-
--- Optional verification:
---   SELECT id, name, title FROM projects;
---   SELECT 'views' AS table_name, count(*) FROM views UNION ALL SELECT 'devices', count(*) FROM devices;

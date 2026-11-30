@@ -17,6 +17,7 @@ const { TableType, ScopedTables, ClearableTables } = require('../tables');
 const projectName = require('../project-name');
 
 const SCHEMA_FILE = path.join(__dirname, 'schema.sql');
+const MIGRATION_FILE = path.join(__dirname, 'migrate-to-single-store.sql');
 
 var settings;       // Application settings
 var logger;         // Application logger
@@ -148,31 +149,29 @@ async function _bind() {
         if (connection.schema) {
             await pool.query(`CREATE SCHEMA IF NOT EXISTS ${connection.schema}`);
         }
-        // check if the single-store schema already exists (projects table)
-        const hasProjects = await pool.query(`SELECT to_regclass('projects') IS NOT NULL AS exist`);
-        if (!hasProjects.rows[0].exist) {
-            // single-store schema does not exist yet: create it (new installation or migration)
+        // Startup schema check: old format = project tables exist but no `projects` table.
+        const hasProjects = (await pool.query(`SELECT to_regclass('projects') IS NOT NULL AS exist`)).rows[0].exist;
+        const hasGeneral = (await pool.query(`SELECT to_regclass('${TableType.GENERAL}') IS NOT NULL AS exist`)).rows[0].exist;
+        var exist;
+        if (!hasProjects && hasGeneral) {
+            // old database: apply the SQL migration in one transaction
+            await _runMigrationSql();
+            exist = true;
+        } else if (!hasProjects && !hasGeneral) {
+            // brand-new installation: create the single-store schema
             await pool.query(fs.readFileSync(SCHEMA_FILE, 'utf8'));
-            const exist = false;
-            logger.info(`prjstorage.connected-to ${_describe(options)}${connection.schema ? ' schema ' + connection.schema : ''} database (single-store)`, true);
-            if (changeCallback) {
-                _startListener();
-            }
-            return exist;
+            exist = false;
+        } else {
+            // already migrated: nothing to do
+            exist = hasGeneral;
         }
-        // single-store schema exists: check backward compatibility (scoped tables without project_id)
-        const hasPid = await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'general' AND column_name = 'project_id'`);
-        if (hasPid.rows.length === 0) {
-            await _backfillLegacy(pool);
-        }
-        // per-user project permissions column (additive)
+        // per-user project permissions column (additive, idempotent)
         await pool.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS permission JSON`);
-        const exist = await pool.query(`SELECT to_regclass('${TableType.GENERAL}') IS NOT NULL AS exist`);
         logger.info(`prjstorage.connected-to ${_describe(options)}${connection.schema ? ' schema ' + connection.schema : ''} database`, true);
         if (changeCallback) {
             _startListener();
         }
-        return exist.rows[0].exist;
+        return exist;
     } catch (err) {
         const message = `prjstorage.bind failed! ${err.message}`;
         logger.error(message);
@@ -182,30 +181,23 @@ async function _bind() {
 }
 
 /**
- * Backward compatibility: if scoped tables were created before the single-store model
- * (no project_id column), add the column and move all existing rows to the default project.
+ * Apply the single-store migration SQL file in one transaction on the active pool.
  */
-async function _backfillLegacy(client) {
-    // add project_id column with default 0
-    const alterSql = ScopedTables.map(table => `ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS project_id INTEGER NOT NULL DEFAULT 0;`).join(' ');
-    await client.query(alterSql);
-    // drop old primary key (name only) and add composite (name, project_id)
-    for (const table of ScopedTables) {
-        await client.query(`ALTER TABLE ${table} DROP CONSTRAINT IF EXISTS ${table}_pkey CASCADE`);
-        await client.query(`ALTER TABLE ${table} ADD PRIMARY KEY (name, project_id)`);
+async function _runMigrationSql() {
+    logger.info('prjstorage: old PostgreSQL schema detected, applying single-store migration', true);
+    const sql = fs.readFileSync(MIGRATION_FILE, 'utf8');
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        await client.query(sql);
+        await client.query('COMMIT');
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+    } finally {
+        client.release();
     }
-    // create the default project and assign all existing rows to it
-    await client.query(`INSERT INTO projects (name, title) VALUES ('${projectName.DEFAULT_PROJECT}', '${projectName.DEFAULT_PROJECT}') ON CONFLICT (name) DO NOTHING`);
-    const defaultProject = await client.query(`SELECT id FROM projects WHERE name = $1`, [projectName.DEFAULT_PROJECT]);
-    const defaultPid = defaultProject.rows[0].id;
-    for (const table of ScopedTables) {
-        await client.query(`UPDATE ${table} SET project_id = $1 WHERE project_id = 0`, [defaultPid]);
-    }
-    // create indexes on project_id
-    for (const table of ScopedTables) {
-        const idxName = `idx_${table.toLowerCase()}_project_id`;
-        await client.query(`CREATE INDEX IF NOT EXISTS ${idxName} ON ${table}(project_id)`);
-    }
+    logger.info('prjstorage: PostgreSQL schema migrated to single-store', true);
 }
 
 /**
