@@ -200,6 +200,28 @@ a table with the name of a project table (in any schema, also the `prjstorage_ba
 views or functions that read the project tables: they run with the privileges of their owner. The reader password
 is never returned by the API nor written to the log.
 
-## Tables
+## Upgrading an existing database to the single-store schema (SQL)
 
-See [Project storage schema](storage-schema.md).
+If you are upgrading a FUXA installation created **before** the single-store multi-project
+change, the server migrates the database automatically on first start. If you prefer to do it
+explicitly (for example before switching `settings.storage.type`), run the matching one-way
+SQL script on a **backup copy** first.
+
+| Store | Script | Command |
+|-------|--------|---------|
+| SQLite | `server/runtime/project/storage/sqlite/migrate-to-single-store.sql` | `sqlite3 _appdata/project.fuxap.db < server/runtime/project/storage/sqlite/migrate-to-single-store.sql` |
+| PostgreSQL | `server/runtime/project/storage/postgres/migrate-to-single-store.sql` | `psql "<connection>" -v schema=<project-schema> -f server/runtime/project/storage/postgres/migrate-to-single-store.sql` |
+
+Both scripts:
+
+- create the `projects` table (with the `default` project);
+- add `project_id` to every project table and change its primary key to `(name, project_id)`;
+- assign every existing row to the default project;
+- add the `permission` column and the `project_id` indexes.
+
+The stored JSON, the row order and the PostgreSQL `seq` values are preserved, so the project
+looks identical after the upgrade. The default project keeps the original file/table names,
+so no settings change is needed. Run the script **once** on an old-schema database; on a new
+database let FUXA create the schema normally.
+
+See [Project storage schema](storage-schema.md) for the resulting table layout.
