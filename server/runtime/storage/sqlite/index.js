@@ -16,6 +16,7 @@ const db_daqdata_prefix = 'daq-data_';
 const db_daqmap_prefix = 'daq-map_';
 const db_daqtoken = 3600000;    // 1 hour
 const archive_folder = 'archive';
+const projectScope = require('../project-scope');
 
 function DaqNode(_settings, _log, _id, _currentStorate) {
 
@@ -23,6 +24,7 @@ function DaqNode(_settings, _log, _id, _currentStorate) {
     var logger = _log;                      // Application logger
     var id = _id;                           // Device id
     const currentStorage = _currentStorate; // Database to set the last value (current)
+    const daqPrefix = projectScope.daqFilePrefix(settings); // per-project history isolation
     var initready = false;                  // Initilized flag 
     var mapworking = false;                 // Data mapping working flag
     var dataworking = false;                // Save data working flag
@@ -36,7 +38,7 @@ function DaqNode(_settings, _log, _id, _currentStorate) {
         daqNextToken = 0;
     } else {
         // check database pending 
-        var pendsfile = path.join(settings.dbDir, db_daqdata_prefix + id + '_');
+        var pendsfile = path.join(settings.dbDir, daqPrefix + db_daqdata_prefix + id + '_');
         var pendsfiles = fs.readdirSync(settings.dbDir);
         for (var i in pendsfiles) {
             var filePath = path.join(settings.dbDir, pendsfiles[i]);
@@ -47,8 +49,8 @@ function DaqNode(_settings, _log, _id, _currentStorate) {
     }
     // define file database
     var suffix = (daqNextToken) ? _getDateTimeSuffix(new Date()) : '';
-    var db_daqdata_file = path.join(settings.dbDir, db_daqdata_prefix + id + '_' + suffix + '.db');
-    var db_daqmap_file = path.join(settings.dbDir, db_daqmap_prefix + id + '.db');
+    var db_daqdata_file = path.join(settings.dbDir, daqPrefix + db_daqdata_prefix + id + '_' + suffix + '.db');
+    var db_daqmap_file = path.join(settings.dbDir, daqPrefix + db_daqmap_prefix + id + '.db');
 
     var db_daqmap_exists = require('fs').existsSync(db_daqmap_file);
     var db_daqdata_exists = require('fs').existsSync(db_daqdata_file);
@@ -140,7 +142,7 @@ function DaqNode(_settings, _log, _id, _currentStorate) {
                                 db_daqdata.close(function () {
                                     var suffix = _getDateTimeSuffix(new Date());
                                     var oldfile = db_daqdata_file;
-                                    db_daqdata_file = path.join(settings.dbDir, db_daqdata_prefix + id + '_' + suffix + '.db');
+                                    db_daqdata_file = path.join(settings.dbDir, daqPrefix + db_daqdata_prefix + id + '_' + suffix + '.db');
                                     db_daqdata = null;
                                     _bindDaqData(db_daqdata_file).then(result => {
                                         logger.info(`daqstorage.add-daq-value _bindDaqData '${id}' database`, true);
@@ -238,7 +240,7 @@ function DaqNode(_settings, _log, _id, _currentStorate) {
                                 db_daqdata.close(function () {
                                     var suffix = _getDateTimeSuffix(new Date());
                                     var oldfile = db_daqdata_file;
-                                    db_daqdata_file = path.join(settings.dbDir, db_daqdata_prefix + id + '_' + suffix + '.db');
+                                    db_daqdata_file = path.join(settings.dbDir, daqPrefix + db_daqdata_prefix + id + '_' + suffix + '.db');
                                     db_daqdata = null;
                                     _bindDaqData(db_daqdata_file).then(result => {
                                         logger.info(`daqstorage.add-daq-values '${db_daqmap_file}' database`, true);
@@ -496,7 +498,7 @@ function DaqNode(_settings, _log, _id, _currentStorate) {
             fs.readdirSync(archive).forEach(file => {
                 const fromTo = _suffixToTimestamp(file);
                 const devicePrefix = file.split('_').slice(0, -2).join('_');
-                if (devicePrefix === db_daqdata_prefix + id && fromTo && fromTo.from <= tots && fromTo.to >= fromts) {
+                if (devicePrefix === daqPrefix + db_daqdata_prefix + id && fromTo && fromTo.from <= tots && fromTo.to >= fromts) {
                     result.push(path.join(archive, file));
                 }
             });

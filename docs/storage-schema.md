@@ -7,6 +7,15 @@ project storage backend selected with `settings.storage.type`
 The users (`users.fuxap.db`), alarm history (`alarms.fuxap.db`), API keys, recipes,
 scheduler and DAQ databases are separate stores and are not part of the project storage.
 
+### Per-project DAQ history
+
+DAQ history is isolated per project. With the SQLite DAQ store the history files are
+prefixed with the active project (`daq-data_p_<name>_<device>_<time>.db` and
+`daq-map_p_<name>_<device>.db`); the default project keeps the historic unprefixed names.
+With the PostgreSQL DAQ store each project writes to its own `data_p_<name>` table
+(the default project keeps `data`). The other backends (InfluxDB, TDengine, QuestDB)
+key history by the tag UUID, so there is no cross-project collision.
+
 ## Single-store model
 
 ALL projects live in one store: one SQLite file `project.fuxap.db` (default) or one

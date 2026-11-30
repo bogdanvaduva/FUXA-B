@@ -9,6 +9,7 @@
 var utils = require('../../utils');
 const { Pool } = require('pg');
 const { URL } = require('url');
+const projectScope = require('../project-scope');
 
 function PostgreSQL(_settings, _log, _currentStorate) {
     var settings = _settings; // Application settings
@@ -18,6 +19,8 @@ function PostgreSQL(_settings, _log, _currentStorate) {
 
     var client = null;
     var tableName = 'data';
+    var dataTable = 'data';                 // per-project DAQ history table (prefixed)
+    var dataIndex = 'data_tagid_dt_idx';    // per-project index name
     var fncGetTagProp = null;
 
     this.init = async function () {
@@ -31,7 +34,11 @@ function PostgreSQL(_settings, _log, _currentStorate) {
             if (schema && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(schema)) {
                 throw new Error(`schema name '${schema}' not valid (letters, digits and _ only)`);
             }
-            tableName = schema ? `"${schema}".data` : 'data';
+            // per-project DAQ history: a dedicated table per project (default project keeps 'data')
+            const scope = projectScope.projectName(settings);
+            dataTable = scope ? `data_p_${scope}` : 'data';
+            dataIndex = `data_${scope ? 'p_' + scope + '_' : ''}tagid_dt_idx`;
+            tableName = schema ? `"${schema}".${dataTable}` : dataTable;
             client = new Pool({
                 user: settings.daqstore.credentials.username,
                 password: settings.daqstore.credentials.password,
@@ -45,7 +52,7 @@ function PostgreSQL(_settings, _log, _currentStorate) {
                 await client.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
             }
             await client.query(`CREATE TABLE IF NOT EXISTS ${tableName} (id serial PRIMARY KEY, tagId text, tagName text, deviceId text, deviceName text, value text, dt numeric, time timestamp);`);
-            await client.query(`CREATE INDEX IF NOT EXISTS data_tagid_dt_idx ON ${tableName} (tagId, dt);`);
+            await client.query(`CREATE INDEX IF NOT EXISTS ${dataIndex} ON ${tableName} (tagId, dt);`);
             status = PostgreSQLStatusEnum.OPEN;
             logger.info('postgresql-init successful!');
         } catch (error) {
