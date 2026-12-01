@@ -46,6 +46,32 @@ function init(_settings, log) {
 }
 
 /**
+ * Re-bind the users store (the backend can change with the project storage: PostgreSQL / SQLite)
+ * and reload the users cache
+ */
+function reload() {
+    return new Promise(function (resolve, reject) {
+        usrstorage.init(settings, logger).then(result => {
+            if (result) {
+                resolve();
+                _loadUsers();
+            } else {
+                usrstorage.setDefault().then(result => {
+                    resolve();
+                    _loadUsers();
+                }).catch(function (err) {
+                    logger.error(`users.usrstorage.set-default failed! ${err}`);
+                    resolve();
+                });
+            }
+        }).catch(function (err) {
+            logger.error(`users.usrstorage-init failed ${err}`);
+            reject(err);
+        });
+    });
+}
+
+/**
  * Get the users list
  */
 function getUsers(user) {
@@ -73,9 +99,16 @@ function setUsers(query) {
                 ? 0
                 : query.groups;
             usrstorage.setUser(query.username, query.fullname, query.password, groups, query.info).then(() => {
-                resolve();
-                const info = JSON.parse(query.info);
+                let info = {};
+                try {
+                    if (query.info !== undefined && query.info !== null && query.info !== '') {
+                        info = typeof query.info === 'string' ? JSON.parse(query.info) : query.info;
+                    }
+                } catch (err) {
+                    logger.warn(`users.set-users invalid info for ${query.username}, using empty info`);
+                }
                 usersMap.set(query.username, { info: info, groups: groups });
+                resolve();
             }).catch(function (err) {
                 logger.error(`users.usrstorage-set-users failed! ${err}`);
                 reject(err);
@@ -262,6 +295,7 @@ function _loadUsers() {
 
 module.exports = {
     init: init,
+    reload: reload,
     getUsers: getUsers,
     setUsers: setUsers,
     removeUsers: removeUsers,

@@ -39,6 +39,7 @@ var tagsSubscription = new Map();
 var socketPool = new Map();
 var socketMutex = new Map();
 var runtimeStarted = false;
+var usersStorageType = null;    // backend type of the users store in use ('sqlite' | 'postgres')
 
 // project changes of other FUXA instances (shared PostgreSQL project storage)
 const EXTERNAL_CHANGE_DELAY = 1000;
@@ -114,6 +115,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
 
     users.init(settings, logger).then(result => {
         logger.info('runtime init users successful!', true);
+        usersStorageType = (settings && settings.storage && settings.storage.type) === 'postgres' ? 'postgres' : 'sqlite';
         events.emit('init-users-ok');
     }).catch(function (err) {
         logger.error('runtime.failed-to-init users');
@@ -611,10 +613,16 @@ function update(cmd, data) {
 function restart(clear) {
     return new Promise(function (resolve, reject) {
         try {
-            stop().then(function () {
+            stop().then(async function () {
                 if (clear) {
                     alarmsMgr.clear();
                     notificatorMgr.clear();
+                }
+                // the users store backend can change with the project storage (PostgreSQL / SQLite)
+                const usersStorageTypeNow = (settings && settings.storage && settings.storage.type) === 'postgres' ? 'postgres' : 'sqlite';
+                if (usersStorageType !== usersStorageTypeNow) {
+                    usersStorageType = usersStorageTypeNow;
+                    await users.reload();
                 }
                 logger.info('runtime.update-project: stopped!', true);
                 start().then(function () {
