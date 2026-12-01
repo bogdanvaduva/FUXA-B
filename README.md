@@ -6,6 +6,8 @@
 
 > Upstream reference: [FUXA](https://github.com/frangoteam/FUXA) · [FUXA documentation](https://frangoteam.github.io/FUXA/)
 
+**Documentation:** [FUXA-B documentation](https://bogdanvaduva.github.io/FUXA-B/) — installation, devices and tags, Repeater, project storage (SQLite/PostgreSQL), OIDC, scheduler, remote FUXA servers and more.
+
 ## Multi-user by design
 
 FUXA-B is built for teams, not just a single local editor:
