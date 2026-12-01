@@ -2,14 +2,14 @@ To get started with ODBC it is recommended to use the Docker version as the ODBC
 
 **Installing ODBC Drivers**
 
-The available drivers that can be used and there defined name can be found here: [ODBC Driver ini](https://github.com/frangoteam/FUXA/blob/master/odbc/odbcinst.ini)
+The available drivers that can be used and there defined name can be found here: [ODBC Driver ini](https://github.com/bogdanvaduva/FUXA-B/blob/master/odbc/odbcinst.ini)
 
 If you install via NPM on a Debian based Linux system you can try manually install ODBC drivers for your system with the following steps:
 
 
 **1:** `sudo apt-get update && sudo apt-get install -y unixodbc unixodbc-dev` 
 
-**2:** copy both files from here onto your system [ODBC Driver Files](https://github.com/frangoteam/FUXA/tree/master/odbc)
+**2:** copy both files from here onto your system [ODBC Driver Files](https://github.com/bogdanvaduva/FUXA-B/tree/master/odbc)
 
 **3:** Go to the directory of the downloaded files and make script executable and install and most ini file
 ```

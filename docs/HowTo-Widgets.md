@@ -79,5 +79,5 @@ It's important you use the SVG Id `<svg id=svgIdName>` at the top of the SVG fil
 
 You can also use CSS in the SVG and full JS and access the elements/ids using standard `getElementById` and `addEventListener`
 
-For full working examples, see the examples in the widget section https://github.com/frangoteam/FUXA/tree/master/server/_widgets 
+For full working examples, see the examples in the widget section https://github.com/bogdanvaduva/FUXA-B/tree/master/server/_widgets 
  

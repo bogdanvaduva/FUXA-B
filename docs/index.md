@@ -1,28 +1,45 @@
-## Welcome to the FUXA wiki!
+## Welcome to FUXA-B
 
-FUXA is a powerful **web-based** software to rapidly build and deploy scalable SCADA, HMI, Dashboard or IIoT systems. With FUXA you can create modern process visualizations with individual designs for your machines and real-time data display, as well as control instrument of automated industrial plants.
+FUXA-B is a powerful **web-based** platform to rapidly build and deploy scalable SCADA, HMI, Dashboard and IIoT systems. It is an open-source fork of [FUXA](https://github.com/frangoteam/FUXA) by frangoteam, extended with enterprise features while keeping the same editor, runtime and project format.
 
 ![](images/fuxa-editor.png)
 
-FUXA supports commonly used communication standards such as Siemens S7 protocol and OPC UA that allow to connect third-party OPC servers. The list of supported  communication standards can be extended by developing additional drivers.
+With FUXA-B you can create modern process visualizations with individual designs for your machines and real-time data display, as well as control instruments of automated industrial plants. A Node.js runtime serves the editor and the client visualizations to any web browser.
 
-The software model of FUXA is based on a Node.js runtime that you point a web browser at to access the editor to create your app (SCADA/HMI/Dashboard) and as client you can run your visualizations.
+## What FUXA-B adds
+
+FUXA-B is compatible with FUXA projects and adds:
+
+- **Single sign-on (OIDC)** — delegate the login to Keycloak, Microsoft Entra ID, Okta, Auth0, Authentik, Google, ... with group mapping and auto-provisioning. See [Single sign-on (OIDC)](oidc-security.md).
+- **PostgreSQL project storage** — keep the whole project, including users and roles, in PostgreSQL with schema support, live switching, a backup when migrating and multi-instance `NOTIFY`. See [Project storage migration](storage-migration.md) and [Project storage schema](storage-schema.md).
+- **Scheduler** — time-based automation with timer and event modes. See [Scheduler](HowTo-Scheduler.md).
+- **Remote FUXA servers** — scale horizontally: a central FUXA-B mirrors the tags of many edge servers. See [Remote FUXA servers](HowTo-Remote-FUXA.md).
+- **Node-RED integration** — bundled, with FUXA nodes for tags, alarms, views, scripts and events. See [Node-RED](HowTo-Node-Red.md).
+- **Recipes, widgets and AR mode** — ready-made building blocks for production. See [Recipes](HowTo-Recipes.md), [Widgets](HowTo-Widgets.md) and [AR mode](ar-mode.md).
 
 ## User Interface
 
-FUXA is composed from two differents views: FUXA-editor to edit the project and FUXA-view to show the product of your visualization project.
+FUXA-B is composed of two views: the **editor** to design the project and the **view** to show the result of your visualization project to end users.
 
 ![](images/fuxa-home.png)
 
-## Features
+## Communication Protocols
 
-The FUXA not require any runtime licenses. You can build your HMI projects in any number and size and you do not need to worry about further licensing the runtime environment.
+The platform includes connectors to achieve direct communication with Siemens PLCs and OPC UA data sources:
 
-### Communication Protocols
-The FUXA Platform includes connectors to achieve direct communications to Siemens PLCs and OPC UA data sources:
 - A client for OPC UA connectivity.
-- S7 Protocol to communicate over Ethernet with Siemens CPU 200, 300, 400, 1200, and 1500.
-- Modbus RTU/TCP, BACnet IP, MQTT, Ethernet/IP (Allen Bradley), WebAPI, ODBC, ADS (Beckhoff), MELSEC (Mitsubishi), Redis, SNMP (v1/v2c/v3 with traps), GPIO (Raspberry), WebCam, other FUXA servers (FuxaRemote)
+- S7 Protocol to communicate over Ethernet with Siemens CPU 200, 300, 400, 1200 and 1500.
+- Modbus RTU/TCP, BACnet IP, MQTT, Ethernet/IP (Allen Bradley), WebAPI, ODBC, ADS (Beckhoff), MELSEC (Mitsubishi), Redis, SNMP (v1/v2c/v3 with traps), GPIO (Raspberry), WebCam and other FUXA servers (FuxaRemote).
 
-### Cross-Platform Full-Stack
-This system is designed to operate in various operating systems, with easy installation. Backend is develop with NodeJs. The user-interface is a scalable HTML5 web frontend, develop with Web technologies (HTML5, CSS, Javascript, Angular, SVG) and compatible with all recent browsers.
+## Cross-Platform Full-Stack
+
+FUXA-B runs on Windows, Linux and macOS. The backend is developed with Node.js; the user interface is a scalable HTML5 web frontend developed with web technologies (HTML5, CSS, JavaScript, Angular, SVG), compatible with all recent browsers.
+
+FUXA-B requires no runtime licences: build as many HMI projects as you need, at any size, without licensing the runtime environment.
+
+## Get started
+
+- [Installing and Running](Installing-and-Running.md)
+- [Devices and Tags](HowTo-Devices-and-Tags.md)
+- [Settings](Settings.md)
+- [Tips and Tricks](Tips-and-Tricks.md)
