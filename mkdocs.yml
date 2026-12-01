@@ -24,7 +24,7 @@ theme:
 
 nav:
   - Home: index.md
-  - Live Demo: https://bogdanvaduva.github.io/FUXA-B/
+  - Live Demo: live-demo.md
   - Getting Started:
       - Installing and Running: Installing-and-Running.md
   - HowTo:
