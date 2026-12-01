@@ -29,6 +29,7 @@ nav:
       - Installing and Running: Installing-and-Running.md
   - HowTo:
       - Devices and Tags: HowTo-Devices-and-Tags.md
+      - Repeater: HowTo-Repeater.md
       - Bind Controls: HowTo-bind-Controls.md
       - Chart Control: HowTo-Chart-Control.md
       - UI Layout: HowTo-UI-Layout.md

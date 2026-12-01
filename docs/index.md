@@ -14,6 +14,7 @@ FUXA-B is compatible with FUXA projects and adds:
 - **PostgreSQL project storage** — keep the whole project, including users and roles, in PostgreSQL with schema support, live switching, a backup when migrating and multi-instance `NOTIFY`. See [Project storage migration](storage-migration.md) and [Project storage schema](storage-schema.md).
 - **Scheduler** — time-based automation with timer and event modes. See [Scheduler](HowTo-Scheduler.md).
 - **Remote FUXA servers** — scale horizontally: a central FUXA-B mirrors the tags of many edge servers. See [Remote FUXA servers](HowTo-Remote-FUXA.md).
+- **Repeater control** — repeat a template view once per item from a URL (JSON/CSV), a DAQ SQL query or the FUXA App/Project DB, with live tag values and a flexible layout. See [Repeater](HowTo-Repeater.md).
 - **Node-RED integration** — bundled, with FUXA nodes for tags, alarms, views, scripts and events. See [Node-RED](HowTo-Node-Red.md).
 - **Recipes, widgets and AR mode** — ready-made building blocks for production. See [Recipes](HowTo-Recipes.md), [Widgets](HowTo-Widgets.md) and [AR mode](ar-mode.md).
 
