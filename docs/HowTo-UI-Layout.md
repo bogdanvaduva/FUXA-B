@@ -1,4 +1,4 @@
-To define the Layout of end user going to **Layout settings** in editor.
+To define the Layout for end users, open **Layout** from the editor Setup rail (left sidebar).
 
 ![](images/setup-layout.png)
 

@@ -105,7 +105,7 @@ Node-RED access can be configured when FUXA security is enabled.
 ### Node-RED Editor
 Access the Node-RED flow editor through the FUXA settings:
 
-1. Click the **Settings** button in FUXA
+1. Click the **Settings** button in the editor header
 2. Navigate to **Node-RED** section
 3. Click **Open Node-RED Editor**
 
