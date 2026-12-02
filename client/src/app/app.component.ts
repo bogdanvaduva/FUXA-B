@@ -29,12 +29,12 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
 	showdev = false;
 	isLoading = false;
 	editorMode = false;
-	serverErrorBanner$: Observable<boolean>;
+	serverErrorBanner$!: Observable<boolean>;
 
 	@ViewChild('fabmenu', {static: false}) fabmenu: any;
 
-	private subscriptionLoad: Subscription;
-	private subscriptionShowLoading: Subscription;
+	private subscriptionLoad!: Subscription;
+	private subscriptionShowLoading!: Subscription;
 	private destroy$ = new Subject<void>();
     private securityEnabled = false;
 
@@ -140,7 +140,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
 			}
 		} catch (e) {
 		}
-		this.destroy$.next(null);
+		this.destroy$.next();
 		this.destroy$.complete();
 	}
 
@@ -198,7 +198,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
         return route === '/ar' || route.startsWith('/ar?');
     }
 
-	onGoTo(goto) {
+	onGoTo(goto: string) {
 		this.router.navigate([goto]);
 		this.fabmenu.toggle();
 		//TODO!
