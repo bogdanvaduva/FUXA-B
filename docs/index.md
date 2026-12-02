@@ -22,6 +22,12 @@ FUXA-B is compatible with FUXA projects and adds:
 
 FUXA-B is composed of two views: the **editor** to design the project and the **view** to show the result of your visualization project to end users.
 
+The editor includes a persistent Setup rail on the left for quick access to Views, Connections, Scripts, Settings and other project areas.
+
+![](images/demo1.gif)
+
+![](images/demo2.gif)
+
 ![](images/fuxa-home.png)
 
 ## Communication Protocols
