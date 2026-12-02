@@ -39,6 +39,10 @@ export class HeaderComponent implements AfterViewInit, OnDestroy {
     private subscriptionShowHelp!: Subscription;
     private subscriptionLoad!: Subscription;
 
+    get projectName(): string {
+        return this.projectService.getProjectName() || (this.projectService.getProject() as any)?.name || '';
+    }
+
     constructor(private router: Router,
                 public dialog: MatDialog,
                 private translateService: TranslateService,

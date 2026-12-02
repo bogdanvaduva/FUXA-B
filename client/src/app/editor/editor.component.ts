@@ -4,6 +4,7 @@ import { ChangeDetectorRef } from '@angular/core';
 import { MatDialog as MatDialog, MatDialogRef as MatDialogRef, MAT_DIALOG_DATA as MAT_DIALOG_DATA} from '@angular/material/dialog';
 import { MatDrawer } from '@angular/material/sidenav';
 import { Subject, Subscription, switchMap, takeUntil } from 'rxjs';
+
 import { TranslateService } from '@ngx-translate/core';
 
 import { ProjectService, SaveMode } from '../_services/project.service';
@@ -14,6 +15,7 @@ import { GaugePropertyComponent, GaugeDialogType, GaugePropertyData } from '../g
 import { GaugesManager } from '../gauges/gauges.component';
 import { RepeaterComponent } from '../gauges/controls/repeater/repeater.component';
 import { GaugeBaseComponent } from '../gauges/gauge-base/gauge-base.component';
+
 import { Utils } from '../_helpers/utils';
 import { Define } from '../_helpers/define';
 import { LibImagesComponent } from '../resources/lib-images/lib-images.component';

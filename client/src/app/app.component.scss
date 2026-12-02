@@ -75,4 +75,23 @@
         background-color: rgba(0, 0, 0, 0.45);
         pointer-events: auto;
     }
+
+    .editor-mode {
+        display: flex;
+        flex-direction: row;
+    }
+
+    .app-setup-rail {
+        padding-top: 30px;
+        flex: 0 0 56px;
+        width: 56px;
+        height: calc(100% - 30px);
+    }
+
+    .app-content {
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 100%;
+        position: relative;
+    }
 }

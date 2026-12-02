@@ -1,6 +1,6 @@
 <div class="header-panel" *ngIf="editorMode">
-    <button mat-button title="{{'header.save-project' | translate}}" [matMenuTriggerFor]="prjview" #prjviewtrigger="matMenuTrigger" class="main-btn">
-        <mat-icon aria-label="Save Project">save</mat-icon>
+    <button mat-button title="{{'header.save-project' | translate}}" [matMenuTriggerFor]="prjview" #prjviewtrigger="matMenuTrigger" class="main-btn project-btn">
+        <span class="project-btn-label">{{ 'header.save-project' | translate }}</span>
     </button>
     <mat-menu #prjview="matMenu" class="leftbar-item-menu header-menu" yPosition="below" [overlapTrigger]="false">
         <button mat-menu-item (click)="onNewProject()">{{'header.new-project' | translate}}</button>
@@ -15,13 +15,13 @@
         <button mat-menu-item (click)="onRenameProject()">{{'header.rename-project' | translate}}</button>
         <input type="file" #fileImportInput style="display: none" id="projectFileUpload" (change)="onFileChangeListener($event)" accept=".json" />
     </mat-menu>
-    <button mat-button title="{{'header.edit-project' | translate}}" class="main-btn" (click)="onSetup()">
-        <mat-icon aria-label="Edit Views">settings</mat-icon>
-    </button>
-
+    <span class="project-name" *ngIf="projectName" [title]="projectName">{{ projectName }}</span>
 </div>
 
 <div class="header-right" *ngIf="editorMode">
+    <button mat-button title="{{'header.edit-project' | translate}}" class="main-btn" (click)="onSetup()">
+        <mat-icon aria-label="Edit Views">settings</mat-icon>
+    </button>
     <div class="header-help">
         <button mat-button title="{{'header.help' | translate}}" [matMenuTriggerFor]="helpmenu" class="main-btn">
             <mat-icon aria-label="HELP">help_outline</mat-icon>

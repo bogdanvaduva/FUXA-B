@@ -7,7 +7,10 @@
         background-color: var(--headerBackground);
         color: var(--headerColor);
         height: 36px;
-        width: 200px;
+        width: auto;
+        max-width: calc(100% - 140px);
+        display: flex;
+        align-items: center;
     }
 
     .header-right {
@@ -18,14 +21,17 @@
         background-color: var(--headerBackground);
         color: var(--headerColor);
         height: 36px;
-        width: 120px;
+        width: auto;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        padding-right: 5px;
     }
 
     .header-help {
-        float: right;
         height: 36px;
         width: 36px;
-        margin-right: 20px;
+        margin-right: 5px;
     }
 
     .header-theme {
@@ -68,5 +74,35 @@
         font-size: 11px;
         height: 30px !important;
         line-height: unset !important;
+    }
+
+    .project-btn {
+        width: auto !important;
+        min-width: 40px !important;
+        max-width: 180px;
+        padding: 0 10px !important;
+    }
+
+    .project-btn .project-btn-label {
+        display: inline-block;
+        max-width: 160px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        vertical-align: middle;
+        font-size: 13px;
+    }
+
+    .project-name {
+        display: inline-block;
+        max-width: 260px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 13px;
+        line-height: 36px;
+        margin-left: 4px;
+        margin-right: 8px;
+        opacity: 0.9;
     }
 }

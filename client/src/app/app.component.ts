@@ -1,8 +1,8 @@
 import { Component, OnInit, AfterViewInit, OnDestroy, ViewChild, ChangeDetectorRef, Inject } from '@angular/core';
 import { DOCUMENT, Location } from '@angular/common';
-import { Router } from '@angular/router';
+import { NavigationEnd, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { Observable, Subject, Subscription, combineLatest, fromEvent, map, merge, of, startWith, switchMap, takeUntil, timer } from 'rxjs';
+import { Observable, Subject, Subscription, combineLatest, filter, fromEvent, map, merge, of, startWith, switchMap, takeUntil, timer } from 'rxjs';
 
 import { environment } from '../environments/environment';
 
@@ -13,6 +13,9 @@ import { UserGroups } from './_models/user';
 import { AppService } from './_services/app.service';
 import { HeartbeatService } from './_services/heartbeat.service';
 import { HmiService } from './_services/hmi.service';
+import { DEVICE_READONLY } from './_models/hmi';
+
+const editorModeRouteKey = ['/editor', '/device', '/messages', '/language', '/users', '/userRoles', '/notifications', '/scripts', '/recipes', '/reports', '/materials', '/logs', '/events', '/mapsLocations', '/arMarkers', '/flows', '/apikeys', '/plugins'];
 
 @Component({
 	selector: 'app-root',
@@ -25,6 +28,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
 	location: Location;
 	showdev = false;
 	isLoading = false;
+	editorMode = false;
 	serverErrorBanner$: Observable<boolean>;
 
 	@ViewChild('fabmenu', {static: false}) fabmenu: any;
@@ -61,6 +65,16 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
 		activity$.pipe(
 			takeUntil(this.destroy$)
 		).subscribe(() => this.heartbeatService.setActivity(true));
+
+		const urlWithoutParams = this.router.url.split('?')[0];
+		this.editorMode = editorModeRouteKey.includes(urlWithoutParams) && this.router.url.indexOf(DEVICE_READONLY) < 0;
+		this.router.events.pipe(
+			filter(val => val instanceof NavigationEnd),
+			takeUntil(this.destroy$)
+		).subscribe((routeKey: NavigationEnd) => {
+			const url = routeKey.url.split('?')[0];
+			this.editorMode = editorModeRouteKey.includes(url) && routeKey.url.indexOf(DEVICE_READONLY) < 0;
+		});
 
 
 		this.serverErrorBanner$ = combineLatest([
