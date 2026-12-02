@@ -23,7 +23,7 @@ so the project can share a database with other applications.
 
 ## 2. Switch from the editor (recommended)
 
-Editor → **Setup** → **Settings** → **Project storage**:
+Editor Setup rail → **Settings** → **Project storage**:
 
 1. **In use** shows the storage of the current project.
 2. Select **PostgreSQL** (or **SQLite** to go back), fill the connection (host, port, database, schema,
@@ -166,7 +166,7 @@ report receivers), also for admins. `devicesSecurity` is not available.
   query transaction (`value` and object properties `jsonb`, booleans `boolean`, numbers `double precision`, column
   names in lower case, e.g. `tags.deviceid`, unquoted `deviceId` matches it), together with your own tables of the
   same database. It runs with a separate **reader login**, in a transaction that is read-only for the query (one
-  statement, `statementTimeout` default 30 s). Set the reader in **Setup → Settings → Project storage → Repeater
+  statement, `statementTimeout` default 30 s). Set the reader from the editor Setup rail in **Settings → Project storage → Repeater
   reader login** (or `storage.postgres.reader` in the settings).
 
 ```sql

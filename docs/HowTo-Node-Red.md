@@ -98,7 +98,7 @@ Node-RED access can be configured when FUXA security is enabled.
 - Changes apply after server restart.
 - If `secureEnabled=true` and `nodeRedAuthMode=secure`, external systems can access Node-RED HTTP endpoints using an API key header:
   `x-api-key: <api-key>`
-  API keys are managed in FUXA under **Editor → Setup → API Keys**.
+  API keys are managed in FUXA from the editor Setup rail under **API Keys**.
 
 ## Accessing Node-RED
 

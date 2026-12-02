@@ -19,7 +19,7 @@ each process light. The central FUXA still receives every mirrored value, so mir
 
 1. Install and start the FUXA as usual (another computer, or the same one with another port and user directory:
    `npm start -- --port 1891 --userDir /opt/fuxa-edge1`) and configure its devices and tags.
-2. If its security is enabled (`secureEnabled`), create an API key in **Setup → API keys**. The key gives
+2. If its security is enabled (`secureEnabled`), create an API key from the editor Setup rail under **API Keys**. The key gives
    administrator rights on that FUXA: keep it secret and give each central FUXA its own key, so it can be disabled alone.
 
 **Add the connection in the central FUXA**

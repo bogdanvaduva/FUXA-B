@@ -9,7 +9,7 @@ creates one copy per data item, with that item's values and live tag values.
 
 ## 1. Define the data
 
-Open the editor and go to **Setup → Repeater data** (the *Repeater data* button). Create a data set with a name
+Open the editor Setup rail and go to **Repeater data**. Create a data set with a name
 and add one or more **lines** to it. Every line is a source of items; a Repeater control uses one data set.
 
 A line has a **name** and a **type**:
