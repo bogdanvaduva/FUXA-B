@@ -1458,6 +1458,7 @@
     "alarm.property-max": "Макс",
     "alarm.property-timedelay": "Затримка (сек)",
     "alarm.property-checkdelay": "Інтервал перевірки (сек)",
+    "alarm.property-range-hint": "Тривога активна, поки значення знаходиться між Min і Max (включно). Наприклад, для \"вище 3\" задайте Min 3, а Max — верх шкали",
     "alarm.property-type": "Тип",
     "alarm.property-ackmode": "Режим підтвердження (Ack)",
     "alarm.property-text": "Текст",

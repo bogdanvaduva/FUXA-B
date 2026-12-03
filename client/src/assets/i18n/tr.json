@@ -1458,6 +1458,7 @@
     "alarm.property-max": "Max",
     "alarm.property-timedelay": "Gecikme (saniye)",
     "alarm.property-checkdelay": "Kontrol aralığı (saniye)",
+    "alarm.property-range-hint": "Değer Min ile Max arasında (dahil) olduğu sürece alarm etkindir. Örn. \"3'ün üzeri\" için Min 3, Max değerini ölçeğin üst sınırı yapın",
     "alarm.property-type": "Tür",
     "alarm.property-ackmode": "Görüldü Türü",
     "alarm.property-text": "Metin",

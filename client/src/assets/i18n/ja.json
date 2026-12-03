@@ -1458,6 +1458,7 @@
     "alarm.property-max": "最大",
     "alarm.property-timedelay": "最小-最大範囲の時間 (秒)",
     "alarm.property-checkdelay": "チェック間隔 (秒)",
+    "alarm.property-range-hint": "値が最小値と最大値の間（両端を含む）にある間、アラームはアクティブです。例：「3を超える」場合は最小値3、最大値をスケールの上限に設定",
     "alarm.property-type": "タイプ",
     "alarm.property-ackmode": "承認モード",
     "alarm.property-text": "テキスト",

@@ -1458,6 +1458,7 @@
     "alarm.property-max": "最大",
     "alarm.property-timedelay": "時間延遲（秒）",
     "alarm.property-checkdelay": "檢查間隔（秒）",
+    "alarm.property-range-hint": "當數值處於最小值與最大值之間（含邊界）時警報啟動。例如「大於3」時，設定最小值為3，最大值為量程上限",
     "alarm.property-type": "類型",
     "alarm.property-ackmode": "Ack 模式",
     "alarm.property-text": "文字",

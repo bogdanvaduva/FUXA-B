@@ -1458,6 +1458,7 @@
     "alarm.property-max": "Max",
     "alarm.property-timedelay": "Retard (secondes)",
     "alarm.property-checkdelay": "Intervall de vérification (secondes)",
+    "alarm.property-range-hint": "L'alarme est active tant que la valeur est comprise entre Min et Max (inclus). Ex. pour \"au-dessus de 3\", mettre Min 3 et Max au haut de l'échelle",
     "alarm.property-type": "Type",
     "alarm.property-ackmode": "Mode d'acquittement",
     "alarm.property-text": "Texte",

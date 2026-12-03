@@ -1458,6 +1458,7 @@
     "alarm.property-max": "Max",
     "alarm.property-timedelay": "Tid i Min-Max intervall (sekunder)",
     "alarm.property-checkdelay": "Kontrollintervall (sekunder)",
+    "alarm.property-range-hint": "Larmet är aktivt så länge värdet ligger mellan Min och Max (inklusive). T.ex. för \"över 3\" sätt Min 3 och Max till skalans övre gräns",
     "alarm.property-type": "Typ",
     "alarm.property-ackmode": "Kvitterningsläge",
     "alarm.property-text": "Text",

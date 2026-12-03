@@ -1458,6 +1458,7 @@
     "alarm.property-max": "최댓값",
     "alarm.property-timedelay": "시간 딜레이 (초)",
     "alarm.property-checkdelay": "확인 간격 (초)",
+    "alarm.property-range-hint": "값이 최소값과 최대값 사이(포함)에 있는 동안 알람이 활성화됩니다. 예: \"3 초과\"는 최소값 3, 최대값을 스케일 상한으로 설정",
     "alarm.property-type": "타입",
     "alarm.property-ackmode": "확인 모드",
     "alarm.property-text": "텍스트",

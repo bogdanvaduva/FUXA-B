@@ -1570,6 +1570,7 @@
     "alarm.property-max": "Max",
     "alarm.property-timedelay": "Time in Min-Max range (seconds)",
     "alarm.property-checkdelay": "Check interval (seconds)",
+    "alarm.property-range-hint": "The alarm is active while the value is between Min and Max (inclusive). E.g. for \"above 3\" set Min 3 and Max to the top of the scale",
     "alarm.property-type": "Type",
     "alarm.property-ackmode": "Ack Mode",
     "alarm.property-text": "Text",
