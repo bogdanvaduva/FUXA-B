@@ -96,7 +96,7 @@ export class ScriptService {
                 try {
                     const code = `${parameterToAdd}${script.code}`;
                     const asyncText = script.sync ? 'function' : 'async function';
-                    const callText = `${asyncText} ${script.name}() {\n${this.addSysFunctions(code, script.name)} \n }\n${script.name}.call(this);\n`;
+                    const callText = `${asyncText} ${script.name}() {\n${this.addSysFunctions(code, script.name)} \n }\nreturn ${script.name}.call(this);\n`;
                     let scriptConsole = console;
                     if (consoleOutput) {
                         scriptConsole = Object.create(console);
@@ -109,8 +109,10 @@ export class ScriptService {
                     }
                     // Give this execution its own console without changing the
                     // browser console or capturing another running script's logs.
-                    const execute = (console: Console) => eval(callText);
-                    const result = execute(scriptConsole);
+                    // new Function (not a direct eval): the script sees only `this` and `console`, not the
+                    // scope of this module (a direct eval also stops the minifier and puts build paths in the bundle)
+                    const execute = new Function('console', callText);
+                    const result = execute.call(this, scriptConsole);
 
                     if (result && typeof result.then === 'function') {
                         result
@@ -141,7 +143,7 @@ export class ScriptService {
         try {
             const asyncText = script.sync ? '' : 'async';
             const asyncScript = `(${asyncText} () => { ${this.addSysFunctions(script.code, script.name)} \n})();`;
-            eval(asyncScript);
+            new Function(asyncScript).call(this);
         } catch (err) {
             console.error(err);
         }
