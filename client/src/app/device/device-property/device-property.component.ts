@@ -7,7 +7,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { EndPointSettings, HmiService } from '../../_services/hmi.service';
 import { AppService } from '../../_services/app.service';
 import { ProjectService } from '../../_services/project.service';
-import { DeviceType, DeviceSecurity, MessageSecurityMode, SecurityPolicy, ModbusOptionType, ModbusReuseModeType, RedisReadModeType, RedisOptions, SnmpOptions, SnmpVersion, SnmpTransport, SnmpSecurityLevel, SnmpAuthProtocol, SnmpPrivProtocol, EthernetIPModule, ETHERNETIPMODULE_PREFIX } from './../../_models/device';
+import { DeviceType, DeviceSecurity, MessageSecurityMode, SecurityPolicy, ModbusOptionType, ModbusReuseModeType, RedisReadModeType, RedisOptions, SnmpOptions, SnmpVersion, SnmpTransport, SnmpSecurityLevel, SnmpAuthProtocol, SnmpPrivProtocol, EthernetIPModule, ETHERNETIPMODULE_PREFIX, DeviceDaqSettings } from './../../_models/device';
 import { Utils } from '../../_helpers/utils';
 import { DeviceEnipmoduleComponent } from '../device-enipmodule/device-enipmodule.component';
 import { ConfirmDialogComponent } from '../../gui-helpers/confirm-dialog/confirm-dialog.component';
@@ -20,8 +20,8 @@ import { ConfirmDialogComponent } from '../../gui-helpers/confirm-dialog/confirm
 export class DevicePropertyComponent implements OnInit, OnDestroy {
 
 	// @Input() name: any;
-	@ViewChild('panelProperty', { static: false }) panelProperty: MatExpansionPanel;
-	@ViewChild('panelCertificate', { static: false }) panelCertificate: MatExpansionPanel;
+	@ViewChild('panelProperty', { static: false }) panelProperty!: MatExpansionPanel;
+	@ViewChild('panelCertificate', { static: false }) panelCertificate!: MatExpansionPanel;
 
 	tableRadio: any;
 	databaseTables = [];
@@ -29,7 +29,7 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 	securityRadio: any;
 	mode: any;
 	deviceType: any = {};
-	showPassword: boolean;
+	showPassword!: boolean;
 
 	pollingPlcType = [{ text: '50 ms', value: 50 },
 	{ text: '100 ms', value: 100 },
@@ -68,8 +68,8 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 	isFuxaServer = false;
 	isToRemove = false;
 	propertyError = '';
-	propertyExpanded: boolean;
-	propertyLoading: boolean;
+	propertyExpanded!: boolean;
+	propertyLoading = false;
 	securityMode: any = [];
 	security = new DeviceSecurity();
 	baudrateType = [110, 300, 600, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 57600, 115200, 128000, 256000, 921600];
@@ -98,11 +98,11 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 	snmpSecurityLevelAuthPriv = SnmpSecurityLevel.authPriv;
 	snmpAuthProtocolType = SnmpAuthProtocol;
 	snmpPrivProtocolType = SnmpPrivProtocol;
-	showPrivKey: boolean;
+	showPrivKey!: boolean;
 	result = '';
-	private subscriptionDeviceProperty: Subscription;
-	private subscriptionHostInterfaces: Subscription;
-	private subscriptionDeviceWebApiRequest: Subscription;
+	private subscriptionDeviceProperty!: Subscription;
+	private subscriptionHostInterfaces!: Subscription;
+	private subscriptionDeviceWebApiRequest!: Subscription;
 	private destroy$ = new Subject<void>();
 	ethernetIpDevices: any[] = [];
 	browseLoading = false;
@@ -121,13 +121,14 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 
 	ngOnInit() {
 		this.isToRemove = this.data.remove;
+		this.data.device.daqSettings = Object.assign(new DeviceDaqSettings(), this.data.device.daqSettings);
 		this.ensureGenericEthernetIPConfig();
 		this.isFuxaServer = (this.data.device.type && this.data.device.type === DeviceType.FuxaServer) ? true : false;
 		for (let key in DeviceType) {
 			if (!this.isFuxaServer && key !== DeviceType.FuxaServer) {
 				for (let idx = 0; idx < this.data.availableType.length; idx++) {
 					if (key.startsWith(this.data.availableType[idx])) {
-						this.deviceType[key] = DeviceType[key];
+						this.deviceType[key] = DeviceType[key as keyof typeof DeviceType];
 					}
 				}
 			}
@@ -335,7 +336,7 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 	// 	this.hmiService.askDeviceProperty(this.data.device.property.address, this.data.device.type);
 	// }
 
-	onPropertyExpand(status) {
+	onPropertyExpand(status: boolean) {
 		this.propertyExpanded = status;
 	}
 
@@ -350,7 +351,7 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 		this.hmiService.askDeviceBrowseForDevices(this.data.device.id);
 	}
 
-	selectEthernetIpDevice(device) {
+	selectEthernetIpDevice(device: any) {
 		if (device) {
 			this.data.device.property.address = device.socketAddress?.sin_addr || '';
 			this.data.device.name = device.productName || this.data.device.name;
@@ -424,17 +425,17 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 		});
 	}
 
-	isValid(device): boolean {
+	isValid(device: any): boolean {
 		if (this.isToRemove) {
 			return true;
 		}
 		if (!device.name || !device.type) {
 			return false;
 		}
-		return (this.data.exist.find((n) => n === device.name)) ? false : true;
+		return (this.data.exist.find((n: string) => n === device.name)) ? false : true;
 	}
 
-	isSecurityMode(sec) {
+	isSecurityMode(sec: any) {
 		if (JSON.stringify(this.mode) === JSON.stringify(sec)) {
 			return true;
 		} else {
@@ -442,7 +443,7 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 		}
 	}
 
-	getSecurity(): DeviceSecurityGeneral {
+	getSecurity(): DeviceSecurityGeneral | null {
 		if (this.propertyExpanded && this.data.device.type === DeviceType.OPCUA) {
 			if (this.securityRadio || this.security.username || this.security.password) {
 				let result = <DeviceSecurityGeneral>{
@@ -514,7 +515,7 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 		}
 	}
 
-	keyDownStopPropagation(event) {
+	keyDownStopPropagation(event: any) {
 		event.stopPropagation();
 	}
 
@@ -536,7 +537,7 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 	}
 
 	onAddWriteKey() {
-		this.redisOptions.customCommand.write.args.push({
+		(this.redisOptions.customCommand.write.args as { name: string; value: string }[]).push({
 			name: '',
 			value: '',
 		});
@@ -546,7 +547,7 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 		this.redisOptions.customCommand.write.args.splice(idx, 1);
 	}
 
-	private securityModeToString(mode): string {
+	private securityModeToString(mode: any): string {
 		let secMode = MessageSecurityMode;
 		let result = '';
 		if (mode === secMode.NONE) {

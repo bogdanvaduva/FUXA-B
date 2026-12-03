@@ -3,16 +3,19 @@
 const { Pool } = require('pg');
 const { Sender } = require('@questdb/nodejs-client');
 let utils = require('../../utils');
+const tableNames = require('../table-name');
 
-function QuestDB(_settings, _log, _currentStorage) {
+function QuestDB(_settings, _log, _currentStorage, _runtime) {
     let settings = _settings;               // Application settings
     const logger = _log;                    // Application logger
     const currentStorage = _currentStorage; // Database to set the last value (current)
+    let runtime = _runtime;                 // Runtime (to resolve per-device DAQ tables)
     let pool = null;
     let sender = null;
-    const tableName = getTableName();
+    const defaultTableName = getTableName(settings); // app-level table (settings.daqstore.tableName, default 'meters')
     let writeQueue = Promise.resolve();
     let initPromise = Promise.resolve();
+    const ensuredTables = new Set();
 
     this.setCall = function (_fncGetProp) {
         fncGetTagProp = _fncGetProp;
@@ -24,7 +27,7 @@ function QuestDB(_settings, _log, _currentStorage) {
         try {
             pool = new Pool(getQueryClientConfig());
             sender = await Sender.fromConfig(getIngestConfigString());
-            await ensureSchema();
+            await ensureSchema(defaultTableName);
             logger.info('QuestDB connected');
         } catch (error) {
             logger.error(`questdb-init failed! ${error}`);
@@ -59,10 +62,18 @@ function QuestDB(_settings, _log, _currentStorage) {
         }
 
         if (rowsToWrite.length) {
+            // table for this device (per-device `daqSettings.tableName`, else app-level table)
+            const tableName = tableFor(deviceId);
             writeQueue = writeQueue.then(async () => {
                 await initPromise;
                 if (!sender) {
                     return;
+                }
+
+                // create the per-device table if missing
+                if (!ensuredTables.has(tableName)) {
+                    await ensureSchema(tableName);
+                    ensuredTables.add(tableName);
                 }
 
                 for (const row of rowsToWrite) {
@@ -112,7 +123,7 @@ function QuestDB(_settings, _log, _currentStorage) {
                 // Assumes the microsecond TIMESTAMP column FUXA creates: a table made
                 // elsewhere with TIMESTAMP_NS returns nanoseconds (dt 1000x too large).
                 const query = `SELECT cast(timestamp AS long) AS ts, number_value, string_value
-                               FROM ${tableName}
+                               FROM ${tableForTag(tagid)}
                                WHERE tag_id = $1
                                  AND timestamp >= $2
                                  AND timestamp < $3
@@ -170,10 +181,11 @@ function QuestDB(_settings, _log, _currentStorage) {
         return dummy;
     }
 
-    async function ensureSchema() {
+    async function ensureSchema(tableName) {
         if (!pool) {
             return;
         }
+        tableName = tableName || defaultTableName;
         await pool.query(`CREATE TABLE IF NOT EXISTS ${tableName} (
             timestamp TIMESTAMP,
             tag_id SYMBOL,
@@ -193,6 +205,29 @@ function QuestDB(_settings, _log, _currentStorage) {
         } catch (error) {
             logger.warn(`questdb-ensureSchema add tag_name column failed! ${error}`);
         }
+        ensuredTables.add(tableName);
+    }
+
+    // table for a device (per-device `daqSettings.tableName`, else app-level table)
+    function tableFor(deviceId) {
+        return sanitizeQuestTable(tableNames.getDeviceTableName(runtime, deviceId, logger)) || defaultTableName;
+    }
+
+    // table for the device that owns `tagid`
+    function tableForTag(tagid) {
+        return sanitizeQuestTable(tableNames.getTagDeviceTableName(runtime, tagid, logger)) || defaultTableName;
+    }
+
+    function sanitizeQuestTable(name) {
+        if (!name) {
+            return '';
+        }
+        const trimmed = String(name).trim();
+        if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(trimmed)) {
+            return trimmed.toLowerCase();
+        }
+        logger.warn(`questdb invalid tableName "${trimmed}", fallback to ${defaultTableName}`);
+        return '';
     }
 
     function getIngestConfigString() {
@@ -211,8 +246,8 @@ function QuestDB(_settings, _log, _currentStorage) {
         };
     }
 
-    function getTableName() {
-        const name = (settings.daqstore.tableName || 'meters').trim();
+    function getTableName(settings) {
+        const name = (settings?.daqstore?.tableName || 'meters').trim();
         if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
             return name.toLowerCase();
         }
@@ -248,7 +283,7 @@ function QuestDB(_settings, _log, _currentStorage) {
 }
 
 module.exports = {
-    create: function (data, logger, currentStorage) {
-        return new QuestDB(data, logger, currentStorage);
+    create: function (data, logger, currentStorage, runtime) {
+        return new QuestDB(data, logger, currentStorage, runtime);
     }
 };

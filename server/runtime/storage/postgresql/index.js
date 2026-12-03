@@ -1,7 +1,11 @@
 /**
  * Module to manage the DAQ with PostgreSQL
- * The values are saved in the table 'data' (in the configured schema):
+ * The values are saved in a table (in the configured schema), by default 'data':
  * tagId, tagName, deviceId, deviceName, value (text), dt (timestamp in ms), time (insert time)
+ * The table base name can be configured with settings.daqstore.tableName; per-project
+ * history isolation keeps the _p_<project> suffix for named projects.
+ * A device can override the table for its own values with device.daqSettings.tableName;
+ * a device without a table uses the app-level DAQ table (settings.daqstore.tableName, default 'data').
  */
 
 "use strict";
@@ -10,18 +14,115 @@ var utils = require('../../utils');
 const { Pool } = require('pg');
 const { URL } = require('url');
 const projectScope = require('../project-scope');
+const tableNames = require('../table-name');
 
-function PostgreSQL(_settings, _log, _currentStorate) {
+const DEFAULT_DATA_TABLE = 'data';
+const TABLE_IDENTIFIER = tableNames.TABLE_IDENTIFIER;
+const MAX_TABLE_IDENTIFIER_LENGTH = tableNames.MAX_TABLE_IDENTIFIER_LENGTH;
+
+function getDataTableBase(settings, logger) {
+    const configured = settings?.daqstore?.tableName;
+    if (configured === undefined || configured === null || configured === '') {
+        return DEFAULT_DATA_TABLE;
+    }
+    const name = String(configured).trim();
+    if (!name) {
+        return DEFAULT_DATA_TABLE;
+    }
+    if (!TABLE_IDENTIFIER.test(name) || name.length > MAX_TABLE_IDENTIFIER_LENGTH) {
+        logger?.warn(`postgresql invalid daqstore.tableName "${name}", fallback to ${DEFAULT_DATA_TABLE}`);
+        return DEFAULT_DATA_TABLE;
+    }
+    return name;
+}
+
+function getDataTableIndex(base, scope, dataTable) {
+    if (base === DEFAULT_DATA_TABLE) {
+        return `data_${scope ? 'p_' + scope + '_' : ''}tagid_dt_idx`;
+    }
+    let index = `${dataTable}_tagid_dt_idx`;
+    if (index.length > MAX_TABLE_IDENTIFIER_LENGTH) {
+        index = `${dataTable.slice(0, MAX_TABLE_IDENTIFIER_LENGTH - '_tagid_dt_idx'.length)}_tagid_dt_idx`;
+    }
+    return index;
+}
+
+function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
     var settings = _settings; // Application settings
     var logger = _log; // Application logger
     var currentStorage = _currentStorate; // Database to set the last value (current)
+    var runtime = _runtime;
     var status = PostgreSQLStatusEnum.CLOSE;
 
     var client = null;
-    var tableName = 'data';
+    var schemaPrefix = '';                  // `"schema".` or ''
+    var scope = '';                         // per-project DAQ history scope
+    var appBase = DEFAULT_DATA_TABLE;       // app-level DAQ table base name (no scope, no schema)
+    var tableName = 'data';                 // default (app-level) DAQ history table (schema + scope)
     var dataTable = 'data';                 // per-project DAQ history table (prefixed)
     var dataIndex = 'data_tagid_dt_idx';    // per-project index name
     var fncGetTagProp = null;
+    var ensuringTables = {};                // full table name -> in-flight promise
+    var ensuredTables = {};                 // full table name -> true once created
+
+    const isMissingTableError = function (err) {
+        return err && err.code === '42P01';
+    };
+
+    // per-project DAQ history suffix on a table base name
+    const applyScope = function (base) {
+        let scoped = scope ? `${base}_p_${scope}` : base;
+        if (scoped.length > MAX_TABLE_IDENTIFIER_LENGTH) {
+            logger?.warn(`postgresql table "${base}" is too long for project scope "${scope}", fallback to ${DEFAULT_DATA_TABLE}`);
+            scoped = scope ? `${DEFAULT_DATA_TABLE}_p_${scope}` : DEFAULT_DATA_TABLE;
+        }
+        return scoped;
+    };
+
+    // full table name (schema + scope) for a device; device table overrides app-level table
+    const tableForBase = function (base) {
+        return schemaPrefix + applyScope(base);
+    };
+
+    // DAQ history table for the device that owns `tagid`
+    const tableForTag = function (tagid) {
+        const deviceTable = tableNames.getTagDeviceTableName(runtime, tagid, logger);
+        return tableForBase(deviceTable || appBase);
+    };
+
+    const indexFor = function (base, fullTable) {
+        return getDataTableIndex(base, scope, fullTable.slice(schemaPrefix.length));
+    };
+
+    const indexForTable = function (fullTable) {
+        let index = `${fullTable.slice(schemaPrefix.length)}_tagid_dt_idx`;
+        if (index.length > MAX_TABLE_IDENTIFIER_LENGTH) {
+            index = `${fullTable.slice(schemaPrefix.length, schemaPrefix.length + MAX_TABLE_IDENTIFIER_LENGTH - '_tagid_dt_idx'.length)}_tagid_dt_idx`;
+        }
+        return index;
+    };
+
+    const ensureTable = async function (fullTableName, indexName) {
+        if (!client || status !== PostgreSQLStatusEnum.OPEN) {
+            return;
+        }
+        const table = fullTableName || tableName;
+        if (ensuredTables[table]) {
+            return;
+        }
+        if (ensuringTables[table]) {
+            return ensuringTables[table];
+        }
+        const index = indexName || indexForTable(table);
+        ensuringTables[table] = (async () => {
+            await client.query(`CREATE TABLE IF NOT EXISTS ${table} (id serial PRIMARY KEY, tagId text, tagName text, deviceId text, deviceName text, value text, dt numeric, time timestamp);`);
+            await client.query(`CREATE INDEX IF NOT EXISTS ${index} ON ${table} (tagId, dt);`);
+            ensuredTables[table] = true;
+        })().finally(() => {
+            delete ensuringTables[table];
+        });
+        return ensuringTables[table];
+    };
 
     this.init = async function () {
         if (!settings.daqstore.credentials) {
@@ -31,14 +132,16 @@ function PostgreSQL(_settings, _log, _currentStorate) {
         try {
             const parsedUrl = new URL(settings.daqstore.url);
             const schema = settings.daqstore.schema || '';
-            if (schema && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(schema)) {
+            if (schema && !TABLE_IDENTIFIER.test(schema)) {
                 throw new Error(`schema name '${schema}' not valid (letters, digits and _ only)`);
             }
-            // per-project DAQ history: a dedicated table per project (default project keeps 'data')
-            const scope = projectScope.projectName(settings);
-            dataTable = scope ? `data_p_${scope}` : 'data';
-            dataIndex = `data_${scope ? 'p_' + scope + '_' : ''}tagid_dt_idx`;
-            tableName = schema ? `"${schema}".${dataTable}` : dataTable;
+            // per-project DAQ history: a dedicated table per project (default project keeps the base table)
+            appBase = getDataTableBase(settings, logger);
+            scope = projectScope.projectName(settings);
+            schemaPrefix = schema ? `"${schema}".` : '';
+            dataTable = applyScope(appBase);
+            dataIndex = getDataTableIndex(appBase, scope, dataTable);
+            tableName = schemaPrefix + dataTable;
             client = new Pool({
                 user: settings.daqstore.credentials.username,
                 password: settings.daqstore.credentials.password,
@@ -51,9 +154,8 @@ function PostgreSQL(_settings, _log, _currentStorate) {
                 // as the project storage: the schema is created if missing
                 await client.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
             }
-            await client.query(`CREATE TABLE IF NOT EXISTS ${tableName} (id serial PRIMARY KEY, tagId text, tagName text, deviceId text, deviceName text, value text, dt numeric, time timestamp);`);
-            await client.query(`CREATE INDEX IF NOT EXISTS ${dataIndex} ON ${tableName} (tagId, dt);`);
             status = PostgreSQLStatusEnum.OPEN;
+            await ensureTable(tableName, dataIndex);
             logger.info('postgresql-init successful!');
         } catch (error) {
             logger.error(`postgresql-init failed! ${error}`);
@@ -107,6 +209,11 @@ function PostgreSQL(_settings, _log, _currentStorate) {
             ]);
         }
         if (rows.length && client && status === PostgreSQLStatusEnum.OPEN) {
+            // table for this device (per-device `daqSettings.tableName`, else app-level DAQ table)
+            const deviceTable = tableNames.getDeviceTableName(runtime, deviceId, logger);
+            const base = deviceTable || appBase;
+            const table = tableForBase(base);
+            const index = indexFor(base, table);
             // one statement with parameters for all the values: ($1,$2,...,$6, CURRENT_TIMESTAMP),(...)
             const params = [];
             const values = rows.map(row => {
@@ -114,8 +221,22 @@ function PostgreSQL(_settings, _log, _currentStorate) {
                 params.push(...row);
                 return `($${first}, $${first + 1}, $${first + 2}, $${first + 3}, $${first + 4}, $${first + 5}, CURRENT_TIMESTAMP)`;
             });
-            client.query(`INSERT INTO ${tableName} (tagId, tagName, deviceId, deviceName, value, dt, time) VALUES ${values.join(', ')}`, params)
-                .catch(err => logger.error(`postgresql-addDaqValues failed! ${err}`));
+            const sql = `INSERT INTO ${table} (tagId, tagName, deviceId, deviceName, value, dt, time) VALUES ${values.join(', ')}`;
+            const insert = () => client.query(sql, params);
+            // create the table if missing (e.g. per-device DAQ table), then insert
+            ensureTable(table, index).then(() => insert()).catch(async (err) => {
+                if (isMissingTableError(err)) {
+                    try {
+                        delete ensuredTables[table]; // table may have been dropped; force re-create
+                        await ensureTable(table, index);
+                        await insert();
+                        return;
+                    } catch (retryErr) {
+                        err = retryErr;
+                    }
+                }
+                logger.error(`postgresql-addDaqValues failed! ${err}`);
+            });
         }
         if (dataToRestore.length && currentStorage) {
             currentStorage.setValues(dataToRestore);
@@ -129,14 +250,25 @@ function PostgreSQL(_settings, _log, _currentStorate) {
         if (!client || status !== PostgreSQLStatusEnum.OPEN) {
             throw new Error('PostgreSQL is not connected');
         }
-        const conn = await client.connect();
+        const run = async () => {
+            const conn = await client.connect();
+            try {
+                await conn.query('BEGIN READ ONLY');
+                const result = await conn.query({ text: sql, queryMode: 'extended' });
+                return result.rows;
+            } finally {
+                await conn.query('ROLLBACK').catch(() => {});
+                conn.release();
+            }
+        };
         try {
-            await conn.query('BEGIN READ ONLY');
-            const result = await conn.query({ text: sql, queryMode: 'extended' });
-            return result.rows;
-        } finally {
-            await conn.query('ROLLBACK').catch(() => {});
-            conn.release();
+            return await run();
+        } catch (err) {
+            if (isMissingTableError(err)) {
+                await ensureTable(tableName, dataIndex);
+                return await run();
+            }
+            throw err;
         }
     };
 
@@ -153,25 +285,37 @@ function PostgreSQL(_settings, _log, _currentStorate) {
         if (!client || status !== PostgreSQLStatusEnum.OPEN) {
             return Promise.reject(new Error('PostgreSQL is not connected'));
         }
-        return client.query(`SELECT value, dt FROM ${tableName} WHERE tagId = $1 AND dt >= $2 AND dt <= $3 ORDER BY dt ASC`,
+        // table for the device that owns this tag (per-device `daqSettings.tableName`, else app-level DAQ table)
+        const table = tableForTag(tagid);
+        const run = () => client.query(`SELECT value, dt FROM ${table} WHERE tagId = $1 AND dt >= $2 AND dt <= $3 ORDER BY dt ASC`,
             [tagid, fromts, tots]).then(result => result.rows.map(row => {
                 const number = Number(row.value);
                 return {
                     dt: Number(row.dt),
                     value: (row.value !== null && row.value !== '' && !Number.isNaN(number)) ? number : row.value
                 };
-            })).catch(error => {
-                logger.error(`postgresql-getDaqValue failed! ${error}`);
-                throw error;
-            });
+            }));
+        return run().catch(async (error) => {
+            if (isMissingTableError(error)) {
+                try {
+                    delete ensuredTables[table]; // table may have been dropped; force re-create
+                    await ensureTable(table);
+                    return await run();
+                } catch (retryErr) {
+                    error = retryErr;
+                }
+            }
+            logger.error(`postgresql-getDaqValue failed! ${error}`);
+            throw error;
+        });
     };
 
     this.init();
 }
 
 module.exports = {
-    create: function (data, logger, currentStorate) {
-        return new PostgreSQL(data, logger, currentStorate);
+    create: function (data, logger, currentStorate, runtime) {
+        return new PostgreSQL(data, logger, currentStorate, runtime);
     }
 };
 
@@ -179,3 +323,4 @@ var PostgreSQLStatusEnum = {
     OPEN: 'open',
     CLOSE: 'close',
 };
+

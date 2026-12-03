@@ -49,7 +49,7 @@ export class EditorSectionMessagesSettings {
     /** Hide the AR markers notice shown in AR marker configuration */
     hideArMarkersNotice = false;
 
-    constructor(settings: Partial<EditorSectionMessagesSettings> = null) {
+    constructor(settings: Partial<EditorSectionMessagesSettings> | null = null) {
         if (settings) {
             this.hideDevicePluginsNotice = !!settings.hideDevicePluginsNotice;
             this.hideArMarkersNotice = !!settings.hideArMarkersNotice;
@@ -69,7 +69,7 @@ export class SmtpSettings {
     /** authentication password */
     password = '';
 
-    constructor(smtp: SmtpSettings = null) {
+    constructor(smtp: SmtpSettings | null = null) {
         if (smtp) {
             this.host = smtp.host;
             this.port = smtp.port;
@@ -85,7 +85,7 @@ export class DaqStore {
     varsion?: string;
     url?: string;
     host = '127.0.0.1';
-    tableName = 'meters';
+    tableName = '';
     configurationString = 'http::addr=localhost:9000;';
     organization?: string;
     credentials?: StoreCredentials;
@@ -94,12 +94,12 @@ export class DaqStore {
     schema?: string;
     retention = DaqStoreRetentionType.year1;
 
-    constructor(daqstore: DaqStore = null) {
+    constructor(daqstore: DaqStore | null = null) {
         if (daqstore) {
             this.type = daqstore.type;
             this.url = daqstore.url;
             this.host = daqstore.host;
-            this.tableName = daqstore.tableName || 'meters';
+            this.tableName = daqstore.tableName || '';
             this.configurationString = daqstore.configurationString;
             this.organization = daqstore.organization;
             this.credentials = daqstore.credentials;
@@ -114,7 +114,9 @@ export class DaqStore {
         if (this.type === store.type && this.bucket === store.bucket && this.url === store.url &&
             this.host === store.host && this.tableName === store.tableName && this.configurationString === store.configurationString &&
             this.organization === store.organization && this.database === store.database && this.schema === store.schema &&
-            (this.credentials && StoreCredentials.isEquals(this.credentials, store.credentials)) && this.retention === store.retention) {
+            ((!this.credentials && !store.credentials) ||
+                (this.credentials !== undefined && store.credentials !== undefined &&
+                    StoreCredentials.isEquals(this.credentials, store.credentials))) && this.retention === store.retention) {
             return true;
         }
         return false;
@@ -181,9 +183,9 @@ export enum AlarmsRetentionType {
 }
 
 export class MailMessage {
-    from: string;
-    to: string;
-    subject: string;
-    text: string;
-    html: string;
+    from!: string;
+    to!: string;
+    subject!: string;
+    text!: string;
+    html!: string;
 }
