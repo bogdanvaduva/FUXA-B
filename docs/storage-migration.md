@@ -52,8 +52,8 @@ empty project over the one in PostgreSQL (the stored one is only kept as `prjsto
 To open the project saved in PostgreSQL (for example by another FUXA) instead:
 
 1. Fill the same connection as the other FUXA (database **and schema**) and press **Test connection**:
-   it shows *Project found: N views, M devices*, or *No project in this database/schema yet* (wrong
-   database or schema).
+   it shows *Project found: N views, M devices* (the rows of the selected project only), or *No project in
+   this database/schema yet* (wrong database or schema).
 2. Press **Use project in storage** and confirm. Nothing is copied, the SQLite project stays in
    `project.fuxap.db`. With an empty database/schema the switch is refused.
 
@@ -64,19 +64,27 @@ button instead.
 
 ### Several FUXA on the same project
 
-All the FUXA connected to the same database **and schema** share the project. Every write sends a
-PostgreSQL `NOTIFY fuxa_project`; the other FUXA listen (`LISTEN`, own connection, reconnects every 5 s)
-and, about one second after the last change:
+All the FUXA connected to the same database **and schema** with the same `storage.project` share the
+project. Every write sends a PostgreSQL `NOTIFY fuxa_project` with the changed tables and project ids; the
+other FUXA listen (`LISTEN`, own connection, reconnects every 5 s) and, about one second after the last
+change, reload the project and update only what changed, like an edit made on that FUXA:
 
-- views, texts, layout, charts, locations...: reload the project;
-- devices, device credentials, alarms, notifications, scripts or reports: restart the runtime (as after a
-  project save on that FUXA);
-- tell their browsers: the views reload the project, the editor shows a message to click for reloading
+- views, texts, layout, charts, locations...: the project reload only;
+- devices: only the added or changed devices are restarted and the removed ones stopped, then the alarms
+  are reset; a change of the device credentials (`devicesSecurity`) restarts all the devices (the change
+  does not say which device);
+- alarms: the alarms and the notifications are reset; notifications: the notifications; scripts: the
+  scripts; reports: the report jobs;
+- the browsers are told: the views reload the project, the editor shows a message to click for reloading
   (a view open in the editor may have changes not saved yet).
 
-A FUXA on another schema is another project and is not notified. When the listener connection was lost
-the project is reloaded after it reconnects (changes in the meantime are unknown). Only the project is
+A FUXA on another schema, or on another project of the same schema, is not notified (a change without
+project ids, sent by an older FUXA, is applied by all). When the listener connection was lost the
+runtime is restarted after it reconnects (changes in the meantime are unknown). Only the project is
 shared: the application settings (DAQ, SMTP, users, alarms history...) stay in each FUXA `_appdata`.
+
+The OpenID Connect login keeps its pending state in the memory of each FUXA: behind a load balancer
+route `/api/auth/oidc/*` with sticky sessions (see [OpenID Connect](oidc-security.md)).
 
 ### Switch by editing settings.js
 

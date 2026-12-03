@@ -34,6 +34,20 @@ storage: {
 
 The storage can also be switched from the editor Setup rail (**Settings → Project storage**): the project is copied to the new storage automatically, both ways. See [Project storage migration](storage-migration.md).
 
+### DAQ storage SQL queries (PostgreSQL)
+A Repeater DB line on a PostgreSQL DAQ storage runs read-only, one statement, with a timeout, and is refused when the
+DAQ login is a superuser or can read the project tables. Give the queries their own login:
+
+```
+daqstore: {
+    type: 'postgreSQL',
+    // url, database, schema, credentials ...
+    reader: { user: 'fuxa_daq_reader', password: '...', statementTimeout: 30000 },
+},
+```
+
+See [Repeater queries on the project database](storage-migration.md#repeater-queries-on-the-project-database).
+
 ### Single sign-on (OpenID Connect)
 Sign in with an external identity provider (Keycloak, Entra ID, Okta, ...). Requires `secureEnabled: true` and `enableRefreshCookieAuth: true`.
 

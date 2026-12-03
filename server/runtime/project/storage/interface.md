@@ -55,8 +55,8 @@ All methods return Promises, except `close()`.
 | `importTables(data, { backup })` | `{ backup, rows }` | with the error (nothing changed) | Replaces **all** the tables (including `devicesSecurity`) with `data` in one transaction. The exported rows include `project_id`. With `backup` and a non-empty store, first saves the content: SQLite `project.fuxap.backup-<yyyyMMddHHmmss>.db`, PostgreSQL schema `prjstorage_backup_<yyyyMMddHHmmss>`. |
 | `importProject(data)` | - | with the error (nothing changed) | Replaces the active project's rows in every table with `data` in one transaction. `data` is `exportProject()` output (rows without `project_id`). |
 | `describe(settings)` | - | - | Returns the store description without password (`{ type: 'sqlite', file, project }` / `{ type: 'postgres', host, port, database, user, schema, project }`). |
-| `testConnection(settings)` (optional) | nothing | with the error | Checks a connection without changing the backend (PostgreSQL). |
-| `listProjects(settings)` | `[{ name, title, store, active }]` | with the error | Lists all projects from the `projects` table. `name` is `''` for the default project. `active` marks the project selected by `settings.storage.project`. |
+| `testConnection(settings)` (optional) | `{ project: { views, devices } }` of the project `settings.storage.project`, or `{ project: null }` | with the error | Checks a connection without changing the backend (PostgreSQL); counts only the rows of that project. |
+| `listProjects(settings)` | `[{ name, title, store, active }]` | with the error | Lists all projects from the `projects` table, the default project first, then by name. `name` is `''` for the default project. `active` marks the project selected by `settings.storage.project`. |
 
 ### Per-request project scope
 
@@ -66,7 +66,10 @@ call. `getProjectId(name)` resolves a project name to its numeric id. The API
 (`/api/project`, `/api/project/view/:id`, `/api/projectData`) uses
 `?projectId=` / `:projectId` (name or numeric id) to read/write a project without changing
 the active one; a missing value falls back to the active project. `prjstorage` and
-`runtime/project/index.js` forward the resolved id down to the backend.
+`runtime/project/index.js` forward the resolved id down to the backend. The API resolves the
+id and the permission through `runtime.project` (never its own `prjstorage` instance). A write
+to a project that is not the active one changes only the store: the running project and the
+runtime (devices, alarms, scripts) are not touched.
 
 ### Per-user project permissions
 
@@ -90,6 +93,22 @@ admin-only (`PUT /api/projects/:name/permission`).
 `<workDir>/prjstorage.json` records the store and the active project: when `init` finds a
 different `settings.storage.type` (settings edited by hand) it copies the project from that store
 first, and keeps using it if the copy fails.
+
+### PostgreSQL only (optional members)
+
+Called only when the backend exports them (`prjstorage` checks):
+
+- `listen(callback)`: `callback({ tables, reconnected })` when another FUXA instance writes to the
+  same schema (`LISTEN fuxa_project`, own connection, reconnects every 5 s); `null` stops. Every write
+  (`setSection(s)`, `deleteSection`, `clearProject`, `importProject`...) sends
+  `NOTIFY fuxa_project` with `{ origin, schema, tables, projects }` (`importTables` without `projects`). `isChangeForProject(change, pid)`
+  filters by project id (a change without `projects`, from an older version, concerns every project).
+  The runtime applies the change with `project/external-change.js` (reload the project, update
+  only the changed devices and managers); `reconnected: true` (changes may be lost) restarts it.
+- `queryAsReader(sql, tables)`: the Repeater **FUXA Project DB (PostgreSQL)** query with the
+  `storage.postgres.reader` login, read-only transaction, one statement, `statementTimeout`.
+- `isUnsafeReader(connection)`: `true` if a login is superuser, has a dangerous predefined role or
+  can read a project table; used by `queryAsReader` and by the PostgreSQL DAQ storage query.
 
 ### Write semantics
 

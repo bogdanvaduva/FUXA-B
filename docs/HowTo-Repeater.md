@@ -28,7 +28,8 @@ A line has a **name** and a **type**:
 ### DB line (SQL)
 
 - **DAQ storage** — a DAQ storage that can run SQL queries, or one of the **FUXA Project DB** entries that follow
-  the selected project storage:
+  the selected project storage. On a PostgreSQL DAQ storage the query needs the `daqstore.reader` login (see
+  [Settings](Settings.md#daq-storage-sql-queries-postgresql)):
   - **FUXA Project DB (SQLite)** — the project as SQL tables in a temporary in-memory database, SQLite syntax.
   - **FUXA Project DB (PostgreSQL)** — the project as temporary tables in a read-only transaction with a separate
     reader login, PostgreSQL syntax, together with your own tables of the same database.

@@ -134,6 +134,18 @@ cd server
 npm test
 ```
 
+The PostgreSQL tests (project storage, sync between instances, migrate-storage, reader logins) are
+skipped unless `FUXA_TEST_PG` points to a database:
+
+```bash
+cd server
+docker compose -f test/compose.postgres.yml up -d
+FUXA_TEST_PG=postgres://fuxa:fuxa@127.0.0.1:55432/fuxa npm test
+docker compose -f test/compose.postgres.yml down
+```
+
+The GitHub workflow `.github/workflows/server_tests.yml` runs them on every server change.
+
 ## Documentation
 
 - Upstream FUXA docs: https://frangoteam.github.io/FUXA/
