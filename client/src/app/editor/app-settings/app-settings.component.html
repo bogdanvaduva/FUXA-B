@@ -196,6 +196,10 @@
                                     <input [(ngModel)]="settings.daqstore.schema" placeholder="" class="input-row" type="text">
                                 </div>
                                 <div class="my-form-field block mt15 w100">
+                                    <span>{{'dlg.app-settings-daqstore-table' | translate}}</span>
+                                    <input [(ngModel)]="settings.daqstore.tableName" placeholder="data" class="input-row" type="text">
+                                </div>
+                                <div class="my-form-field block mt15 w100">
                                     <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>
                                     <input [(ngModel)]="settings.daqstore.credentials.username" placeholder="" class="input-row" type="text">
                                 </div>

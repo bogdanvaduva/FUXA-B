@@ -18,12 +18,15 @@ const db_daqtoken = 3600000;    // 1 hour
 const archive_folder = 'archive';
 const projectScope = require('../project-scope');
 
-function DaqNode(_settings, _log, _id, _currentStorate) {
+function DaqNode(_settings, _log, _id, _currentStorate, _tableName) {
 
     var settings = _settings;               // Application settings
     var logger = _log;                      // Application logger
     var id = _id;                           // Device id
     const currentStorage = _currentStorate; // Database to set the last value (current)
+    // Table inside the data database where values are saved (per-device/app table; default 'data').
+    // Sanitized to a valid SQL identifier by the caller; defend against unsafe names anyway.
+    var dataTableName = (typeof _tableName === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(_tableName)) ? _tableName : 'data';
     const daqPrefix = projectScope.daqFilePrefix(settings); // per-project history isolation
     var initready = false;                  // Initilized flag 
     var mapworking = false;                 // Data mapping working flag
@@ -317,6 +320,32 @@ function DaqNode(_settings, _log, _id, _currentStorate) {
     }
 
     /**
+     * Name of the table inside the data database where values are saved
+     */
+    this.getDataTableName = function () {
+        return dataTableName;
+    }
+
+    /**
+     * Switch the table inside the data database where values are saved (per-device DAQ table).
+     * Creates the table if missing; existing history in the previous table is left untouched.
+     */
+    this.setDataTableName = function (name) {
+        var table = (typeof name === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) ? name : 'data';
+        if (table === dataTableName) {
+            return;
+        }
+        dataTableName = table;
+        if (db_daqdata) {
+            db_daqdata.run(`CREATE TABLE if not exists ${dataTableName} (dt INTEGER, id INTEGER, value TEXT)`, function (err) {
+                if (err) {
+                    logger.error(`daqstorage.set-daq-table create-table error! '${id}' ${err}`);
+                }
+            });
+        }
+    }
+
+    /**
      * Return Tags/Nodes map list
      */
     this.getDaqMap = function () {
@@ -432,7 +461,7 @@ function DaqNode(_settings, _log, _id, _currentStorate) {
                     }
                     logger.info(`daqstorage.bind-daq-data '${dbfile}' database`, true);
                     db.serialize(function () {
-                        db.run("CREATE TABLE if not exists data (dt INTEGER, id INTEGER, value TEXT)", function (err) {
+                        db.run(`CREATE TABLE if not exists ${dataTableName} (dt INTEGER, id INTEGER, value TEXT)`, function (err) {
                             if (err) {
                                 logger.error(`daqstorage.bind-daq-data-to-create-table error! '${id}' ${err}`);
                                 db.close();
@@ -604,7 +633,7 @@ function DaqNode(_settings, _log, _id, _currentStorate) {
 
     function _getLastTagValue(db) {
         return new Promise(function (resolve, reject) {
-            var sql = "SELECT dt FROM data ORDER BY dt DESC LIMIT 1";
+            var sql = `SELECT dt FROM ${dataTableName} ORDER BY dt DESC LIMIT 1`;
             db.get(sql, [], function (err, row) {
                 if (err) {
                     console.error(err);
@@ -635,7 +664,7 @@ function DaqNode(_settings, _log, _id, _currentStorate) {
     function _getTagValues(db, id, fromts, tots) {
         return new Promise(function (resolve, reject) {
             const booleanMapping = { "true": true, "false": false };
-            var sql = "SELECT dt, value FROM data WHERE id = ? AND dt BETWEEN ? and ? ORDER BY dt ASC";
+            var sql = `SELECT dt, value FROM ${dataTableName} WHERE id = ? AND dt BETWEEN ? and ? ORDER BY dt ASC`;
             db.all(sql, [id, fromts, tots], function (err, rows) {
                 if (err) {
                     console.error(err);
@@ -653,7 +682,7 @@ function DaqNode(_settings, _log, _id, _currentStorate) {
     function _insertTagValue(mapid, value) {
         return new Promise(function (resolve, reject) {
             var ts = new Date().getTime();
-            var sqlRequest = "INSERT INTO data (dt, id, value) VALUES (?, ?, ?)";
+            var sqlRequest = `INSERT INTO ${dataTableName} (dt, id, value) VALUES (?, ?, ?)`;
             db_daqdata.run(sqlRequest, [ts, mapid, value], function (err) {
                 if (err !== null) {
                     reject(err);
@@ -726,8 +755,8 @@ function _suffixToTimestamp(file) {
 }
 
 module.exports = {
-    create: function (data, logger, id, currentStorate) {
-        return new DaqNode(data, logger, id, currentStorate);
+    create: function (data, logger, id, currentStorate, tableName) {
+        return new DaqNode(data, logger, id, currentStorate, tableName);
     },
     checkRetention: checkRetention
 };

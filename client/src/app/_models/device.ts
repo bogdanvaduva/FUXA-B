@@ -33,6 +33,8 @@ export class Device {
     tags: DictionaryTag;
     /** Generic EtherNet/IP I/O modules */
     modules?: { [id: string]: EthernetIPModule };
+    /** DAQ storage settings (optional per-device override) */
+    daqSettings?: DeviceDaqSettings;
 
     constructor(_id: string) {
         this.id = _id;
@@ -223,6 +225,15 @@ export interface TagDevice extends Tag {
     deviceName?: string;
     deviceType?: DeviceType;
 }
+export class DeviceDaqSettings {
+    /** Optional DAQ table base name override for this device. Empty/undefined uses the global DAQ table. */
+    tableName = '';
+
+    constructor(tableName = '') {
+        this.tableName = tableName;
+    }
+}
+
 export class TagDaq {
     /** DAQ data acquisition is enabled */
     enabled: boolean;

@@ -12,9 +12,22 @@ scheduler and DAQ databases are separate stores and are not part of the project 
 DAQ history is isolated per project. With the SQLite DAQ store the history files are
 prefixed with the active project (`daq-data_p_<name>_<device>_<time>.db` and
 `daq-map_p_<name>_<device>.db`); the default project keeps the historic unprefixed names.
-With the PostgreSQL DAQ store each project writes to its own `data_p_<name>` table
-(the default project keeps `data`). The other backends (InfluxDB, TDengine, QuestDB)
-key history by the tag UUID, so there is no cross-project collision.
+With the PostgreSQL DAQ store each project writes to its own history table in the configured
+schema: `<table>_p_<name>` for a named project and `<table>` for the default project.
+`<table>` is `settings.daqstore.tableName` (default `data`); the table name must be a valid SQL
+identifier and changing it does not move existing history. The other backends (InfluxDB, TDengine,
+QuestDB) key history by the tag UUID, so there is no cross-project collision.
+
+### Per-device DAQ table
+
+A device can define its own table for where its data are saved with `device.daqSettings.tableName`
+(Device properties → *DAQ table*). The device's tag values are written to (and read back from) that
+table. If a device has no table defined, it uses the app-level DAQ table
+(`settings.daqstore.tableName`, otherwise the backend default `data` for SQLite/PostgreSQL, `meters`
+for QuestDB/TDengine). Table names must be valid SQL identifiers; invalid names are ignored. On
+PostgreSQL the per-project `_p_<name>` suffix applies on top of the device table, and
+per-device tables are created automatically. Supported by the table-based DAQ stores
+(SQLite, PostgreSQL, QuestDB, TDengine); InfluxDB keys history by tag UUID.
 
 ## Single-store model
 

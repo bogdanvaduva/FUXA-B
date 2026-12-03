@@ -2,21 +2,26 @@
 
 let { options, connect } = require("@tdengine/rest");
 let utils = require('../../utils');
+const tableNames = require('../table-name');
 
 function quoteTdIdentifier(value) {
     return '`' + String(value).replace(/`/g, '``') + '`';
 }
 
+const TABLE_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 function escapeTdString(value) {
     return String(value).replace(/\\/g, "\\\\").replace(/'/g, "''");
 }
 
-function TDengine(_settings, _log, _currentStorage) {
+function TDengine(_settings, _log, _currentStorage, _runtime) {
     let settings = _settings;               // Application settings
     const logger = _log;                      // Application logger
     const currentStorage = _currentStorage;  // Database to set the last value (current)
+    let runtime = _runtime;                 // Runtime (to resolve per-device DAQ tables)
     const database = settings.daqstore.database || 'fuxa';
     const databaseRef = quoteTdIdentifier(database);
+    const defaultSuperTable = sanitizeTdTable(settings.daqstore.tableName) || 'meters'; // app-level table
     let conn;
 
     this.setCall = function (_fncGetProp) {
@@ -35,7 +40,7 @@ function TDengine(_settings, _log, _currentStorage) {
         try {
             //TODO add retention
             let res = await cursor.query(`CREATE DATABASE IF NOT EXISTS ${databaseRef} `);
-            res = await cursor.query(`CREATE STABLE IF NOT EXISTS ${databaseRef}.meters (dt TIMESTAMP,tag_id VARCHAR(200), tag_value BINARY(20)) TAGS (device_id VARCHAR(200),device_name BINARY(256) )`);
+            res = await cursor.query(`CREATE STABLE IF NOT EXISTS ${databaseRef}.${quoteTdIdentifier(defaultSuperTable)} (dt TIMESTAMP,tag_id VARCHAR(200), tag_value BINARY(20)) TAGS (device_id VARCHAR(200),device_name BINARY(256) )`);
 
         } catch (error) {
             console.error(error);
@@ -43,9 +48,17 @@ function TDengine(_settings, _log, _currentStorage) {
 
     }
 
-    this.addDaqValues = function (tagsValues, deviceName, deviceId) {
+    this.addDaqValues = async function (tagsValues, deviceName, deviceId) {
         var dataToRestore = [];
         const cursor = conn.cursor();
+        // supertable for this device (per-device `daqSettings.tableName`, else app-level table, default 'meters')
+        const superTableRef = superTableRefFor(deviceId);
+        // create the per-device supertable if missing
+        try {
+            await cursor.query(`CREATE STABLE IF NOT EXISTS ${superTableRef} (dt TIMESTAMP,tag_id VARCHAR(200), tag_value BINARY(20)) TAGS (device_id VARCHAR(200),device_name BINARY(256) )`);
+        } catch (err) {
+            logger.error(`daq create stable error ${err}`);
+        }
         for (const tagid in tagsValues) {
             let tag = tagsValues[tagid];
             if (!tag.daq || utils.isNullOrUndefined(tag.value) || Number.isNaN(tag.value)) {
@@ -61,7 +74,7 @@ function TDengine(_settings, _log, _currentStorage) {
             const safeDeviceName = escapeTdString(deviceName);
             const safeTagId = escapeTdString(tagid);
             const safeTagValue = escapeTdString(tag.value);
-            let insertSql = `INSERT INTO ${databaseRef}.${safeDeviceId} USING ${databaseRef}.meters TAGS('${safeDeviceTag}','${safeDeviceName}')
+            let insertSql = `INSERT INTO ${databaseRef}.${safeDeviceId} USING ${superTableRef} TAGS('${safeDeviceTag}','${safeDeviceName}')
                              VALUES (NOW, '${safeTagId}', '${safeTagValue}')`;
             //async
 
@@ -87,7 +100,7 @@ function TDengine(_settings, _log, _currentStorage) {
             //add by J, the tagid is missed in the sql, should be one of the filter condition
             const safeTagId = escapeTdString(tagid);
             cursor.query(`SELECT CAST(dt as BIGINT) as dt, tag_value
-                          FROM ${databaseRef}.meters
+                          FROM ${superTableRefForTag(tagid)}
                             WHERE tag_id = '${safeTagId}'
                             and dt >= ${Number(fromts)}
                             and dt < ${Number(tots)} `).then((result) => {
@@ -103,6 +116,18 @@ function TDengine(_settings, _log, _currentStorage) {
         })
     }
 
+    // supertable reference for a device (per-device `daqSettings.tableName`, else app-level table, default 'meters')
+    function superTableRefFor(deviceId) {
+        const base = sanitizeTdTable(tableNames.getDeviceTableName(runtime, deviceId, logger)) || defaultSuperTable;
+        return `${databaseRef}.${quoteTdIdentifier(base)}`;
+    }
+
+    // supertable reference for the device that owns `tagid`
+    function superTableRefForTag(tagid) {
+        const base = sanitizeTdTable(tableNames.getTagDeviceTableName(runtime, tagid, logger)) || defaultSuperTable;
+        return `${databaseRef}.${quoteTdIdentifier(base)}`;
+    }
+
     this.close = function () {
         //do noting
     }
@@ -116,9 +141,20 @@ function TDengine(_settings, _log, _currentStorage) {
     this.init().then(() => logger.info("TDengine connected"))
 }
 
+function sanitizeTdTable(name) {
+    if (name === undefined || name === null) {
+        return '';
+    }
+    const trimmed = String(name).trim();
+    if (trimmed.length === 0) {
+        return '';
+    }
+    return TABLE_IDENTIFIER.test(trimmed) ? trimmed : '';
+}
+
 module.exports = {
-    create: function (data, logger, currentStorage) {
-        return new TDengine(data, logger, currentStorage);
+    create: function (data, logger, currentStorage, runtime) {
+        return new TDengine(data, logger, currentStorage, runtime);
     },
     _private: {
         escapeTdString

@@ -493,6 +493,8 @@ export class DeviceMapComponent implements OnInit, OnDestroy, AfterViewInit {
                     device.type = tempdevice.type;
                     device.enabled = tempdevice.enabled;
                     device.polling = tempdevice.polling;
+                    // per-device DAQ table (where tag values are saved); empty -> app-level DAQ table
+                    device.daqSettings = JSON.parse(JSON.stringify(tempdevice.daqSettings || {}));
                     if (this.appService.isClientApp || this.appService.isDemoApp) {
                         delete device.property;
                     }

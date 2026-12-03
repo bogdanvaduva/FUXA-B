@@ -12,6 +12,7 @@ const TDengine  =require("./tdengine");
 const PostgreSQL = require("./postgresql");
 const CurrentStorage = require("./sqlite/currentstorage");
 const projectTables = require('../project/project-tables');
+const tableNames = require('./table-name');
 // var DaqNode = require('./daqnode');
 var calculator = require('./calculator');
 var utils = require('../utils');
@@ -52,24 +53,31 @@ function addDaqNode(_id, fncgetprop) {
     if (dbType === DaqStoreTypeEnum.postgresql) {
         id = dbType;
     }
+    // SQLite per-device DAQ table name ('' resolved to app-level / 'data')
+    const isSqlite = !(id === DaqStoreTypeEnum.influxDB || id === DaqStoreTypeEnum.influxDB18 ||
+        id === DaqStoreTypeEnum.TDengine || id === DaqStoreTypeEnum.questDB || id === DaqStoreTypeEnum.postgresql);
+    const sqliteTable = isSqlite ? _sqliteTableName(_id) : undefined;
     if (!daqDB[id]) {
         if (id === DaqStoreTypeEnum.influxDB || id === DaqStoreTypeEnum.influxDB18) {
             daqDB[id] = InfluxDB.create(settings, logger, currentStorateDB);
         } else if(id === DaqStoreTypeEnum.TDengine){
-            daqDB[id] = TDengine.create(settings, logger, currentStorateDB);
+            daqDB[id] = TDengine.create(settings, logger, currentStorateDB, runtime);
         } else if(id === DaqStoreTypeEnum.questDB){
             const QuestDB = _getQuestDbModule();
             if (QuestDB) {
-                daqDB[id] = QuestDB.create(settings, logger, currentStorateDB);
+                daqDB[id] = QuestDB.create(settings, logger, currentStorateDB, runtime);
             } else {
                 logger.warn('daqstorage: QuestDB storage selected but package dependencies are not installed. Falling back to SQLite.');
-                daqDB[id] = SqliteDB.create(settings, logger, id, currentStorateDB);
+                daqDB[id] = SqliteDB.create(settings, logger, id, currentStorateDB, _sqliteTableName(_id));
             }
         } else if (id === DaqStoreTypeEnum.postgresql) {
-            daqDB[id] = PostgreSQL.create(settings, logger, currentStorateDB);
+            daqDB[id] = PostgreSQL.create(settings, logger, currentStorateDB, runtime);
         } else {
-            daqDB[id] = SqliteDB.create(settings, logger, id, currentStorateDB);
+            daqDB[id] = SqliteDB.create(settings, logger, id, currentStorateDB, sqliteTable);
         }
+    } else if (isSqlite && typeof daqDB[id].setDataTableName === 'function') {
+        // per-device DAQ table changed (e.g. device edited): switch table on the existing node
+        daqDB[id].setDataTableName(sqliteTable);
     }
     return daqDB[id].setCall(fncgetprop);
     // return daqnodes[id].addDaqValue;
@@ -378,6 +386,16 @@ function _getDaqNode(tagid) {
             return nodes[i];
         }
     }
+}
+
+/**
+ * SQLite DAQ data table name for a device:
+ * per-device `daqSettings.tableName`, else app-level `daqstore.tableName`, else 'data'.
+ */
+function _sqliteTableName(id) {
+    return tableNames.getDeviceTableName(runtime, id, logger)
+        || tableNames.getAppTableName(settings, logger)
+        || 'data';
 }
 
 function _getDbType() {
