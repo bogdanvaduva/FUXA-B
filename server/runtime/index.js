@@ -20,6 +20,7 @@ const jwt = require('jsonwebtoken');
 const path = require('path');
 const daqstorage = require('./storage/daqstorage');
 const prjstorage = require('./project/prjstorage');
+const externalChangeApply = require('./project/external-change');
 const schedulerStorage = require('./scheduler/scheduler-storage');
 const schedulerService = require('./scheduler/scheduler-service');
 const recipeStorage = require('./recipes/recipe-storage');
@@ -43,7 +44,6 @@ var usersStorageType = null;    // backend type of the users store in use ('sqli
 
 // project changes of other FUXA instances (shared PostgreSQL project storage)
 const EXTERNAL_CHANGE_DELAY = 1000;
-const RUNTIME_TABLES = ['devices', 'devicesSecurity', 'alarms', 'notifications', 'scripts', 'reports'];
 var externalChange = { timer: null, tables: new Set(), reconnected: false, running: false };
 
 function isSocketWriteAuthorized(socket) {
@@ -651,8 +651,9 @@ function restart(clear) {
 /**
  * Project changed by another FUXA instance on the same storage (PostgreSQL NOTIFY)
  * The changes are collected for EXTERNAL_CHANGE_DELAY ms (a project save writes several tables), then:
- * tables used by devices, alarms, notifications, scripts or reports: restart the runtime,
- * else (views, texts, layout...): reload the project only. Then the clients reload the project.
+ * reload the project and update only the devices / managers that use the changed tables
+ * (see project/external-change.js), a full restart only when the listener reconnected.
+ * Then the clients reload the project.
  * @param {*} change { tables, reconnected }
  */
 function onProjectStorageChange(change) {
@@ -684,13 +685,20 @@ async function _applyExternalChange() {
     }
     externalChange.running = true;
     try {
-        const full = tables.some(table => RUNTIME_TABLES.includes(table));
+        // listener reconnected: notifications may be lost, what changed is unknown, restart
         logger.info(`runtime: project changed by another FUXA instance (${reconnected ? 'listener reconnected' : tables.join(', ')}), ` +
-            (full ? 'restart' : 'reload project'), true);
-        if (full) {
+            (reconnected ? 'restart' : 'reload project'), true);
+        if (reconnected) {
             await restart(false);
         } else {
-            await project.load();
+            const applied = await externalChangeApply.applyExternalChange(tables, {
+                project: project, devices: devices, alarmsMgr: alarmsMgr, notificatorMgr: notificatorMgr,
+                scriptsMgr: scriptsMgr, jobsMgr: jobsMgr
+            });
+            if (applied.devices.updated.length || applied.devices.removed.length || applied.reset.length) {
+                logger.info(`runtime: applied the external change, devices restarted: [${applied.devices.updated.join(', ')}]` +
+                    `, removed: [${applied.devices.removed.join(', ')}], reset: [${applied.reset.join(', ')}]`, true);
+            }
             await schedulerInitPromise.then(() => schedulerService.reconcileProjectSchedulers());
         }
         io && io.emit(Events.IoEventTypes.PROJECT_CHANGED, { tables: tables });

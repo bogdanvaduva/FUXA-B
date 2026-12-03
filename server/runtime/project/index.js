@@ -197,10 +197,17 @@ function load() {
 /**
  * Save the value in project storage
  * First set the value in local data, then save in storage
+ * With pid (another project than the active one, see isActiveProjectId) only the storage of that
+ * project is written: the in-memory data are the active project's and must not change
  * @param {*} cmd
  * @param {*} data
+ * @param {*} pid id of another project of the store, undefined for the active project
  */
 function setProjectData(cmd, value, pid) {
+    const scoped = pid !== undefined && pid !== null;
+    // in-memory change of the active project; for another project there is nothing in memory
+    // (a delete always removes the stored row, a set view is never a duplicate of the active views)
+    const apply = scoped ? () => true : (fnc, arg) => fnc(arg);
     return new Promise(function (resolve, reject) {
         try {
             var toremove = false;
@@ -208,7 +215,7 @@ function setProjectData(cmd, value, pid) {
             if (cmd === ProjectDataCmdType.SetView) {
                 section.table = prjstorage.TableType.VIEWS;
                 section.name = value.id;
-                if (!setView(value)) {
+                if (!apply(setView, value)) {
                     logger.warn(`project.set-view skipped duplicate view name '${value.name}' with id '${value.id}'`);
                     resolve(true);
                     return;
@@ -216,106 +223,107 @@ function setProjectData(cmd, value, pid) {
             } else if (cmd === ProjectDataCmdType.DelView) {
                 section.table = prjstorage.TableType.VIEWS;
                 section.name = value.id;
-                toremove = removeView(value);
+                toremove = apply(removeView, value);
             } else if (cmd === ProjectDataCmdType.HmiLayout) {
                 section.table = prjstorage.TableType.GENERAL;
                 section.name = cmd;
-                setHmiLayout(value);
+                apply(setHmiLayout, value);
             } else if (cmd === ProjectDataCmdType.SetDevice) {
                 section.table = prjstorage.TableType.DEVICES;
                 section.name = value.id;
-                setDevice(value);
+                apply(setDevice, value);
             } else if (cmd === ProjectDataCmdType.DelDevice) {
                 section.table = prjstorage.TableType.DEVICES;
                 section.name = value.id;
-                toremove = removeDevice(value);
+                toremove = apply(removeDevice, value);
             } else if (cmd === ProjectDataCmdType.Charts) {
                 section.table = prjstorage.TableType.GENERAL;
                 section.name = cmd;
-                setCharts(value);
+                apply(setCharts, value);
             } else if (cmd === ProjectDataCmdType.Languages) {
                 section.table = prjstorage.TableType.GENERAL;
                 section.name = cmd;
-                setLanguages(value);
+                apply(setLanguages, value);
             } else if (cmd === ProjectDataCmdType.ClientAccess) {
                 section.table = prjstorage.TableType.GENERAL;
                 section.name = cmd;
-                setClientAccess(value);
+                apply(setClientAccess, value);
             } else if (cmd === ProjectDataCmdType.Graphs) {
                 section.table = prjstorage.TableType.GENERAL;
                 section.name = cmd;
-                setGraphs(value);
+                apply(setGraphs, value);
             } else if (cmd === ProjectDataCmdType.Repeaters) {
                 section.table = prjstorage.TableType.GENERAL;
                 section.name = cmd;
-                setRepeaters(value);
+                apply(setRepeaters, value);
             } else if (cmd === ProjectDataCmdType.SetText) {
                 section.table = prjstorage.TableType.TEXTS;
                 section.name = value.id;
-                setText(value);
+                apply(setText, value);
             } else if (cmd === ProjectDataCmdType.DelText) {
                 section.table = prjstorage.TableType.TEXTS;
                 section.name = value.id;
-                toremove = removeText(value);
+                toremove = apply(removeText, value);
             } else if (cmd === ProjectDataCmdType.SetAlarm) {
                 section.table = prjstorage.TableType.ALARMS;
                 section.name = value.name;
-                setAlarm(value);
+                apply(setAlarm, value);
             } else if (cmd === ProjectDataCmdType.DelAlarm) {
                 section.table = prjstorage.TableType.ALARMS;
                 section.name = value.name;
-                toremove = removeAlarm(value);
+                toremove = apply(removeAlarm, value);
             } else if (cmd === ProjectDataCmdType.SetRecipe) {
                 section.table = prjstorage.TableType.RECIPES;
                 section.name = value.id;
-                setRecipe(value);
+                apply(setRecipe, value);
             } else if (cmd === ProjectDataCmdType.DelRecipe) {
                 section.table = prjstorage.TableType.RECIPES;
                 section.name = value.id;
-                toremove = removeRecipe(value);
+                toremove = apply(removeRecipe, value);
             } else if (cmd === ProjectDataCmdType.SetNotification) {
                 section.table = prjstorage.TableType.NOTIFICATIONS;
                 section.name = value.id;
-                setNotification(value);
+                apply(setNotification, value);
             } else if (cmd === ProjectDataCmdType.DelNotification) {
                 section.table = prjstorage.TableType.NOTIFICATIONS;
                 section.name = value.id;
-                toremove = removeNotification(value);
+                toremove = apply(removeNotification, value);
             } else if (cmd === ProjectDataCmdType.SetScript) {
                 section.table = prjstorage.TableType.SCRIPTS;
                 section.name = value.id;
-                setScript(value);
+                apply(setScript, value);
             } else if (cmd === ProjectDataCmdType.DelScript) {
                 section.table = prjstorage.TableType.SCRIPTS;
                 section.name = value.id;
-                toremove = removeScript(value);
+                toremove = apply(removeScript, value);
             } else if (cmd === ProjectDataCmdType.SetReport) {
                 section.table = prjstorage.TableType.REPORTS;
                 section.name = value.id;
-                setReport(value);
+                apply(setReport, value);
             } else if (cmd === ProjectDataCmdType.DelReport) {
                 section.table = prjstorage.TableType.REPORTS;
                 section.name = value.id;
-                toremove = removeReport(value);
+                toremove = apply(removeReport, value);
             } else if (cmd === ProjectDataCmdType.SetMapsLocation) {
                 section.table = prjstorage.TableType.LOCATIONS;
                 section.name = value.id;
-                setMapsLocation(value);
+                apply(setMapsLocation, value);
             } else if (cmd === ProjectDataCmdType.DelMapsLocation) {
                 section.table = prjstorage.TableType.LOCATIONS;
                 section.name = value.id;
-                toremove = removeMapsLocation(value);
+                toremove = apply(removeMapsLocation, value);
             } else if (cmd === ProjectDataCmdType.SetArMarker) {
                 section.table = prjstorage.TableType.ARMARKERS;
                 section.name = value.id;
-                setArMarker(value);
+                apply(setArMarker, value);
             } else if (cmd === ProjectDataCmdType.DelArMarker) {
                 section.table = prjstorage.TableType.ARMARKERS;
                 section.name = value.id;
-                toremove = removeArMarker(value);
+                toremove = apply(removeArMarker, value);
             } else {
                 logger.error(`prjstorage.setdata failed! '${section.table}'`);
                 reject('prjstorage.failed-to-setdata: Command not found!');
+                return;
             }
             if (toremove) {
                 prjstorage.deleteSection(section, pid).then(result => {
@@ -778,16 +786,29 @@ function getProjectView(viewId, userPermission) {
 }
 
 /**
+ * Views saved for the project: the in-memory ones of the active project, else read from the storage of pid
+ * @param {*} pid id of another project of the store, undefined for the active project
+ */
+function _getSavedViews(pid) {
+    if (pid === undefined || pid === null) {
+        return Promise.resolve(data.hmi?.views || []);
+    }
+    return prjstorage.getSection(prjstorage.TableType.VIEWS, null, pid).then(rows => rows.map(row => JSON.parse(row.value)));
+}
+
+/**
  * Set the new Project, clear all from database and add the new content
  * @param {*} prjcontent
+ * @param {*} pid id of another project of the store, undefined for the active project
  */
 function setProject(prjcontent, pid) {
-    return new Promise(function (resolve, reject) {
+    // Lazy responses contain view summaries, not replacement content: resolved with the views saved for the same project
+    const hasLazyViews = Array.isArray(prjcontent?.hmi?.views) && prjcontent.hmi.views.some(view => view?.lazy === true);
+    return (hasLazyViews ? _getSavedViews(pid) : Promise.resolve([])).then(savedViewList => new Promise(function (resolve, reject) {
         try {
-            // Lazy responses contain view summaries, not replacement content.
             const views = prjcontent?.hmi?.views;
-            if (Array.isArray(views) && views.some(view => view?.lazy === true)) {
-                const savedViews = new Map((data.hmi?.views || []).map(view => [view.id, view]));
+            if (hasLazyViews) {
+                const savedViews = new Map(savedViewList.map(view => [view.id, view]));
                 const fullViews = [];
                 for (const view of views) {
                     if (view?.lazy !== true) {
@@ -805,7 +826,7 @@ function setProject(prjcontent, pid) {
                 }
                 prjcontent = Object.assign({}, prjcontent, {hmi: Object.assign({}, prjcontent.hmi, {views: fullViews})});
             }
-            // Replace only THIS project's rows (clearAll removes every project in a single store).
+            // Replace only THIS project's rows (the store holds every project).
             prjstorage.clearProject(pid).then(result => {
                 var scs = [];
                 Object.keys(prjcontent).forEach((key) => {
@@ -922,7 +943,7 @@ function setProject(prjcontent, pid) {
         } catch (err) {
             reject();
         }
-    });
+    }));
 }
 
 /**
@@ -1436,6 +1457,22 @@ function getProjectScoped(userId, userPermission, options, pid) {
 }
 
 /**
+ * Scope of a request (?projectId=) for the runtime: resolve undefined when pid is the active project
+ * (the in-memory data and the running runtime are that project's), else pid (another project of the
+ * store: storage only, the runtime must not change)
+ * @param {*} pid numeric project id or undefined
+ */
+function resolveRuntimeScope(pid) {
+    if (pid === undefined || pid === null) {
+        return Promise.resolve(undefined);
+    }
+    const current = prjstorage.getCurrent();
+    return prjstorage.getProjectId(current ? current.project : '').then(activePid => {
+        return (activePid !== null && activePid !== undefined && Number(activePid) === Number(pid)) ? undefined : pid;
+    });
+}
+
+/**
  * Get a single view for a scoped request (?projectId=).
  */
 function getProjectViewScoped(viewId, userPermission, pid) {
@@ -1454,6 +1491,8 @@ module.exports = {
     readProject: readProject,
     getProjectViewScoped: getProjectViewScoped,
     getProjectIdByName: (name) => prjstorage.getProjectId(name),
+    getProjectPermission: (name) => prjstorage.getProjectPermission(name),
+    resolveRuntimeScope: resolveRuntimeScope,
     getDevices: getDevices,
     getRepeaters: getRepeaters,
     getServer: getServer,

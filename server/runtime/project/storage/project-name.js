@@ -1,5 +1,6 @@
 /**
- *  Project of the storage (several projects per FUXA, one store each, one in use at a time)
+ *  Project of the storage: several projects per FUXA in ONE store (SQLite project.fuxap.db, PostgreSQL
+ *  settings.storage.postgres.schema), each a row of the `projects` table, one in use at a time
  */
 
 'use strict';
@@ -8,9 +9,7 @@ const DEFAULT_PROJECT = 'default';
 const PROJECT_NAME_REGEX = /^[A-Za-z0-9_]{1,40}$/;
 
 /**
- * Project in use: settings.storage.project, '' for the default project
- * (SQLite project.fuxap.db, PostgreSQL settings.storage.postgres.schema)
- * Other projects: SQLite <workDir>/project.<name>.fuxap.db, PostgreSQL schema fuxa_<name>
+ * Project in use: settings.storage.project, '' for the default project (the row 'default' of `projects`)
  */
 function getProjectName(settings) {
     const name = (settings && settings.storage && settings.storage.project) || '';
@@ -27,25 +26,12 @@ function isValidProjectName(name) {
     return typeof name === 'string' && PROJECT_NAME_REGEX.test(name);
 }
 
-/**
- * SQLite file name of a project ('' = default)
- */
-function sqliteFileName(name) {
-    return name ? `project.${name}.fuxap.db` : 'project.fuxap.db';
-}
-
-/**
- * PostgreSQL schema of a project ('' = default: settings.storage.postgres.schema)
- */
-function postgresSchemaName(name, defaultSchema) {
-    return name ? `fuxa_${name}` : (defaultSchema || '');
-}
+// SQLite file of the store (all the projects)
+const SQLITE_STORE_FILE = 'project.fuxap.db';
 
 module.exports = {
     getProjectName: getProjectName,
     isValidProjectName: isValidProjectName,
-    sqliteFileName: sqliteFileName,
-    postgresSchemaName: postgresSchemaName,
     DEFAULT_PROJECT: DEFAULT_PROJECT,
-    SQLITE_FILE_REGEX: /^project\.([A-Za-z0-9_]{1,40})\.fuxap\.db$/,
+    SQLITE_STORE_FILE: SQLITE_STORE_FILE,
 };

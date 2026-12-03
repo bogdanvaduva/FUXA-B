@@ -111,6 +111,10 @@ The tool:
 - creates the tables and copies every table in **one transaction**: on any error (for
   example a value that is not valid JSON) everything is rolled back and nothing is written;
 - **refuses** to write into non-empty tables unless `--force` is given;
+- copies **every project** of the store (the `projects` table with titles and permissions, the rows
+  remapped to the new project ids); an old SQLite file from before the single store (no `projects`
+  table) is copied as the project `default`;
+- `--force` also removes the target projects that are not in the source;
 - keeps the row order (the order of the views in the editor);
 - prints the rows copied per table: `Migrated 4 general, 5 devices, 6 views, 1 locations.`
 
@@ -199,6 +203,26 @@ FUXA refuses to run the query when the reader login, or a role it is member of, 
 a table with the name of a project table (in any schema, also the `prjstorage_backup_*` copies). Do not grant it
 views or functions that read the project tables: they run with the privileges of their owner. The reader password
 is never returned by the API nor written to the log.
+
+The same check applies to a Repeater DB line on a **PostgreSQL DAQ storage**: the query runs read-only, one statement,
+`statementTimeout` (default 30 s), and is refused when the DAQ login can read the project tables or is superuser (for
+example the DAQ and the project storage in the same database with the same login). Give the queries a login of their
+own with `daqstore.reader`; the DAQ login still writes the values:
+
+```sql
+CREATE ROLE fuxa_daq_reader LOGIN PASSWORD '...';
+GRANT USAGE ON SCHEMA daq TO fuxa_daq_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA daq TO fuxa_daq_reader;
+-- tables FUXA creates later (per-device / per-project): as the DAQ login creates them
+ALTER DEFAULT PRIVILEGES FOR ROLE fuxa IN SCHEMA daq GRANT SELECT ON TABLES TO fuxa_daq_reader;
+```
+
+```js
+daqstore: {
+    type: 'postgreSQL', /* url, database, schema: 'daq', credentials ... */
+    reader: { user: 'fuxa_daq_reader', password: '...', statementTimeout: 30000 }
+},
+```
 
 ## Upgrading an existing database to the single-store schema (SQL)
 

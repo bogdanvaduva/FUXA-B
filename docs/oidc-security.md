@@ -116,6 +116,7 @@ versions ignore the column. To remove it: `DROP INDEX idx_users_oidc_sub; ALTER 
 | **Rate limit** | `/api/auth/oidc/login` and `/callback` use the `authRateLimitWindowMs` / `authRateLimitMax` limit of the sign-in |
 | **TLS** | issuer and redirect URI must be `https`; `http` is accepted only for `localhost` (development) |
 | **Audit log** | `oidc-login: success sub=... username=...` and `oidc-login: failed reason=... sub=...` in the FUXA log, plus the `access:login` event; no token, code or claim set is logged |
+| **Several FUXA instances** | the pending login (state, nonce, PKCE verifier) is in the memory of the instance that started it: behind a load balancer (several FUXA on the same PostgreSQL storage) route `/api/auth/oidc/*` with sticky sessions, else the callback reaching another instance is refused (`state_unknown_or_expired`); a restart during a login also cancels it |
 | **Fail closed** | FUXA does not start if `oidc.enabled` is `true` and `secureEnabled`, `enableRefreshCookieAuth` or a required OIDC setting is missing or invalid. If `secureEnabled` or `enableRefreshCookieAuth` are disabled later from the editor, the OIDC routes stop working. If the IdP cannot be reached the SSO login fails, the local login keeps working. |
 
 ### Local administrator

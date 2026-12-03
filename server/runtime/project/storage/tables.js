@@ -29,7 +29,7 @@ const TableType = {
 const ScopedTables = Object.values(TableType);
 
 /**
- * Tables emptied by clearAll (all except devicesSecurity)
+ * Tables emptied by clearProject before a project save (all except devicesSecurity)
  */
 const ClearableTables = Object.values(TableType).filter(table => table !== TableType.DEVICESSECURITY);
 

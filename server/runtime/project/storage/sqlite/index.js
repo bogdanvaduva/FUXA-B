@@ -240,7 +240,7 @@ async function getProjectId(name) {
 async function clearProject(pid) {
     const targetPid = (pid === undefined || pid === null) ? projectId : pid;
     // sqlite3's run() executes only the first statement of a multi-statement string:
-    // issue one DELETE per table (parameterized), like clearAll does with exec().
+    // issue one DELETE per table (parameterized).
     for (const table of ClearableTables) {
         await _run(`DELETE FROM ${table} WHERE project_id = ?`, [targetPid]);
     }
@@ -352,27 +352,6 @@ function close() {
 }
 
 /**
- * Clear all table in database (all projects, except devicesSecurity)
- */
-function clearAll() {
-    return new Promise(function (resolve, reject) {
-        // prepare query
-        var sql = "";
-        for (const table of ClearableTables) {
-            sql += `DELETE FROM ${table};\n`;
-        }
-        db_prj.exec(sql, function (err) {
-            if (err) {
-                logger.error(`prjstorage.clear failed! ${err}`);
-                reject();
-            } else {
-                resolve(true);
-            }
-        });
-    });
-}
-
-/**
  * Export all the tables: { table: [{ name, project_id, value }] } with the stored JSON text,
  * in read order, for all projects.
  */
@@ -478,7 +457,7 @@ function _dbFile(_settings) {
         return path.isAbsolute(file) ? file : path.join(s.workDir, file);
     }
     // single store: always project.fuxap.db (all projects live here)
-    return path.join(s.workDir, projectName.sqliteFileName(''));
+    return path.join(s.workDir, projectName.SQLITE_STORE_FILE);
 }
 
 /**
@@ -510,8 +489,8 @@ async function _readProjectTitle(dbFile) {
 async function listProjects(_settings) {
     const s = _settings || settings;
     const workDir = s.workDir;
-    const store = path.join(workDir, projectName.sqliteFileName(''));
-    const rows = await _all('SELECT name, title FROM projects ORDER BY name');
+    const store = path.join(workDir, projectName.SQLITE_STORE_FILE);
+    const rows = await _all('SELECT name, title FROM projects ORDER BY name = ? DESC, name', [projectName.DEFAULT_PROJECT]);
     const activeName = projectName.getProjectName(s) || projectName.DEFAULT_PROJECT;
     const projects = rows.map(row => ({
         name: row.name === projectName.DEFAULT_PROJECT ? '' : row.name,
@@ -605,7 +584,6 @@ async function deleteProject(name, options = {}) {
 module.exports = {
     init: init,
     close: close,
-    clearAll: clearAll,
     getSection: getSection,
     setSections: setSections,
     setSection: setSection,

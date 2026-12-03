@@ -292,10 +292,10 @@ describe('Project storage contract', function () {
                     await storage.deleteSection({ table: T().VIEWS, name: 'missing' });
                 });
 
-                it('clearAll empties every table except devicesSecurity and resolves true', async () => {
+                it('clearProject empties every table except devicesSecurity of the active project', async () => {
                     const sections = Object.values(T()).map(table => ({ table: table, name: 'k', value: 1 }));
                     await storage.setSections(sections);
-                    expect(await storage.clearAll()).to.equal(true);
+                    await storage.clearProject();
                     for (const table of Object.values(T())) {
                         const expected = table === T().DEVICESSECURITY ? [{ name: 'k', value: '1' }] : [];
                         expect(await storage.getSection(table), table).to.deep.equal(expected);
@@ -536,9 +536,43 @@ describe('Project storage contract', function () {
                         expect(await quiet(() => migrate.main(pgArgs(['--force', '--verify'])))).to.equal(0);
                     });
 
+                    const sqliteRun = (file, sql) => new Promise((resolve, reject) => {
+                        const db = new sqlite3.Database(file);
+                        db.exec(sql, err => db.close(() => err ? reject(err) : resolve()));
+                    });
+                    const projectSettings = (name) => Object.assign({}, fixture.settings, { storage: Object.assign({}, fixture.settings.storage, { project: name }) });
+
+                    it('copies every project of the store with its permission', async () => {
+                        await sqliteRun(sqliteFile, `INSERT INTO projects (name, title, permission) VALUES ('p2', 'Second', '{"groups":2,"roles":[]}');
+                            INSERT INTO views (name, project_id, value) VALUES ('p2view', (SELECT id FROM projects WHERE name = 'p2'), '{"id":"p2view"}');`);
+                        expect(await quiet(() => migrate.main(pgArgs(['--verify'])))).to.equal(0);
+                        const p2 = await readAll(projectSettings('p2'));
+                        expect(p2.views).to.deep.equal([{ name: 'p2view', value: '{"id":"p2view"}' }]);
+                        const target = await readAll(fixture.settings);
+                        expect(target.views.map(r => r.name)).to.deep.equal(['v1', 'v2']);
+                        await storage.init(fixture.settings, logger);
+                        expect(await storage.getProjectPermission('p2')).to.deep.equal({ groups: 2, roles: [] });
+                        storage.close();
+                        await new Promise(resolve => setTimeout(resolve, 50));
+                    });
+
+                    it('copies an old SQLite file (no projects table) as the project default', async () => {
+                        fs.rmSync(sqliteFile);
+                        await sqliteRun(sqliteFile, `CREATE TABLE general (name TEXT PRIMARY KEY, value TEXT);
+                            CREATE TABLE views (name TEXT PRIMARY KEY, value TEXT);
+                            CREATE TABLE devices (name TEXT PRIMARY KEY, value TEXT, connection TEXT, cntid TEXT, cntpwd TEXT);
+                            INSERT INTO general (name, value) VALUES ('version', '"1.00"');
+                            INSERT INTO views (name, value) VALUES ('old2', '{"id":"old2"}'), ('old1', '{"id":"old1"}');
+                            INSERT INTO devices (name, value, cntid) VALUES ('d', '{"id":"d"}', 'x');`);
+                        expect(await quiet(() => migrate.main(pgArgs(['--verify'])))).to.equal(0);
+                        const target = await readAll(fixture.settings);
+                        expect(target.views.map(r => r.name)).to.deep.equal(['old2', 'old1']);
+                        expect(target.devices.map(r => r.name)).to.deep.equal(['d']);
+                    });
+
                     it('rolls back everything on an invalid row', async () => {
                         const db = new sqlite3.Database(sqliteFile);
-                        await new Promise((resolve, reject) => db.run("INSERT INTO scripts (name, value) VALUES ('broken', '{oops')", err => err ? reject(err) : resolve()));
+                        await new Promise((resolve, reject) => db.run("INSERT INTO scripts (name, project_id, value) VALUES ('broken', (SELECT id FROM projects WHERE name = 'default'), '{oops')", err => err ? reject(err) : resolve()));
                         await new Promise(resolve => db.close(resolve));
                         let error;
                         await quiet(() => migrate.main(pgArgs())).catch(err => { error = err; });

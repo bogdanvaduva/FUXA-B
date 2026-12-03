@@ -56,11 +56,8 @@ describe('Multi-project storage', function () {
     describe('project name', () => {
         const projectName = require('../../runtime/project/storage/project-name');
 
-        it('maps the project to a SQLite file and a PostgreSQL schema', () => {
-            expect(projectName.sqliteFileName('')).to.equal('project.fuxap.db');
-            expect(projectName.sqliteFileName('line_2')).to.equal('project.line_2.fuxap.db');
-            expect(projectName.postgresSchemaName('', 'my_schema')).to.equal('my_schema');
-            expect(projectName.postgresSchemaName('line_2', 'my_schema')).to.equal('fuxa_line_2');
+        it('keeps all the projects in one SQLite file', () => {
+            expect(projectName.SQLITE_STORE_FILE).to.equal('project.fuxap.db');
         });
 
         it('reads the project of the settings, default and invalid names', () => {
@@ -410,13 +407,14 @@ describe('Multi-project storage', function () {
             }
         });
 
-        it('creates projects in schemas fuxa_<name>, lists and opens them', async () => {
+        it('creates projects in the single store schema, lists and opens them', async () => {
             await storage.init(pgSettings(), logger);
             await storage.setDefault();
             await storage.setSection({ table: storage.TableType.VIEWS, name: 'pg-default', value: 1 });
             const name = 'a_' + pgSuffix;
             await storage.switchTo(pgSettings(name), { empty: true, title: 'A' });
-            expect(storage.getCurrent()).to.include({ type: 'postgres', schema: 'fuxa_' + name, project: name });
+            // single store: every project is a row of the configured schema, no schema of its own
+            expect(storage.getCurrent()).to.include({ type: 'postgres', schema: pgBlock().schema, project: name });
             expect(await general('name')).to.equal('A');
             await storage.setSection({ table: storage.TableType.VIEWS, name: 'pg-a', value: 1 });
             const listed = (await storage.listProjects()).map(p => p.name);
@@ -430,12 +428,12 @@ describe('Multi-project storage', function () {
             expect(await viewNames()).to.deep.equal(['pg-a']);
         });
 
-        it('keeps the project on a storage type switch (SQLite file <-> PostgreSQL schema)', async () => {
+        it('keeps the project on a storage type switch (SQLite <-> PostgreSQL)', async () => {
             const name = 'b_' + pgSuffix;
             await defaultProject();
             await storage.switchTo(sqliteSettings(name));
             await storage.switchTo(pgSettings(name));
-            expect(storage.getCurrent()).to.include({ type: 'postgres', schema: 'fuxa_' + name });
+            expect(storage.getCurrent()).to.include({ type: 'postgres', schema: pgBlock().schema, project: name });
             expect(await viewNames()).to.deep.equal(['v1', 'v2']);
         });
 

@@ -50,6 +50,15 @@ const READER_CHECK_SQL = `SELECT EXISTS (
             AND n.nspname NOT LIKE 'pg\\_temp\\_%' AND n.nspname NOT LIKE 'pg\\_toast\\_temp\\_%'
             AND has_any_column_privilege(r.oid, c.oid, 'SELECT')))) AS unsafe`;
 
+/**
+ * True if the login of the connection can read the FUXA project tables (credentials) or is superuser / an unsafe role:
+ * such a login must not run user SQL (Repeater queries)
+ */
+async function isUnsafeReader(conn) {
+    const check = await conn.query(READER_CHECK_SQL, [PROJECT_TABLE_NAMES, UNSAFE_ROLES]);
+    return !!check.rows[0].unsafe;
+}
+
 function _ensureValidTable(table) {
     const tables = Object.values(TableType);
     if (!tables.includes(table)) {
@@ -269,8 +278,20 @@ async function getProjectId(name) {
  */
 async function clearProject(pid) {
     const targetPid = (pid === undefined || pid === null) ? projectId : pid;
-    for (const table of ClearableTables) {
-        await pool.query(`DELETE FROM ${table} WHERE project_id = $1`, [targetPid]);
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        for (const table of ClearableTables) {
+            await client.query(`DELETE FROM ${table} WHERE project_id = $1`, [targetPid]);
+        }
+        // the other instances must also drop the rows of the tables the next write leaves empty
+        await _notify(client, ClearableTables, [targetPid]);
+        await client.query('COMMIT');
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+    } finally {
+        client.release();
     }
 }
 
@@ -296,7 +317,7 @@ function setSections(sections, pid) {
                 var value = JSON.stringify(sections[i].value);
                 await client.query(_upsertSql(table), [sections[i].name, targetPid, value]);
             }
-            await _notify(client, sections.map(section => section.table));
+            await _notify(client, sections.map(section => section.table), [targetPid]);
             await client.query('COMMIT');
             resolve();
         } catch (err) {
@@ -323,7 +344,7 @@ function setSection(section, pid) {
             var table = _ensureValidTable(section.table);
             var value = JSON.stringify(section.value);
             pool.query(_upsertSql(table), [section.name, targetPid, value]).then(function () {
-                _notify(pool, [table]);
+                _notify(pool, [table], [targetPid]);
                 resolve();
             }).catch(function (err) {
                 logger.error(`prjstorage.set failed! ${err}`);
@@ -371,7 +392,7 @@ function deleteSection(section, pid) {
         try {
             var table = _ensureValidTable(section.table);
             pool.query(`DELETE FROM ${table} WHERE name = $1 AND project_id = $2`, [section.name, targetPid]).then(function () {
-                _notify(pool, [table]);
+                _notify(pool, [table], [targetPid]);
                 resolve();
             }).catch(reject);
         } catch (err) {
@@ -392,23 +413,6 @@ function close() {
         _pool.end().catch(err => logger && logger.error(`prjstorage.close failed! ${err}`));
     }
     projectId = 0;
-}
-
-/**
- * Clear all table in database (all projects, except devicesSecurity)
- */
-function clearAll() {
-    return new Promise(function (resolve, reject) {
-        // multi-statement simple query: one implicit transaction
-        var sql = ClearableTables.map(table => `DELETE FROM ${table};`).join('');
-        Promise.resolve().then(() => pool.query(sql)).then(() => {
-            _notify(pool, ClearableTables);
-            resolve(true);
-        }).catch(err => {
-            logger.error(`prjstorage.clear failed! ${err}`);
-            reject();
-        });
-    });
 }
 
 /**
@@ -494,7 +498,7 @@ async function importProject(data) {
                 await client.query(`INSERT INTO ${table} (name, project_id, value) VALUES ($1, $2, $3)`, [row.name, projectId, row.value]);
             }
         }
-        await _notify(client, Object.values(TableType));
+        await _notify(client, Object.values(TableType), [projectId]);
         await client.query('COMMIT');
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
@@ -544,7 +548,7 @@ async function listProjects(_settings) {
     }
     const where = `${connection.options.user}@${connection.options.host}:${connection.options.port}/${connection.options.database}`;
     try {
-        const result = await queryPool.query(`SELECT id, name, title FROM projects ORDER BY name`);
+        const result = await queryPool.query(`SELECT id, name, title FROM projects ORDER BY name = '${projectName.DEFAULT_PROJECT}' DESC, name`);
         const activeName = projectName.getProjectName(_settings) || projectName.DEFAULT_PROJECT;
         const projects = result.rows.map(row => ({
             name: row.name === projectName.DEFAULT_PROJECT ? '' : row.name,
@@ -587,8 +591,13 @@ async function testConnection(_settings) {
         if (!exist.rows[0].exist) {
             return { project: null };
         }
-        const counts = await testPool.query(`SELECT (SELECT count(*)::int FROM ${TableType.VIEWS}) AS views,
-            (SELECT count(*)::int FROM ${TableType.DEVICES}) AS devices, (SELECT count(*)::int FROM ${TableType.GENERAL}) AS general`);
+        // single store: the rows of the project of _settings (settings.storage.project); an old database (no projects table): all
+        const single = (await testPool.query(`SELECT to_regclass('projects') IS NOT NULL AS exist`)).rows[0].exist;
+        const name = projectName.getProjectName(_settings) || projectName.DEFAULT_PROJECT;
+        const where = single ? 'WHERE project_id = (SELECT id FROM projects WHERE name = $1)' : '';
+        const counts = await testPool.query(`SELECT (SELECT count(*)::int FROM ${TableType.VIEWS} ${where}) AS views,
+            (SELECT count(*)::int FROM ${TableType.DEVICES} ${where}) AS devices, (SELECT count(*)::int FROM ${TableType.GENERAL} ${where}) AS general`,
+            single ? [name] : []);
         const row = counts.rows[0];
         return { project: (row.views || row.devices || row.general) ? { views: row.views, devices: row.devices } : null };
     } finally {
@@ -625,8 +634,7 @@ async function queryAsReader(sql, tables) {
         // read-write only for the temporary tables, then read only before the query
         await client.query(tables ? 'BEGIN' : 'BEGIN READ ONLY');
         await client.query(`SET LOCAL statement_timeout = ${Math.floor(timeout)}`);
-        const check = await client.query(READER_CHECK_SQL, [PROJECT_TABLE_NAMES, UNSAFE_ROLES]);
-        if (check.rows[0].unsafe) {
+        if (await isUnsafeReader(client)) {
             throw new Error(`the reader login '${reader.user}' can read the FUXA project tables or is a superuser, ` +
                 'use a login with SELECT only on your own tables (see docs/storage-migration.md)');
         }
@@ -706,12 +714,31 @@ function _closeReader() {
  * A failed NOTIFY does not fail the write: the other instances see the change at their next reload
  * @param {*} executor pool or client in transaction
  * @param {*} tables changed tables
+ * @param {*} projects ids of the changed projects; omitted when the change is not scoped to some projects
+ *  (e.g. importTables), then every instance on the schema applies it
  */
-function _notify(executor, tables) {
-    const payload = JSON.stringify({ origin: INSTANCE_ID, schema: schemaName, tables: Array.from(new Set(tables)) });
+function _notify(executor, tables, projects) {
+    const change = { origin: INSTANCE_ID, schema: schemaName, tables: Array.from(new Set(tables)) };
+    if (Array.isArray(projects)) {
+        change.projects = Array.from(new Set(projects.map(Number)));
+    }
+    const payload = JSON.stringify(change);
     return Promise.resolve().then(() => executor.query('SELECT pg_notify($1, $2)', [NOTIFY_CHANNEL, payload])).catch(err => {
         logger && logger.warn(`prjstorage.postgres notify failed: ${err.message || err}`);
     });
+}
+
+/**
+ * True if a change notification concerns the project with id pid: the change lists that project,
+ * or it lists no projects (not project-scoped, or sent by a version without project ids)
+ * @param {*} change parsed NOTIFY payload
+ * @param {*} pid id of the project in use
+ */
+function isChangeForProject(change, pid) {
+    if (!change || !Array.isArray(change.projects)) {
+        return true;
+    }
+    return change.projects.map(Number).includes(Number(pid));
 }
 
 /**
@@ -766,6 +793,11 @@ function _startListener(reconnected) {
         if (!change || change.origin === INSTANCE_ID || (change.schema || '') !== schemaName) {
             return;
         }
+        // single store: a change of another project does not concern the project this instance runs
+        // (notifications without 'projects', from older versions or not project-scoped, apply to all)
+        if (!isChangeForProject(change, projectId)) {
+            return;
+        }
         changeCallback({ tables: Array.isArray(change.tables) ? change.tables : Object.values(TableType), reconnected: false });
     });
     client.connect().then(() => client.query(`LISTEN ${NOTIFY_CHANNEL}`)).then(() => {
@@ -812,7 +844,7 @@ async function renameProject(oldName, newName, title) {
         throw new Error(`the project '${oldName}' does not exist`);
     }
     await pool.query('UPDATE projects SET name = $1, title = $2 WHERE id = $3', [newName, title || newName, row.rows[0].id]);
-    await _notify(pool, Object.values(TableType));
+    await _notify(pool, Object.values(TableType), [row.rows[0].id]);
     return { ok: true };
 }
 
@@ -849,7 +881,7 @@ async function deleteProject(name, options = {}) {
             await client.query(`DELETE FROM ${table} WHERE project_id = $1`, [pid]);
         }
         await client.query('DELETE FROM projects WHERE id = $1', [pid]);
-        await _notify(client, Object.values(TableType));
+        await _notify(client, Object.values(TableType), [pid]);
         await client.query('COMMIT');
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
@@ -863,7 +895,6 @@ async function deleteProject(name, options = {}) {
 module.exports = {
     init: init,
     close: close,
-    clearAll: clearAll,
     getSection: getSection,
     setSections: setSections,
     setSection: setSection,
@@ -885,6 +916,8 @@ module.exports = {
     listProjects: listProjects,
     queryAsReader: queryAsReader,
     listen: listen,
+    isChangeForProject: isChangeForProject,
+    isUnsafeReader: isUnsafeReader,
     INSTANCE_ID: INSTANCE_ID,
     // for the migration tool
     getConnectionOptions: getConnectionOptions,

@@ -48,7 +48,7 @@ All methods return Promises, except `close()`.
 | `setSections(sections)` | nothing | without a value (after `logger.error`) | Like `setSection` for each item, all in one transaction: if one fails nothing is written. An empty list resolves. |
 | `getSection(table, name?)` | `Row[]` | with the `Error` (invalid table or database error) | All the rows of the table for the active project when `name` is falsy (`undefined`, `null`, `''`), else the rows (0 or 1) with that name. Rows are in the order of their last write (oldest first). `value` is the stored text, never parsed. |
 | `deleteSection(section)` | nothing | with the `Error` (invalid table or database error) | Deletes the row `section.name` of `section.table` for the active project. A missing row is not an error. |
-| `clearAll()` | `true` | without a value (after `logger.error`) | Deletes the rows of every table **except `devicesSecurity`**, for **all projects**, in one statement batch. |
+| `clearProject(pid?)` | nothing | with the error (nothing changed on PostgreSQL) | Deletes the rows of every table **except `devicesSecurity`** of the project `pid` (default the active one), before a project save. PostgreSQL: one transaction, notifies the other instances. |
 | `TableType` | - | - | The table constants above (property, not a method). |
 | `exportTables()` | `{ <table>: Row[] }` for every table, in read order | with the error | Exports ALL projects' data (rows include `project_id`). Used to copy the store to another backend. |
 | `exportProject()` | `{ <table>: Row[] }` for the active project, in read order | with the error | Exports only the active project's data (rows without `project_id`). Used to copy a project to another project within the same store. |
@@ -103,8 +103,8 @@ first, and keeps using it if the copy fails.
 
 ### Error logging
 
-`setSection`, `setSections` and `clearAll` log with `logger.error('prjstorage.set failed! ...')`
-/ `'prjstorage.clear failed! ...'` and reject without a value; `getSection` and
+`setSection` and `setSections` log with `logger.error('prjstorage.set failed! ...')`
+and reject without a value; `getSection` and
 `deleteSection` reject with the error and do not log. Callers in `project/index.js`
 log with their own messages.
 

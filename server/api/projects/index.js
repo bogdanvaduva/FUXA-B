@@ -4,7 +4,6 @@
 
 var express = require("express");
 const authJwt = require('../jwt-helper');
-const prjstorage = require('../../runtime/project/prjstorage');
 const { canAccessProject } = require('../project-permission');
 const fs = require('fs');
 const path = require('path');
@@ -29,7 +28,7 @@ function resolveProjectId(req) {
     const isAdmin = permission === -1 || permission === 255;
     return Promise.all([
         runtime.project.getProjectIdByName(String(value)),
-        prjstorage.getProjectPermission(String(value))
+        runtime.project.getProjectPermission(String(value))
     ]).then(([pid, projectPermission]) => {
         if (pid === null || pid === undefined) {
             throw { status: 404, error: 'project_not_found', message: `the project '${value}' does not exist` };
@@ -37,7 +36,8 @@ function resolveProjectId(req) {
         if (!canAccessProject(permission, projectPermission, isAdmin)) {
             throw { status: 403, error: 'project_forbidden', message: `access to project '${value}' is denied` };
         }
-        return pid;
+        // the active project is served by the runtime (in-memory data): no scope
+        return typeof runtime.project.resolveRuntimeScope === 'function' ? runtime.project.resolveRuntimeScope(pid) : pid;
     });
 }
 
@@ -165,7 +165,12 @@ module.exports = {
                 res.status(401).json({error:"unauthorized_error", message: "Unauthorized!"});
                 runtime.logger.error("api post project: Unauthorized");
             } else {
-                resolveProjectId(req).then(pid => setProjectFor(pid, req.body)).then(function(data) {
+                let pid;
+                resolveProjectId(req).then(_pid => { pid = _pid; return setProjectFor(pid, req.body); }).then(function(data) {
+                    if (pid !== undefined) {
+                        // another project than the one running: nothing to restart
+                        return res.end();
+                    }
                     runtime.restart(true).then(function(result) {
                         res.end();
                     });
@@ -196,7 +201,12 @@ module.exports = {
                 res.status(401).json({error:"unauthorized_error", message: "Unauthorized!"});
                 runtime.logger.error("api post projectData: Unauthorized");
             } else {
-                resolveProjectId(req).then(pid => setProjectDataFor(pid, req.body.cmd, req.body.data)).then(setres => {
+                let pid;
+                resolveProjectId(req).then(_pid => { pid = _pid; return setProjectDataFor(pid, req.body.cmd, req.body.data); }).then(setres => {
+                    if (pid !== undefined) {
+                        // another project than the one running: the runtime must not apply it
+                        return res.end();
+                    }
                     runtime.update(req.body.cmd, req.body.data).then(result => {
                         res.end();
                     });

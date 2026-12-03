@@ -106,6 +106,17 @@ const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
         expect(JSON.parse(rows[0].value)).to.deep.equal({ id: 'd1' });
     });
 
+    it('notifies a project clear (save) with all the cleared tables', async () => {
+        const changes = [];
+        b.listen(change => changes.push(change));
+        await delay(300);
+        await a.clearProject();
+        await waitFor(() => changes.length === 1);
+        expect(changes[0].tables).to.include.members(['alarms', 'views', 'devices']);
+        expect(changes[0].tables).to.not.include('devicesSecurity');
+        b.listen(null);
+    });
+
     it('stops notifying after listen(null)', async () => {
         const changes = [];
         b.listen(change => changes.push(change));

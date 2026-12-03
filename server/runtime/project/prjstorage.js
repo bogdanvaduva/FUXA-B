@@ -1,15 +1,17 @@
 /**
  *  Project datastore: forwards to the storage backend selected by settings.storage.type
  *  (default 'sqlite', see storage/index.js and storage/interface.md)
+ *  Single store: ALL the projects in one store (SQLite project.fuxap.db, PostgreSQL settings.storage.postgres.schema),
+ *  each a row of the `projects` table; every other table has a project_id column (see storage/tables.js)
  *  Table: 'general', 'views', 'devices', 'devicesSecurity', 'texts', 'alarms', 'recipes', 'notifications', 'scripts', 'reports', 'locations', 'arMarkers'
  *
  *  Switch between SQLite and PostgreSQL: the project is copied to the new storage (its previous content is
  *  backed up), live with switchTo() or at start when settings.storage.type differs from the storage of the
  *  last run (marker file <workDir>/prjstorage.json, the storage that holds the current project).
  *
- *  Several projects: settings.storage.project selects the store of the project in use (SQLite
- *  <workDir>/project.<name>.fuxap.db, PostgreSQL schema fuxa_<name>; empty = the default project).
- *  switchTo() also opens another project of the same storage type (see storage/project-name.js).
+ *  Several projects: settings.storage.project selects the project in use (empty = the default project);
+ *  switchTo() also opens another project of the same store (see storage/project-name.js). A request can
+ *  read or write another project than the one in use with its id (pid), without switching.
  */
 
 'use strict';
@@ -60,7 +62,7 @@ function _sameStore(a, b) {
         return a.host === b.host && Number(a.port) === Number(b.port) && a.database === b.database && (a.schema || '') === (b.schema || '');
     }
     // SQLite: the project file (markers of older versions without file are the default project)
-    return path.basename(a.file || projectName.sqliteFileName('')) === path.basename(b.file || projectName.sqliteFileName(''));
+    return path.basename(a.file || projectName.SQLITE_STORE_FILE) === path.basename(b.file || projectName.SQLITE_STORE_FILE);
 }
 
 /**
@@ -442,7 +444,6 @@ async function deleteProject(name, options) {
 module.exports = {
     init: init,
     close: () => backend.close(),
-    clearAll: () => backend.clearAll(),
     getSection: (table, name, pid) => backend.getSection(table, name, pid),
     setSections: (sections, pid) => backend.setSections(sections, pid),
     setSection: (section, pid) => backend.setSection(section, pid),

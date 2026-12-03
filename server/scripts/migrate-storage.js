@@ -8,6 +8,8 @@
  *      [--pg-host localhost] [--pg-port 5432] [--pg-db fuxa] [--pg-user fuxa] [--pg-password ...] \
  *      [--pg-schema public] [--pg-ssl] [--force] [--verify] [--verify-only]
  *
+ *  All the projects of the store are copied (the `projects` table, project_id remapped);
+ *  an old SQLite file without the `projects` table is copied as the project 'default'.
  *  The SQLite file is opened read-only, the copy is one PostgreSQL transaction.
  *  Exit code: 0 done, 1 failed (nothing written), 2 invalid arguments or target not empty
  */
@@ -46,7 +48,7 @@ const EXIT_REFUSED = 2;
 
 class UsageError extends Error {}
 
-// copy order: no foreign keys between the tables, the TableType order
+// copy order: the projects first (foreign keys), then the TableType order
 const TABLES = Object.values(TableType);
 
 function usage() {
@@ -124,17 +126,44 @@ async function sqliteTables(db) {
     return rows.map(row => row.name);
 }
 
+const DEFAULT_PROJECT = 'default';
+const DEFAULT_PERMISSION = '{"groups":255,"roles":[]}';
+
 /**
- * Rows of a source table in rowid order (the order FUXA reads them), with the devices legacy columns
+ * Projects of the source in id order: [{ id, name, title, permission }].
+ * An old SQLite file (before the single store, no `projects` table) is one project, 'default':
+ * its rows get the id null.
  */
-function readSourceRows(db, table) {
-    const columns = table === TableType.DEVICES ? 'name, value, connection, cntid, cntpwd' : 'name, value';
-    return sqliteAll(db, `SELECT ${columns} FROM ${table} ORDER BY rowid`);
+async function readSourceProjects(db, tables) {
+    if (!tables.includes('projects')) {
+        return [{ id: null, name: DEFAULT_PROJECT, title: DEFAULT_PROJECT, permission: DEFAULT_PERMISSION }];
+    }
+    const columns = await sqliteAll(db, "SELECT name FROM pragma_table_info('projects')");
+    const permission = columns.some(col => col.name === 'permission') ? 'permission' : 'NULL AS permission';
+    return sqliteAll(db, `SELECT id, name, title, ${permission} FROM projects ORDER BY id`);
 }
 
-function readTargetRows(client, table) {
+/**
+ * Rows of a source table of one project in rowid order (the order FUXA reads them), with the devices legacy columns
+ */
+function readSourceRows(db, table, project) {
+    const columns = table === TableType.DEVICES ? 'name, value, connection, cntid, cntpwd' : 'name, value';
+    if (project.id === null) {
+        return sqliteAll(db, `SELECT ${columns} FROM ${table} ORDER BY rowid`);
+    }
+    return sqliteAll(db, `SELECT ${columns} FROM ${table} WHERE project_id = ? ORDER BY rowid`, [project.id]);
+}
+
+function readTargetRows(client, table, projectId) {
     const columns = table === TableType.DEVICES ? 'name, value::text AS value, connection, cntid, cntpwd' : 'name, value::text AS value';
-    return client.query(`SELECT ${columns} FROM ${table} ORDER BY seq`).then(result => result.rows);
+    return client.query(`SELECT ${columns} FROM ${table} WHERE project_id = $1 ORDER BY seq`, [projectId]).then(result => result.rows);
+}
+
+async function targetProjectIds(client) {
+    const result = await client.query('SELECT id, name FROM projects');
+    const ids = {};
+    result.rows.forEach(row => { ids[row.name] = row.id; });
+    return ids;
 }
 
 async function openTarget(settings) {
@@ -157,6 +186,7 @@ async function openTarget(settings) {
  */
 async function migrate(source, target, force) {
     const sourceTables = await sqliteTables(source);
+    const projects = await readSourceProjects(source, sourceTables);
     const client = await target.pool.connect();
     const counts = {};
     try {
@@ -182,7 +212,18 @@ async function migrate(source, target, force) {
             for (const table of TABLES) {
                 await client.query(`DELETE FROM ${table}`);
             }
+            await client.query('DELETE FROM projects WHERE NOT (name = ANY($1))', [projects.map(prj => prj.name)]);
         }
+
+        // projects: same names, the target assigns the ids
+        const ids = {};
+        for (const prj of projects) {
+            const result = await client.query('INSERT INTO projects (name, title, permission) VALUES ($1, $2, $3) ' +
+                'ON CONFLICT (name) DO UPDATE SET title = EXCLUDED.title, permission = EXCLUDED.permission RETURNING id',
+                [prj.name, prj.title, prj.permission]);
+            ids[prj.name] = result.rows[0].id;
+        }
+        log(`  projects: ${projects.map(prj => prj.name).join(', ')}`);
 
         for (const table of TABLES) {
             if (!sourceTables.includes(table)) {
@@ -190,21 +231,24 @@ async function migrate(source, target, force) {
                 counts[table] = 0;
                 continue;
             }
-            const rows = await readSourceRows(source, table);
-            for (const row of rows) {
-                try {
-                    if (table === TableType.DEVICES) {
-                        await client.query(`INSERT INTO ${table} (name, value, connection, cntid, cntpwd) VALUES ($1, $2, $3, $4, $5)`,
-                            [row.name, row.value, row.connection, row.cntid, row.cntpwd]);
-                    } else {
-                        await client.query(`INSERT INTO ${table} (name, value) VALUES ($1, $2)`, [row.name, row.value]);
+            counts[table] = 0;
+            for (const prj of projects) {
+                const rows = await readSourceRows(source, table, prj);
+                for (const row of rows) {
+                    try {
+                        if (table === TableType.DEVICES) {
+                            await client.query(`INSERT INTO ${table} (name, project_id, value, connection, cntid, cntpwd) VALUES ($1, $2, $3, $4, $5, $6)`,
+                                [row.name, ids[prj.name], row.value, row.connection, row.cntid, row.cntpwd]);
+                        } else {
+                            await client.query(`INSERT INTO ${table} (name, project_id, value) VALUES ($1, $2, $3)`, [row.name, ids[prj.name], row.value]);
+                        }
+                    } catch (err) {
+                        throw new Error(`${table} '${row.name}' (project ${prj.name}): ${err.message}`);
                     }
-                } catch (err) {
-                    throw new Error(`${table} '${row.name}': ${err.message}`);
                 }
+                counts[table] += rows.length;
             }
-            counts[table] = rows.length;
-            log(`  ${table}: ${rows.length} rows`);
+            log(`  ${table}: ${counts[table]} rows`);
         }
         await client.query('COMMIT');
         return counts;
@@ -217,38 +261,50 @@ async function migrate(source, target, force) {
 }
 
 /**
- * Compare every row: same names in the same order, same JSON text, same parsed value
+ * Compare every row of every project: same names in the same order, same JSON text, same parsed value
  */
 async function verify(source, target) {
     const sourceTables = await sqliteTables(source);
+    const projects = await readSourceProjects(source, sourceTables);
     const client = await target.pool.connect();
     const errors = [];
     try {
+        const ids = await targetProjectIds(client);
+        const missing = projects.filter(prj => ids[prj.name] === undefined);
+        missing.forEach(prj => errors.push(`project '${prj.name}' not in PostgreSQL`));
         for (const table of TABLES) {
-            const srows = sourceTables.includes(table) ? await readSourceRows(source, table) : [];
-            const trows = await readTargetRows(client, table);
-            if (srows.length !== trows.length) {
-                errors.push(`${table}: ${srows.length} rows in SQLite, ${trows.length} in PostgreSQL`);
-                continue;
+            let count = 0;
+            for (const prj of projects) {
+                if (ids[prj.name] === undefined) {
+                    continue;
+                }
+                const where = `${table} (project ${prj.name})`;
+                const srows = sourceTables.includes(table) ? await readSourceRows(source, table, prj) : [];
+                const trows = await readTargetRows(client, table, ids[prj.name]);
+                count += trows.length;
+                if (srows.length !== trows.length) {
+                    errors.push(`${where}: ${srows.length} rows in SQLite, ${trows.length} in PostgreSQL`);
+                    continue;
+                }
+                for (let i = 0; i < srows.length; i++) {
+                    const s = srows[i], t = trows[i];
+                    if (s.name !== t.name) {
+                        errors.push(`${where}: row ${i} is '${s.name}' in SQLite, '${t.name}' in PostgreSQL`);
+                        break;
+                    }
+                    if (s.value !== t.value) {
+                        let same = false;
+                        try {
+                            same = JSON.stringify(JSON.parse(s.value)) === JSON.stringify(JSON.parse(t.value));
+                        } catch (_) {}
+                        errors.push(`${where} '${s.name}': value ${same ? 'text differs (same JSON)' : 'differs'}`);
+                    }
+                    if (table === TableType.DEVICES && (s.connection !== t.connection || s.cntid !== t.cntid || s.cntpwd !== t.cntpwd)) {
+                        errors.push(`${where} '${s.name}': legacy columns differ`);
+                    }
+                }
             }
-            for (let i = 0; i < srows.length; i++) {
-                const s = srows[i], t = trows[i];
-                if (s.name !== t.name) {
-                    errors.push(`${table}: row ${i} is '${s.name}' in SQLite, '${t.name}' in PostgreSQL`);
-                    break;
-                }
-                if (s.value !== t.value) {
-                    let same = false;
-                    try {
-                        same = JSON.stringify(JSON.parse(s.value)) === JSON.stringify(JSON.parse(t.value));
-                    } catch (_) {}
-                    errors.push(`${table} '${s.name}': value ${same ? 'text differs (same JSON)' : 'differs'}`);
-                }
-                if (table === TableType.DEVICES && (s.connection !== t.connection || s.cntid !== t.cntid || s.cntpwd !== t.cntpwd)) {
-                    errors.push(`${table} '${s.name}': legacy columns differ`);
-                }
-            }
-            log(`  ${table}: ${trows.length} rows ${errors.some(e => e.startsWith(table)) ? 'DIFFERENT' : 'ok'}`);
+            log(`  ${table}: ${count} rows ${errors.some(e => e.startsWith(table + ' ')) ? 'DIFFERENT' : 'ok'}`);
         }
     } finally {
         client.release();

@@ -174,7 +174,7 @@ describe('Project storage switch (SQLite <-> PostgreSQL)', function () {
             await sqliteProject();
             let error;
             await storage.switchTo(sqliteSettings()).catch(err => { error = err; });
-            expect(error.message).to.contain('already uses this storage type');
+            expect(error.message).to.contain('already active');
         });
     });
 
@@ -307,8 +307,10 @@ describe('Project storage switch (SQLite <-> PostgreSQL)', function () {
             // a project saved by another FUXA instance
             const schemaSql = fs.readFileSync(require('../../runtime/project/storage/postgres').SCHEMA_FILE, 'utf8');
             await pgQuery(`CREATE SCHEMA ${schema}; SET search_path TO ${schema}; ${schemaSql}`);
-            await pgQuery(`INSERT INTO ${schema}.views (name, value) VALUES ('a', '{}'), ('b', '{}')`);
-            await pgQuery(`INSERT INTO ${schema}.devices (name, value) VALUES ('d', '{}')`);
+            await pgQuery(`INSERT INTO ${schema}.projects (name, title) VALUES ('default', 'default')`);
+            const pid = `(SELECT id FROM ${schema}.projects WHERE name = 'default')`;
+            await pgQuery(`INSERT INTO ${schema}.views (name, project_id, value) VALUES ('a', ${pid}, '{}'), ('b', ${pid}, '{}')`);
+            await pgQuery(`INSERT INTO ${schema}.devices (name, project_id, value) VALUES ('d', ${pid}, '{}')`);
             const test = await call('POST', '/api/project-storage/test', { type: 'postgres', postgres: Object.assign(pgBlock(), { password: '' }) });
             expect(test.json).to.deep.equal({ ok: true, project: { views: 2, devices: 1 } });
             const res = await call('POST', '/api/project-storage/switch', { type: 'postgres', mode: 'use', postgres: Object.assign(pgBlock(), { password: '' }) });

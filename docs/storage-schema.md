@@ -38,7 +38,7 @@ table lists every project; every scoped table has a `project_id` column referenc
 
 ## Tables
 
-| Table | `TableType` | Key within project | Value | `project_id` | Removed by `clearAll` |
+| Table | `TableType` | Key within project | Value | `project_id` | Removed by `clearProject` (project save) |
 |-------|-------------|-------------------|-------|-------------|:---------------------:|
 | `projects` | — | `id` (auto), `name` unique | `title` | — | no |
 | `general` | `GENERAL` | project property (`version`, `layout`, ...) | property value | yes | yes |

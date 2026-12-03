@@ -35,6 +35,7 @@ function createRuntime(getNodeValues) {
         jsonwebtoken: { verify: token => ({ id: token, groups: 1 }) },
         './localization': { init() {} },
         './project/prjstorage': { onExternalChange() {} },
+        './project/external-change': { applyExternalChange: async () => ({ devices: { updated: [], removed: [] }, reset: [] }) },
         './storage/daqstorage': {
             init() {},
             getNodeValues(...args) {

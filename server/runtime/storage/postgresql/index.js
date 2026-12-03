@@ -12,6 +12,7 @@
 
 var utils = require('../../utils');
 const { Pool } = require('pg');
+const pgReaderCheck = require('../../project/storage/postgres');
 const { URL } = require('url');
 const projectScope = require('../project-scope');
 const tableNames = require('../table-name');
@@ -47,6 +48,8 @@ function getDataTableIndex(base, scope, dataTable) {
     return index;
 }
 
+const DEFAULT_STATEMENT_TIMEOUT = 30000;   // ms, SQL queries (Repeater)
+
 function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
     var settings = _settings; // Application settings
     var logger = _log; // Application logger
@@ -55,6 +58,8 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
     var status = PostgreSQLStatusEnum.CLOSE;
 
     var client = null;
+    var readerPool = null;                  // settings.daqstore.reader login for the SQL queries
+    var readerKey = '';
     var schemaPrefix = '';                  // `"schema".` or ''
     var scope = '';                         // per-project DAQ history scope
     var appBase = DEFAULT_DATA_TABLE;       // app-level DAQ table base name (no scope, no schema)
@@ -165,6 +170,7 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
     this.close = function () {
         try {
             status = PostgreSQLStatusEnum.CLOSE;
+            closeReaderPool();
             client?.end().then(() => {
                 logger.info('postgresql-close FINISHED');
             }).catch((e) => {
@@ -244,16 +250,28 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
     };
 
     /**
-     * Run a SQL query in a read-only transaction, the extended protocol allows a single statement only
+     * Run a SQL query (Repeater DB line) in a read-only transaction, the extended protocol allows a single statement only.
+     * With settings.daqstore.reader { user, password } the query runs with that login (own pool), else with the DAQ login.
+     * Refused when the login can read the FUXA project tables (credentials, e.g. DAQ and project storage in the same
+     * database with the same login) or is superuser; statement_timeout reader.statementTimeout (default 30 s)
      */
     this.query = async function (sql) {
         if (!client || status !== PostgreSQLStatusEnum.OPEN) {
             throw new Error('PostgreSQL is not connected');
         }
+        const reader = settings.daqstore.reader;
+        const pool = (reader && reader.user) ? getReaderPool(reader) : client;
+        const login = (reader && reader.user) ? reader.user : settings.daqstore.credentials.username;
+        const timeout = Number(reader && reader.statementTimeout) || DEFAULT_STATEMENT_TIMEOUT;
         const run = async () => {
-            const conn = await client.connect();
+            const conn = await pool.connect();
             try {
                 await conn.query('BEGIN READ ONLY');
+                await conn.query(`SET LOCAL statement_timeout = ${Math.floor(timeout)}`);
+                if (await pgReaderCheck.isUnsafeReader(conn)) {
+                    throw new Error(`the login '${login}' can read the FUXA project tables or is a superuser, SQL queries are refused: ` +
+                        'set daqstore.reader to a login with SELECT only on the DAQ tables (see docs/storage-migration.md)');
+                }
                 const result = await conn.query({ text: sql, queryMode: 'extended' });
                 return result.rows;
             } finally {
@@ -269,6 +287,33 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
                 return await run();
             }
             throw err;
+        }
+    };
+
+    const getReaderPool = function (reader) {
+        const key = JSON.stringify([reader.user, reader.password || '']);
+        if (!readerPool || readerKey !== key) {
+            closeReaderPool();
+            const parsedUrl = new URL(settings.daqstore.url);
+            readerPool = new Pool({
+                user: reader.user,
+                password: reader.password || '',
+                database: settings.daqstore.database,
+                host: parsedUrl.hostname,
+                port: parsedUrl.port || 5432,
+                max: 2,
+            });
+            readerPool.on('error', (err) => logger.error(`postgresql-reader-pool error: ${err}`));
+            readerKey = key;
+        }
+        return readerPool;
+    };
+
+    const closeReaderPool = function () {
+        if (readerPool) {
+            readerPool.end().catch(() => {});
+            readerPool = null;
+            readerKey = '';
         }
     };
 
