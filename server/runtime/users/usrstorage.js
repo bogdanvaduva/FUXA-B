@@ -73,13 +73,18 @@ async function _initPostgres() {
     const pool = _getPgPool();
     // the schema of the users tables may not exist yet (users are bound before the project storage)
     const schema = prjStoragePostgres.getConnectionOptions(settings).schema || '';
-    if (schema) {
-        // identifier validated by prjStoragePostgres.getConnectionOptions
-        await pool.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
-    }
-    await pool.query(USERS_TABLE_SQL);
-    await pool.query(ROLES_TABLE_SQL);
-    await pool.query(OIDC_INDEX_SQL);
+    // several FUXA starting together on the same schema: one at a time creates the tables
+    // (same lock as the project storage, that creates the same schema)
+    await prjStoragePostgres.withInitLock(pool, `schema:${schema}`, async (client) => {
+        if (schema) {
+            // identifier validated by prjStoragePostgres.getConnectionOptions
+            await client.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
+        }
+        await client.query(USERS_TABLE_SQL);
+        await client.query(ROLES_TABLE_SQL);
+        await client.query(OIDC_INDEX_SQL);
+    });
+    // after the lock (it uses other connections of the pool): idempotent, only when the users table is empty
     await _migrateUsersFromSqlite();
     const users = await _all('SELECT username FROM users');
     pgUsersReady = true;

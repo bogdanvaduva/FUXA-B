@@ -126,3 +126,31 @@ const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
         expect(changes).to.have.length(0);
     });
 });
+
+(PG_URL ? describe : describe.skip)('Several FUXA instances starting together on a new PostgreSQL schema', function () {
+    const schema = `fuxa_start_${Date.now()}`;
+    let instances = [];
+
+    before(async () => {
+        const chai = await import('chai');
+        expect = chai.expect;
+    });
+
+    after(async () => {
+        instances.forEach(instance => instance.close());
+        const pool = new Pool({ connectionString: PG_URL });
+        await pool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+        await pool.end();
+    });
+
+    it('creates the schema once, every instance binds the same default project', async () => {
+        instances = [newInstance(), newInstance(), newInstance(), newInstance()];
+        // CREATE SCHEMA / TABLE IF NOT EXISTS in parallel failed with a duplicate key on pg_namespace / pg_class
+        const results = await Promise.allSettled(instances.map(instance => instance.init(settingsFor(schema), logger)));
+        results.forEach(result => expect(result.status, result.reason && result.reason.message).to.equal('fulfilled'));
+        // only the first one created the project store
+        expect(results.filter(result => result.value === false)).to.have.length(1);
+        const ids = await Promise.all(instances.map(instance => instance.getProjectId()));
+        expect(new Set(ids).size).to.equal(1);
+    });
+});

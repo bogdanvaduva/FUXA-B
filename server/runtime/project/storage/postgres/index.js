@@ -155,28 +155,32 @@ async function _bind() {
         throw new Error(message);
     }
     try {
-        if (connection.schema) {
-            await pool.query(`CREATE SCHEMA IF NOT EXISTS ${connection.schema}`);
-        }
-        // Startup schema check: old format = project tables exist but no `projects` table.
-        const hasProjects = (await pool.query(`SELECT to_regclass('projects') IS NOT NULL AS exist`)).rows[0].exist;
-        const hasGeneral = (await pool.query(`SELECT to_regclass('${TableType.GENERAL}') IS NOT NULL AS exist`)).rows[0].exist;
-        var exist;
-        if (!hasProjects && hasGeneral) {
-            // old database: apply the SQL migration in one transaction
-            await _runMigrationSql();
-            exist = true;
-        } else if (!hasProjects && !hasGeneral) {
-            // brand-new installation: create the single-store schema
-            await pool.query(fs.readFileSync(SCHEMA_FILE, 'utf8'));
-            exist = false;
-        } else {
-            // already migrated: nothing to do
-            exist = hasGeneral;
-        }
-        // per-user project permissions column (additive, idempotent)
-        await pool.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS permission JSON`);
-        await _ensureDefaultProject();
+        // several FUXA starting together on the same schema: one at a time creates / migrates it
+        const exist = await withInitLock(pool, `schema:${connection.schema}`, async (client) => {
+            if (connection.schema) {
+                await client.query(`CREATE SCHEMA IF NOT EXISTS ${connection.schema}`);
+            }
+            // Startup schema check: old format = project tables exist but no `projects` table.
+            const hasProjects = (await client.query(`SELECT to_regclass('projects') IS NOT NULL AS exist`)).rows[0].exist;
+            const hasGeneral = (await client.query(`SELECT to_regclass('${TableType.GENERAL}') IS NOT NULL AS exist`)).rows[0].exist;
+            var _exist;
+            if (!hasProjects && hasGeneral) {
+                // old database: apply the SQL migration in one transaction
+                await _runMigrationSql(client);
+                _exist = true;
+            } else if (!hasProjects && !hasGeneral) {
+                // brand-new installation: create the single-store schema
+                await client.query(fs.readFileSync(SCHEMA_FILE, 'utf8'));
+                _exist = false;
+            } else {
+                // already migrated: nothing to do
+                _exist = hasGeneral;
+            }
+            // per-user project permissions column (additive, idempotent)
+            await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS permission JSON`);
+            await _ensureDefaultProject(client);
+            return _exist;
+        });
         projectId = await _resolveProjectId(settings);
         logger.info(`prjstorage.connected-to ${_describe(options)}${connection.schema ? ' schema ' + connection.schema : ''} database`, true);
         if (changeCallback) {
@@ -192,12 +196,11 @@ async function _bind() {
 }
 
 /**
- * Apply the single-store migration SQL file in one transaction on the active pool.
+ * Apply the single-store migration SQL file in one transaction on the given connection.
  */
-async function _runMigrationSql() {
+async function _runMigrationSql(client) {
     logger.info('prjstorage: old PostgreSQL schema detected, applying single-store migration', true);
     const sql = fs.readFileSync(MIGRATION_FILE, 'utf8');
-    const client = await pool.connect();
     try {
         await client.query('BEGIN');
         await client.query(sql);
@@ -205,8 +208,6 @@ async function _runMigrationSql() {
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
         throw err;
-    } finally {
-        client.release();
     }
     logger.info('prjstorage: PostgreSQL schema migrated to single-store', true);
 }
@@ -214,8 +215,8 @@ async function _runMigrationSql() {
 /**
  * Ensure the default project row exists.
  */
-async function _ensureDefaultProject() {
-    await pool.query(
+async function _ensureDefaultProject(executor) {
+    await (executor || pool).query(
         `INSERT INTO projects (name, title) VALUES ($1, $1) ON CONFLICT (name) DO NOTHING`,
         [projectName.DEFAULT_PROJECT]
     );
@@ -228,9 +229,35 @@ async function _resolveProjectId(_settings) {
     const name = projectName.getProjectName(_settings) || projectName.DEFAULT_PROJECT;
     var row = await pool.query('SELECT id FROM projects WHERE name = $1', [name]);
     if (!row.rows.length) {
-        row = await pool.query('INSERT INTO projects (name, title) VALUES ($1, $1) RETURNING id', [name]);
+        // another FUXA may create the same project at the same time
+        await pool.query('INSERT INTO projects (name, title) VALUES ($1, $1) ON CONFLICT (name) DO NOTHING', [name]);
+        row = await pool.query('SELECT id FROM projects WHERE name = $1', [name]);
     }
     return row.rows[0].id;
+}
+
+/**
+ * Run fn holding a PostgreSQL advisory lock (database wide) named by key: the DDL of the FUXA instances
+ * starting together on the same database (CREATE SCHEMA / TABLE IF NOT EXISTS) is not safe in parallel,
+ * it fails with 'duplicate key value violates unique constraint "pg_namespace_nspname_index"' / "pg_class_..."
+ * fn runs its queries on the connection that holds the lock (no other connection of the pool needed)
+ * @param {*} pool pool of the database
+ * @param {string} key lock name, the same for the instances that must not run in parallel
+ * @param {*} fn async function(client) to run with the lock
+ */
+async function withInitLock(pool, key, fn) {
+    const client = await pool.connect();
+    const lockKey = `fuxa_init:${key}`;
+    try {
+        await client.query('SELECT pg_advisory_lock(hashtext($1))', [lockKey]);
+        try {
+            return await fn(client);
+        } finally {
+            await client.query('SELECT pg_advisory_unlock(hashtext($1))', [lockKey]).catch(() => {});
+        }
+    } finally {
+        client.release();
+    }
 }
 
 /**
@@ -918,6 +945,7 @@ module.exports = {
     listen: listen,
     isChangeForProject: isChangeForProject,
     isUnsafeReader: isUnsafeReader,
+    withInitLock: withInitLock,
     INSTANCE_ID: INSTANCE_ID,
     // for the migration tool
     getConnectionOptions: getConnectionOptions,

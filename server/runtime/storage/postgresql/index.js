@@ -119,11 +119,12 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
             return ensuringTables[table];
         }
         const index = indexName || indexForTable(table);
-        ensuringTables[table] = (async () => {
-            await client.query(`CREATE TABLE IF NOT EXISTS ${table} (id serial PRIMARY KEY, tagId text, tagName text, deviceId text, deviceName text, value text, dt numeric, time timestamp);`);
-            await client.query(`CREATE INDEX IF NOT EXISTS ${index} ON ${table} (tagId, dt);`);
+        // several FUXA on the same DAQ database: one at a time creates the table (IF NOT EXISTS is not safe in parallel)
+        ensuringTables[table] = pgReaderCheck.withInitLock(client, `daq:${table}`, async (conn) => {
+            await conn.query(`CREATE TABLE IF NOT EXISTS ${table} (id serial PRIMARY KEY, tagId text, tagName text, deviceId text, deviceName text, value text, dt numeric, time timestamp);`);
+            await conn.query(`CREATE INDEX IF NOT EXISTS ${index} ON ${table} (tagId, dt);`);
             ensuredTables[table] = true;
-        })().finally(() => {
+        }).finally(() => {
             delete ensuringTables[table];
         });
         return ensuringTables[table];
@@ -156,8 +157,8 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
             });
             client.on('error', (err) => logger.error(`postgresql-pool error: ${err}`));
             if (schema) {
-                // as the project storage: the schema is created if missing
-                await client.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
+                // as the project storage: the schema is created if missing (one FUXA at a time)
+                await pgReaderCheck.withInitLock(client, `daqschema:${schema}`, (conn) => conn.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`));
             }
             status = PostgreSQLStatusEnum.OPEN;
             await ensureTable(tableName, dataIndex);
