@@ -14,12 +14,6 @@ jobs:
       id-token: write
     with:
       output: image
-      push: ${{ github.event_name != 'pull_request' }}
+      push: false
       set-meta-labels: true
       set-meta-annotations: true
-      meta-images: ${{ vars.DOCKERHUB_USERNAME }}/my-image
-    secrets:
-      registry-auths: |
-        - registry: docker.io
-          username: ${{ vars.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
