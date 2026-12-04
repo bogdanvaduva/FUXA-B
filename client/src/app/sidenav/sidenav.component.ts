@@ -77,6 +77,10 @@ export class SidenavComponent implements AfterContentChecked {
     public setLayout(layout: LayoutSettings) {
         this.layout = Utils.clone(layout);
         if (this.layout.navigation) {
+            // projects saved without menu colors (demo, older projects) use the default colors
+            const defaults = new NavigationSettings();
+            this.layout.navigation.bkcolor = this.layout.navigation.bkcolor || defaults.bkcolor;
+            this.layout.navigation.fgcolor = this.layout.navigation.fgcolor || defaults.fgcolor;
             this.layoutNavigation = this.layout.navigation;
             this.logo = this.layout.navigation.logo;
             this.layout.navigation.items?.forEach(item => {

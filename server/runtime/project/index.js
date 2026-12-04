@@ -1211,7 +1211,8 @@ function setDeviceProperty(query) {
  */
 function getProjectDemo() {
     var demoProject = path.join(settings.appDir, 'project.demo.fuxap');
-    return JSON.parse(fs.readFileSync(demoProject, 'utf8'));;
+    // the file may start with a UTF-8 BOM, that JSON.parse refuses
+    return JSON.parse(fs.readFileSync(demoProject, 'utf8').replace(/^﻿/, ''));
 }
 
 function _filterProjectPermission(userPermission, options = {}, source) {
