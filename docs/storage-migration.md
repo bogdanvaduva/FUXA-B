@@ -23,7 +23,12 @@ so the project can share a database with other applications.
 
 ## 2. Switch from the editor (recommended)
 
-Editor Setup rail → **Settings** → **Project storage**:
+Editor Setup rail → **System > Settings** → **Project storage** (the bottom of the Setup panel shows the
+storage in use):
+
+![](images/setup-settings.png)
+
+![](images/project-storage.png)
 
 1. **In use** shows the storage of the current project.
 2. Select **PostgreSQL** (or **SQLite** to go back), fill the connection (host, port, database, schema,
@@ -77,6 +82,9 @@ change, reload the project and update only what changed, like an edit made on th
   scripts; reports: the report jobs;
 - the browsers are told: the views reload the project, the editor shows a message to click for reloading
   (a view open in the editor may have changes not saved yet).
+
+Several FUXA can start at the same time on a new, empty schema: the first one creates the tables (a
+PostgreSQL advisory lock per schema), the others wait for it and then use them.
 
 A FUXA on another schema, or on another project of the same schema, is not notified (a change without
 project ids, sent by an older FUXA, is applied by all). When the listener connection was lost the

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- PostgreSQL: several FUXA starting at the same time on a new (empty) schema failed with
+  `duplicate key value violates unique constraint` (the `CREATE SCHEMA/TABLE IF NOT EXISTS` of the project
+  storage, users and DAQ storage ran in parallel). The table creation is now serialized with a PostgreSQL
+  advisory lock per schema (per table for the DAQ), and the project row is inserted with `ON CONFLICT DO NOTHING`.
+- Runtime side menu: a project saved without menu colors (the demo project, older projects) showed white text on
+  the light default background; the missing colors now use the defaults.
+- `/api/projectdemo` failed: `project.demo.fuxap` started with a UTF-8 BOM. The BOM is removed from the file and
+  skipped when the file is read.
+
+### Docs
+- New editor screenshots (Setup rail, views, layout, project menu, home) and the Setup rail paths in the
+  HowTo pages; screenshots of the Repeater (data, DB line test, settings, runtime) and of Project storage.
+
 ## 1.3.7-3222 - 2026-11-25
 
 ### Added

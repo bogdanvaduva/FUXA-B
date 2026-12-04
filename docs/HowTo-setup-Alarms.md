@@ -1,4 +1,4 @@
-To configure alarms going to **Alarms** in editor.
+To configure alarms open **Automate > Alarms** from the editor Setup rail (left sidebar).
 
 ![](images/setup-alarms.png)
 

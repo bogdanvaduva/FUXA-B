@@ -7,10 +7,20 @@ order, or one marker per site.
 Each item is rendered from the view selected as the template, so you design the item once and the Repeater
 creates one copy per data item, with that item's values and live tag values.
 
+![](images/repeater-runtime.png)
+
+*A Repeater showing one card (the template view "Tank card") for every row of a DB line, with the live tag value.*
+
 ## 1. Define the data
 
-Open the editor Setup rail and go to **Repeater data**. Create a data set with a name
+Open the editor Setup rail and go to **Design > Repeater data**. Create a data set with a name
 and add one or more **lines** to it. Every line is a source of items; a Repeater control uses one data set.
+
+![](images/setup-repeater-data.png)
+
+Select the data set to see its lines; click a line to edit it, or use the data set menu (⋮) to add a line.
+
+![](images/repeater-data.png)
 
 A line has a **name** and a **type**:
 
@@ -37,6 +47,10 @@ A line has a **name** and a **type**:
 - **Test** — admins can run the SQL that is not saved yet and see the row count and the first rows, or the SQL
   error.
 
+![](images/repeater-data-line.png)
+
+*A DB line on the FUXA Project DB: one item for every tag named "Tank …", with its name, device and live tag.*
+
 The tables and columns of the FUXA Project DB, the reader login and the PostgreSQL details are described in
 [Project storage migration → Repeater queries on the project database](storage-migration.md#repeater-queries-on-the-project-database).
 
@@ -53,6 +67,14 @@ The tables and columns of the FUXA Project DB, the reader login and the PostgreS
    - **Gap** — space between items in pixels.
    - **Justify** and **Align** — flex box alignment of the items.
    The default (column, no wrap, no gap) shows the items as a plain vertical list.
+
+![](images/repeater-property.png)
+
+*The Repeater settings: data set "Tank levels", template view "Tank card", items in a row that wraps, 16 px gap.
+The editor shows the items of the saved data.*
+
+In the example the template view "Tank card" has a text `@name`, a text `@device` and a Value control bound to
+`@tag`, the `tag` column of the query (see below).
 
 ## 3. Use the item values in the template
 

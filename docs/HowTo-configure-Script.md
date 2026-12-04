@@ -1,4 +1,4 @@
-To configure scripts going to **Scripts** in editor.
+To configure scripts open **Automate > Scripts** from the editor Setup rail (left sidebar).
 
 ![](images/setup-scripts.png)
 

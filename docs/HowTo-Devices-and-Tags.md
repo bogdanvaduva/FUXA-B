@@ -1,5 +1,5 @@
 
-To add your Device and Tags going to **Connections** in editor.
+To add your Device and Tags open **Connect > Connections** from the editor Setup rail (left sidebar).
 
 ![](images/setup-connections.png)
 
