@@ -34,5 +34,13 @@ jobs:
         with:
           context: .
           push: false
-          platforms: ${{ env.platforms }}
+          platforms: linux/amd64
           tags: vaduvabogdan/${{ env.app }}:${{ env.version }}
+          outputs: type=docker,dest=/tmp/fuxa-image.tar
+
+      - name: Upload image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuxa-docker-image-${{ env.version }}
+          path: /tmp/fuxa-image.tar
+          retention-days: 7
