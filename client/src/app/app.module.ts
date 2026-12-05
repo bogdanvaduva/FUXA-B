@@ -196,6 +196,7 @@ import { TagPropertyEditOpcuaComponent } from './device/tag-property/tag-propert
 import { TagPropertyEditBacnetComponent } from './device/tag-property/tag-property-edit-bacnet/tag-property-edit-bacnet.component';
 import { TagPropertyEditFuxaRemoteComponent } from './device/tag-property/tag-property-edit-fuxaremote/tag-property-edit-fuxaremote.component';
 import { TagPropertyEditWebapiComponent } from './device/tag-property/tag-property-edit-webapi/tag-property-edit-webapi.component';
+import { TagPropertyEditIothttpComponent } from './device/tag-property/tag-property-edit-iothttp/tag-property-edit-iothttp.component';
 import { TagPropertyEditEthernetipComponent } from './device/tag-property/tag-property-edit-ethernetip/tag-property-edit-ethernetip.component';
 import { TagPropertyEditGenericEthernetIPComponent } from './device/tag-property/tag-property-edit-generic-ethernetip/tag-property-edit-generic-ethernetip.component';
 import { ViewPropertyComponent } from './editor/view-property/view-property.component';
@@ -286,6 +287,7 @@ export const myCustomTooltipDefaults: MatTooltipDefaultOptions = {
         TagPropertyEditBacnetComponent,
         TagPropertyEditFuxaRemoteComponent,
         TagPropertyEditWebapiComponent,
+        TagPropertyEditIothttpComponent,
         TagPropertyEditEthernetipComponent,
         TagPropertyEditGenericEthernetIPComponent,
         TagPropertyEditADSclientComponent,
