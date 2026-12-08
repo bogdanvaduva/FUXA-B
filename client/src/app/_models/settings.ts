@@ -8,7 +8,7 @@ export class AppSettings {
     /** Web server port */
     uiPort = 1881;
     /** Security access to enable user and authentication */
-    secureEnabled = false;
+    secureEnabled = true;
     /** Secret code to sign/verify tokens */
     secretCode = '';
     /** Expiration of authanticated token (15m)*/
@@ -18,7 +18,7 @@ export class AppSettings {
     /** Expiration of refresh token (default 7d) */
     refreshTokenExpiresIn?: string;
     /** authentication are valid only for edit mode */
-    secureOnlyEditor = false;
+    secureOnlyEditor = true;
     /** Broadcast all tags, without check the frontend views */
     broadcastAll = false;
     /** Load HMI views on demand */
