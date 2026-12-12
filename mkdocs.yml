@@ -48,6 +48,7 @@ nav:
       - SNMP: HowTo-SNMP.md
       - Remote FUXA servers: HowTo-Remote-FUXA.md
       - Gateways: HowTo-Gateway.md
+      - Several projects running: HowTo-Project-Runtimes.md
       - Widgets: HowTo-Widgets.md
       - WebSockets: HowTo-WebSockets.md
   - Settings:

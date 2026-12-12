@@ -51,15 +51,20 @@ Use a gateway for centrally managed plants. Use FuxaRemote when each edge site n
 |---|---|---|
 | 1 | **Gateway MVP**: gateway role, gateway hub, proxy driver on the main server, read and write, several projects per gateway, `GET /api/gateways` | Done |
 | 2 | **Socket rooms per project**: socket.io clients join the room of their project, so values, alarms and change notifications go only to the users of that project (`project-access`, `GET /api/live/connections`) | Done |
-| 3 | **Project runtime**: the runtime singletons (devices, alarms, scripts, DAQ) move into one runtime per project, so a main server runs several projects at once and gateway values of every project are used | Planned |
+| 3 | **Project runtime**: devices and DAQ run per project, so a main server runs several projects at once (`runtimeProjects`, views with `?project=<name>`, `GET /api/runtimes`) and gateway values of every running project are used. Alarms, scripts, scheduler, recipes and reports stay with the open project | Done |
 | 4 | **Editing together**: a revision on each project section, so a save based on an old revision is refused instead of overwriting, and presence (who is editing which view) | Planned |
 | 5 | **High availability**: several main servers on one PostgreSQL store, gateways configured with several server URLs that fail over, and one owner per device or project so values aren't processed twice | Planned |
 
 ### Limits of phase 1
 
-* **Only the active project's values are used.** The main server runs one project at a time (`settings.storage.project`). A gateway reads the devices of every project, but only the active project uses their values. Phase 3 removes this limit.
+* **Only the values of running projects are used.** A gateway reads the devices of every project, but only the projects that run on the main server use their values: the open project and the ones in `runtimeProjects` (phase 3, see [Several projects running at once](HowTo-Project-Runtimes.md)).
 * **No backfill.** Values read while the gateway is offline are not sent later, so DAQ has a gap.
 * **No scale scripts on gateways.** Tag scale scripts don't run on a gateway.
 * **API keys aren't tied to gateway ids.** Any valid API key is accepted for any gateway id.
 
 Details are in [Gateways](HowTo-Gateway.md#limits-phase-1).
+
+### Limits of phase 3
+
+* **Alarms, scripts, scheduler, recipes, notifications and reports run only for the open project.** The alarm store has no project column yet, and scripts are bound to the runtime of the open project.
+* **The editor works on the open project.** The views of the other running projects are opened with `?project=<name>`.

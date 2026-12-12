@@ -34,9 +34,19 @@ have access. With `secureEnabled: false` every browser receives the live data, a
   `{ running: { id, name }, projects: [{ id, name, connections }], unattached, total }`, where `unattached` counts
   the browsers without access.
 
-For developers, the socket.io message is `project-access { id, name, granted, reason? }` (`reason` is `forbidden` or
-`unavailable`), sent after connecting and after every project switch. `project-changed` now also carries
+For developers, the socket.io message is `project-access { id, name, granted, reason? }` (`reason` is `forbidden`,
+`unavailable` or `not-running`), sent after connecting and after every project switch. `project-changed` now also carries
 `project: { id, name }`. See [Architecture](Architecture.md) and `docs/specs/001-project-live-updates`.
+
+### Projects running at once
+`runtimeProjects` (default `[]`) lists the projects of the store that run in addition to the open one: each reads its
+own devices, records its own history and sends its live values to the views opened with `?project=<name>`. Alarms,
+scripts, scheduler, recipes and reports run only for the open project. `GET /api/runtimes` (administrators) lists
+them. See [Several projects running at once](HowTo-Project-Runtimes.md).
+
+```js
+runtimeProjects: ['line-2', 'utilities'],
+```
 
 ### Project storage
 The project (views, devices, scripts, alarms, ...) is saved by default in the SQLite file `_appdata/project.fuxap.db`.

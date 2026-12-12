@@ -18,6 +18,12 @@
   show a persistent "no access" message, and reload (editor: ask to reload) when another project starts.
   `project-changed` carries the project. `GET /api/live/connections` (admin) returns the browsers per project.
   See docs/Settings.md "Live updates and project access".
+- **Several projects running at once**: the new setting `runtimeProjects` lists projects of the store that run in
+  addition to the open one, each with its own devices (gateway devices included), DAQ history scope and live values.
+  Views open them with `?project=<name>` (same access rule as the open project; `project-access` reason
+  `not-running` otherwise). Saving a device of such a project, or a change of it by another instance on the same
+  PostgreSQL store, restarts only that project's devices. `GET /api/runtimes` (admin) lists them. Alarms, scripts,
+  scheduler, recipes and reports stay with the open project. See docs/HowTo-Project-Runtimes.md.
 
 ### Changed
 - Security on: browsers whose user may not access the running project, guests included, no longer receive its live

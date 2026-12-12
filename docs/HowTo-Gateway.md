@@ -62,5 +62,5 @@ To list the connected gateways and the status of their devices, call `GET /api/g
 * Values read while the gateway is offline are **not** sent later: after the reconnection the main server gets the current values only, so DAQ has a gap.
 * Tag **scale scripts** (`scaleReadFunction` / `scaleWriteFunction`) don't run on a gateway: raw values are used. Linear scaling and the other tag options work.
 * The main server forwards OPC UA and BACnet **browse** to the gateway. Reading an OPC UA node's attributes doesn't work through a gateway.
-* The main server runs one project at a time. A gateway also reads the devices of projects that aren't running, but their values reach the main server only while their project is the one running.
+* A gateway also reads the devices of projects that aren't running. Their values are used only by the projects that run on the main server: the open project and the ones in `runtimeProjects` (see [Several projects running at once](HowTo-Project-Runtimes.md)).
 * Any valid API key is accepted for any gateway id. API keys already grant admin access, so this gives no new access, but keep one key per gateway so you can disable each one on its own.
