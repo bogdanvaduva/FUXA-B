@@ -65,6 +65,18 @@ module.exports = {
         }
     },
 
+    // Role of this FUXA: 'server' (editor, projects, runtime) | 'gateway' (headless, reads only the devices
+    // the main server assigns to it with the device 'Gateway' field, and pushes their values to it).
+    // Environment: FUXA_ROLE, FUXA_GATEWAY_ID, FUXA_GATEWAY_SERVER, FUXA_GATEWAY_APIKEY (see docs/HowTo-Gateway.md)
+    // Default: 'server'
+    // role: 'server',
+    // gateway: {
+    //     id: 'plant-1',                          // the 'Gateway' value of the devices it reads
+    //     server: 'https://scada.example.com',    // main server URL (with the base path, if any)
+    //     apiKey: '',                             // API key created in the main server
+    //     rejectUnauthorized: true,               // false: accept a self-signed certificate
+    // },
+
     // DAQ Enabled
     // Default: true
     daqEnabled: true,

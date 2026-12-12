@@ -15,6 +15,7 @@ var GenericEthernetIPclient = require('./genericethernetip');
 var OmronEthernetIPclient = require('./omron-ethernetip');
 var FuxaServer = require('./fuxaserver');
 var FuxaRemote = require('./fuxaremote');
+var GatewayProxy = require('./gatewayproxy');
 var ODBCclient = require('./odbc');
 var ADSclient = require('./adsclient');
 // var TEMPLATEclient = require('./template');
@@ -74,7 +75,10 @@ function Device(data, runtime) {
                                                             // getValues, getStatus, setValue, bindAddDaq, getTagProperty,
     fncGetDeviceProperty = runtime.project.getDeviceProperty;
 
-    if (data.type === DeviceEnum.S7) {
+    if (GatewayProxy.isProxied(data, runtime)) {
+        // read by a gateway (device.gateway): the real driver runs there
+        comm = GatewayProxy.create(data, logger, events, manager, runtime);
+    } else if (data.type === DeviceEnum.S7) {
         if (!S7client) {
             return null;
         }
@@ -434,6 +438,13 @@ function Device(data, runtime) {
      */
     this.getStatus = function () {
         return comm.getStatus();
+    }
+
+    /**
+     * Timestamp of the last read that answered (0 if never)
+     */
+    this.lastReadTimestamp = function () {
+        return (comm.lastReadTimestamp && comm.lastReadTimestamp()) || 0;
     }
 
     /**

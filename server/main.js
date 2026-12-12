@@ -290,6 +290,14 @@ if (!fs.existsSync(settings.webcamSnapShotsDir)) {
     fs.mkdirSync(settings.webcamSnapShotsDir);
 }
 
+// Gateway (settings.role 'gateway' / FUXA_ROLE=gateway): headless, no web server, reads only the
+// devices the main server assigns to it and pushes the values there (see gateway/index.js)
+const gateway = require('./gateway');
+if (gateway.isGateway(settings)) {
+    gateway.run(settings, logger, version);
+    return;
+}
+
 // Server settings
 if (settings.https) {
     server = https.createServer(settings.https, app);

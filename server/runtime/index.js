@@ -26,6 +26,7 @@ const schedulerService = require('./scheduler/scheduler-service');
 const recipeStorage = require('./recipes/recipe-storage');
 const recipeService = require('./recipes/recipe-service');
 var jobs = require('./jobs');
+const gatewayHubModule = require('./gateway/hub');
 
 var api;
 var settings
@@ -35,6 +36,7 @@ var alarmsMgr;
 var notificatorMgr;
 var scriptsMgr;
 var jobsMgr;
+var gatewayHub = null;           // gateways (settings.role 'gateway') connected to this server
 var schedulerInitPromise = Promise.resolve();
 var tagsSubscription = new Map();
 var socketPool = new Map();
@@ -132,6 +134,12 @@ function init(_io, _api, _settings, _log, eventsMain) {
     scriptsMgr = scripts.create(runtime);
     jobsMgr = jobs.create(runtime);
     devices.init(runtime);
+
+    // gateways: the devices with device.gateway are read by that gateway, which pushes the values here
+    if (io && io.httpServer) {
+        gatewayHub = gatewayHubModule.create();
+        gatewayHub.init(runtime, { server: io.httpServer, basePath: settings.basePath || '' });
+    }
 
     // project in PostgreSQL shared by several FUXA: reload when another instance changes it
     prjstorage.onExternalChange(onProjectStorageChange);
@@ -493,6 +501,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
 
 function start() {
     runtimeStarted = true;
+    gatewayHub && gatewayHub.notifyChanged();
     return new Promise(function (resolve, reject) {
         // load project
         project.load().then(result => {
@@ -572,6 +581,7 @@ function stop() {
 function update(cmd, data) {
     return new Promise(function (resolve, reject) {
         try {
+            gatewayHub && gatewayHub.notifyChanged();
             if (cmd === project.ProjectDataCmdType.SetDevice) {
                 devices.updateDevice(data);
                 alarmsMgr.reset();
@@ -657,6 +667,7 @@ function restart(clear) {
  * @param {*} change { tables, reconnected }
  */
 function onProjectStorageChange(change) {
+    gatewayHub && gatewayHub.notifyChanged();
     (change && change.tables || []).forEach(table => externalChange.tables.add(table));
     if (change && change.reconnected) {
         externalChange.reconnected = true;
@@ -949,6 +960,7 @@ var runtime = module.exports = {
     get notificatorMgr() { return notificatorMgr },
     get scriptsMgr() { return scriptsMgr },
     get jobsMgr() { return jobsMgr },
+    get gatewayHub() { return gatewayHub },
     events: events,
     scriptSendCommand: scriptSendCommand,
     checkPermissionEnabled: checkPermissionEnabled,

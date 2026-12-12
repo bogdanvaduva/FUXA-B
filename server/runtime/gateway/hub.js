@@ -1,0 +1,490 @@
+/**
+ * Gateway hub (main server): accepts the WebSocket connections of the gateways on <basePath>/gateway,
+ * sends to each one the devices assigned to it (device.gateway, in every project of the store),
+ * keeps the last values / status the gateways push and forwards the writes and browse requests.
+ *
+ * Only the gateway that owns a device (device.gateway === gateway id) may push its values: the hub drops
+ * values of devices that are not in the config it sent to that gateway. One connection per gateway id.
+ *
+ * The GatewayProxy driver (devices/gatewayproxy) is the device of the running project: it subscribes to
+ * the hub for (active project id, device id) and gets the values, the status and the connection events.
+ */
+
+'use strict';
+
+const crypto = require('crypto');
+const WebSocket = require('ws');
+const protocol = require('./protocol');
+const findValidApiKey = require('../../api/apikeys/find-valid-key');
+
+const { MessageType } = protocol;
+
+const CONFIG_REFRESH_INTERVAL = 15000;  // ms, safety net for the edits the hub is not notified of
+const NOTIFY_DEBOUNCE = 500;            // ms
+const PING_INTERVAL = 30000;            // ms, terminate a gateway that does not answer the ping
+const MAX_PAYLOAD = 16 * 1024 * 1024;
+
+const CloseCode = {
+    UNAUTHORIZED: 4401,
+    INVALID: 4400,
+    DUPLICATE: 4409,
+    SHUTDOWN: 1001,
+};
+
+function GatewayHub() {
+    var runtime = null;
+    var logger = null;
+    var wss = null;
+    var httpServer = null;
+    var upgradeHandler = null;
+    var configSource = null;            // async (gatewayId) => { projects: [{ id, name, devices: [{ device, security }] }] }
+    var activeProjectSource = null;     // async () => numeric id of the running project
+    var activeProjectId = null;         // cache of activeProjectSource
+    var refreshTimer = null;
+    var notifyTimer = null;
+    var pingTimer = null;
+    var requestId = 0;
+    const gateways = new Map();         // gateway id -> connection
+    const entries = new Map();          // deviceKey -> { gateway, values: { tagId: { value, ts } }, status, lastRead, receivedAt }
+    const listeners = new Map();        // deviceKey -> Set<fnc(event)>
+
+    /**
+     * @param {*} _runtime { logger, settings, apiKeys }
+     * @param {*} options { server: http(s) server, basePath, configSource, activeProjectSource }
+     */
+    this.init = function (_runtime, options) {
+        runtime = _runtime;
+        logger = runtime.logger;
+        configSource = options.configSource || _defaultConfigSource;
+        activeProjectSource = options.activeProjectSource || _defaultActiveProjectSource;
+        activeProjectId = null;
+        wss = new WebSocket.Server({ noServer: true, maxPayload: MAX_PAYLOAD });
+        httpServer = options.server;
+        const path = (options.basePath || '') + protocol.PATH;
+        upgradeHandler = function (req, socket, head) {
+            let pathname;
+            try {
+                pathname = new URL(req.url, 'http://localhost').pathname;
+            } catch (err) {
+                return;
+            }
+            if (pathname !== path) {
+                return;                 // socket.io, Node-RED, ...
+            }
+            // Upgrade at once (socket.io destroys the upgrades nobody answered within 1 s) and
+            // authenticate on the open socket: nothing is sent before the authentication.
+            wss.handleUpgrade(req, socket, head, ws => _onConnection(ws, req));
+        };
+        httpServer.on('upgrade', upgradeHandler);
+        refreshTimer = setInterval(() => _refreshAll(), CONFIG_REFRESH_INTERVAL);
+        pingTimer = setInterval(() => _pingAll(), PING_INTERVAL);
+        logger.info(`gateway hub listening on ${path}`, true);
+    };
+
+    this.close = function () {
+        clearInterval(refreshTimer);
+        clearInterval(pingTimer);
+        clearTimeout(notifyTimer);
+        refreshTimer = pingTimer = notifyTimer = null;
+        if (httpServer && upgradeHandler) {
+            httpServer.removeListener('upgrade', upgradeHandler);
+        }
+        for (const conn of gateways.values()) {
+            conn.ws.close(CloseCode.SHUTDOWN, 'server shutdown');
+        }
+        if (wss) {
+            wss.close();
+            wss = null;
+        }
+    };
+
+    /**
+     * The project data changed (local edit, other instance, project switch): resend the config to the
+     * gateways whose devices changed, and resolve again the running project.
+     */
+    this.notifyChanged = function () {
+        activeProjectId = null;         // at once: a project switch restarts the devices right after
+        clearTimeout(notifyTimer);
+        notifyTimer = setTimeout(() => {
+            notifyTimer = null;
+            _refreshAll();
+        }, NOTIFY_DEBOUNCE);
+    };
+
+    this.getActiveProjectId = async function () {
+        if (activeProjectId === null || activeProjectId === undefined) {
+            activeProjectId = await activeProjectSource();
+        }
+        return activeProjectId;
+    };
+
+    this.isConnected = function (gatewayId) {
+        const conn = gateways.get(gatewayId);
+        return !!(conn && conn.ready);
+    };
+
+    /**
+     * Subscribe to the events of a device: { type: 'values', values: { tagId: { value, ts } } },
+     * { type: 'health', status, receivedAt }, { type: 'offline' }. Return the unsubscribe function.
+     */
+    this.subscribe = function (projectId, deviceId, fnc) {
+        const key = protocol.deviceKey(projectId, deviceId);
+        if (!listeners.has(key)) {
+            listeners.set(key, new Set());
+        }
+        listeners.get(key).add(fnc);
+        return function () {
+            const set = listeners.get(key);
+            if (set) {
+                set.delete(fnc);
+                if (!set.size) {
+                    listeners.delete(key);
+                }
+            }
+        };
+    };
+
+    /**
+     * Last values / status pushed for the device, or null
+     */
+    this.getEntry = function (projectId, deviceId) {
+        return entries.get(protocol.deviceKey(projectId, deviceId)) || null;
+    };
+
+    /**
+     * Write a tag through the gateway that owns the device. Resolve true if the gateway wrote it.
+     */
+    this.write = async function (gatewayId, projectId, deviceId, tagId, value) {
+        const result = await _request(gatewayId, { t: MessageType.WRITE, p: projectId, d: deviceId, tag: tagId, value: value });
+        return !!result.ok;
+    };
+
+    this.browse = async function (gatewayId, projectId, deviceId, node) {
+        const result = await _request(gatewayId, { t: MessageType.BROWSE, p: projectId, d: deviceId, node: node });
+        if (!result.ok) {
+            throw new Error(result.error || 'browse failed');
+        }
+        return result.value;
+    };
+
+    /**
+     * Connected gateways (for the API)
+     */
+    this.list = function () {
+        const result = [];
+        for (const conn of gateways.values()) {
+            result.push({
+                id: conn.id,
+                remote: conn.remote,
+                version: conn.version,
+                connectedAt: conn.connectedAt,
+                ready: conn.ready,
+                devices: Array.from(conn.assigned).map(key => {
+                    const [project, device] = key.split(':');
+                    const entry = entries.get(key);
+                    return { project: Number(project), device: device, status: entry ? entry.status : null };
+                }),
+            });
+        }
+        return result;
+    };
+
+    // --- connection -----------------------------------------------------------------------------
+
+    var _onConnection = async function (ws, req) {
+        const gatewayId = req.headers[protocol.HEADER_GATEWAY_ID];
+        const remote = req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress);
+        ws.on('error', err => logger.warn(`gateway '${gatewayId}' socket error: ${err.message || err}`));
+        if (!protocol.isValidGatewayId(gatewayId)) {
+            logger.warn(`gateway connection refused from ${remote}: invalid gateway id`);
+            return ws.close(CloseCode.INVALID, 'invalid gateway id');
+        }
+        try {
+            if (!(await _authenticate(req))) {
+                logger.warn(`gateway '${gatewayId}' refused from ${remote}: invalid API key`);
+                return ws.close(CloseCode.UNAUTHORIZED, 'invalid API key');
+            }
+        } catch (err) {
+            logger.error(`gateway '${gatewayId}' authentication failed: ${err.message || err}`);
+            return ws.close(CloseCode.UNAUTHORIZED, 'authentication failed');
+        }
+        if (ws.readyState !== WebSocket.OPEN) {
+            return;
+        }
+        if (gateways.has(gatewayId)) {
+            // a device is read by one gateway only: a second gateway with the same id is refused
+            logger.warn(`gateway '${gatewayId}' refused from ${remote}: already connected from ${gateways.get(gatewayId).remote}`);
+            return ws.close(CloseCode.DUPLICATE, 'gateway id already connected');
+        }
+        const conn = {
+            id: gatewayId,
+            ws: ws,
+            remote: remote,
+            version: req.headers[protocol.HEADER_VERSION] || null,
+            connectedAt: new Date().toISOString(),
+            ready: false,               // true after the first config was sent
+            rev: null,                  // revision of the config sent
+            assigned: new Set(),        // deviceKeys of the config sent
+            pending: new Map(),         // request id -> { resolve, timer }
+            alive: true,
+        };
+        gateways.set(gatewayId, conn);
+        logger.info(`gateway '${gatewayId}' connected from ${remote}`);
+        ws.on('pong', () => { conn.alive = true; });
+        ws.on('message', data => _onMessage(conn, data));
+        ws.on('close', () => _onClose(conn));
+        try {
+            await _sendConfig(conn);
+        } catch (err) {
+            logger.error(`gateway '${gatewayId}' config failed: ${err.message || err}`);
+        }
+        conn.ready = gateways.get(gatewayId) === conn && ws.readyState === WebSocket.OPEN;
+    };
+
+    var _authenticate = async function (req) {
+        const apiKey = req.headers[protocol.HEADER_API_KEY];
+        if (!runtime.settings || !runtime.settings.secureEnabled) {
+            return true;                // like the HTTP API: without security everything is open
+        }
+        return !!(await findValidApiKey(runtime, apiKey));
+    };
+
+    var _onClose = function (conn) {
+        if (gateways.get(conn.id) !== conn) {
+            return;
+        }
+        gateways.delete(conn.id);
+        for (const pending of conn.pending.values()) {
+            clearTimeout(pending.timer);
+            pending.resolve({ ok: false, error: 'gateway disconnected' });
+        }
+        conn.pending.clear();
+        for (const key of conn.assigned) {
+            const entry = entries.get(key);
+            if (entry && entry.gateway === conn.id) {
+                entries.delete(key);
+            }
+            _emit(key, { type: 'offline' });
+        }
+        logger.warn(`gateway '${conn.id}' disconnected`);
+    };
+
+    var _pingAll = function () {
+        for (const conn of gateways.values()) {
+            if (!conn.alive) {
+                logger.warn(`gateway '${conn.id}' does not answer, terminate`);
+                conn.ws.terminate();
+                continue;
+            }
+            conn.alive = false;
+            try {
+                conn.ws.ping();
+            } catch (err) {
+                conn.ws.terminate();
+            }
+        }
+    };
+
+    // --- config ---------------------------------------------------------------------------------
+
+    var _refreshAll = function () {
+        for (const conn of gateways.values()) {
+            _sendConfig(conn).catch(err => logger.error(`gateway '${conn.id}' config refresh failed: ${err.message || err}`));
+        }
+    };
+
+    var _sendConfig = async function (conn) {
+        const config = await configSource(conn.id);
+        const projects = (config && config.projects) || [];
+        const rev = crypto.createHash('sha1').update(JSON.stringify(projects)).digest('hex');
+        if (rev === conn.rev || gateways.get(conn.id) !== conn) {
+            return false;
+        }
+        const assigned = new Set();
+        projects.forEach(prj => (prj.devices || []).forEach(item => assigned.add(protocol.deviceKey(prj.id, item.device.id))));
+        // devices taken away from the gateway: forget their values
+        for (const key of conn.assigned) {
+            if (!assigned.has(key)) {
+                entries.delete(key);
+                _emit(key, { type: 'offline' });
+            }
+        }
+        conn.assigned = assigned;
+        conn.rev = rev;
+        _send(conn, { t: MessageType.CONFIG, rev: rev, projects: projects });
+        logger.info(`gateway '${conn.id}' config sent (${assigned.size} devices in ${projects.filter(p => p.devices.length).length} projects)`, true);
+        return true;
+    };
+
+    // --- messages -------------------------------------------------------------------------------
+
+    var _onMessage = function (conn, data) {
+        const message = protocol.decode(data);
+        if (!message) {
+            logger.warn(`gateway '${conn.id}' sent an invalid message`);
+            return;
+        }
+        switch (message.t) {
+            case MessageType.VALUES:
+                _onValues(conn, message);
+                break;
+            case MessageType.HEALTH:
+                _onHealth(conn, message);
+                break;
+            case MessageType.RESULT:
+                _onResult(conn, message);
+                break;
+            default:
+                logger.warn(`gateway '${conn.id}' sent an unknown message '${message.t}'`);
+        }
+    };
+
+    var _ownedEntry = function (conn, item) {
+        if (!item || item.p === undefined || typeof item.d !== 'string') {
+            return null;
+        }
+        const key = protocol.deviceKey(item.p, item.d);
+        if (!conn.assigned.has(key)) {
+            return null;                // not a device of this gateway: dropped
+        }
+        let entry = entries.get(key);
+        if (!entry) {
+            entry = { gateway: conn.id, values: {}, status: null, lastRead: 0, receivedAt: 0 };
+            entries.set(key, entry);
+        }
+        return { key, entry };
+    };
+
+    var _onValues = function (conn, message) {
+        let dropped = 0;
+        (message.items || []).forEach(item => {
+            const owned = _ownedEntry(conn, item);
+            if (!owned || !item.v || typeof item.v !== 'object') {
+                dropped++;
+                return;
+            }
+            const changed = {};
+            Object.keys(item.v).forEach(tagId => {
+                const sample = item.v[tagId];
+                if (Array.isArray(sample)) {
+                    owned.entry.values[tagId] = changed[tagId] = { value: sample[0], ts: sample[1] };
+                }
+            });
+            _emit(owned.key, { type: 'values', values: changed, snapshot: !!message.snapshot });
+        });
+        if (dropped) {
+            logger.warn(`gateway '${conn.id}' sent values of ${dropped} devices not assigned to it`);
+        }
+    };
+
+    var _onHealth = function (conn, message) {
+        const now = Date.now();
+        (message.items || []).forEach(item => {
+            const owned = _ownedEntry(conn, item);
+            if (!owned) {
+                return;
+            }
+            const entry = owned.entry;
+            // the main server's clock tells if the reads are fresh: the gateway clock may differ
+            if (item.lastRead && item.lastRead !== entry.lastRead) {
+                entry.lastRead = item.lastRead;
+                entry.receivedAt = now;
+            }
+            entry.status = item.status || null;
+            _emit(owned.key, { type: 'health', status: entry.status, receivedAt: entry.receivedAt });
+        });
+    };
+
+    var _onResult = function (conn, message) {
+        const pending = conn.pending.get(message.req);
+        if (pending) {
+            clearTimeout(pending.timer);
+            conn.pending.delete(message.req);
+            pending.resolve(message);
+        }
+    };
+
+    var _request = function (gatewayId, message) {
+        return new Promise(resolve => {
+            const conn = gateways.get(gatewayId);
+            if (!conn || !conn.ready) {
+                return resolve({ ok: false, error: 'gateway not connected' });
+            }
+            if (!conn.assigned.has(protocol.deviceKey(message.p, message.d))) {
+                return resolve({ ok: false, error: 'device not assigned to the gateway' });
+            }
+            const req = ++requestId;
+            const timer = setTimeout(() => {
+                conn.pending.delete(req);
+                resolve({ ok: false, error: 'timeout' });
+            }, protocol.REQUEST_TIMEOUT);
+            conn.pending.set(req, { resolve, timer });
+            _send(conn, Object.assign({ req: req }, message));
+        });
+    };
+
+    var _send = function (conn, message) {
+        if (conn.ws.readyState === WebSocket.OPEN) {
+            conn.ws.send(protocol.encode(message));
+        }
+    };
+
+    var _emit = function (key, event) {
+        const set = listeners.get(key);
+        if (set) {
+            for (const fnc of Array.from(set)) {
+                try {
+                    fnc(event);
+                } catch (err) {
+                    logger.error(`gateway hub listener error: ${err.message || err}`);
+                }
+            }
+        }
+    };
+
+    // --- default sources (project storage) ------------------------------------------------------
+
+    var _defaultConfigSource = async function (gatewayId) {
+        const prjstorage = require('../project/prjstorage');
+        const TableType = prjstorage.TableType;
+        const result = [];
+        const projects = await prjstorage.listProjects();
+        for (const prj of projects) {
+            const pid = await prjstorage.getProjectId(prj.name);
+            if (pid === null || pid === undefined) {
+                continue;
+            }
+            const rows = await prjstorage.getSection(TableType.DEVICES, null, pid);
+            const devices = [];
+            for (const row of rows) {
+                let device;
+                try {
+                    device = JSON.parse(row.value);
+                } catch (err) {
+                    continue;
+                }
+                if (protocol.deviceGateway(device) !== gatewayId) {
+                    continue;
+                }
+                const security = await prjstorage.getSection(TableType.DEVICESSECURITY, device.id, pid);
+                devices.push({ device: device, security: security.length ? { name: security[0].name, value: security[0].value } : null });
+            }
+            result.push({ id: Number(pid), name: prj.name || '', devices: devices });
+        }
+        return { projects: result };
+    };
+
+    var _defaultActiveProjectSource = async function () {
+        const prjstorage = require('../project/prjstorage');
+        const current = prjstorage.getCurrent();
+        const pid = await prjstorage.getProjectId(current ? current.project : '');
+        return pid === null || pid === undefined ? null : Number(pid);
+    };
+}
+
+module.exports = {
+    create: function () {
+        return new GatewayHub();
+    },
+    CloseCode: CloseCode,
+};

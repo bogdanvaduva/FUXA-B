@@ -1053,6 +1053,13 @@
                 <span>{{'device.property-daq-table' | translate}}</span>
                 <input [(ngModel)]="data.device.daqSettings.tableName" style="width: 350px" type="text" placeholder="{{'device.property-daq-table-placeholder' | translate}}">
             </div>
+            <div *ngIf="canUseGateway()" class="my-form-field block mt10">
+                <span>{{'device.property-gateway' | translate}}</span>
+                <input [(ngModel)]="data.device.gateway" style="width: 350px" type="text" maxlength="64"
+                    placeholder="{{'device.property-gateway-placeholder' | translate}}"
+                    matTooltip="{{'device.property-gateway-tooltip' | translate}}">
+                <div *ngIf="!isGatewayValid(data.device)" style="color: var(--formInputColorError, #f44336); font-size: 12px;">{{'device.property-gateway-invalid' | translate}}</div>
+            </div>
         </div>
     </div>
     <div mat-dialog-actions class="dialog-action">

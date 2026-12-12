@@ -49,6 +49,7 @@ function registerRuntime(io, log) {
         path, jsonwebtoken: jwt, './localization': { init },
         './project/prjstorage': { onExternalChange() {} },
         './project/external-change': { applyExternalChange: async () => ({ devices: { updated: [], removed: [] }, reset: [] }) },
+        './gateway/hub': { create: () => ({ init() {}, notifyChanged() {}, close() {} }) },
         './storage/daqstorage': { init, getNodeValues: () => Promise.resolve([]) }
     };
     dependencies['./devices'] = { init, getDevicesValues: () => ({}) };

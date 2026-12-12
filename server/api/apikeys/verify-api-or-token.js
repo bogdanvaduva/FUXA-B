@@ -1,6 +1,7 @@
 'use strict';
 
 const authJwt = require('../jwt-helper');
+const findValidApiKey = require('./find-valid-key');
 
 /**
  * Middleware that accepts either JWT (x-access-token) or API key (x-api-key).
@@ -15,18 +16,7 @@ module.exports = function verifyApiOrToken(runtime) {
         const apiKey = req.headers['x-api-key'];
         if (apiKey) {
             try {
-                const stored = await runtime.apiKeys.getApiKeys();
-                const now = Date.now();
-                const validKey = stored.find(k => {
-                    if (!k || k.key !== apiKey || k.enabled === false) {
-                        return false;
-                    }
-                    if (!k.expires) {
-                        return true;
-                    }
-                    const expiresAt = new Date(k.expires).getTime();
-                    return !isNaN(expiresAt) && expiresAt > now;
-                });
+                const validKey = await findValidApiKey(runtime, apiKey);
 
                 if (validKey) {
                     req.apiKey = validKey;

@@ -1,0 +1,64 @@
+# Gateways
+
+A **gateway** is FUXA-B started with the role `gateway`. It has no editor, no views and no web server. It reads the devices that the main server assigns to it, sends their values to the main server, and carries out the writes the main server sends back.
+
+Use a gateway when the devices sit in a network the main server cannot reach, such as a plant floor, behind NAT or behind a firewall. The gateway opens the connection out to the main server, so the gateway's network needs no open inbound port.
+
+```
+ PLC / Modbus / OPC UA  ◀── gateway 'plant-1' ── wss ──▶  main server  ◀──  browsers
+     (plant network)       reads, writes            (projects, editor, DAQ, alarms, scripts)
+```
+
+* **One reader per device.** Only the gateway named in the device reads it. The main server doesn't connect to that device, and it refuses values for the device from any other gateway.
+* **Read and write.** Writes from views, scripts and the API go to the gateway, which writes the device.
+* **Several projects.** One gateway serves the devices assigned to it in every project of the main server's store.
+* **DAQ, alarms and scripts** stay on the main server. They see a gateway device like any other device.
+
+## Assign a device to a gateway
+
+In the editor, open the device and type the gateway id in **Gateway**, for example `plant-1`. Leave it empty to let the main server read the device. The id may use letters, digits, `.`, `_` and `-`, up to 64 characters.
+
+## Start a gateway
+
+1. On the main server, create an **API key** (Setup → API Keys). The key is needed when the main server has security enabled (`secureEnabled`).
+2. Start FUXA-B on the gateway machine with the role `gateway`:
+
+```bash
+FUXA_ROLE=gateway \
+FUXA_GATEWAY_ID=plant-1 \
+FUXA_GATEWAY_SERVER=https://scada.example.com \
+FUXA_GATEWAY_APIKEY=<api key> \
+npm start
+```
+
+or in `_appdata/settings.js` of the gateway:
+
+```js
+role: 'gateway',
+gateway: {
+    id: 'plant-1',
+    server: 'https://scada.example.com/fuxa',   // with the base path, if any
+    apiKey: '<api key>',
+    rejectUnauthorized: true,                   // false: accept a self-signed certificate
+},
+```
+
+With Docker, use the same image and set the environment variables.
+
+The gateway connects to `<server>/gateway` over WebSocket (`wss://` for an `https://` server). Behind a reverse proxy, forward WebSocket upgrades for that path, as you already do for `/socket.io`.
+
+To list the connected gateways and the status of their devices, call `GET /api/gateways` as an admin.
+
+## Connection loss
+
+* **Gateway disconnected.** On the main server, the values of its devices turn to `null`, their status becomes `connect-error`, and writes to them fail. When the gateway reconnects, it sends all its current values.
+* **Main server down.** The gateway keeps reading its devices. It keeps the last configuration in `_appdata/gateway-config.json`, so it can also restart without the main server. That file holds the device credentials and is readable by its owner only.
+* **Same id twice.** A second gateway that connects with an id already in use is refused.
+
+## Limits (phase 1)
+
+* Values read while the gateway is offline are **not** sent later: after the reconnection the main server gets the current values only, so DAQ has a gap.
+* Tag **scale scripts** (`scaleReadFunction` / `scaleWriteFunction`) don't run on a gateway: raw values are used. Linear scaling and the other tag options work.
+* The main server forwards OPC UA and BACnet **browse** to the gateway. Reading an OPC UA node's attributes doesn't work through a gateway.
+* The main server runs one project at a time. A gateway also reads the devices of projects that aren't running, but their values reach the main server only while their project is the one running.
+* Any valid API key is accepted for any gateway id. API keys already grant admin access, so this gives no new access, but keep one key per gateway so you can disable each one on its own.

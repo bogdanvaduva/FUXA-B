@@ -1,0 +1,80 @@
+/**
+ * Gateway settings: settings.role / settings.gateway, overridden by the environment
+ *   FUXA_ROLE              'server' (default) | 'gateway'
+ *   FUXA_GATEWAY_ID        gateway id, the value of device.gateway of the devices it reads
+ *   FUXA_GATEWAY_SERVER    main server URL, e.g. https://scada.example.com/fuxa (ws/wss/http/https)
+ *   FUXA_GATEWAY_APIKEY    API key created in the main server (required when the main server has security)
+ */
+
+'use strict';
+
+const path = require('path');
+const protocol = require('../runtime/gateway/protocol');
+
+const DEFAULTS = {
+    id: '',
+    server: '',
+    apiKey: '',
+    batchInterval: 250,             // ms, tag changes are sent together
+    reconnectMin: 1000,             // ms, reconnection backoff
+    reconnectMax: 30000,
+    rejectUnauthorized: true,       // false: accept a self-signed certificate of the main server (wss)
+    cacheFile: '',                  // default <workDir>/gateway-config.json
+};
+
+function isGateway(settings) {
+    return (process.env.FUXA_ROLE || (settings && settings.role) || 'server') === 'gateway';
+}
+
+/**
+ * Resolved gateway settings, throws when they are not valid
+ */
+function resolve(settings) {
+    const gw = Object.assign({}, DEFAULTS, (settings && settings.gateway) || {});
+    if (process.env.FUXA_GATEWAY_ID) {
+        gw.id = process.env.FUXA_GATEWAY_ID;
+    }
+    if (process.env.FUXA_GATEWAY_SERVER) {
+        gw.server = process.env.FUXA_GATEWAY_SERVER;
+    }
+    if (process.env.FUXA_GATEWAY_APIKEY) {
+        gw.apiKey = process.env.FUXA_GATEWAY_APIKEY;
+    }
+    if (!protocol.isValidGatewayId(gw.id)) {
+        throw new Error('gateway: settings.gateway.id (or FUXA_GATEWAY_ID) is missing or invalid (letters, digits, . _ -, max 64)');
+    }
+    gw.url = serverUrl(gw.server);
+    gw.cacheFile = gw.cacheFile || path.join(settings.workDir || process.cwd(), 'gateway-config.json');
+    return gw;
+}
+
+/**
+ * WebSocket URL of the hub from the main server URL: http://host:1881/fuxa -> ws://host:1881/fuxa/gateway
+ */
+function serverUrl(server) {
+    let url;
+    try {
+        url = new URL(server);
+    } catch (err) {
+        throw new Error('gateway: settings.gateway.server (or FUXA_GATEWAY_SERVER) is missing or not a URL');
+    }
+    if (url.protocol === 'http:') {
+        url.protocol = 'ws:';
+    } else if (url.protocol === 'https:') {
+        url.protocol = 'wss:';
+    } else if (url.protocol !== 'ws:' && url.protocol !== 'wss:') {
+        throw new Error(`gateway: unsupported server protocol '${url.protocol}'`);
+    }
+    let pathname = url.pathname.replace(/\/+$/, '');
+    if (!pathname.endsWith(protocol.PATH)) {
+        pathname += protocol.PATH;
+    }
+    url.pathname = pathname;
+    return url.toString();
+}
+
+module.exports = {
+    isGateway,
+    resolve,
+    serverUrl,
+};

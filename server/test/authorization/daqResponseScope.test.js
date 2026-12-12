@@ -36,6 +36,7 @@ function createRuntime(getNodeValues) {
         './localization': { init() {} },
         './project/prjstorage': { onExternalChange() {} },
         './project/external-change': { applyExternalChange: async () => ({ devices: { updated: [], removed: [] }, reset: [] }) },
+        './gateway/hub': { create: () => ({ init() {}, notifyChanged() {}, close() {} }) },
         './storage/daqstorage': {
             init() {},
             getNodeValues(...args) {

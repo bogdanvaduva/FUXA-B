@@ -494,6 +494,12 @@ export class DeviceMapComponent implements OnInit, OnDestroy, AfterViewInit {
                     device.type = tempdevice.type;
                     device.enabled = tempdevice.enabled;
                     device.polling = tempdevice.polling;
+                    // read by a gateway (FUXA with role 'gateway'), empty: read by this server
+                    if (tempdevice.gateway && tempdevice.gateway.trim()) {
+                        device.gateway = tempdevice.gateway.trim();
+                    } else {
+                        delete device.gateway;
+                    }
                     // per-device DAQ table (where tag values are saved); empty -> app-level DAQ table
                     device.daqSettings = JSON.parse(JSON.stringify(tempdevice.daqSettings || {}));
                     if (this.appService.isClientApp || this.appService.isDemoApp) {

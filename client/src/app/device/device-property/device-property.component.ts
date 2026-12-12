@@ -7,7 +7,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { EndPointSettings, HmiService } from '../../_services/hmi.service';
 import { AppService } from '../../_services/app.service';
 import { ProjectService } from '../../_services/project.service';
-import { DeviceType, DeviceSecurity, MessageSecurityMode, SecurityPolicy, ModbusOptionType, ModbusReuseModeType, RedisReadModeType, RedisOptions, SnmpOptions, SnmpVersion, SnmpTransport, SnmpSecurityLevel, SnmpAuthProtocol, SnmpPrivProtocol, EthernetIPModule, ETHERNETIPMODULE_PREFIX, DeviceDaqSettings } from './../../_models/device';
+import { Device, DeviceType, DeviceSecurity, MessageSecurityMode, SecurityPolicy, ModbusOptionType, ModbusReuseModeType, RedisReadModeType, RedisOptions, SnmpOptions, SnmpVersion, SnmpTransport, SnmpSecurityLevel, SnmpAuthProtocol, SnmpPrivProtocol, EthernetIPModule, ETHERNETIPMODULE_PREFIX, DeviceDaqSettings } from './../../_models/device';
 import { Utils } from '../../_helpers/utils';
 import { DeviceEnipmoduleComponent } from '../device-enipmodule/device-enipmodule.component';
 import { ConfirmDialogComponent } from '../../gui-helpers/confirm-dialog/confirm-dialog.component';
@@ -478,6 +478,9 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 		if (!device.name || !device.type) {
 			return false;
 		}
+		if (!this.isGatewayValid(device)) {
+			return false;
+		}
 		return (this.data.exist.find((n: string) => n === device.name)) ? false : true;
 	}
 
@@ -580,6 +583,17 @@ export class DevicePropertyComponent implements OnInit, OnDestroy {
 			return false;
 		}
 		return true;
+	}
+
+	/**
+	 * A gateway (FUXA with role 'gateway') can read every device except the server and the internal one
+	 */
+	canUseGateway() {
+		return this.canEnable() && !this.appService.isClientApp && !this.appService.isDemoApp;
+	}
+
+	isGatewayValid(device: Device): boolean {
+		return !device?.gateway || Device.GATEWAY_ID_PATTERN.test(device.gateway);
 	}
 
 	onAddWriteKey() {

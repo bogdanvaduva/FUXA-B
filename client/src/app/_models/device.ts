@@ -35,6 +35,8 @@ export class Device {
     modules?: { [id: string]: EthernetIPModule };
     /** DAQ storage settings (optional per-device override) */
     daqSettings?: DeviceDaqSettings;
+    /** Id of the gateway that reads the device (FUXA with role 'gateway'); empty: read by this server */
+    gateway?: string;
 
     constructor(_id: string) {
         this.id = _id;
@@ -48,7 +50,11 @@ export class Device {
         polling: 'Polling interval in millisec., check changed value after ask value, by OPCUA there is a monitor',
         property: 'Connection property depending of type',
         tags: 'Tags list of Tag',
+        gateway: 'Optional, id of the gateway (FUXA with role gateway) that reads the device; empty: read by the server',
     };
+
+    /** Gateway id: letters, digits, '.', '_', '-', max 64 (same rule as the server) */
+    static readonly GATEWAY_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
     static isWebApiProperty(device: Device): boolean {
         return device.type === DeviceType.WebAPI && device.property.getTags;
