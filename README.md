@@ -23,6 +23,7 @@ FUXA-B is built for teams, not just a single local editor:
 
 In addition to upstream FUXA capabilities (Modbus, OPC UA, MQTT, Siemens S7, BACnet, Ethernet/IP, web editor, DAQ, alarms, scripts, dashboards), FUXA-B adds:
 
+- **Gateways** - start FUXA-B with `FUXA_ROLE=gateway` as a backend-only reader: it reads the devices assigned to it in the main server's projects, forwards their values and carries out writes. It connects outbound, so the plant network needs no open inbound port. See [docs/HowTo-Gateway.md](docs/HowTo-Gateway.md) and the [architecture and roadmap](docs/Architecture.md).
 - **Remote FUXA servers** - connect other FUXA instances as `FuxaRemote` devices for horizontal scaling; mirror selected tags through one central HMI.
 - **Repeater control** - repeat a template view for every item from URL (JSON/CSV), DAQ SQL, or FUXA App/Project DB, with live tag values and actions.
 - **Dynamic map locations** - create one map marker per Repeater data item, with live tag value, actions, and card/URL placeholders.
@@ -152,6 +153,8 @@ The GitHub workflow `.github/workflows/server_tests.yml` runs them on every serv
 - Storage migration: [docs/storage-migration.md](docs/storage-migration.md)
 - OIDC security: [docs/oidc-security.md](docs/oidc-security.md)
 - Remote FUXA: [docs/HowTo-Remote-FUXA.md](docs/HowTo-Remote-FUXA.md)
+- Gateways: [docs/HowTo-Gateway.md](docs/HowTo-Gateway.md)
+- Architecture and roadmap: [docs/Architecture.md](docs/Architecture.md)
 
 ## License
 

@@ -12,6 +12,7 @@ FUXA-B is compatible with FUXA projects and adds:
 
 - **Single sign-on (OIDC)** - delegate the login to Keycloak, Microsoft Entra ID, Okta, Auth0, Authentik, Google, ... with group mapping and auto-provisioning. See [Single sign-on (OIDC)](oidc-security.md).
 - **PostgreSQL project storage** - keep the whole project, including users and roles, in PostgreSQL with schema support, live switching, a backup when migrating and multi-instance `NOTIFY`. See [Project storage migration](storage-migration.md) and [Project storage schema](storage-schema.md).
+- **Gateways** - backend-only FUXA-B instances that read the plant devices assigned to them in the project and forward the values to the main server; writes go back the same way. The gateway opens the connection, so the plant network needs no open inbound port. See [Gateways](HowTo-Gateway.md) and [Architecture and roadmap](Architecture.md).
 - **Remote FUXA servers** - scale horizontally: a central FUXA-B mirrors the tags of many edge servers. See [Remote FUXA servers](HowTo-Remote-FUXA.md).
 - **Repeater control** - repeat a template view once per item from a URL (JSON/CSV), a DAQ SQL query or the FUXA App/Project DB, with live tag values and a flexible layout. See [Repeater](HowTo-Repeater.md).
 - **Node-RED integration** - bundled, with FUXA nodes for tags, alarms, views, scripts and events. See [Node-RED](HowTo-Node-Red.md).
@@ -48,4 +49,5 @@ FUXA-B requires no runtime licences: build as many HMI projects as you need, at 
 - [Installing and Running](Installing-and-Running.md)
 - [Devices and Tags](HowTo-Devices-and-Tags.md)
 - [Settings](Settings.md)
+- [Architecture and roadmap](Architecture.md)
 - [Tips and Tricks](Tips-and-Tricks.md)

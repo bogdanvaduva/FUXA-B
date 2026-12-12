@@ -48,6 +48,22 @@ daqstore: {
 
 See [Repeater queries on the project database](storage-migration.md#repeater-queries-on-the-project-database).
 
+### Gateway role
+Start FUXA-B as a backend-only gateway that reads the devices assigned to it on a main server. Settings of the gateway machine
+(the environment variables `FUXA_ROLE`, `FUXA_GATEWAY_ID`, `FUXA_GATEWAY_SERVER` and `FUXA_GATEWAY_APIKEY` override them):
+
+```
+role: 'gateway',                // omit (or 'server') for a normal FUXA-B
+gateway: {
+    id: 'plant-1',              // the id typed in the device's Gateway field on the main server
+    server: 'https://scada.example.com',   // the main server, with its base path if any
+    apiKey: '<api key>',        // an API key of the main server (needed when it has secureEnabled)
+    rejectUnauthorized: true,   // false: accept a self-signed certificate
+},
+```
+
+The main server needs no setting: it accepts gateways at `<basePath>/gateway`. See [Gateways](HowTo-Gateway.md).
+
 ### Single sign-on (OpenID Connect)
 Sign in with an external identity provider (Keycloak, Entra ID, Okta, ...). Requires `secureEnabled: true` and `enableRefreshCookieAuth: true`.
 

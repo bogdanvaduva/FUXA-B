@@ -14,6 +14,8 @@ Use a gateway when the devices sit in a network the main server cannot reach, su
 * **Several projects.** One gateway serves the devices assigned to it in every project of the main server's store.
 * **DAQ, alarms and scripts** stay on the main server. They see a gateway device like any other device.
 
+Gateways are phase 1 of the move toward a multi-user SCADA; see [Architecture and roadmap](Architecture.md).
+
 ## Assign a device to a gateway
 
 In the editor, open the device and type the gateway id in **Gateway**, for example `plant-1`. Leave it empty to let the main server read the device. The id may use letters, digits, `.`, `_` and `-`, up to 64 characters.

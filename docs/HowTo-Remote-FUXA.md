@@ -15,6 +15,9 @@ central FUXA with the views, alarms and history of the whole plant.
 All the device polling of a FUXA runs in one Node.js process: splitting the devices over several servers keeps
 each process light. The central FUXA still receives every mirrored value, so mirror only the tags it needs.
 
+To keep the device configuration on the central server instead, without an editor on the edge, use a
+[gateway](HowTo-Gateway.md). See [Gateways and FuxaRemote](Architecture.md#gateways-and-fuxaremote) for a comparison.
+
 **Prepare the remote FUXA**
 
 1. Install and start the FUXA as usual (another computer, or the same one with another port and user directory:

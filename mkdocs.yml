@@ -25,6 +25,7 @@ theme:
 nav:
   - Home: index.md
   - Live Demo: live-demo.md
+  - Architecture and roadmap: Architecture.md
   - Getting Started:
       - Installing and Running: Installing-and-Running.md
   - HowTo:

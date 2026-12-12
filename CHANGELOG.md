@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added
+- **Gateways**: FUXA-B started with `FUXA_ROLE=gateway` (or `role: 'gateway'`) runs backend-only and reads the
+  devices whose new **Gateway** field (Device properties) names its id, in every project of the main server's store.
+  It forwards their values over an outbound WebSocket (`<basePath>/gateway`, API key authentication) and carries
+  out writes and OPC UA/BACnet browse sent from the main server. It keeps the last configuration locally and
+  keeps reading while the main server is down. On the main server, a gateway device has values `null` and status
+  `connect-error` while its gateway is disconnected. `GET /api/gateways` (admin) lists the connected gateways.
+  See docs/HowTo-Gateway.md.
+- docs/Architecture.md: the target SCADA architecture (main server, project store, gateways) and the roadmap.
+
 ### Fixed
 - PostgreSQL: several FUXA starting at the same time on a new (empty) schema failed with
   `duplicate key value violates unique constraint` (the `CREATE SCHEMA/TABLE IF NOT EXISTS` of the project
