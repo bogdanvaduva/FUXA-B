@@ -209,7 +209,11 @@ function init(_io, _api, _settings, _log, eventsMain) {
     // gateways: the devices with device.gateway are read by that gateway, which pushes the values here
     if (io && io.httpServer) {
         gatewayHub = gatewayHubModule.create();
-        gatewayHub.init(runtime, { server: io.httpServer, basePath: settings.basePath || '' });
+        gatewayHub.init(runtime, {
+            server: io.httpServer, basePath: settings.basePath || '',
+            // high availability: only the active server takes the gateways
+            accepts: () => !ha || ha.role() === haModule.Role.active
+        });
     }
 
     // project in PostgreSQL shared by several FUXA: reload when another instance changes it

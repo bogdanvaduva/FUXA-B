@@ -40,6 +40,9 @@ function GatewayAgent(options) {
     var batchTimer = null;
     var healthTimer = null;
     var configRev = null;
+    const urls = (Array.isArray(gw.urls) && gw.urls.length) ? gw.urls : [gw.url];
+    var urlIndex = 0;                   // the server URL in use (failover between the URLs of a group)
+    var roundOpened = false;            // a connection opened since the round over the URLs started
     var applying = Promise.resolve();   // configs are applied one after the other
 
     // the device drivers see a runtime with only what they need: role 'gateway' disables the proxy
@@ -94,11 +97,13 @@ function GatewayAgent(options) {
         if (gw.apiKey) {
             headers[protocol.HEADER_API_KEY] = gw.apiKey;
         }
-        logger.info(`gateway '${gw.id}': connect to ${gw.url}`, true);
-        const socket = new WebSocket(gw.url, { headers: headers, rejectUnauthorized: gw.rejectUnauthorized !== false });
+        const url = urls[urlIndex];
+        logger.info(`gateway '${gw.id}': connect to ${url}`, true);
+        const socket = new WebSocket(url, { headers: headers, rejectUnauthorized: gw.rejectUnauthorized !== false });
         ws = socket;
         socket.on('open', () => {
             reconnectDelay = gw.reconnectMin;
+            roundOpened = true;
             logger.info(`gateway '${gw.id}': connected to the main server`);
         });
         socket.on('message', data => _onMessage(data));
@@ -112,11 +117,28 @@ function GatewayAgent(options) {
             online = false;
             const text = reason ? reason.toString() : '';
             let delay = reconnectDelay;
+            // next server of the group; the backoff applies once a whole round failed
+            urlIndex = (urlIndex + 1) % urls.length;
+            const roundDone = urlIndex === 0;
             if (code === 4401 || code === 4400 || code === 4409) {
                 logger.error(`gateway '${gw.id}': refused by the main server (${code} ${text}), retry in ${LONG_RETRY / 1000}s`);
                 delay = LONG_RETRY;
-            } else if (wasOnline) {
-                logger.warn(`gateway '${gw.id}': disconnected from the main server (${code}${text ? ' ' + text : ''}), the devices keep running`);
+            } else if (code === 4503) {
+                logger.info(`gateway '${gw.id}': ${url} is standby${urls.length > 1 ? ', try ' + urls[urlIndex] : ''}`);
+                delay = (urls.length > 1 && !roundDone) ? gw.reconnectMin : reconnectDelay;
+            } else {
+                if (wasOnline) {
+                    logger.warn(`gateway '${gw.id}': disconnected from the main server (${code}${text ? ' ' + text : ''}), the devices keep running`);
+                }
+                if (urls.length > 1 && !roundDone) {
+                    delay = gw.reconnectMin;
+                }
+            }
+            if (roundDone) {
+                if (roundOpened) {
+                    reconnectDelay = gw.reconnectMin;
+                }
+                roundOpened = false;
             }
             reconnectDelay = Math.min(reconnectDelay * 2, gw.reconnectMax);
             clearTimeout(reconnectTimer);

@@ -28,11 +28,13 @@ const CloseCode = {
     UNAUTHORIZED: 4401,
     INVALID: 4400,
     DUPLICATE: 4409,
+    STANDBY: 4503,                      // high availability: this server is not the active one
     SHUTDOWN: 1001,
 };
 
 function GatewayHub() {
     var runtime = null;
+    var accepts = () => true;
     var logger = null;
     var wss = null;
     var httpServer = null;
@@ -50,10 +52,12 @@ function GatewayHub() {
 
     /**
      * @param {*} _runtime { logger, settings, apiKeys }
-     * @param {*} options { server: http(s) server, basePath, configSource, activeProjectSource }
+     * @param {*} options { server: http(s) server, basePath, configSource, activeProjectSource,
+     *                      accepts: () => false on a standby server (docs/specs/004-high-availability) }
      */
     this.init = function (_runtime, options) {
         runtime = _runtime;
+        accepts = options.accepts || (() => true);
         logger = runtime.logger;
         configSource = options.configSource || _defaultConfigSource;
         activeProjectSource = options.activeProjectSource || _defaultActiveProjectSource;
@@ -79,6 +83,15 @@ function GatewayHub() {
         refreshTimer = setInterval(() => _refreshAll(), CONFIG_REFRESH_INTERVAL);
         pingTimer = setInterval(() => _pingAll(), PING_INTERVAL);
         logger.info(`gateway hub listening on ${path}`, true);
+    };
+
+    /**
+     * Close every gateway connection (this server became standby): they connect to the active one
+     */
+    this.closeAll = function (reason) {
+        for (const conn of Array.from(gateways.values())) {
+            conn.ws.close(CloseCode.STANDBY, reason || 'standby');
+        }
     };
 
     this.close = function () {
@@ -198,6 +211,10 @@ function GatewayHub() {
         if (!protocol.isValidGatewayId(gatewayId)) {
             logger.warn(`gateway connection refused from ${remote}: invalid gateway id`);
             return ws.close(CloseCode.INVALID, 'invalid gateway id');
+        }
+        if (!accepts()) {
+            logger.info(`gateway '${gatewayId}' refused from ${remote}: this server is standby`);
+            return ws.close(CloseCode.STANDBY, 'standby');
         }
         try {
             if (!(await _authenticate(req))) {

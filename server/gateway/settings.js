@@ -2,7 +2,8 @@
  * Gateway settings: settings.role / settings.gateway, overridden by the environment
  *   FUXA_ROLE              'server' (default) | 'gateway'
  *   FUXA_GATEWAY_ID        gateway id, the value of device.gateway of the devices it reads
- *   FUXA_GATEWAY_SERVER    main server URL, e.g. https://scada.example.com/fuxa (ws/wss/http/https)
+ *   FUXA_GATEWAY_SERVER    main server URL, e.g. https://scada.example.com/fuxa (ws/wss/http/https);
+ *                          several URLs separated by commas: the gateway fails over between them
  *   FUXA_GATEWAY_APIKEY    API key created in the main server (required when the main server has security)
  */
 
@@ -43,7 +44,11 @@ function resolve(settings) {
     if (!protocol.isValidGatewayId(gw.id)) {
         throw new Error('gateway: settings.gateway.id (or FUXA_GATEWAY_ID) is missing or invalid (letters, digits, . _ -, max 64)');
     }
-    gw.url = serverUrl(gw.server);
+    // one URL, or several (array, or separated by commas) of the servers of a high availability group
+    const servers = (Array.isArray(gw.server) ? gw.server : String(gw.server || '').split(','))
+        .map(server => String(server).trim()).filter(server => server);
+    gw.urls = (servers.length ? servers : ['']).map(serverUrl);
+    gw.url = gw.urls[0];
     gw.cacheFile = gw.cacheFile || path.join(settings.workDir || process.cwd(), 'gateway-config.json');
     return gw;
 }
