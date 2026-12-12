@@ -54,6 +54,8 @@ function registerRuntime(io, log) {
             getProjectPermission: async () => null
         },
         './live': require('../../runtime/live'),
+        './project-runtime': require('../../runtime/project-runtime'),
+        './project-runtime/manager': require('../../runtime/project-runtime/manager'),
         './project/external-change': { applyExternalChange: async () => ({ devices: { updated: [], removed: [] }, reset: [] }) },
         './gateway/hub': { create: () => ({ init() {}, notifyChanged() {}, close() {} }) },
         './storage/daqstorage': { init, getNodeValues: () => Promise.resolve([]) }

@@ -28,6 +28,8 @@ const recipeService = require('./recipes/recipe-service');
 var jobs = require('./jobs');
 const gatewayHubModule = require('./gateway/hub');
 const liveModule = require('./live');
+const projectRuntimeModule = require('./project-runtime');
+const projectRuntimeManager = require('./project-runtime/manager');
 
 var api;
 var settings
@@ -39,6 +41,7 @@ var scriptsMgr;
 var jobsMgr;
 var gatewayHub = null;           // gateways (settings.role 'gateway') connected to this server
 var live = liveModule.create();  // project rooms: the only path of live data to the clients
+var projectRuntimes = null;      // projects running in addition to the open one (settings.runtimeProjects)
 var schedulerInitPromise = Promise.resolve();
 var tagsSubscription = new Map();
 var socketPool = new Map();
@@ -67,6 +70,53 @@ async function requireProject(socket, event) {
     }
     logger.warn(`${event}: refused, socket not attached to a project (${socket && socket.userId || 'guest'})`);
     return false;
+}
+
+/**
+ * The runtime that serves the requests of the socket: the open project or a project runtime
+ * (docs/specs/002-project-runtimes). null if the socket's project has no runtime.
+ * @returns { open, projectId, devices, daqStorage, sendValues(event) }
+ */
+function scopeOf(socket) {
+    const projectId = socket ? socket.projectId : null;
+    const open = live.runningProject();
+    if (projectId === null || projectId === undefined || (open && Number(open.id) === Number(projectId))) {
+        return { open: true, projectId: open ? open.id : null, devices: devices, daqStorage: daqstorage, sendValues: updateDeviceValues };
+    }
+    const prt = projectRuntimes && projectRuntimes.get(projectId);
+    if (!prt) {
+        return null;
+    }
+    return {
+        open: false, projectId: prt.id, devices: prt.devices, daqStorage: prt.daqStorage,
+        sendValues: (event) => sendDeviceValuesTo(prt.id, event)
+    };
+}
+
+/**
+ * requireProject, then the scope of the socket (see scopeOf), or null when refused
+ */
+async function requireScope(socket, event) {
+    if (!(await requireProject(socket, event))) {
+        return null;
+    }
+    const scope = scopeOf(socket);
+    if (!scope) {
+        logger.warn(`${event}: refused, project ${socket.projectId} has no runtime (${socket.userId || 'guest'})`);
+    }
+    return scope;
+}
+
+/**
+ * Editor and alarm requests: only for a socket of the open project
+ */
+async function requireOpenProject(socket, event) {
+    const scope = await requireScope(socket, event);
+    if (scope && !scope.open) {
+        logger.warn(`${event}: refused, only for the open project (${socket.userId || 'guest'})`);
+        return false;
+    }
+    return !!scope;
 }
 
 function isSocketAdminAuthorized(socket) {
@@ -166,7 +216,34 @@ function init(_io, _api, _settings, _log, eventsMain) {
         socketPermission: getSocketPermission,
         isAdmin: isSocketLiveAdmin,
         projectSource: runningProjectSource,
-        projectPermission: (name) => prjstorage.getProjectPermission(name)
+        projectPermission: (name) => prjstorage.getProjectPermission(name),
+        requestedProject: (socket) => socket && socket.handshake && socket.handshake.query ? socket.handshake.query.project : null,
+        resolveProject: async (name) => {
+            const prt = projectRuntimes && projectRuntimes.findByName(name);
+            return prt ? { id: prt.id, name: prt.name } : null;
+        },
+        projectName: (id) => {
+            const prt = projectRuntimes && projectRuntimes.get(id);
+            return prt ? prt.name : null;
+        }
+    });
+
+    // projects that run in addition to the open one: own devices and DAQ, values to their room
+    projectRuntimes = projectRuntimeManager.create({
+        logger: logger,
+        settings: () => settings,
+        getProjectId: (name) => prjstorage.getProjectId(name),
+        openProject: runningProjectSource,
+        factory: (prj) => projectRuntimeModule.create({
+            project: prj,
+            runtime: runtime,
+            readProject: (pid) => project.readProject(pid),
+            getDeviceSecurity: (name, pid) => prjstorage.getSection(prjstorage.TableType.DEVICESSECURITY, name, pid).then(rows => rows && rows[0]),
+            devicesFactory: devices.create,
+            daqFactory: daqstorage.create,
+            sendValues: sendDeviceValuesTo,
+            sendStatus: (pid, event) => live.emitToProject(pid, Events.IoEventTypes.DEVICE_STATUS, event)
+        })
     });
 
     events.on('project-device:change', updateDevice);
@@ -210,11 +287,12 @@ function init(_io, _api, _settings, _log, eventsMain) {
 
         // client ask device status
         socket.on(Events.IoEventTypes.DEVICE_STATUS, async (message) => {
-            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_STATUS))) {
+            const scope = await requireScope(socket, Events.IoEventTypes.DEVICE_STATUS);
+            if (!scope) {
                 return;
             }
             if (message === 'get') {
-                var adevs = devices.getDevicesStatus();
+                var adevs = scope.devices.getDevicesStatus();
                 for (var id in adevs) {
                     socket.emit(Events.IoEventTypes.DEVICE_STATUS, { id: id, status: adevs[id] });
                 }
@@ -224,7 +302,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
         });
         // client ask device property
         socket.on(Events.IoEventTypes.DEVICE_PROPERTY, async (message) => {
-            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_PROPERTY))) {
+            if (!(await requireOpenProject(socket, Events.IoEventTypes.DEVICE_PROPERTY))) {
                 return;
             }
             try {
@@ -253,7 +331,8 @@ function init(_io, _api, _settings, _log, eventsMain) {
         });
         // client ask device values
         socket.on(Events.IoEventTypes.DEVICE_VALUES, async (message) => {
-            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_VALUES))) {
+            const scope = await requireScope(socket, Events.IoEventTypes.DEVICE_VALUES);
+            if (!scope) {
                 if (message && message.cmd === 'set' && message.var) {
                     socket.emit(Events.IoEventTypes.DEVICE_VALUES, { cmd: 'set-unauthorized', var: message.var });
                 }
@@ -261,9 +340,9 @@ function init(_io, _api, _settings, _log, eventsMain) {
             }
             try {
                 if (message === 'get' || message?.cmd === 'get') {
-                    var adevs = devices.getDevicesValues();
+                    var adevs = scope.devices.getDevicesValues();
                     for (var id in adevs) {
-                        updateDeviceValues({ id: id, values: adevs[id] || {} });
+                        scope.sendValues({ id: id, values: adevs[id] || {} });
                     }
                 } else if (message.cmd === 'set' && message.var) {
                     if (!isSocketWriteAuthorized(socket)) {
@@ -271,7 +350,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
                         socket.emit(Events.IoEventTypes.DEVICE_VALUES, { cmd: 'set-unauthorized', var: message.var });
                         return;
                     }
-                    devices.setDeviceValue(message.var.source, message.var.id, message.var.value, message.fnc);
+                    scope.devices.setDeviceValue(message.var.source, message.var.id, message.var.value, message.fnc);
                 }
             } catch (err) {
                 logger.error(`${Events.IoEventTypes.DEVICE_VALUES}: ${err}`);
@@ -279,7 +358,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
         });
         // client ask device browse
         socket.on(Events.IoEventTypes.DEVICE_BROWSE, async (message) => {
-            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_BROWSE))) {
+            if (!(await requireOpenProject(socket, Events.IoEventTypes.DEVICE_BROWSE))) {
                 return;
             }
             try {
@@ -306,7 +385,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
             }
         });
         socket.on(Events.IoEventTypes.DEVICE_BROWSE_FOR_DEVICES, async (message) => {
-            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_BROWSE_FOR_DEVICES))) {
+            if (!(await requireOpenProject(socket, Events.IoEventTypes.DEVICE_BROWSE_FOR_DEVICES))) {
                 return;
             }
             if (!isSocketAdminAuthorized(socket)) {
@@ -325,7 +404,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
         });
         // client ask device node attribute
         socket.on(Events.IoEventTypes.DEVICE_NODE_ATTRIBUTE, async (message) => {
-            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_NODE_ATTRIBUTE))) {
+            if (!(await requireOpenProject(socket, Events.IoEventTypes.DEVICE_NODE_ATTRIBUTE))) {
                 return;
             }
             try {
@@ -350,7 +429,8 @@ function init(_io, _api, _settings, _log, eventsMain) {
         });
         // client query DAQ values
         socket.on(Events.IoEventTypes.DAQ_QUERY, async (msg) => {
-            if (!(await requireProject(socket, Events.IoEventTypes.DAQ_QUERY))) {
+            const scope = await requireScope(socket, Events.IoEventTypes.DAQ_QUERY);
+            if (!scope) {
                 socket.emit(Events.IoEventTypes.DAQ_ERROR, { gid: msg && msg.gid, error: 'unauthorized' });
                 return;
             }
@@ -381,7 +461,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
                             try {
                                 var dbfncs = [];
                                 for (let i = 0; i < msg.sids.length; i++) {
-                                    dbfncs.push(daqstorage.getNodeValues(msg.sids[i], chunk.start, chunk.end));
+                                    dbfncs.push(scope.daqStorage.getNodeValues(msg.sids[i], chunk.start, chunk.end));
                                 }
                                 const values = await Promise.all(dbfncs);
                                 socket.emit(Events.IoEventTypes.DAQ_RESULT, {
@@ -411,7 +491,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
         });
         // client ask alarms status
         socket.on(Events.IoEventTypes.ALARMS_STATUS, async (message) => {
-            if (!(await requireProject(socket, Events.IoEventTypes.ALARMS_STATUS))) {
+            if (!(await requireOpenProject(socket, Events.IoEventTypes.ALARMS_STATUS))) {
                 return;
             }
             if (message === 'get') {
@@ -446,7 +526,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
         });
         // client ask device webapi request and return result
         socket.on(Events.IoEventTypes.DEVICE_WEBAPI_REQUEST, async (message) => {
-            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_WEBAPI_REQUEST))) {
+            if (!(await requireOpenProject(socket, Events.IoEventTypes.DEVICE_WEBAPI_REQUEST))) {
                 return;
             }
             try {
@@ -475,7 +555,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
         });
         // client ask device tags configurtions, used for connections that load tags dinamically (webapi)
         socket.on(Events.IoEventTypes.DEVICE_TAGS_REQUEST, async (message) => {
-            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_TAGS_REQUEST))) {
+            if (!(await requireOpenProject(socket, Events.IoEventTypes.DEVICE_TAGS_REQUEST))) {
                 return;
             }
             try {
@@ -512,12 +592,13 @@ function init(_io, _api, _settings, _log, eventsMain) {
                     : [];
                 if (message && message.sendLastValue) {
                     // the subscription is kept, the values only for a socket of the running project
-                    if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_TAGS_SUBSCRIBE))) {
+                    const scope = await requireScope(socket, Events.IoEventTypes.DEVICE_TAGS_SUBSCRIBE);
+                    if (!scope) {
                         return;
                     }
-                    var adevs = devices.getDevicesValues();
+                    var adevs = scope.devices.getDevicesValues();
                     for (var id in adevs) {
-                        updateDeviceValues({ id: id, values: adevs[id] || {}});
+                        scope.sendValues({ id: id, values: adevs[id] || {}});
                     }
                 }
             } catch (err) {
@@ -531,7 +612,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
             }
         });
         socket.on(Events.IoEventTypes.DEVICE_ENABLE, async (message) => {
-            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_ENABLE))) {
+            if (!(await requireOpenProject(socket, Events.IoEventTypes.DEVICE_ENABLE))) {
                 return;
             }
             try {
@@ -546,7 +627,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
         });
         // client cancel recipe execution
         socket.on('recipe:cancel-execution', async (message) => {
-            if (!(await requireProject(socket, 'recipe:cancel-execution'))) {
+            if (!(await requireOpenProject(socket, 'recipe:cancel-execution'))) {
                 return;
             }
             try {
@@ -576,6 +657,9 @@ function start() {
     return new Promise(function (resolve, reject) {
         // load project
         project.load().then(result => {
+            // the projects that run in addition to the open one, before the clients attach to them
+            return projectRuntimes.reconcile();
+        }).then(() => {
             // the running project may have changed: move the clients to its room
             return live.reattachAll();
         }).then(() => {
@@ -643,6 +727,9 @@ function stop() {
             }),
             jobsMgr.stop().catch(function (err) {
                 logger.error('runtime.failed-to-stop-jobsMgr: ' + err);
+            }),
+            (projectRuntimes ? projectRuntimes.stopAll() : Promise.resolve()).catch(function (err) {
+                logger.error('runtime.failed-to-stop-project-runtimes: ' + err);
             })
         ]).then(function () {
             resolve(true);
@@ -786,6 +873,10 @@ async function _applyExternalChange() {
             }
             await schedulerInitPromise.then(() => schedulerService.reconcileProjectSchedulers());
         }
+        // the change doesn't say which project: the project runtimes reload their devices
+        if (projectRuntimes) {
+            await projectRuntimes.reloadAll();
+        }
         live.emitToRunning(Events.IoEventTypes.PROJECT_CHANGED, { tables: tables, project: live.runningProject() });
     } catch (err) {
         logger.error(`runtime: reload of the project changed by another FUXA instance failed! ${err && err.message ? err.message : err}`);
@@ -821,10 +912,20 @@ function updateDeviceValues(event) {
  * @param {*} event { id: device id, values: { tagId: { id, value, timestamp, quality } } }
  */
 function sendDeviceValues(event) {
+    sendDeviceValuesTo(undefined, event);
+}
+
+/**
+ * Send device values to the clients of a project: projectId undefined is the open project,
+ * else a project runtime (docs/specs/002-project-runtimes)
+ */
+function sendDeviceValuesTo(projectId, event) {
+    const forEachSocket = (projectId === undefined) ? live.forEachSocketInRunning : (fn) => live.forEachSocketInProject(projectId, fn);
+    const emit = (projectId === undefined) ? live.emitToRunning : (name, data) => live.emitToProject(projectId, name, data);
     try {
         //!TOFIX
         if (settings.broadcastAll === false) {
-            live.forEachSocketInRunning((socket) => {
+            forEachSocket((socket) => {
                 // One malformed subscription must not stop the broadcast for
                 // all the other connected clients.
                 try {
@@ -843,7 +944,7 @@ function sendDeviceValues(event) {
                 }
             });
         } else {
-            live.emitToRunning(Events.IoEventTypes.DEVICE_VALUES, {
+            emit(Events.IoEventTypes.DEVICE_VALUES, {
                 id: event.id,
                 values: tagsToSend(event.values)
             });
@@ -1066,6 +1167,7 @@ var runtime = module.exports = {
     get jobsMgr() { return jobsMgr },
     get gatewayHub() { return gatewayHub },
     get live() { return live },
+    get projectRuntimes() { return projectRuntimes },
     emitDeviceValues: sendDeviceValues,
     events: events,
     scriptSendCommand: scriptSendCommand,

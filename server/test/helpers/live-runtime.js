@@ -4,7 +4,9 @@
  * Test harness for the live channel through the real runtime (runtime/index.js):
  * a real socket.io server, the browser socket.io client, the real './live' module and
  * stubs for the project store, devices, alarms, ... that record their calls.
- * Used by test/integration/runtimeLive.test.js and projectLiveUpdates.test.js.
+ * Used by test/integration/runtimeLive.test.js, projectLiveUpdates.test.js and projectRuntimes.test.js.
+ * Project runtimes (docs/specs/002-project-runtimes) get devices and DAQ stubs whose calls are recorded
+ * with the prefix 'prt<id>.' and whose context is in env.contexts[id].
  */
 
 const assert = require('node:assert/strict');
@@ -47,7 +49,10 @@ async function createLiveRuntime(options = {}) {
         heartbeat: null,            // the heartbeat callback (setInterval)
         externalChange: null,       // prjstorage.onExternalChange callback
         errors: [],
-        warnings: []
+        warnings: [],
+        definitions: {},            // project.readProject(pid) of the project runtimes
+        contexts: {},               // project id -> context of its project runtime (devices init)
+        runtimeValues: {}           // project id -> devices.getDevicesValues() of its project runtime
     };
     const record = (name, result) => (...args) => {
         env.calls.push([name, ...JSON.parse(JSON.stringify(args.filter(arg => typeof arg !== 'function')))]);
@@ -57,6 +62,28 @@ async function createLiveRuntime(options = {}) {
     const called = (name) => env.calls.filter(call => call[0] === name);
 
     const init = () => Promise.resolve();
+    // devices and DAQ instances of the project runtimes: the context gives the project id
+    function devicesInstance() {
+        let pid = null;
+        const name = (call) => `prt${pid}.${call}`;
+        return {
+            init(context) { pid = context.projectId; env.contexts[pid] = context; },
+            start: (...args) => { env.calls.push([name('devices.start')]); return Promise.resolve(); },
+            stop: () => { env.calls.push([name('devices.stop')]); return Promise.resolve(); },
+            getDevicesValues: () => env.runtimeValues[pid] || {},
+            getDevicesStatus: () => ({}),
+            setDeviceValue: (...args) => { env.calls.push([name('devices.setDeviceValue'), ...JSON.parse(JSON.stringify(args.filter(arg => typeof arg !== 'function')))]); },
+            browseDevice: () => { env.calls.push([name('devices.browseDevice')]); return Promise.resolve([]); }
+        };
+    }
+    function daqInstance() {
+        let pid = null;
+        return {
+            init(settings, log, context) { pid = context.projectId; },
+            reset() {},
+            getNodeValues: (...args) => { env.calls.push([`prt${pid}.daqstorage.getNodeValues`, ...args]); return Promise.resolve([[pid]]); }
+        };
+    }
     const dependencies = {
         bluebird: require('bluebird'), './events': Events, './utils': utils,
         path, jsonwebtoken: jwt, './localization': { init },
@@ -64,14 +91,22 @@ async function createLiveRuntime(options = {}) {
             onExternalChange(fn) { env.externalChange = fn; },
             getCurrent: () => ({ project: env.current }),
             getProjectId: async (name) => (env.projects[name] ? env.projects[name].id : null),
-            getProjectPermission: async (name) => (env.projects[name] ? env.projects[name].permission : null)
+            getProjectPermission: async (name) => (env.projects[name] ? env.projects[name].permission : null),
+            getSection: async () => [],
+            TableType: { DEVICESSECURITY: 'devicesSecurity' }
         },
         './project/external-change': { applyExternalChange: async () => ({ devices: { updated: [], removed: [] }, reset: [] }) },
         './gateway/hub': { create: () => ({ init() {}, notifyChanged() {}, close() {} }) },
-        './storage/daqstorage': { init, getNodeValues: record('daqstorage.getNodeValues', () => Promise.resolve([])) },
+        './storage/daqstorage': { init, getNodeValues: record('daqstorage.getNodeValues', () => Promise.resolve([])), create: daqInstance },
         './live': require('../../runtime/live'),
-        './project': { init, load: resolved('project.load'), ProjectDataCmdType: {} },
+        './project-runtime': require('../../runtime/project-runtime'),
+        './project-runtime/manager': require('../../runtime/project-runtime/manager'),
+        './project': {
+            init, load: resolved('project.load'), ProjectDataCmdType: {},
+            readProject: async (pid) => { env.calls.push(['project.readProject', pid]); return env.definitions[pid] || { devices: {} }; }
+        },
         './devices': {
+            create: devicesInstance,
             init,
             start: resolved('devices.start'),
             stop: resolved('devices.stop'),
@@ -145,12 +180,12 @@ async function createLiveRuntime(options = {}) {
     /**
      * Connect a client and collect everything it receives in client.received ([event, payload])
      */
-    function session(userToken) {
+    function session(userToken, extraQuery = {}) {
         const url = `http://127.0.0.1:${httpServer.address().port}`;
         const client = connect(url, {
             transports: ['websocket'], reconnection: false, forceNew: true,
             autoConnect: false, timeout: 3000,
-            query: userToken ? { token: userToken } : {}
+            query: Object.assign(userToken ? { token: userToken } : {}, extraQuery)
         });
         client.received = [];
         client.onAny((event, payload) => client.received.push([event, JSON.parse(JSON.stringify(payload === undefined ? null : payload))]));
@@ -165,8 +200,8 @@ async function createLiveRuntime(options = {}) {
     /**
      * Connect and wait for the first project-access
      */
-    async function attached(userToken) {
-        const client = await session(userToken);
+    async function attached(userToken, extraQuery) {
+        const client = await session(userToken, extraQuery);
         await waitFor(client, 'project-access');
         return client;
     }
