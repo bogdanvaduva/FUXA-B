@@ -17,6 +17,7 @@ var projectListApi = require('./project-list');
 var usersApi = require('./users');
 var apiKeysApi = require('./apikeys');
 var gatewaysApi = require('./gateways');
+var liveApi = require('./live');
 var alarmsApi = require('./alarms');
 var pluginsApi = require('./plugins');
 var diagnoseApi = require('./diagnose');
@@ -108,6 +109,8 @@ function init(_server, _runtime) {
             apiApp.use(apiKeysApi.app());
             gatewaysApi.init(runtime, authMiddleware, verifyGroups);
             apiApp.use(gatewaysApi.app());
+            liveApi.init(runtime, authMiddleware, verifyGroups);
+            apiApp.use(liveApi.app());
 
             apiApp.use((err, req, res, next) => {
                 if (err?.type === 'entity.too.large') {
