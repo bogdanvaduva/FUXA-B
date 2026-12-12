@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved 2026-12-12 |
+| Status | Done 2026-12-12, see [verify-report.md](verify-report.md) |
 
 | Task | Title | FR / AC |
 |---|---|---|

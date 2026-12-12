@@ -1,0 +1,45 @@
+# Verify report 003: Editing together
+
+| | |
+|---|---|
+| Gate | **Green** |
+| Date | 2026-12-12 |
+
+## 1. Test runs
+
+| Suite | Result |
+|---|---|
+| Server (mocha, all of `server/test`) | 1491 passing, 66 pending, 0 failing (1473 before phase 4) |
+| Client (`node --test test/*.test.cjs`) | 159 tests, 143 pass, 16 fail: the same 16 as before phases 2 to 4 |
+| Client lint (changed files) | 0 problems |
+| Client production build | OK (committed as "Build") |
+
+## 2. Acceptance criteria
+
+| AC | Evidence |
+|---|---|
+| AC-1 | `server/test/api/projectRevisionsApi.test.js` AC-1; `client/test/project-revisions.test.cjs` (revisions loaded with the project in the editor) |
+| AC-2 | `projectRevisionsApi.test.js` AC-2, and "two saves with the same revision at the same time: one wins, one conflicts"; smoke §3 |
+| AC-3 | `projectRevisionsApi.test.js` AC-3; `project-revisions.test.cjs` "sends the loaded revision and keeps the one of the answer" |
+| AC-4 | `projectRevisionsApi.test.js` AC-4; the existing `test/storage/projectScope.test.js` API tests (no revision) unchanged |
+| AC-5 | `projectRevisionsApi.test.js` AC-5 |
+| AC-6 | `project-revisions.test.cjs` "a conflict shows the message once with a reload action" |
+| AC-7 | `server/test/integration/editorPresence.test.js` AC-7; `client/test/editor-presence.test.cjs`; smoke §3 |
+| AC-8 | `projectRevisionsApi.test.js` AC-8 (the revision is the hash of the stored row); `server/test/runtime/projectRevisions.test.js` |
+| AC-9 | §1 |
+
+## 3. Smoke on a real server
+
+`server/main.js`, temporary user folder, security off: `set-view` without `rev` → `{ key: 'views:vs1', rev: r1 }`; save with `r1` → 200 and `r2`; save with `r1` again → `409 { error: 'conflict', rev: r2 }`, and `GET /api/project/view/vs1` still returns the content of the accepted save. Two socket.io clients: the second receives `editor-presence` with the first on `vs1`, then an empty list when the first disconnects.
+
+## 4. Differences from the design
+
+* **`setProjectData` keeps its own command chain** instead of calling `sectionOf` (design §1.1). A test runs every command through the real `setProjectData` and checks that it writes the table and row `sectionOf` gives, so the two rules cannot drift apart silently. The client rule is checked against the server's the same way.
+* The editor shows a conflict message only once until the project is reloaded, so a series of refused saves doesn't stack messages.
+
+## 5. Risks and limits
+
+* Two servers saving the same item within a few milliseconds can both pass the check (the lock is per process). Documented.
+* Presence is per server (ADR-003).
+* An editor that keeps an outdated view open and switches views saves that view (existing editor behaviour) and now gets the conflict message instead of silently overwriting the newer version.
+* Pre-existing, not changed: deleting an item that isn't in the open project's memory writes it instead of deleting it (`setProjectData` `Del*` with `removeX` returning false). Out of scope.
