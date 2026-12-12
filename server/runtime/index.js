@@ -30,6 +30,7 @@ const gatewayHubModule = require('./gateway/hub');
 const liveModule = require('./live');
 const projectRuntimeModule = require('./project-runtime');
 const projectRuntimeManager = require('./project-runtime/manager');
+const presenceModule = require('./live/presence');
 
 var api;
 var settings
@@ -42,6 +43,7 @@ var jobsMgr;
 var gatewayHub = null;           // gateways (settings.role 'gateway') connected to this server
 var live = liveModule.create();  // project rooms: the only path of live data to the clients
 var projectRuntimes = null;      // projects running in addition to the open one (settings.runtimeProjects)
+var presence = presenceModule.create({ live: live });   // the views the editors are editing
 var schedulerInitPromise = Promise.resolve();
 var tagsSubscription = new Map();
 var socketPool = new Map();
@@ -283,6 +285,18 @@ function init(_io, _api, _settings, _log, eventsMain) {
 
         socket.on('disconnect', (reason) => {
             logger.info('socket.io disconnection:', socket.id, 'reason', reason);
+            presence.leave(socket, socket.projectId);
+        });
+        // the editor tells the view it is editing, the other editors of the project are told
+        socket.on(Events.IoEventTypes.EDITOR_PRESENCE, async (message) => {
+            if (!(await requireOpenProject(socket, Events.IoEventTypes.EDITOR_PRESENCE))) {
+                return;
+            }
+            if (!isSocketAdminAuthorized(socket)) {
+                logger.warn(`${Events.IoEventTypes.EDITOR_PRESENCE}: unauthorized request from ${socket.userId || 'guest'}`);
+                return;
+            }
+            presence.set(socket, message && message.viewId);
         });
 
         // client ask device status

@@ -101,6 +101,7 @@ async function createLiveRuntime(options = {}) {
         './live': require('../../runtime/live'),
         './project-runtime': require('../../runtime/project-runtime'),
         './project-runtime/manager': require('../../runtime/project-runtime/manager'),
+        './live/presence': require('../../runtime/live/presence'),
         './project': {
             init, load: resolved('project.load'), ProjectDataCmdType: {},
             readProject: async (pid) => { env.calls.push(['project.readProject', pid]); return env.definitions[pid] || { devices: {} }; }

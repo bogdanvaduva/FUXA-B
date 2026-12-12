@@ -34,7 +34,8 @@ const IoEventTypes = {
     RECIPE_UPLOAD_ERROR: 'recipe:upload-error',
     RECIPE_CANCELED: 'recipe:cancel-confirmed',
     SCRIPT_COMMAND: 'script-command',
-    PROJECT_CHANGED: 'project-changed'
+    PROJECT_CHANGED: 'project-changed',
+    EDITOR_PRESENCE: 'editor-presence'
 }
 
 // module.exports = IoEventTypes;
