@@ -748,6 +748,24 @@ function updateDevice(event) {
  */
 function updateDeviceValues(event) {
     try {
+        sendDeviceValues(event);
+        tagsSubscription.forEach((key, value) => {
+            if (event.values[value]) {
+                events.emit('tag-value:changed', event.values[value]);
+            }
+        });
+    } catch (err) {
+        logger.error('Error updating device values: ' + err.message);
+    }
+}
+
+/**
+ * Send device values to the clients of the running project: all of them (broadcastAll)
+ * or only the tags each client subscribed to. Used also by the scheduler (runtime.emitDeviceValues).
+ * @param {*} event { id: device id, values: { tagId: { id, value, timestamp, quality } } }
+ */
+function sendDeviceValues(event) {
+    try {
         //!TOFIX
         if (settings.broadcastAll === false) {
             live.forEachSocketInRunning((socket) => {
@@ -774,13 +792,8 @@ function updateDeviceValues(event) {
                 values: tagsToSend(event.values)
             });
         }
-        tagsSubscription.forEach((key, value) => {
-            if (event.values[value]) {
-                events.emit('tag-value:changed', event.values[value]);
-            }
-        });
     } catch (err) {
-        logger.error('Error updating device values: ' + err.message);
+        logger.error('Error sending device values: ' + err.message);
     }
 }
 
@@ -997,7 +1010,7 @@ var runtime = module.exports = {
     get jobsMgr() { return jobsMgr },
     get gatewayHub() { return gatewayHub },
     get live() { return live },
-    emitDeviceValues: updateDeviceValues,
+    emitDeviceValues: sendDeviceValues,
     events: events,
     scriptSendCommand: scriptSendCommand,
     checkPermissionEnabled: checkPermissionEnabled,

@@ -32,9 +32,15 @@ function init(settings, _logger, _runtime) {
     // Listen for tag changes to enforce master control
     runtime.events.on('tag-value:changed', onTagChanged);
 
-    // Listen for EVERY client connection to send current event states
+    // Listen for EVERY client connection to send current event states, once it is in the project room
     runtime.io.on('connection', (socket) => {
-        setAllInitialStates();
+        runtime.live.whenAttached(socket).then(attached => {
+            if (attached) {
+                setAllInitialStates();
+            }
+        }).catch(err => {
+            logger.error('scheduler: initial states not sent: ' + (err && err.message || err));
+        });
     });
 
     return Promise.resolve({
@@ -431,8 +437,8 @@ async function createEventJob(schedulerId, device, event, eventIndex) {
                     await executeDeviceActions(schedulerId, device.name, 'on', scheduler.data.settings);
                 }
 
-                if (runtime.io) {
-                    runtime.io.emit(Events.IoEventTypes.SCHEDULER_ACTIVE, {
+                if (runtime.live) {
+                    runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_ACTIVE, {
                         schedulerId: schedulerId,
                         deviceName: device.name,
                         eventIndex: eventIndex,
@@ -467,8 +473,8 @@ async function createEventJob(schedulerId, device, event, eventIndex) {
                         const remainingMs = activeData.endTime - Date.now();
                         const remaining = Math.max(0, Math.floor(remainingMs / 1000));
 
-                        if (runtime.io) {
-                            runtime.io.emit(Events.IoEventTypes.SCHEDULER_REMAINING, {
+                        if (runtime.live) {
+                            runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_REMAINING, {
                                 schedulerId: activeData.schedulerId,
                                 deviceName: activeData.deviceName,
                                 eventIndex: activeData.eventIndex,
@@ -512,8 +518,8 @@ async function createEventJob(schedulerId, device, event, eventIndex) {
                         }
 
                         // Only emit active:false if NOT deleting (deletion triggers scheduler:updated which refreshes UI)
-                        if (runtime.io && !(willDelete && isLastDay)) {
-                            runtime.io.emit(Events.IoEventTypes.SCHEDULER_ACTIVE, {
+                        if (runtime.live && !(willDelete && isLastDay)) {
+                            runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_ACTIVE, {
                                 schedulerId: schedulerId,
                                 deviceName: targetDevice,
                                 eventIndex: targetIndex,
@@ -567,8 +573,8 @@ async function createEventJob(schedulerId, device, event, eventIndex) {
                     }
 
                     // Only emit active:false if NOT deleting (deletion triggers scheduler:updated which refreshes UI)
-                    if (runtime.io && !(willDelete && isLastDay)) {
-                        runtime.io.emit(Events.IoEventTypes.SCHEDULER_ACTIVE, {
+                    if (runtime.live && !(willDelete && isLastDay)) {
+                        runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_ACTIVE, {
                             schedulerId: schedulerId,
                             deviceName: device.name,
                             eventIndex: eventIndex,
@@ -616,9 +622,9 @@ async function createEventJob(schedulerId, device, event, eventIndex) {
 
                 await writeTagFromEvent(device.variableId, 1, `Transferred Event Mode event started on ${device.name}`);
 
-                if (runtime.io) {
+                if (runtime.live) {
                     const remainingTime = Math.max(0, Math.ceil((activeData.endTime - Date.now()) / 1000));
-                    runtime.io.emit(Events.IoEventTypes.SCHEDULER_ACTIVE, {
+                    runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_ACTIVE, {
                         schedulerId: schedulerId,
                         deviceName: device.name,
                         eventIndex: eventIndex,
@@ -632,8 +638,8 @@ async function createEventJob(schedulerId, device, event, eventIndex) {
                         const remainingMs = activeData.endTime - Date.now();
                         const remaining = Math.max(0, Math.floor(remainingMs / 1000));
 
-                        if (runtime.io && remaining > 0) {
-                            runtime.io.emit(Events.IoEventTypes.SCHEDULER_REMAINING, {
+                        if (runtime.live && remaining > 0) {
+                            runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_REMAINING, {
                                 schedulerId: activeData.schedulerId,
                                 deviceName: activeData.deviceName,
                                 eventIndex: activeData.eventIndex,
@@ -669,8 +675,8 @@ function checkAndNotifyEventState(schedulerId, device, eventData, eventIndex, da
         if (eventData.eventMode === true) {
             if (!eventData.id) {
                 // Event has no ID, treat as inactive
-                if (runtime.io) {
-                    runtime.io.emit(Events.IoEventTypes.SCHEDULER_ACTIVE, {
+                if (runtime.live) {
+                    runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_ACTIVE, {
                         schedulerId: schedulerId,
                         deviceName: device.name,
                         eventIndex: eventIndex,
@@ -685,8 +691,8 @@ function checkAndNotifyEventState(schedulerId, device, eventData, eventIndex, da
             const activeEventMode = activeEventModeSchedules.get(eventKey);
             const isActive = !!(activeEventMode && activeEventMode.endTime > Date.now());
 
-            if (runtime.io) {
-                runtime.io.emit(Events.IoEventTypes.SCHEDULER_ACTIVE, {
+            if (runtime.live) {
+                runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_ACTIVE, {
                     schedulerId: schedulerId,
                     deviceName: device.name,
                     eventIndex: eventIndex,
@@ -698,7 +704,7 @@ function checkAndNotifyEventState(schedulerId, device, eventData, eventIndex, da
                 if (isActive && eventData.duration) {
                     const remainingMs = activeEventMode.endTime - Date.now();
                     const remainingSeconds = Math.max(0, Math.floor(remainingMs / 1000));
-                    runtime.io.emit(Events.IoEventTypes.SCHEDULER_REMAINING, {
+                    runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_REMAINING, {
                         schedulerId: schedulerId,
                         deviceName: device.name,
                         eventIndex: eventIndex,
@@ -711,8 +717,8 @@ function checkAndNotifyEventState(schedulerId, device, eventData, eventIndex, da
         }
 
         if (!dayNumbers.includes(currentDay)) {
-            if (runtime.io) {
-                runtime.io.emit(Events.IoEventTypes.SCHEDULER_ACTIVE, {
+            if (runtime.live) {
+                runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_ACTIVE, {
                     schedulerId: schedulerId,
                     deviceName: device.name,
                     eventIndex: eventIndex,
@@ -740,8 +746,8 @@ function checkAndNotifyEventState(schedulerId, device, eventData, eventIndex, da
             isActive = currentTimeInMinutes >= startTimeInMinutes || currentTimeInMinutes < endTimeInMinutes;
         }
 
-        if (runtime.io) {
-            runtime.io.emit(Events.IoEventTypes.SCHEDULER_ACTIVE, {
+        if (runtime.live) {
+            runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_ACTIVE, {
                 schedulerId: schedulerId,
                 deviceName: device.name,
                 eventIndex: eventIndex,
@@ -831,8 +837,8 @@ async function removeOneTimeEvent(schedulerId, deviceName, eventIndex, eventId) 
             activeJobs.delete(endJobKey);
         }
 
-        if (runtime.io) {
-            runtime.io.emit(Events.IoEventTypes.SCHEDULER_UPDATED, { id: schedulerId, data: schedulerData });
+        if (runtime.live) {
+            runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_UPDATED, { id: schedulerId, data: schedulerData });
         }
 
     } catch (error) {
@@ -1126,8 +1132,8 @@ async function handleEventModifications(schedulerId, oldData, newData) {
                         const remainingMs = activeData.endTime - Date.now();
                         const remaining = Math.max(0, Math.floor(remainingMs / 1000));
 
-                        if (runtime.io) {
-                            runtime.io.emit(Events.IoEventTypes.SCHEDULER_REMAINING, {
+                        if (runtime.live) {
+                            runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_REMAINING, {
                                 schedulerId: activeData.schedulerId,
                                 deviceName: activeData.deviceName,
                                 eventIndex: activeData.eventIndex,
@@ -1172,8 +1178,8 @@ async function handleEventModifications(schedulerId, oldData, newData) {
                         }
 
                         // Only emit active:false if NOT deleting
-                        if (runtime.io && !(willDelete && isLastDay)) {
-                            runtime.io.emit(Events.IoEventTypes.SCHEDULER_ACTIVE, {
+                        if (runtime.live && !(willDelete && isLastDay)) {
+                            runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_ACTIVE, {
                                 schedulerId: schedulerId,
                                 deviceName: targetDevice,
                                 eventIndex: targetIndex,
@@ -1199,8 +1205,8 @@ async function handleEventModifications(schedulerId, oldData, newData) {
                     activeEventModeSchedules.set(eventKey, activeData);
 
                     // Immediately emit the new remaining time to client
-                    if (runtime.io) {
-                        runtime.io.emit(Events.IoEventTypes.SCHEDULER_REMAINING, {
+                    if (runtime.live) {
+                        runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_REMAINING, {
                             schedulerId: schedulerId,
                             deviceName: device.name,
                             eventIndex: newSchedules.indexOf(newEvent),
@@ -1277,8 +1283,8 @@ async function handleEventDeletions(schedulerId, oldData, newData) {
                                 }
 
                                 if (activeData) {
-                                    if (runtime.io) {
-                                        runtime.io.emit(Events.IoEventTypes.SCHEDULER_ACTIVE, {
+                                    if (runtime.live) {
+                                        runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_ACTIVE, {
                                             schedulerId: schedulerId,
                                             deviceName: device.name,
                                             eventIndex: oldEventIndex,
@@ -1373,8 +1379,8 @@ async function handleEventDeletions(schedulerId, oldData, newData) {
                             }
 
                             // Emit INACTIVE state to client
-                            if (runtime.io) {
-                                runtime.io.emit(Events.IoEventTypes.SCHEDULER_ACTIVE, {
+                            if (runtime.live) {
+                                runtime.live.emitToRunning(Events.IoEventTypes.SCHEDULER_ACTIVE, {
                                     schedulerId: schedulerId,
                                     deviceName: device.name,
                                     eventIndex: activeData.eventIndex,
@@ -1562,7 +1568,6 @@ async function handleSetValue(action) {
             const currentValueObj = runtime.devices.getDeviceValue(deviceId, variableId);
             const actualValue = currentValueObj ? currentValueObj.value : value;
 
-            // Directly broadcast to all clients via Socket.IO (bypass subscription filtering)
             const values = {};
             values[variableId] = {
                 id: variableId,
@@ -1570,11 +1575,8 @@ async function handleSetValue(action) {
                 timestamp: Date.now()
             };
 
-            // Force broadcast to ALL clients
-            runtime.io.emit('device-values', {
-                id: deviceId,
-                values: [values[variableId]]
-            });
+            // to the clients of the running project subscribed to the tag (or all of them with broadcastAll)
+            runtime.emitDeviceValues({ id: deviceId, values: values });
         }
     } catch (error) {
         logger.error('Error setting value: ' + error.message);
@@ -1620,7 +1622,6 @@ async function handleToggleValue(action) {
             const actualValueObj = runtime.devices.getDeviceValue(deviceId, variableId);
             const actualValue = actualValueObj ? actualValueObj.value : newValue;
 
-            // Directly broadcast to all clients via Socket.IO (bypass subscription filtering)
             const values = {};
             values[variableId] = {
                 id: variableId,
@@ -1628,11 +1629,8 @@ async function handleToggleValue(action) {
                 timestamp: Date.now()
             };
 
-            // Force broadcast to ALL clients
-            runtime.io.emit('device-values', {
-                id: deviceId,
-                values: [values[variableId]]
-            });
+            // to the clients of the running project subscribed to the tag (or all of them with broadcastAll)
+            runtime.emitDeviceValues({ id: deviceId, values: values });
         }
     } catch (error) {
         logger.error('Error toggling value: ' + error.message);
@@ -1679,11 +1677,8 @@ async function handleRunScript(action) {
                 }
 
                 if (Object.keys(values).length > 0) {
-                    // Directly broadcast to all clients via Socket.IO
-                    runtime.io.emit('device-values', {
-                        id: deviceId,
-                        values: Object.values(values)
-                    });
+                    // to the clients of the running project subscribed to the tags (or all of them with broadcastAll)
+                    runtime.emitDeviceValues({ id: deviceId, values: values });
                 }
             }
         }

@@ -1103,7 +1103,7 @@ describe('Recipes API', () => {
                 uploadRecipe: (id) => realService.uploadRecipe(id),
                 coerceValue: realService.coerceValue
             };
-            runtime.io = { emit: sandbox.spy() };
+            runtime.live = { emitToRunning: sandbox.spy() };
             runtime.devices = { setTagValue: sandbox.stub().resolves({}), getTagValue: sandbox.stub().resolves(42) };
 
             runtime.recipeStorage.getRecipeData.resolves({

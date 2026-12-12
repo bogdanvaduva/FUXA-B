@@ -146,8 +146,8 @@ function _emitProgress(eventType, payload, gen) {
     if (gen !== undefined && runningRecipes.get(payload.recipeId) !== gen) {
         return;
     }
-    if (runtime && runtime.io) {
-        runtime.io.emit(eventType, payload);
+    if (runtime && runtime.live) {
+        runtime.live.emitToRunning(eventType, payload);
     }
 }
 

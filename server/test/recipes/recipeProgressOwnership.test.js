@@ -21,7 +21,7 @@ describe('recipe progress ownership', () => {
                 setRecipeData: async () => {}
             },
             devices: { getTagValue: async () => 7, setTagValue: async () => ({}) },
-            io: { emit: (type, payload) => events.push({ type, payload }) }
+            live: { emitToRunning: (type, payload) => events.push({ type, payload }) }
         };
         service.init(null, null, runtime);
     });

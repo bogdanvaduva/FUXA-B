@@ -215,6 +215,8 @@ describe('recipe-service', () => {
                     emit: sandbox.spy()
                 }
             };
+            // progress goes through the live channel; the assertions read io.emit
+            runtime.live = { emitToRunning: runtime.io.emit };
 
             recipeService.init(null, null, runtime);
         });
