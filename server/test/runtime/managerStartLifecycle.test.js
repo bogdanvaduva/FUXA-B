@@ -6,7 +6,9 @@ const sinon = require('sinon');
 for (const [name, modulePath, delay] of [
     ['alarms', '../../runtime/alarms', 1000],
     ['notifications', '../../runtime/notificator', 20000],
-    ['scripts', '../../runtime/scripts', 1000]
+    ['scripts', '../../runtime/scripts', 1000],
+    // start() never settled: a runtime start waiting for every manager hung (004 high availability smoke test)
+    ['jobs', '../../runtime/jobs', 5000]
 ]) {
     describe(`${name} manager polling start lifecycle`, function () {
         let sandbox, active, created, manager;
