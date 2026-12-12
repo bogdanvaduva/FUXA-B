@@ -87,7 +87,8 @@ const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
         await a.setSection({ table: 'views', name: 'v1', value: { id: 'v1' } });
         await waitFor(() => changesB.length === 1);
-        expect(changesB[0]).to.deep.equal({ tables: ['views'], reconnected: false });
+        // scoped: the change lists its project (docs/specs/002-project-runtimes)
+        expect(changesB[0]).to.deep.equal({ tables: ['views'], reconnected: false, scoped: true });
 
         await a.setSections([{ table: 'devices', name: 'd1', value: { id: 'd1' } }, { table: 'texts', name: 't1', value: {} }]);
         await waitFor(() => changesB.length === 2);

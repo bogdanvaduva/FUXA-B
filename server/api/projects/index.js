@@ -10,10 +10,12 @@ const path = require('path');
 const os = require('os');
 const { normalizeRelativePath, resolveWithin } = require('../path-helper');
 const revisionsModule = require('../../runtime/project/revisions');
-const prjstorage = require('../../runtime/project/prjstorage');
 
 // revisions of the project items: a save based on an outdated copy is refused (docs/specs/003-editing-together)
-const revisions = revisionsModule.create(prjstorage);
+// (the project storage module is resolved at each call, the one the runtime uses)
+const revisions = revisionsModule.create({
+    getSection: (table, name, pid) => require('../../runtime/project/prjstorage').getSection(table, name, pid)
+});
 
 var runtime;
 var secureFnc;
