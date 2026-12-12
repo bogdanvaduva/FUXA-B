@@ -12,6 +12,32 @@ tokenExpiresIn: '1h'            // token expiration delay '1h'=1hour, 60=60secon
 
 The default user ‘admin’ have the ‘123456’ as password, of course you can change it.
 
+### Live updates and project access
+The server runs one project at a time. A browser (view or editor) receives the live data of that project (tag values,
+device status, alarms, scheduler and recipe progress, script console, "project changed" notifications) only if its
+user may access the project, by the same rule as the project API: a project without permission is open to everyone,
+otherwise the user must be in one of its groups (or have one of its roles with `userRole`); administrators always
+have access. With `secureEnabled: false` every browser receives the live data, as before.
+
+* **No access**: a browser whose user may not access the running project shows a persistent message
+  ("You have no access to the running project ...") and receives no live data of it. Its tag writes are answered
+  as unauthorized and its history (DAQ) queries with an `unauthorized` error. This includes guests: a guest no
+  longer sees the live values of a project restricted to some groups.
+* **Project switch**: when an administrator opens another project, every connected browser is told which project now
+  runs. Views reload it, the editor asks to reload. Browsers whose users may not access the new project get the
+  no-access message.
+* **Permission changes** apply at the next connection (page reload, sign-in) or the next project switch.
+* The heartbeat still reaches every browser, so the connection state stays correct while there is no access.
+* Scheduler set and toggle values now follow the tag subscriptions like device values: with `broadcastAll: false`
+  a browser receives them only for the tags it shows.
+* `GET /api/live/connections` (administrators) returns the connected browsers per project:
+  `{ running: { id, name }, projects: [{ id, name, connections }], unattached, total }`, where `unattached` counts
+  the browsers without access.
+
+For developers, the socket.io message is `project-access { id, name, granted, reason? }` (`reason` is `forbidden` or
+`unavailable`), sent after connecting and after every project switch. `project-changed` now also carries
+`project: { id, name }`. See [Architecture](Architecture.md) and `docs/specs/001-project-live-updates`.
+
 ### Project storage
 The project (views, devices, scripts, alarms, ...) is saved by default in the SQLite file `_appdata/project.fuxap.db`.
 To save it in a PostgreSQL database:

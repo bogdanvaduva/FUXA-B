@@ -11,6 +11,19 @@
   `connect-error` while its gateway is disconnected. `GET /api/gateways` (admin) lists the connected gateways.
   See docs/HowTo-Gateway.md.
 - docs/Architecture.md: the target SCADA architecture (main server, project store, gateways) and the roadmap.
+- **Live updates per project**: each browser is attached to the room of the running project when its user may
+  access that project (same rule as the project API), and live data (values, device status, alarms, scheduler,
+  recipe progress, script console, project changed) goes only to that room. The new socket.io message
+  `project-access { id, name, granted, reason? }` tells the browser the running project and its access; the views
+  show a persistent "no access" message, and reload (editor: ask to reload) when another project starts.
+  `project-changed` carries the project. `GET /api/live/connections` (admin) returns the browsers per project.
+  See docs/Settings.md "Live updates and project access".
+
+### Changed
+- Security on: browsers whose user may not access the running project, guests included, no longer receive its live
+  data; their tag writes are refused (`set-unauthorized`) and their DAQ queries get an `unauthorized` error.
+- Scheduler set/toggle/script values follow the tag subscriptions (`broadcastAll: false`) like device values,
+  instead of going to every browser.
 
 ### Fixed
 - PostgreSQL: several FUXA starting at the same time on a new (empty) schema failed with
