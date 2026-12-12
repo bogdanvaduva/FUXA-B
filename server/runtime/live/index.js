@@ -5,6 +5,8 @@
  * See docs/specs/001-project-live-updates.
  *
  * Server -> client 'project-access' { id, name, granted, reason? } after every attach.
+ * A socket may name a project in its handshake query (`project`): it is then attached to that project
+ * if a runtime runs it (docs/specs/002-project-runtimes), else it gets the reason 'not-running'.
  */
 
 'use strict';
@@ -27,10 +29,14 @@ function LiveChannel() {
     var isAdmin = () => false;
     var projectSource = () => Promise.reject(new Error('no project source'));
     var projectPermission = () => Promise.resolve(null);
+    var requestedProject = () => null;      // (socket) => project name the socket asked for, or null
+    var resolveProject = async () => null;  // async (name) => { id, name } of a running project, or null
+    var projectName = () => null;           // (id) => name of a running project, for countByProject
     var running = null;                     // { id, name } cache of projectSource
 
     /**
-     * @param {*} options { io, logger, isSecure, socketPermission, isAdmin, projectSource, projectPermission }
+     * @param {*} options { io, logger, isSecure, socketPermission, isAdmin, projectSource, projectPermission,
+     *                      requestedProject, resolveProject, projectName }
      */
     this.init = function (options) {
         io = options.io;
@@ -40,6 +46,9 @@ function LiveChannel() {
         isAdmin = options.isAdmin || isAdmin;
         projectSource = options.projectSource || projectSource;
         projectPermission = options.projectPermission || projectPermission;
+        requestedProject = options.requestedProject || (() => null);
+        resolveProject = options.resolveProject || (async () => null);
+        projectName = options.projectName || (() => null);
         running = null;
     };
 
@@ -130,7 +139,7 @@ function LiveChannel() {
                 return;
             }
             const id = room === ROOM_NONE ? null : Number(room.substring(ROOM_PREFIX.length));
-            const name = (running && id !== null && Number(running.id) === id) ? running.name : null;
+            const name = (running && id !== null && Number(running.id) === id) ? running.name : (id !== null ? projectName(id) || null : null);
             result.projects.push({ id: id, name: name, connections: members.size });
         });
         return result;
@@ -158,12 +167,23 @@ function LiveChannel() {
         try {
             await _leave(socket);
             let project = null;
+            const requested = _requested(socket);
             try {
-                project = await _loadRunning();
+                await _loadRunning();
             } catch (err) {
                 _log('error', `live: running project not available: ${err && err.message || err}`);
             }
-            if (!project) {
+            if (requested && !(running && running.name === requested)) {
+                project = await resolveProject(requested);
+                if (!project) {
+                    access = { id: null, name: requested, granted: false, reason: 'not-running' };
+                }
+            } else {
+                project = running;
+            }
+            if (access) {
+                // the requested project doesn't run
+            } else if (!project) {
                 if (!isSecure()) {
                     await _join(socket, ROOM_NONE, null);
                     access = { id: null, name: '', granted: true };
@@ -214,6 +234,15 @@ function LiveChannel() {
         await socket.join(room);
         socket.projectRoom = room;
         socket.projectId = id;
+    }
+
+    function _requested(socket) {
+        try {
+            const name = requestedProject(socket);
+            return (typeof name === 'string' && name.trim()) ? name.trim() : null;
+        } catch (err) {
+            return null;
+        }
     }
 
     function _runningRoom() {

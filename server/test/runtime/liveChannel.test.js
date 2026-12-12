@@ -106,10 +106,10 @@ describe('live channel (runtime/live)', () => {
     });
 
     // connect a client; resolves with { client, socket } once the server socket exists
-    async function connect(name, permission, admin = false) {
+    async function connect(name, permission, admin = false, extra = {}) {
         const client = connectClient(url, {
             transports: ['websocket'], forceNew: true, reconnection: false,
-            query: { name, permission: String(permission), admin: String(admin) }
+            query: Object.assign({ name, permission: String(permission), admin: String(admin) }, extra)
         });
         clients.push(client);
         await nextEvent(client, 'connect');
@@ -300,5 +300,73 @@ describe('live channel (runtime/live)', () => {
         live.emitToRunning('x', 1);
         assert.equal(await got, false);
         assert.deepEqual(live.countByProject().projects, []);
+    });
+
+    describe('requested project (002 TASK-004)', () => {
+        let others;     // project runtimes: name -> { id, name }
+
+        beforeEach(() => {
+            others = { b: { id: 4, name: 'b' } };
+            env.permissions.b = { groups: 8 };
+            live.init({
+                io,
+                logger: { info() {}, warn() {}, error() {} },
+                isSecure: () => env.secure,
+                socketPermission: socket => socket.permission,
+                isAdmin: socket => socket.admin,
+                projectSource: async () => Object.assign({}, env.project),
+                projectPermission: async name => env.permissions[name] === undefined ? null : env.permissions[name],
+                requestedProject: socket => socket.handshake.query.project,
+                resolveProject: async name => others[name] ? Object.assign({}, others[name]) : null,
+                projectName: id => Object.values(others).find(p => p.id === id)?.name
+            });
+        });
+
+        it('attaches a socket to the running project it names, with that project permission', async () => {
+            const entry = await connect('b8', 8, false, { project: 'b' });
+            const { received } = await attach(entry);
+            assert.deepEqual(received, { id: 4, name: 'b', granted: true });
+            assert.deepEqual(rooms(entry.socket), ['project:4']);
+            assert.equal(entry.socket.projectId, 4);
+            const got = receives(entry.client, 'v');
+            live.emitToProject(4, 'v', 1);
+            assert.equal(await got, true);
+            const notOpen = receives(entry.client, 'w');
+            live.emitToRunning('w', 1);
+            assert.equal(await notOpen, false);
+            assert.deepEqual(live.countByProject().projects, [{ id: 4, name: 'b', connections: 1 }]);
+        });
+
+        it('denies a socket outside the permission of the project it names', async () => {
+            const entry = await connect('b4', 4, false, { project: 'b' });
+            const { received } = await attach(entry);
+            assert.deepEqual(received, { id: 4, name: 'b', granted: false, reason: 'forbidden' });
+            assert.deepEqual(rooms(entry.socket), []);
+        });
+
+        it('tells a socket that the project it names does not run', async () => {
+            const entry = await connect('c', 4, true, { project: 'c' });
+            const { received } = await attach(entry);
+            assert.deepEqual(received, { id: null, name: 'c', granted: false, reason: 'not-running' });
+            assert.deepEqual(rooms(entry.socket), []);
+            assert.equal(await live.whenAttached(entry.socket), false);
+        });
+
+        it('a socket that names the open project, or none, is attached to the open project', async () => {
+            const named = await connect('a', 4, false, { project: 'a' });
+            const none = await connect('n', 4);
+            assert.deepEqual((await attach(named)).received, { id: 3, name: 'a', granted: true });
+            assert.deepEqual((await attach(none)).received, { id: 3, name: 'a', granted: true });
+        });
+
+        it('reattach after the project runtime stopped tells not-running', async () => {
+            const entry = await connect('b8', 8, false, { project: 'b' });
+            await attach(entry);
+            delete others.b;
+            const received = nextEvent(entry.client, 'project-access');
+            await live.reattachAll();
+            assert.deepEqual(await received, { id: null, name: 'b', granted: false, reason: 'not-running' });
+            assert.deepEqual(rooms(entry.socket), []);
+        });
     });
 });
