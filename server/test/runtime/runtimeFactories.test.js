@@ -7,9 +7,6 @@
 const assert = require('assert');
 const EventEmitter = require('events');
 const Module = require('module');
-const os = require('os');
-const fs = require('fs');
-const path = require('path');
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 
@@ -76,33 +73,49 @@ describe('Project runtime factories (002 TASK-001)', function () {
     });
 
     describe('daqstorage.create()', function () {
-        let tmp;
+        let originalLoad;
+        const daqPath = require.resolve('../../runtime/storage/daqstorage');
 
+        // SQLite stubs: nothing is opened, so no file outlives the test
         beforeEach(function () {
-            tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fuxa-daqfactory-'));
+            delete require.cache[daqPath];
+            originalLoad = Module._load;
+            const sqlite = {
+                create: (settings, log, id) => ({ id, setCall: () => () => {}, close() {}, query() {}, getDaqMap: () => ({}) }),
+                checkRetention() {}
+            };
+            const current = { create: () => ({ getValuesByDeviceId() {} }) };
+            Module._load = function (request, parent) {
+                if (parent && parent.filename === daqPath) {
+                    if (request === './sqlite') {
+                        return sqlite;
+                    }
+                    if (request === './sqlite/currentstorage') {
+                        return current;
+                    }
+                }
+                return originalLoad.apply(this, arguments);
+            };
         });
 
         afterEach(function () {
-            fs.rmSync(tmp, { recursive: true, force: true });
+            Module._load = originalLoad;
+            delete require.cache[daqPath];
         });
 
         it('keeps the DAQ nodes of each instance apart', function () {
             const daqstorage = require('../../runtime/storage/daqstorage');
             const a = daqstorage.create();
             const b = daqstorage.create();
-            const settingsOf = (project) => ({ dbDir: tmp, daqstore: { type: 'SQlite' }, storage: { project: project } });
+            const settingsOf = (project) => ({ dbDir: '/nonexistent', daqstore: { type: 'SQlite' }, storage: { project: project } });
             const runtimeOf = () => ({ project: { getDevices: () => ({}) } });
             a.init(settingsOf('default'), logger, runtimeOf());
             b.init(settingsOf('line2'), logger, runtimeOf());
             a.reset();
             b.reset();
             a.addDaqNode('dev-a', () => ({}));
-            const nodesA = a.getSqlNodes().filter(node => node.id === 'dev-a');
-            const nodesB = b.getSqlNodes().filter(node => node.id === 'dev-a');
-            assert.strictEqual(nodesA.length, 1);
-            assert.strictEqual(nodesB.length, 0);
-            a.reset();
-            b.reset();
+            assert.strictEqual(a.getSqlNodes().filter(node => node.id === 'dev-a').length, 1);
+            assert.strictEqual(b.getSqlNodes().filter(node => node.id === 'dev-a').length, 0);
         });
     });
 

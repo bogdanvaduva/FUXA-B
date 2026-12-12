@@ -118,24 +118,22 @@ describe('ProjectRuntime (002 TASK-002)', function () {
         assert.strictEqual(record.starts.length, 1);
     });
 
-    it('works with the real devices and DAQ factories', async function () {
+    it('works with the real devices factory', async function () {
         const devicesModule = require('../../runtime/devices');
-        const daqModule = require('../../runtime/storage/daqstorage');
-        const record = { values: [] };
-        const dbDir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'fuxa-prt-'));
+        const record = { contexts: [], starts: [], stops: 0, managers: [], daqSettings: [], daqResets: 0 };
         const prt = projectRuntime.create({
             project: { id: 7, name: 'c' },
-            runtime: { logger: quietLogger, settings: { daqEnabled: false, dbDir: dbDir, storage: {} }, plugins: { manager: {} } },
+            runtime: { logger: quietLogger, settings: { daqEnabled: false, storage: {} }, plugins: { manager: {} } },
             readProject: async () => ({ devices: {} }),
             devicesFactory: devicesModule.create,
-            daqFactory: daqModule.create,
-            sendValues: (pid, event) => record.values.push(pid)
+            daqFactory: fakeDaqFactory(record),       // the real one opens SQLite files (runtimeFactories.test.js)
+            sendValues: () => {}
         });
         await prt.start();
         assert.strictEqual(prt.info().state, 'running');
         assert.notStrictEqual(prt.devices, devicesModule);
         assert.deepStrictEqual(prt.devices.getDevicesValues(), {});
         await prt.stop();
-        require('fs').rmSync(dbDir, { recursive: true, force: true });
+        assert.strictEqual(prt.info().state, 'stopped');
     });
 });
