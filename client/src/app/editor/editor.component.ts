@@ -7,6 +7,7 @@ import { Subject, Subscription, switchMap, takeUntil } from 'rxjs';
 
 import { TranslateService } from '@ngx-translate/core';
 
+import { HmiService } from '../_services/hmi.service';
 import { ProjectService, SaveMode } from '../_services/project.service';
 import { Hmi, View, GaugeSettings, SelElement, LayoutSettings, ViewType, ISvgElement, GaugeProperty, DocProfile } from '../_models/hmi';
 import { WindowRef } from '../_helpers/windowref';
@@ -142,7 +143,8 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
         private resolver: ComponentFactoryResolver,
         private resourcesService: ResourcesService,
         private libWidgetsService: LibWidgetsService,
-        private settingsService: SettingsService) {
+        private settingsService: SettingsService,
+        private hmiService: HmiService) {
     }
 
     //#region Implemented onInit / onAfterInit event
@@ -208,6 +210,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
     ngOnDestroy() {
         try {
+            this.hmiService.reportEditing(null);
             if (this.subscriptionSave) {
                 this.subscriptionSave.unsubscribe();
             }
@@ -1224,6 +1227,8 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
             this.editorMode = EditorModeType.SVG;
         }
         localStorage.setItem('@frango.webeditor.currentview', this.currentView.name);
+        // the other editors of the project see which view this one edits
+        this.hmiService.reportEditing(this.currentView.id);
         this.loadView(this.currentView);
     }
 

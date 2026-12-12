@@ -34,6 +34,11 @@
     <span class="view-item-text">
         {{node.view.name}}
     </span>
+    <mat-icon *ngIf="editorsOf(node.view) as users"
+              class="view-item-presence"
+              matTooltip="{{'editor.view-editing-by' | translate}} {{users}}">
+        group
+    </mat-icon>
     <mat-icon aria-label="More"
               [matMenuTriggerFor]="menuview"
               (click)="$event.stopPropagation()">

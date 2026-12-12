@@ -614,6 +614,7 @@
     "table.report-filter-name": "Name",
     "table.report-filter-count": "Max.",
     "editor.view-svg": "Canvas/SVG",
+    "editor.view-editing-by": "Also editing this view:",
     "editor.view-cards": "Multi views container",
     "editor.view-maps": "Maps",
     "editor.views": "Views",

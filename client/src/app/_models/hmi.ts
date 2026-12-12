@@ -764,6 +764,14 @@ export interface ProjectAccess {
     reason?: 'forbidden' | 'unavailable' | 'not-running';
 }
 
+/** Another editor of the project and the view it edits (docs/specs/003-editing-together) */
+export interface EditorPresence {
+    /** socket id */
+    id: string;
+    user: string;
+    viewId: string;
+}
+
 export class DaqResult {
     gid: string;
     result: any;

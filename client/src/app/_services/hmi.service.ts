@@ -3,7 +3,7 @@ import { io } from 'socket.io-client';
 
 import { environment } from '../../environments/environment';
 import { Tag, DeviceType } from '../_models/device';
-import { Hmi, Variable, GaugeSettings, DaqQuery, DaqResult, GaugeEventSetValueType, ProjectAccess } from '../_models/hmi';
+import { Hmi, Variable, GaugeSettings, DaqQuery, DaqResult, GaugeEventSetValueType, ProjectAccess, EditorPresence } from '../_models/hmi';
 import { AlarmQuery, AlarmsFilter } from '../_models/alarm';
 import { ProjectService } from '../_services/project.service';
 import { EndPointApi } from '../_helpers/endpointapi';
@@ -49,6 +49,9 @@ export class HmiService {
     onServerConnection$ = new BehaviorSubject<boolean>(false);
     /** last 'project-access' of the server: the running project and whether its live data is received */
     onProjectAccess = new BehaviorSubject<ProjectAccess | null>(null);
+    /** the other editors of the project (docs/specs/003-editing-together) */
+    public editorPresence$ = new BehaviorSubject<EditorPresence[]>([]);
+    private editingView: string | null = null;
     /** the running project this client knows of, kept across reconnections */
     currentProject: { id: number | null, name: string } | null = null;
     private projectAccessToast: any = null;
@@ -226,6 +229,10 @@ export class HmiService {
         this.socket.on('connect', () => {
             this.onServerConnection$.next(true);
             this.tagsSubscribe();
+            if (this.editingView) {
+                // presence is per connection: tell it again after a reconnection
+                this.socket.emit(IoEventTypes.EDITOR_PRESENCE, { viewId: this.editingView });
+            }
         });
         this.socket.on('disconnect', (reason) => {
             this.onServerConnection$.next(false);
@@ -364,6 +371,11 @@ export class HmiService {
         // the running project and the access to its live data (after connect and after a project switch)
         this.socket.on(IoEventTypes.PROJECT_ACCESS, (message: ProjectAccess) => {
             this.onProjectAccessMessage(message);
+        });
+        // the other editors of the project and their views
+        this.socket.on(IoEventTypes.EDITOR_PRESENCE, (message) => {
+            const editors: EditorPresence[] = Array.isArray(message?.editors) ? message.editors : [];
+            this.editorPresence$.next(editors.filter(editor => editor.id !== this.socket?.id));
         });
         // recipes
         this.socket.on(IoEventTypes.RECIPE_DOWNLOAD_PROGRESS, (message) => {
@@ -809,6 +821,16 @@ export class HmiService {
         }
     }
 
+    /**
+     * The editor edits viewId (null: none); the other editors of the project see it
+     */
+    public reportEditing(viewId: string | null) {
+        this.editingView = viewId || null;
+        if (this.socket) {
+            this.socket.emit(IoEventTypes.EDITOR_PRESENCE, { viewId: this.editingView });
+        }
+    }
+
     private clearProjectAccessToast() {
         if (this.projectAccessToast) {
             this.toastr.clear(this.projectAccessToast.toastId);
@@ -920,7 +942,8 @@ export enum IoEventTypes {
     RECIPE_CANCEL = 'recipe:cancel-execution',
     RECIPE_CANCELED = 'recipe:cancel-confirmed',
     PROJECT_CHANGED = 'project-changed',
-    PROJECT_ACCESS = 'project-access'
+    PROJECT_ACCESS = 'project-access',
+    EDITOR_PRESENCE = 'editor-presence'
 }
 
 export const ScriptCommandEnum = {

@@ -1,4 +1,6 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, OnDestroy, Output } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { HmiService } from '../../_services/hmi.service';
 import { View, ViewType } from '../../_models/hmi';
 import { isFolder, flattenTree, hasAncestor, descendantIds, parentOf } from '../../_helpers/view-folders';
 import { TranslateService } from '@ngx-translate/core';
@@ -14,7 +16,7 @@ import { EditNameComponent, EditNameData } from '../../gui-helpers/edit-name/edi
     templateUrl: './editor-views-list.component.html',
     styleUrls: ['./editor-views-list.component.scss']
 })
-export class EditorViewsListComponent {
+export class EditorViewsListComponent implements OnDestroy {
 
     @Input() views: View[] = [];
     @Input('select') set select(view: View) {
@@ -65,10 +67,36 @@ export class EditorViewsListComponent {
         return node?.view?.id;
     }
 
+    /** view id -> the other users editing it (docs/specs/003-editing-together) */
+    editorsByView: Map<string, string> = new Map();
+    private subscriptionPresence: Subscription;
+
     constructor(private projectService: ProjectService,
         private translateService: TranslateService,
         public dialog: MatDialog,
-    ) { }
+        private hmiService: HmiService,
+    ) {
+        this.subscriptionPresence = this.hmiService.editorPresence$.subscribe(editors => {
+            const byView = new Map<string, string[]>();
+            (editors || []).forEach(editor => {
+                const users = byView.get(editor.viewId) || [];
+                if (!users.includes(editor.user)) {
+                    users.push(editor.user);
+                }
+                byView.set(editor.viewId, users);
+            });
+            this.editorsByView = new Map(Array.from(byView.entries()).map(([viewId, users]) => [viewId, users.join(', ')]));
+        });
+    }
+
+    ngOnDestroy() {
+        this.subscriptionPresence?.unsubscribe();
+    }
+
+    /** the other users editing the view, or null */
+    editorsOf(view: View): string | null {
+        return (view && this.editorsByView.get(view.id)) || null;
+    }
 
     onSelectView(view: View, force = true) {
         if (isFolder(view)) {
