@@ -47,6 +47,8 @@ gateway: {
 
 With Docker, use the same image and set the environment variables.
 
+With [high availability](HowTo-High-Availability.md), give every server URL, as an array or separated by commas (`FUXA_GATEWAY_SERVER=https://a.example.com,https://b.example.com`). The gateway tries them in turn and stays connected to the active one. A standby server refuses it with code `4503`, and the gateway moves on to the next URL at once.
+
 The gateway connects to `<server>/gateway` over WebSocket (`wss://` for an `https://` server). Behind a reverse proxy, forward WebSocket upgrades for that path, as you already do for `/socket.io`.
 
 To list the connected gateways and the status of their devices, call `GET /api/gateways` as an admin.

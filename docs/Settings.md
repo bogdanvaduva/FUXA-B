@@ -48,6 +48,16 @@ them. See [Several projects running at once](HowTo-Project-Runtimes.md).
 runtimeProjects: ['line-2', 'utilities'],
 ```
 
+### High availability
+`ha` runs several servers on one PostgreSQL project store: one is active and processes the project, the others are on
+standby and take over within `leaseSeconds` when it stops. `node` is the unique name of the server (default
+`<hostname>:<pid>`). The environment variables `FUXA_HA_ENABLED=true` and `FUXA_HA_NODE` override the setting. It needs
+`storage.type: 'postgres'`. See [High availability](HowTo-High-Availability.md).
+
+```js
+ha: { enabled: true, node: 'scada-a', leaseSeconds: 15 },
+```
+
 ### Project storage
 The project (views, devices, scripts, alarms, ...) is saved by default in the SQLite file `_appdata/project.fuxap.db`.
 To save it in a PostgreSQL database:

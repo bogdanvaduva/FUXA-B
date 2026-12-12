@@ -29,6 +29,14 @@
   and the editor offers to reload. `POST /api/projectData` accepts `rev` and answers `{ key, rev }`;
   `GET /api/project/revisions` lists the revisions. The editor's views list shows who else is editing each view
   (socket.io `editor-presence`). See docs/HowTo-Editing-Together.md.
+- **High availability**: the new setting `ha` (`FUXA_HA_ENABLED`, `FUXA_HA_NODE`) runs several servers on one
+  PostgreSQL project store. One server is active: it holds a lease in the table `fuxa_ha_lease` and processes the project
+  (devices, DAQ, alarms, scripts, scheduler, `runtimeProjects`). The others stay on standby and take over within
+  `leaseSeconds` (15 s) when it stops or loses the database. Gateways take several server URLs (array, or separated by
+  commas) and connect to the active one; a standby server refuses them with close code `4503`.
+  `GET /api/ha/health` (no authentication, 200 active / 503 standby) is for load balancers, and `GET /api/ha/status`
+  (admin) gives the lease. On `SIGINT`/`SIGTERM` the server stops processing and releases the lease.
+  See docs/HowTo-High-Availability.md.
 
 ### Changed
 - Security on: browsers whose user may not access the running project, guests included, no longer receive its live
