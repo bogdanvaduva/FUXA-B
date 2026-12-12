@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved 2026-12-12 |
+| Status | Done 2026-12-12, see [verify-report.md](verify-report.md) |
 | Design | [design.md](design.md), [data-model.md](data-model.md) |
 
 One task at a time, one commit each (`feat(runtimes): … (TASK-NNN)`), the server suite green after each (baseline 1429 passing, 0 failing).
