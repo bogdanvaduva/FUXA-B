@@ -510,7 +510,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
     });
 
     setInterval(() => {
-        io.emit(Events.IoEventTypes.ALIVE, { message: 'FUXA server is alive!' });
+        live.emitToAll(Events.IoEventTypes.ALIVE, { message: 'FUXA server is alive!' });
     }, (settings.heartbeatIntervalSec || 10) * 1000);
 }
 
@@ -730,7 +730,7 @@ async function _applyExternalChange() {
             }
             await schedulerInitPromise.then(() => schedulerService.reconcileProjectSchedulers());
         }
-        io && io.emit(Events.IoEventTypes.PROJECT_CHANGED, { tables: tables });
+        live.emitToRunning(Events.IoEventTypes.PROJECT_CHANGED, { tables: tables, project: live.runningProject() });
     } catch (err) {
         logger.error(`runtime: reload of the project changed by another FUXA instance failed! ${err && err.message ? err.message : err}`);
     } finally {
@@ -743,14 +743,14 @@ function updateDevice(event) {
 }
 
 /**
- * Transmit the device values to all frontend
+ * Transmit the device values to the clients of the running project
  * @param {*} event
  */
 function updateDeviceValues(event) {
     try {
         //!TOFIX
         if (settings.broadcastAll === false) {
-            Array.from(io.sockets.sockets.values()).forEach((socket) => {
+            live.forEachSocketInRunning((socket) => {
                 // One malformed subscription must not stop the broadcast for
                 // all the other connected clients.
                 try {
@@ -769,7 +769,7 @@ function updateDeviceValues(event) {
                 }
             });
         } else {
-            io.emit(Events.IoEventTypes.DEVICE_VALUES, {
+            live.emitToRunning(Events.IoEventTypes.DEVICE_VALUES, {
                 id: event.id,
                 values: tagsToSend(event.values)
             });
@@ -801,12 +801,12 @@ function subscriptionTagChange(tagid) {
 }
 
 /**
- * Transmit the device status to all frontend
+ * Transmit the device status to the clients of the running project
  * @param {*} event
  */
 function updateDeviceStatus(event) {
     try {
-        io.emit(Events.IoEventTypes.DEVICE_STATUS, event);
+        live.emitToRunning(Events.IoEventTypes.DEVICE_STATUS, event);
     } catch (err) {
     }
 }
@@ -852,7 +852,7 @@ function updateAlarmsStatus(socket) {
                 }
             });
         } else {
-            Array.from(io.sockets.sockets.values()).forEach((clientSocket) => {
+            live.forEachSocketInRunning((clientSocket) => {
                 alarmsMgr.getAlarmsStatus(getSocketPermission(clientSocket)).then(function (result) {
                     clientSocket.emit(Events.IoEventTypes.ALARMS_STATUS, result);
                 }).catch(function (err) {
@@ -873,7 +873,7 @@ function updateAlarmsStatus(socket) {
  */
 function scriptConsoleOutput(output) {
     try {
-        io.emit(Events.IoEventTypes.SCRIPT_CONSOLE, output);
+        live.emitToRunning(Events.IoEventTypes.SCRIPT_CONSOLE, output);
     } catch (err) {
     }
 }
@@ -885,7 +885,7 @@ function scriptConsoleOutput(output) {
  */
  function scriptSendCommand(command) {
     try {
-        io.emit(Events.IoEventTypes.SCRIPT_COMMAND, command);
+        live.emitToRunning(Events.IoEventTypes.SCRIPT_COMMAND, command);
     } catch (err) {
     }
 }
