@@ -1,7 +1,7 @@
 
 module.exports = {
     // Version to manage update
-    version: 1.5,
+    version: 1.6,
 
     // Standard language (editor)
     language: 'en',
@@ -106,6 +106,11 @@ module.exports = {
     // (views opened with ?project=<name>). Names of projects, e.g. ['line-2', 'utilities']
     // See docs/HowTo-Project-Runtimes.md
     runtimeProjects: [],
+
+    // High availability: several servers on one PostgreSQL project store, one active (it processes the
+    // project), the others standby. node: unique name of this server (default <hostname>:<pid>);
+    // leaseSeconds: takeover time. Env: FUXA_HA_ENABLED, FUXA_HA_NODE. See docs/HowTo-High-Availability.md
+    ha: { enabled: false, node: '', leaseSeconds: 15 },
 
     // Load HMI views on demand in the frontend.
     // if false the whole project, including every view, is sent at startup
