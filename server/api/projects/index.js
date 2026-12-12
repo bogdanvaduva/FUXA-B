@@ -9,6 +9,11 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { normalizeRelativePath, resolveWithin } = require('../path-helper');
+const revisionsModule = require('../../runtime/project/revisions');
+const prjstorage = require('../../runtime/project/prjstorage');
+
+// revisions of the project items: a save based on an outdated copy is refused (docs/specs/003-editing-together)
+const revisions = revisionsModule.create(prjstorage);
 
 var runtime;
 var secureFnc;
@@ -220,19 +225,44 @@ module.exports = {
                 runtime.logger.error("api post projectData: Unauthorized");
             } else {
                 let pid;
-                resolveProjectId(req).then(_pid => { pid = _pid; return setProjectDataFor(pid, req.body.cmd, req.body.data); }).then(setres => {
+                const cmd = req.body && req.body.cmd;
+                const data = req.body && req.body.data;
+                const rev = req.body && req.body.rev;
+                const section = revisionsModule.sectionOf(cmd, data);
+                const key = section ? revisionsModule.keyOf(section) : null;
+                resolveProjectId(req).then(_pid => {
+                    pid = _pid;
+                    const save = async () => {
+                        if (typeof rev === 'string' && section) {
+                            const current = await revisions.revisionOf(section.table, section.name, pid);
+                            // a delete of an item already deleted is not a conflict
+                            if (current !== rev && !(section.remove && current === '')) {
+                                throw { status: 409, error: 'conflict', message: `${key} was changed by someone else`, key: key, rev: current };
+                            }
+                        }
+                        await setProjectDataFor(pid, cmd, data);
+                        return section ? revisions.revisionOf(section.table, section.name, pid) : '';
+                    };
+                    // the check and the write of one item, one save after the other
+                    return section ? revisions.withLock(`${pid === undefined ? '' : pid}:${key}`, save) : save();
+                }).then(newRev => {
+                    const answer = section ? { key: key, rev: newRev } : {};
                     if (pid !== undefined) {
                         // another project than the one running: the runtime must not apply it, a project
                         // runtime that runs it reloads its devices when they changed
-                        if (isDeviceCmd(req.body.cmd)) {
+                        if (isDeviceCmd(cmd)) {
                             reloadProjectRuntime(pid);
                         }
-                        return res.end();
+                        return res.json(answer);
                     }
-                    runtime.update(req.body.cmd, req.body.data).then(result => {
-                        res.end();
+                    runtime.update(cmd, data).then(result => {
+                        res.json(answer);
                     });
                 }).catch(function(err) {
+                    if (err && err.status === 409) {
+                        runtime.logger.warn(`api post projectData: ${err.message} (${req.userId || 'unknown'})`);
+                        return res.status(409).json({ error: err.error, message: err.message, key: err.key, rev: err.rev });
+                    }
                     if (err && err.status) {
                         return sendProjectError(res, err, 'post projectData');
                     }
@@ -244,6 +274,24 @@ module.exports = {
                         runtime.logger.error("api post projectData: " + err);
                     }
                 });
+            }
+        });
+
+        /**
+         * GET the revisions of the project items { revisions: { '<table>:<name>': rev } }
+         * (docs/specs/003-editing-together), admin like the save
+         */
+        prjApp.get("/api/project/revisions", secureFnc, function(req, res) {
+            const permission = checkGroupsFnc(req);
+            if (res.statusCode === 403) {
+                runtime.logger.error("api get project revisions: Tocken Expired");
+            } else if (!authJwt.haveAdminPermission(permission)) {
+                res.status(401).json({error:"unauthorized_error", message: "Unauthorized!"});
+                runtime.logger.error("api get project revisions: Unauthorized");
+            } else {
+                resolveProjectId(req).then(pid => revisions.allRevisions(pid)).then(result => {
+                    res.json({ revisions: result });
+                }).catch(err => sendProjectError(res, err, 'get project revisions'));
             }
         });
 
