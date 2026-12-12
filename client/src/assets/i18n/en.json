@@ -2204,6 +2204,7 @@
     "msg.project-access-denied": "You have no access to the running project '{{name}}'. Live values are not shown.",
     "msg.project-access-unavailable": "The running project could not be checked. Live values are not shown.",
     "msg.project-access-not-running": "The project '{{name}}' is not running on this server. Live values are not shown.",
+    "msg.project-save-conflict": "'{{name}}' was changed by another user and your change was not saved. Click to reload the project with the latest version.",
     "msg.project-save-error": "Project save failed!",
     "msg.project-format-error": "Project wrong format!",
     "msg.view-format-error": "View wrong format!",

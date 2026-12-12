@@ -1,10 +1,11 @@
 
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { map, Observable, of, switchMap } from 'rxjs';
+import { catchError, map, Observable, of, switchMap, tap, throwError } from 'rxjs';
 
 import { EndPointApi } from '../../_helpers/endpointapi';
 import { RuntimeProject } from '../../_helpers/runtime-project';
+import { revisionKey } from '../../_helpers/project-revisions';
 import { ProjectData, ProjectDataCmdType, UploadFile } from '../../_models/project';
 import { ResourceStorageService } from './resource-storage.service';
 import { AlarmQuery, AlarmBaseType, AlarmsFilter } from '../../_models/alarm';
@@ -21,6 +22,9 @@ export class ResWebApiService implements ResourceStorageService {
 
     public endPointConfig = EndPointApi.getURL();
     public onRefreshProject!: () => boolean;
+    /** revision of each project item the editor loaded: a save sends it (docs/specs/003-editing-together) */
+    private revisions = new Map<string, string>();
+    private conflictToastShown = false;
 
     constructor(
         private http: HttpClient,
@@ -42,7 +46,28 @@ export class ResWebApiService implements ResourceStorageService {
         if (project) {
             params.projectId = project;
         }
-        return this.http.get<any>(this.endPointConfig + '/api/project', { params });
+        const request = this.http.get<any>(this.endPointConfig + '/api/project', { params });
+        if (!EndPointApi.getAppPath().startsWith('/editor')) {
+            return request;
+        }
+        // the editor saves with the revisions of what it loaded
+        return request.pipe(switchMap(prj => this.loadRevisions().pipe(map(() => prj))));
+    }
+
+    /**
+     * Load the revisions of the project items; an older server without revisions: no check
+     */
+    loadRevisions(): Observable<void> {
+        return this.http.get<{ revisions: { [key: string]: string } }>(this.endPointConfig + '/api/project/revisions').pipe(
+            map(result => {
+                this.revisions = new Map(Object.entries(result?.revisions || {}));
+                this.conflictToastShown = false;
+            }),
+            catchError(() => {
+                this.revisions.clear();
+                return of(undefined);
+            })
+        );
     }
 
     getStorageView(id: string): Observable<View> {
@@ -56,13 +81,53 @@ export class ResWebApiService implements ResourceStorageService {
         // header.append("Access-Control-Allow-Origin", "*");
         // header.append("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept");
         let header = new HttpHeaders({ 'Content-Type': 'application/json' });
-        return this.http.post<ProjectData>(this.endPointConfig + '/api/project', prj, { headers: header });
+        // the whole project is replaced: the revisions of the editor are outdated
+        return this.http.post<ProjectData>(this.endPointConfig + '/api/project', prj, { headers: header }).pipe(
+            tap(() => {
+                if (EndPointApi.getAppPath().startsWith('/editor')) {
+                    this.loadRevisions().subscribe();
+                }
+            })
+        );
     }
 
     setServerProjectData(cmd: ProjectDataCmdType, data: any) {
         let header = new HttpHeaders({ 'Content-Type': 'application/json' });
-        let params = { cmd: cmd, data: data };
-        return this.http.post<any>(this.endPointConfig + '/api/projectData', params, { headers: header });
+        let params: { cmd: ProjectDataCmdType; data: any; rev?: string } = { cmd: cmd, data: data };
+        const key = revisionKey(cmd, data);
+        if (key && this.revisions.has(key)) {
+            params.rev = this.revisions.get(key);
+        }
+        return this.http.post<any>(this.endPointConfig + '/api/projectData', params, { headers: header }).pipe(
+            tap(result => {
+                if (key && typeof result?.rev === 'string') {
+                    if (result.rev) {
+                        this.revisions.set(key, result.rev);
+                    } else {
+                        this.revisions.delete(key);
+                    }
+                }
+            }),
+            catchError(err => {
+                if (err?.status === 409) {
+                    this.onSaveConflict(data?.name || err?.error?.key || key);
+                }
+                return throwError(() => err);
+            })
+        );
+    }
+
+    /**
+     * Saved by someone else since this editor loaded it: not saved, offer to reload
+     */
+    private onSaveConflict(name: string) {
+        if (this.conflictToastShown) {
+            return;
+        }
+        this.conflictToastShown = true;
+        const msg = this.translateService.instant('msg.project-save-conflict', { name: name });
+        const toast = this.toastr.error(msg, '', { disableTimeOut: true, closeButton: true, tapToDismiss: true });
+        toast?.onTap?.subscribe(() => location.reload());
     }
 
     uploadFile(resource: any, destination?: string): Observable<UploadFile> {

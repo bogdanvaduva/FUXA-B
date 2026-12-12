@@ -33,6 +33,7 @@
     "test:script-console": "node --test test/script-test-console.test.cjs",
     "test:project-access": "node --test test/project-access.test.cjs",
     "test:runtime-project": "node --test test/runtime-project.test.cjs",
+    "test:project-revisions": "node --test test/project-revisions.test.cjs",
     "e2e": "ng e2e"
   },
   "dependencies": {
