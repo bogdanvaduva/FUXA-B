@@ -24,6 +24,11 @@
   `not-running` otherwise). Saving a device of such a project, or a change of it by another instance on the same
   PostgreSQL store, restarts only that project's devices. `GET /api/runtimes` (admin) lists them. Alarms, scripts,
   scheduler, recipes and reports stay with the open project. See docs/HowTo-Project-Runtimes.md.
+- **Editing together**: the editor saves each item (view, device, script, alarm, ...) with the revision it loaded;
+  a save based on an outdated revision is refused (`409 conflict`) instead of overwriting another engineer's change,
+  and the editor offers to reload. `POST /api/projectData` accepts `rev` and answers `{ key, rev }`;
+  `GET /api/project/revisions` lists the revisions. The editor's views list shows who else is editing each view
+  (socket.io `editor-presence`). See docs/HowTo-Editing-Together.md.
 
 ### Changed
 - Security on: browsers whose user may not access the running project, guests included, no longer receive its live

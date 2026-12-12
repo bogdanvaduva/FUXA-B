@@ -49,6 +49,7 @@ nav:
       - Remote FUXA servers: HowTo-Remote-FUXA.md
       - Gateways: HowTo-Gateway.md
       - Several projects running: HowTo-Project-Runtimes.md
+      - Editing together: HowTo-Editing-Together.md
       - Widgets: HowTo-Widgets.md
       - WebSockets: HowTo-WebSockets.md
   - Settings:

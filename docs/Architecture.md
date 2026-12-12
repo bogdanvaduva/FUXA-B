@@ -52,7 +52,7 @@ Use a gateway for centrally managed plants. Use FuxaRemote when each edge site n
 | 1 | **Gateway MVP**: gateway role, gateway hub, proxy driver on the main server, read and write, several projects per gateway, `GET /api/gateways` | Done |
 | 2 | **Socket rooms per project**: socket.io clients join the room of their project, so values, alarms and change notifications go only to the users of that project (`project-access`, `GET /api/live/connections`) | Done |
 | 3 | **Project runtime**: devices and DAQ run per project, so a main server runs several projects at once (`runtimeProjects`, views with `?project=<name>`, `GET /api/runtimes`) and gateway values of every running project are used. Alarms, scripts, scheduler, recipes and reports stay with the open project | Done |
-| 4 | **Editing together**: a revision on each project section, so a save based on an old revision is refused instead of overwriting, and presence (who is editing which view) | Planned |
+| 4 | **Editing together**: a revision on each project item, so a save based on an old revision is refused instead of overwriting (`GET /api/project/revisions`), and presence (who is editing which view, per server). See [Editing together](HowTo-Editing-Together.md) | Done |
 | 5 | **High availability**: several main servers on one PostgreSQL store, gateways configured with several server URLs that fail over, and one owner per device or project so values aren't processed twice | Planned |
 
 ### Limits of phase 1
