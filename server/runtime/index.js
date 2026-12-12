@@ -57,6 +57,18 @@ function isSocketWriteAuthorized(socket) {
     return !!(socket && socket.isAuthenticated);
 }
 
+/**
+ * Wait for the attach of the socket to the running project (live channel, ADR-004):
+ * true if attached, otherwise false and the refusal is logged
+ */
+async function requireProject(socket, event) {
+    if (await live.whenAttached(socket)) {
+        return true;
+    }
+    logger.warn(`${event}: refused, socket not attached to a project (${socket && socket.userId || 'guest'})`);
+    return false;
+}
+
 function isSocketAdminAuthorized(socket) {
     if (!settings || !settings.secureEnabled) {
         return true;
@@ -197,7 +209,10 @@ function init(_io, _api, _settings, _log, eventsMain) {
         });
 
         // client ask device status
-        socket.on(Events.IoEventTypes.DEVICE_STATUS, (message) => {
+        socket.on(Events.IoEventTypes.DEVICE_STATUS, async (message) => {
+            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_STATUS))) {
+                return;
+            }
             if (message === 'get') {
                 var adevs = devices.getDevicesStatus();
                 for (var id in adevs) {
@@ -208,7 +223,10 @@ function init(_io, _api, _settings, _log, eventsMain) {
             }
         });
         // client ask device property
-        socket.on(Events.IoEventTypes.DEVICE_PROPERTY, (message) => {
+        socket.on(Events.IoEventTypes.DEVICE_PROPERTY, async (message) => {
+            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_PROPERTY))) {
+                return;
+            }
             try {
                 if (!isSocketAdminAuthorized(socket)) {
                     logger.warn(`${Events.IoEventTypes.DEVICE_PROPERTY}: unauthorized request from ${socket.userId || 'guest'}`);
@@ -234,7 +252,13 @@ function init(_io, _api, _settings, _log, eventsMain) {
             }
         });
         // client ask device values
-        socket.on(Events.IoEventTypes.DEVICE_VALUES, (message) => {
+        socket.on(Events.IoEventTypes.DEVICE_VALUES, async (message) => {
+            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_VALUES))) {
+                if (message && message.cmd === 'set' && message.var) {
+                    socket.emit(Events.IoEventTypes.DEVICE_VALUES, { cmd: 'set-unauthorized', var: message.var });
+                }
+                return;
+            }
             try {
                 if (message === 'get' || message?.cmd === 'get') {
                     var adevs = devices.getDevicesValues();
@@ -254,7 +278,10 @@ function init(_io, _api, _settings, _log, eventsMain) {
             }
         });
         // client ask device browse
-        socket.on(Events.IoEventTypes.DEVICE_BROWSE, (message) => {
+        socket.on(Events.IoEventTypes.DEVICE_BROWSE, async (message) => {
+            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_BROWSE))) {
+                return;
+            }
             try {
                 if (!isSocketAdminAuthorized(socket)) {
                     logger.warn(`${Events.IoEventTypes.DEVICE_BROWSE}: unauthorized request from ${socket.userId || 'guest'}`);
@@ -278,7 +305,10 @@ function init(_io, _api, _settings, _log, eventsMain) {
                 logger.error(`${Events.IoEventTypes.DEVICE_BROWSE}: ${err}`);
             }
         });
-        socket.on(Events.IoEventTypes.DEVICE_BROWSE_FOR_DEVICES, (message) => {
+        socket.on(Events.IoEventTypes.DEVICE_BROWSE_FOR_DEVICES, async (message) => {
+            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_BROWSE_FOR_DEVICES))) {
+                return;
+            }
             if (!isSocketAdminAuthorized(socket)) {
                 logger.warn(`${Events.IoEventTypes.DEVICE_BROWSE_FOR_DEVICES}: unauthorized request from ${socket.userId || 'guest'}`);
                 return;
@@ -294,7 +324,10 @@ function init(_io, _api, _settings, _log, eventsMain) {
             });
         });
         // client ask device node attribute
-        socket.on(Events.IoEventTypes.DEVICE_NODE_ATTRIBUTE, (message) => {
+        socket.on(Events.IoEventTypes.DEVICE_NODE_ATTRIBUTE, async (message) => {
+            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_NODE_ATTRIBUTE))) {
+                return;
+            }
             try {
                 if (!isSocketAdminAuthorized(socket)) {
                     logger.warn(`${Events.IoEventTypes.DEVICE_NODE_ATTRIBUTE}: unauthorized request from ${socket.userId || 'guest'}`);
@@ -316,7 +349,11 @@ function init(_io, _api, _settings, _log, eventsMain) {
             }
         });
         // client query DAQ values
-        socket.on(Events.IoEventTypes.DAQ_QUERY, (msg) => {
+        socket.on(Events.IoEventTypes.DAQ_QUERY, async (msg) => {
+            if (!(await requireProject(socket, Events.IoEventTypes.DAQ_QUERY))) {
+                socket.emit(Events.IoEventTypes.DAQ_ERROR, { gid: msg && msg.gid, error: 'unauthorized' });
+                return;
+            }
             try {
                 if (msg && Array.isArray(msg.sids) && msg.sids.length) {
                     const TIME_CHUNK_SIZE = 6 * 60 * 60 * 1000;
@@ -373,7 +410,10 @@ function init(_io, _api, _settings, _log, eventsMain) {
             }
         });
         // client ask alarms status
-        socket.on(Events.IoEventTypes.ALARMS_STATUS, (message) => {
+        socket.on(Events.IoEventTypes.ALARMS_STATUS, async (message) => {
+            if (!(await requireProject(socket, Events.IoEventTypes.ALARMS_STATUS))) {
+                return;
+            }
             if (message === 'get') {
                 updateAlarmsStatus(socket);
             }
@@ -405,7 +445,10 @@ function init(_io, _api, _settings, _log, eventsMain) {
             }
         });
         // client ask device webapi request and return result
-        socket.on(Events.IoEventTypes.DEVICE_WEBAPI_REQUEST, (message) => {
+        socket.on(Events.IoEventTypes.DEVICE_WEBAPI_REQUEST, async (message) => {
+            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_WEBAPI_REQUEST))) {
+                return;
+            }
             try {
                 if (!isSocketAdminAuthorized(socket)) {
                     logger.warn(`${Events.IoEventTypes.DEVICE_WEBAPI_REQUEST}: unauthorized request from ${socket.userId || 'guest'}`);
@@ -431,7 +474,10 @@ function init(_io, _api, _settings, _log, eventsMain) {
             }
         });
         // client ask device tags configurtions, used for connections that load tags dinamically (webapi)
-        socket.on(Events.IoEventTypes.DEVICE_TAGS_REQUEST, (message) => {
+        socket.on(Events.IoEventTypes.DEVICE_TAGS_REQUEST, async (message) => {
+            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_TAGS_REQUEST))) {
+                return;
+            }
             try {
                 if (!isSocketAdminAuthorized(socket)) {
                     logger.warn(`${Events.IoEventTypes.DEVICE_TAGS_REQUEST}: unauthorized request from ${socket.userId || 'guest'}`);
@@ -455,7 +501,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
                 logger.error(`${Events.IoEventTypes.DEVICE_TAGS_REQUEST}: ${err}`);
             }
         });
-        socket.on(Events.IoEventTypes.DEVICE_TAGS_SUBSCRIBE, (message) => {
+        socket.on(Events.IoEventTypes.DEVICE_TAGS_SUBSCRIBE, async (message) => {
             try {
                 // Never trust the client payload: a non-array value would make
                 // the broadcast loop below throw on .includes() and abort the
@@ -465,6 +511,10 @@ function init(_io, _api, _settings, _log, eventsMain) {
                     ? tagsId.filter(id => typeof id === 'string')
                     : [];
                 if (message && message.sendLastValue) {
+                    // the subscription is kept, the values only for a socket of the running project
+                    if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_TAGS_SUBSCRIBE))) {
+                        return;
+                    }
                     var adevs = devices.getDevicesValues();
                     for (var id in adevs) {
                         updateDeviceValues({ id: id, values: adevs[id] || {}});
@@ -480,7 +530,10 @@ function init(_io, _api, _settings, _log, eventsMain) {
                 logger.error(`${Events.IoEventTypes.DEVICE_TAGS_UNSUBSCRIBE}: ${err}`);
             }
         });
-        socket.on(Events.IoEventTypes.DEVICE_ENABLE, (message) => {
+        socket.on(Events.IoEventTypes.DEVICE_ENABLE, async (message) => {
+            if (!(await requireProject(socket, Events.IoEventTypes.DEVICE_ENABLE))) {
+                return;
+            }
             try {
                 if (!isSocketWriteAuthorized(socket)) {
                     logger.warn(`${Events.IoEventTypes.DEVICE_ENABLE}: unauthorized enable attempt from ${socket.userId || 'guest'}`);
@@ -492,7 +545,10 @@ function init(_io, _api, _settings, _log, eventsMain) {
             }
         });
         // client cancel recipe execution
-        socket.on('recipe:cancel-execution', (message) => {
+        socket.on('recipe:cancel-execution', async (message) => {
+            if (!(await requireProject(socket, 'recipe:cancel-execution'))) {
+                return;
+            }
             try {
                 if (!isSocketWriteAuthorized(socket)) {
                     logger.warn('recipe:cancel-execution: unauthorized request from ' + (socket.userId || 'guest'));

@@ -151,6 +151,7 @@ describe('DAQ query response scoping', () => {
 
         a.query(query());
         b.query(query({ from: 3000, to: 4000 }));
+        await flushQueries(); // the queries wait for the attachment to the project first
         pending.get(3000)(['range-b']);
         await flushQueries();
         assert.deepEqual(a.received, []);

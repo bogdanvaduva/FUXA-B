@@ -123,3 +123,91 @@ describe('runtime live updates to the project room', () => {
         assert.doesNotMatch(source, /io\.emit|io\.sockets\.sockets/);
     });
 });
+
+// TASK-005: socket requests gated on the attachment to the running project
+describe('runtime socket requests gated on the project', () => {
+    let fixture;
+
+    beforeEach(async () => {
+        fixture = await createLiveRuntime({
+            current: 'a',
+            settings: { secureOnlyEditor: false },
+            projects: { a: { id: 3, permission: { groups: 4 } } }
+        });
+        await fixture.runtime.start();
+    });
+
+    afterEach(async () => {
+        await fixture.close();
+    });
+
+    const runtimeCalls = () => fixture.env.calls.filter(([name]) => !['project.load', 'devices.start', 'scheduler.load'].includes(name));
+
+    it('answers set-unauthorized to a denied write and does not write', async () => {
+        const denied = await fixture.attached(token('visitor', 2));
+        const variable = { source: 'd1', id: 't1', value: 1 };
+        denied.emit('device-values', { cmd: 'set', var: variable });
+        const reply = await fixture.waitFor(denied, 'device-values');
+        assert.deepEqual(reply, { cmd: 'set-unauthorized', var: variable });
+        assert.deepEqual(fixture.called('devices.setDeviceValue'), []);
+        assert.ok(fixture.env.warnings.some(message => /device-values: refused, socket not attached/.test(message)));
+    });
+
+    it('answers daq-error unauthorized to a denied query and does not query the store', async () => {
+        const denied = await fixture.attached(token('visitor', 2));
+        denied.emit('daq-query', { gid: 'g1', sids: ['t1'], from: 1000, to: 2000 });
+        const reply = await fixture.waitFor(denied, 'daq-error');
+        assert.deepEqual(reply, { gid: 'g1', error: 'unauthorized' });
+        assert.deepEqual(fixture.called('daqstorage.getNodeValues'), []);
+    });
+
+    it('makes no runtime call for the other requests of a denied socket', async () => {
+        const denied = await fixture.attached(token('visitor', 2));
+        const before = runtimeCalls().length;
+        denied.emit('device-status', 'get');
+        denied.emit('device-values', 'get');
+        denied.emit('alarms-status', 'get');
+        denied.emit('device-enable', { deviceName: 'd1', enable: false });
+        denied.emit('recipe:cancel-execution', { recipeId: 'r1' });
+        denied.emit('device-browse', { device: 'd1' });
+        denied.emit('device-find-devices', { device: 'd1' });
+        denied.emit('device-node-attribute', { device: 'd1' });
+        denied.emit('device-property', { endpoint: 'x', type: 'y' });
+        denied.emit('device-tags-request', { deviceId: 'd1' });
+        denied.emit('device-webapi-request', { property: {} });
+        denied.emit('device-tags-subscribe', { tagsId: ['t1'], sendLastValue: true });
+        await fixture.settle(denied);
+        assert.deepEqual(runtimeCalls().slice(before), []);
+        for (const event of ['device-status', 'alarms-status', 'device-browse', 'device-property', 'device-tags-request', 'device-webapi-request']) {
+            assert.deepEqual(fixture.receivedOf(denied, event), [], event);
+        }
+    });
+
+    it('serves a write and a query sent right after connecting, before project-access arrives', async () => {
+        const client = await fixture.session(token('operator', 4));
+        client.emit('device-values', { cmd: 'set', var: { source: 'd1', id: 't1', value: 5 } });
+        client.emit('daq-query', { gid: 'g1', sids: ['t1'], from: 1000, to: 2000 });
+        await fixture.waitFor(client, 'daq-result');
+        await fixture.settle(client);
+        assert.deepEqual(fixture.called('devices.setDeviceValue'), [['devices.setDeviceValue', 'd1', 't1', 5, null]]);
+        assert.deepEqual(fixture.receivedOf(client, 'device-values').filter(message => message.cmd), []);
+    });
+
+    it('still refuses an admin-only request of a granted non-admin socket', async () => {
+        const client = await fixture.attached(token('operator', 4));
+        client.emit('device-browse', { device: 'd1' });
+        client.emit('device-tags-request', { deviceId: 'd1' });
+        await fixture.settle(client);
+        assert.deepEqual(fixture.called('devices.browseDevice'), []);
+        assert.deepEqual(fixture.called('devices.getDeviceTagsResult'), []);
+        assert.ok(fixture.env.warnings.some(message => /device-browse: unauthorized request/.test(message)));
+    });
+
+    it('does not gate host-interfaces', async () => {
+        const denied = await fixture.attached(token('visitor', 2));
+        denied.emit('host-interfaces', 'get');
+        await fixture.settle(denied);
+        assert.ok(fixture.env.warnings.some(message => /host-interfaces: unauthorized request/.test(message)));
+        assert.ok(!fixture.env.warnings.some(message => /host-interfaces: refused/.test(message)));
+    });
+});
