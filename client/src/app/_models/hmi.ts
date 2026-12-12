@@ -751,6 +751,19 @@ export interface DaqValue {
     value: any;
 }
 
+/**
+ * Server -> client 'project-access': the running project and whether this connection receives its live data
+ * (docs/specs/001-project-live-updates/data-model.md §2.1)
+ */
+export interface ProjectAccess {
+    /** project id in the store, null when the running project is unknown */
+    id: number | null;
+    name: string;
+    granted: boolean;
+    /** why access was not granted */
+    reason?: 'forbidden' | 'unavailable';
+}
+
 export class DaqResult {
     gid: string;
     result: any;

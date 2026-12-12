@@ -3,7 +3,7 @@ import { io } from 'socket.io-client';
 
 import { environment } from '../../environments/environment';
 import { Tag, DeviceType } from '../_models/device';
-import { Hmi, Variable, GaugeSettings, DaqQuery, DaqResult, GaugeEventSetValueType } from '../_models/hmi';
+import { Hmi, Variable, GaugeSettings, DaqQuery, DaqResult, GaugeEventSetValueType, ProjectAccess } from '../_models/hmi';
 import { AlarmQuery, AlarmsFilter } from '../_models/alarm';
 import { ProjectService } from '../_services/project.service';
 import { EndPointApi } from '../_helpers/endpointapi';
@@ -46,6 +46,11 @@ export class HmiService {
     @Output() onRecipeCanceled: EventEmitter<any> = new EventEmitter();
 
     onServerConnection$ = new BehaviorSubject<boolean>(false);
+    /** last 'project-access' of the server: the running project and whether its live data is received */
+    onProjectAccess = new BehaviorSubject<ProjectAccess | null>(null);
+    /** the running project this client knows of, kept across reconnections */
+    currentProject: { id: number | null, name: string } | null = null;
+    private projectAccessToast: any = null;
 
     public static separator = '^~^';
     public hmi: Hmi;
@@ -344,7 +349,15 @@ export class HmiService {
         });
         // project changed by another FUXA instance on the same PostgreSQL project storage
         this.socket.on(IoEventTypes.PROJECT_CHANGED, (message) => {
+            if (message?.project && this.currentProject && message.project.id !== this.currentProject.id) {
+                // a change of a project this client does not show
+                return;
+            }
             this.onProjectChanged();
+        });
+        // the running project and the access to its live data (after connect and after a project switch)
+        this.socket.on(IoEventTypes.PROJECT_ACCESS, (message: ProjectAccess) => {
+            this.onProjectAccessMessage(message);
         });
         // recipes
         this.socket.on(IoEventTypes.RECIPE_DOWNLOAD_PROGRESS, (message) => {
@@ -769,6 +782,32 @@ export class HmiService {
      * The server reloaded the project changed on another computer: the views reload it,
      * the editor asks first (an open view may have changes not saved yet)
      */
+    private onProjectAccessMessage(message: ProjectAccess) {
+        if (!message) {
+            return;
+        }
+        if (message.granted && this.currentProject && this.currentProject.id !== message.id) {
+            // another project is running now
+            this.onProjectChanged();
+        }
+        this.currentProject = { id: message.id, name: message.name };
+        this.onProjectAccess.next(message);
+        this.clearProjectAccessToast();
+        if (!message.granted) {
+            const msg = message.reason === 'forbidden'
+                ? this.translateService.instant('msg.project-access-denied', { name: message.name })
+                : this.translateService.instant('msg.project-access-unavailable');
+            this.projectAccessToast = this.toastr.error(msg, '', { disableTimeOut: true, closeButton: true, tapToDismiss: false });
+        }
+    }
+
+    private clearProjectAccessToast() {
+        if (this.projectAccessToast) {
+            this.toastr.clear(this.projectAccessToast.toastId);
+            this.projectAccessToast = null;
+        }
+    }
+
     private onProjectChanged() {
         if (/\/editor\/?$/.test(location.pathname)) {
             const msg = this.translateService.instant('msg.project-changed-external-editor');
@@ -872,7 +911,8 @@ export enum IoEventTypes {
     RECIPE_UPLOAD_ERROR = 'recipe:upload-error',
     RECIPE_CANCEL = 'recipe:cancel-execution',
     RECIPE_CANCELED = 'recipe:cancel-confirmed',
-    PROJECT_CHANGED = 'project-changed'
+    PROJECT_CHANGED = 'project-changed',
+    PROJECT_ACCESS = 'project-access'
 }
 
 export const ScriptCommandEnum = {
