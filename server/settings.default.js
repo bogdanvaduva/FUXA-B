@@ -1,7 +1,7 @@
 
 module.exports = {
     // Version to manage update
-    version: 1.4,
+    version: 1.5,
 
     // Standard language (editor)
     language: 'en',
@@ -101,6 +101,11 @@ module.exports = {
     // if false will be send to frontend only the tags bind to current visualized views
     // if true all configured tags will be send to frontend
     broadcastAll: false,
+
+    // Projects of the store that run in addition to the open one: their devices, DAQ and live values
+    // (views opened with ?project=<name>). Names of projects, e.g. ['line-2', 'utilities']
+    // See docs/HowTo-Project-Runtimes.md
+    runtimeProjects: [],
 
     // Load HMI views on demand in the frontend.
     // if false the whole project, including every view, is sent at startup
