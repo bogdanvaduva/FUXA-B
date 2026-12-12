@@ -106,7 +106,7 @@ describe('Project scope (?projectId=)', function () {
     });
 
     describe('API /api/project, /api/projectData', () => {
-        let server, runtime, updates, restarts;
+        let server, runtime, updates, restarts, reloads;
 
         async function call(method, route, body) {
             return new Promise((resolve, reject) => {
@@ -123,7 +123,9 @@ describe('Project scope (?projectId=)', function () {
         beforeEach(async () => {
             updates = [];
             restarts = 0;
+            reloads = [];
             runtime = {
+                projectRuntimes: { reloadProject: async (pid) => { reloads.push(pid); } },
                 settings: sqliteSettings(), logger: logger, project: project,
                 update: async (cmd, data) => { updates.push(cmd); },
                 restart: async () => { restarts++; },
@@ -148,6 +150,16 @@ describe('Project scope (?projectId=)', function () {
             expect(updates).to.deep.equal([]);
             expect(project.getDevices()).to.not.have.property('d_api_p2');
             expect(await storedNames(prjstorage.TableType.DEVICES, pid2)).to.include('d_api_p2');
+            // 002 TASK-006: a project runtime of that project reloads its devices
+            expect(reloads).to.deep.equal([pid2]);
+        });
+
+        it('reloads a project runtime only for a device change of its project', async () => {
+            const res = await call('POST', '/api/projectData?projectId=p2', { cmd: project.ProjectDataCmdType.SetText, data: { id: 'x', name: 'x' } });
+            expect(res.status).to.equal(200);
+            expect(reloads).to.deep.equal([]);
+            await call('POST', '/api/projectData', setDevice('d_api_open'));
+            expect(reloads).to.deep.equal([]);
         });
 
         it('applies a change of the active project, with or without ?projectId=', async () => {
@@ -160,6 +172,7 @@ describe('Project scope (?projectId=)', function () {
         it('restarts the runtime only when the saved project is the active one', async () => {
             expect((await call('POST', '/api/project?projectId=p2', { hmi: { views: [] } })).status).to.equal(200);
             expect(restarts).to.equal(0);
+            expect(reloads).to.deep.equal([pid2]);
             expect((await call('POST', '/api/project', { hmi: { views: [] } })).status).to.equal(200);
             expect(restarts).to.equal(1);
         });

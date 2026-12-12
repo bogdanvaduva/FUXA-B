@@ -41,6 +41,22 @@ function resolveProjectId(req) {
     });
 }
 
+/**
+ * A project runtime (another project that runs, docs/specs/002-project-runtimes) reloads its devices
+ */
+function reloadProjectRuntime(pid) {
+    if (runtime.projectRuntimes && typeof runtime.projectRuntimes.reloadProject === 'function') {
+        runtime.projectRuntimes.reloadProject(pid).catch(err => {
+            runtime.logger.error(`api project: reload of project runtime ${pid} failed: ${err && err.message ? err.message : err}`);
+        });
+    }
+}
+
+function isDeviceCmd(cmd) {
+    const types = runtime.project.ProjectDataCmdType || {};
+    return cmd === types.SetDevice || cmd === types.DelDevice;
+}
+
 function sendProjectError(res, err, action) {
     if (err && err.status) {
         return res.status(err.status).json({ error: err.error || 'project_failed', message: err.message });
@@ -168,7 +184,9 @@ module.exports = {
                 let pid;
                 resolveProjectId(req).then(_pid => { pid = _pid; return setProjectFor(pid, req.body); }).then(function(data) {
                     if (pid !== undefined) {
-                        // another project than the one running: nothing to restart
+                        // another project than the one running: nothing to restart, but a project runtime
+                        // that runs it reloads its devices (docs/specs/002-project-runtimes)
+                        reloadProjectRuntime(pid);
                         return res.end();
                     }
                     runtime.restart(true).then(function(result) {
@@ -204,7 +222,11 @@ module.exports = {
                 let pid;
                 resolveProjectId(req).then(_pid => { pid = _pid; return setProjectDataFor(pid, req.body.cmd, req.body.data); }).then(setres => {
                     if (pid !== undefined) {
-                        // another project than the one running: the runtime must not apply it
+                        // another project than the one running: the runtime must not apply it, a project
+                        // runtime that runs it reloads its devices when they changed
+                        if (isDeviceCmd(req.body.cmd)) {
+                            reloadProjectRuntime(pid);
+                        }
                         return res.end();
                     }
                     runtime.update(req.body.cmd, req.body.data).then(result => {

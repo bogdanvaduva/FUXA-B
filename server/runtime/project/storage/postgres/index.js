@@ -769,9 +769,11 @@ function isChangeForProject(change, pid) {
 }
 
 /**
- * Call callback({ tables, reconnected }) when another FUXA instance changes the project in the same
- * database and schema (PostgreSQL LISTEN), null to stop
+ * Call callback({ tables, reconnected, otherProjects? }) when another FUXA instance changes the project in the
+ * same database and schema (PostgreSQL LISTEN), null to stop
  * reconnected: the listener connection was lost, changes in the meantime are unknown (tables: all)
+ * otherProjects: ids of the changed projects when none is the project in use
+ * scoped: the change lists its projects (and the project in use is one of them)
  * @param {*} callback
  */
 function listen(callback) {
@@ -820,12 +822,15 @@ function _startListener(reconnected) {
         if (!change || change.origin === INSTANCE_ID || (change.schema || '') !== schemaName) {
             return;
         }
+        const tables = Array.isArray(change.tables) ? change.tables : Object.values(TableType);
         // single store: a change of another project does not concern the project this instance runs
-        // (notifications without 'projects', from older versions or not project-scoped, apply to all)
+        // (notifications without 'projects', from older versions or not project-scoped, apply to all),
+        // but the project runtimes and the gateways of that project (otherProjects, docs/specs/002-project-runtimes)
         if (!isChangeForProject(change, projectId)) {
+            changeCallback({ tables: tables, reconnected: false, otherProjects: change.projects.map(Number) });
             return;
         }
-        changeCallback({ tables: Array.isArray(change.tables) ? change.tables : Object.values(TableType), reconnected: false });
+        changeCallback({ tables: tables, reconnected: false, scoped: Array.isArray(change.projects) });
     });
     client.connect().then(() => client.query(`LISTEN ${NOTIFY_CHANNEL}`)).then(() => {
         if (listener !== client) {

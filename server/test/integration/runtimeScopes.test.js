@@ -89,4 +89,34 @@ describe('runtime requests per project runtime', () => {
         assert.equal(fixture.called('prt4.devices.stop').length, 1);
         assert.deepEqual(fixture.runtime.projectRuntimes.list(), []);
     });
+
+    it('reloads only the project runtime of a change of another project', async () => {
+        await fixture.runtime.start();
+        const open = await fixture.attached(token('operator', 1));
+        fixture.env.externalChange({ tables: ['devices'], reconnected: false, otherProjects: [4] });
+        for (let i = 0; i < 50 && !fixture.called('prt4.devices.stop').length; i++) {
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert.equal(fixture.called('prt4.devices.stop').length, 1);
+        assert.equal(fixture.called('prt4.devices.start').length, 2);
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        await fixture.settle(open);
+        assert.deepEqual(fixture.receivedOf(open, 'project-changed'), []);
+    });
+
+    it('a change of the open project listing its id does not reload the project runtimes', async () => {
+        await fixture.runtime.start();
+        const open = await fixture.attached(token('operator', 1));
+        fixture.env.externalChange({ tables: ['devices'], reconnected: false, scoped: true });
+        await fixture.waitFor(open, 'project-changed', () => true, 4000);
+        assert.deepEqual(fixture.called('prt4.devices.stop'), []);
+    });
+
+    it('a change without project ids reloads the project runtimes too', async () => {
+        await fixture.runtime.start();
+        const open = await fixture.attached(token('operator', 1));
+        fixture.env.externalChange({ tables: ['devices'] });
+        await fixture.waitFor(open, 'project-changed', () => true, 4000);
+        assert.equal(fixture.called('prt4.devices.stop').length, 1);
+    });
 });

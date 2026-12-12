@@ -51,7 +51,7 @@ var usersStorageType = null;    // backend type of the users store in use ('sqli
 
 // project changes of other FUXA instances (shared PostgreSQL project storage)
 const EXTERNAL_CHANGE_DELAY = 1000;
-var externalChange = { timer: null, tables: new Set(), reconnected: false, running: false };
+var externalChange = { timer: null, tables: new Set(), reconnected: false, unscoped: false, running: false };
 
 function isSocketWriteAuthorized(socket) {
     if (!settings || !settings.secureEnabled || settings.secureOnlyEditor) {
@@ -829,9 +829,21 @@ function restart(clear) {
  */
 function onProjectStorageChange(change) {
     gatewayHub && gatewayHub.notifyChanged();
+    if (change && Array.isArray(change.otherProjects)) {
+        // only other projects changed: the open project is untouched, their project runtimes reload
+        if (projectRuntimes) {
+            change.otherProjects.forEach(pid => projectRuntimes.reloadProject(pid).catch(err => {
+                logger.error(`runtime: reload of project runtime ${pid} failed: ${err && err.message ? err.message : err}`);
+            }));
+        }
+        return;
+    }
     (change && change.tables || []).forEach(table => externalChange.tables.add(table));
     if (change && change.reconnected) {
         externalChange.reconnected = true;
+    }
+    if (!change || !change.scoped) {
+        externalChange.unscoped = true;     // may concern the project runtimes too
     }
     clearTimeout(externalChange.timer);
     externalChange.timer = setTimeout(_applyExternalChange, EXTERNAL_CHANGE_DELAY);
@@ -850,8 +862,10 @@ async function _applyExternalChange() {
     }
     const tables = Array.from(externalChange.tables);
     const reconnected = externalChange.reconnected;
+    const unscoped = externalChange.unscoped;
     externalChange.tables.clear();
     externalChange.reconnected = false;
+    externalChange.unscoped = false;
     if (!tables.length) {
         return;
     }
@@ -873,8 +887,8 @@ async function _applyExternalChange() {
             }
             await schedulerInitPromise.then(() => schedulerService.reconcileProjectSchedulers());
         }
-        // the change doesn't say which project: the project runtimes reload their devices
-        if (projectRuntimes) {
+        // a change without project ids (older versions, not project-scoped): the project runtimes reload too
+        if (projectRuntimes && (unscoped || reconnected)) {
             await projectRuntimes.reloadAll();
         }
         live.emitToRunning(Events.IoEventTypes.PROJECT_CHANGED, { tables: tables, project: live.runningProject() });

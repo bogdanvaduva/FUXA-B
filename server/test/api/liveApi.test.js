@@ -10,10 +10,12 @@ const liveApi = require('../../api/live');
 
 const COUNT = { running: { id: 3, name: 'a' }, projects: [{ id: 3, name: 'a', connections: 3 }], unattached: 1, total: 4 };
 
-function get(server, permission) {
+const RUNTIMES = [{ id: 4, name: 'b', state: 'running', devices: 2, error: null }];
+
+function get(server, permission, route = '/api/live/connections') {
     return new Promise((resolve, reject) => {
         http.get({
-            host: '127.0.0.1', port: server.address().port, path: '/api/live/connections',
+            host: '127.0.0.1', port: server.address().port, path: route,
             headers: permission === undefined ? {} : { 'x-permission': JSON.stringify(permission) }
         }, response => {
             let body = '';
@@ -31,7 +33,8 @@ describe('live connections API', () => {
     beforeEach(async () => {
         secure = true;
         const runtime = {
-            live: { countByProject: () => COUNT },
+            live: { countByProject: () => COUNT, runningProject: () => ({ id: 3, name: 'a' }) },
+            projectRuntimes: { list: () => RUNTIMES },
             logger: { error() {} }
         };
         // like api/index.js verifyGroups: the token permission, or an admin group with security off
@@ -64,5 +67,18 @@ describe('live connections API', () => {
         const response = await get(server);
         assert.equal(response.statusCode, 200);
         assert.deepEqual(response.body, COUNT);
+    });
+
+    // 002 TASK-006: GET /api/runtimes
+    it('returns the open project and the project runtimes to an admin', async () => {
+        const response = await get(server, -1, '/api/runtimes');
+        assert.equal(response.statusCode, 200);
+        assert.deepEqual(response.body, { open: { id: 3, name: 'a' }, projects: RUNTIMES });
+    });
+
+    it('refuses the project runtimes to a non-admin with 401', async () => {
+        const response = await get(server, 4, '/api/runtimes');
+        assert.equal(response.statusCode, 401);
+        assert.equal(response.body.error, 'unauthorized_error');
     });
 });
