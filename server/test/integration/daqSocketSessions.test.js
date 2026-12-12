@@ -47,7 +47,13 @@ function registerRuntime(io, getNodeValues) {
     const dependencies = {
         bluebird: require('bluebird'), './events': Events, './utils': utils,
         path, jsonwebtoken: jwt, './localization': { init },
-        './project/prjstorage': { onExternalChange() {} },
+        './project/prjstorage': {
+            onExternalChange() {},
+            getCurrent: () => ({ project: 'p' }),
+            getProjectId: async () => 1,
+            getProjectPermission: async () => null
+        },
+        './live': require('../../runtime/live'),
         './project/external-change': { applyExternalChange: async () => ({ devices: { updated: [], removed: [] }, reset: [] }) },
         './gateway/hub': { create: () => ({ init() {}, notifyChanged() {}, close() {} }) },
         './storage/daqstorage': { init, getNodeValues }

@@ -34,7 +34,13 @@ function createRuntime(getNodeValues) {
         path,
         jsonwebtoken: { verify: token => ({ id: token, groups: 1 }) },
         './localization': { init() {} },
-        './project/prjstorage': { onExternalChange() {} },
+        './project/prjstorage': {
+            onExternalChange() {},
+            getCurrent: () => ({ project: 'p' }),
+            getProjectId: async () => 1,
+            getProjectPermission: async () => null
+        },
+        './live': require('../../runtime/live'),
         './project/external-change': { applyExternalChange: async () => ({ devices: { updated: [], removed: [] }, reset: [] }) },
         './gateway/hub': { create: () => ({ init() {}, notifyChanged() {}, close() {} }) },
         './storage/daqstorage': {
@@ -76,6 +82,8 @@ function createRuntime(getNodeValues) {
                 handshake: { query: { token: id } },
                 received: [],
                 on: (event, handler) => handlers.set(event, handler),
+                join() {},
+                leave() {},
                 emit(event, payload) {
                     // Normalize VM-realm objects as they would be on the wire.
                     this.received.push({ event, payload: JSON.parse(JSON.stringify(payload)) });
@@ -85,6 +93,9 @@ function createRuntime(getNodeValues) {
             sockets.push(socket);
             await onConnection(socket);
             assert.equal(socket.isAuthenticated, true);
+            // the project-access message of the live channel is not part of these assertions
+            assert.equal(await socket.liveReady.then(access => access.granted), true);
+            socket.received.length = 0;
             return socket;
         }
     };

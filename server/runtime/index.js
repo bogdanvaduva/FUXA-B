@@ -27,6 +27,7 @@ const recipeStorage = require('./recipes/recipe-storage');
 const recipeService = require('./recipes/recipe-service');
 var jobs = require('./jobs');
 const gatewayHubModule = require('./gateway/hub');
+const liveModule = require('./live');
 
 var api;
 var settings
@@ -37,6 +38,7 @@ var notificatorMgr;
 var scriptsMgr;
 var jobsMgr;
 var gatewayHub = null;           // gateways (settings.role 'gateway') connected to this server
+var live = liveModule.create();  // project rooms: the only path of live data to the clients
 var schedulerInitPromise = Promise.resolve();
 var tagsSubscription = new Map();
 var socketPool = new Map();
@@ -143,6 +145,17 @@ function init(_io, _api, _settings, _log, eventsMain) {
 
     // project in PostgreSQL shared by several FUXA: reload when another instance changes it
     prjstorage.onExternalChange(onProjectStorageChange);
+
+    // live channel: every socket is attached to the running project room if its user may access it
+    live.init({
+        io: io,
+        logger: logger,
+        isSecure: () => !!(settings && settings.secureEnabled),
+        socketPermission: getSocketPermission,
+        isAdmin: isSocketLiveAdmin,
+        projectSource: runningProjectSource,
+        projectPermission: (name) => prjstorage.getProjectPermission(name)
+    });
 
     events.on('project-device:change', updateDevice);
     events.on('device-value:changed', updateDeviceValues);
@@ -492,6 +505,8 @@ function init(_io, _api, _settings, _log, eventsMain) {
                 logger.error('recipe:cancel-execution: ' + err);
             }
         });
+        // last: not awaited, the gated handlers wait for it (live.whenAttached)
+        live.attach(socket);
     });
 
     setInterval(() => {
@@ -505,6 +520,9 @@ function start() {
     return new Promise(function (resolve, reject) {
         // load project
         project.load().then(result => {
+            // the running project may have changed: move the clients to its room
+            return live.reattachAll();
+        }).then(() => {
             return schedulerInitPromise.then(() => schedulerService.loadSchedulers());
         }).then(() => {
             // start to comunicate with devices
@@ -794,7 +812,24 @@ function updateDeviceStatus(event) {
 }
 
 /**
- * Transmit the alarms status to all frontend
+ * The running project for the live channel: { id, name }
+ */
+async function runningProjectSource() {
+    const current = prjstorage.getCurrent();
+    const name = current ? current.project : '';
+    const id = await prjstorage.getProjectId(name);
+    return { id: id, name: name || 'default' };
+}
+
+function isSocketLiveAdmin(socket) {
+    if (!settings || !settings.secureEnabled) {
+        return true;
+    }
+    return !!(socket && (socket.userId === 'admin' || api?.authJwt?.haveAdminPermission?.(socket.userGroups)));
+}
+
+/**
+ * Permission of the socket user: -1 security off, roles (userRole) or the groups bitmask
  */
 function getSocketPermission(socket) {
     if (!settings || !settings.secureEnabled) {
@@ -961,6 +996,8 @@ var runtime = module.exports = {
     get scriptsMgr() { return scriptsMgr },
     get jobsMgr() { return jobsMgr },
     get gatewayHub() { return gatewayHub },
+    get live() { return live },
+    emitDeviceValues: updateDeviceValues,
     events: events,
     scriptSendCommand: scriptSendCommand,
     checkPermissionEnabled: checkPermissionEnabled,
