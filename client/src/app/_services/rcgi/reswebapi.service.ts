@@ -4,6 +4,7 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { map, Observable, of, switchMap } from 'rxjs';
 
 import { EndPointApi } from '../../_helpers/endpointapi';
+import { RuntimeProject } from '../../_helpers/runtime-project';
 import { ProjectData, ProjectDataCmdType, UploadFile } from '../../_models/project';
 import { ResourceStorageService } from './resource-storage.service';
 import { AlarmQuery, AlarmBaseType, AlarmsFilter } from '../../_models/alarm';
@@ -36,12 +37,18 @@ export class ResWebApiService implements ResourceStorageService {
     }
 
     getStorageProject(loadFull = false): Observable<any> {
-        const options = (loadFull || EndPointApi.getAppPath().startsWith('/editor')) ? {} : { params: { views: 'lazy' } };
-        return this.http.get<any>(this.endPointConfig + '/api/project', options);
+        const params: { [key: string]: string } = (loadFull || EndPointApi.getAppPath().startsWith('/editor')) ? {} : { views: 'lazy' };
+        const project = RuntimeProject.get();
+        if (project) {
+            params.projectId = project;
+        }
+        return this.http.get<any>(this.endPointConfig + '/api/project', { params });
     }
 
     getStorageView(id: string): Observable<View> {
-        return this.http.get<View>(this.endPointConfig + `/api/project/view/${encodeURIComponent(id)}`, {});
+        const project = RuntimeProject.get();
+        const options = project ? { params: { projectId: project } } : {};
+        return this.http.get<View>(this.endPointConfig + `/api/project/view/${encodeURIComponent(id)}`, options);
     }
 
     setServerProject(prj: ProjectData) {

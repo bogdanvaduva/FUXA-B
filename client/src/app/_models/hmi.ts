@@ -761,7 +761,7 @@ export interface ProjectAccess {
     name: string;
     granted: boolean;
     /** why access was not granted */
-    reason?: 'forbidden' | 'unavailable';
+    reason?: 'forbidden' | 'unavailable' | 'not-running';
 }
 
 export class DaqResult {

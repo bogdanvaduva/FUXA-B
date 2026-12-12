@@ -12,6 +12,7 @@ import { ToastrService } from 'ngx-toastr';
 import { TranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import { AuthService, UserProfile } from './auth.service';
+import { RuntimeProject } from '../_helpers/runtime-project';
 import { DeviceAdapterService } from '../device-adapter/device-adapter.service';
 import { HttpClient } from '@angular/common/http';
 
@@ -210,7 +211,12 @@ export class HmiService {
         }
         this.socket?.close();
         this.socketToken = normalizedToken;
-        const query = normalizedToken ? { token: normalizedToken } : {};
+        const query: { [key: string]: string } = normalizedToken ? { token: normalizedToken } : {};
+        const project = RuntimeProject.get();
+        if (project) {
+            // the views of a project that runs in addition to the open one (?project=<name>)
+            query.project = project;
+        }
         const socketUrl = new URL(this.endPointConfig, location.origin);
         const socketPath = socketUrl.pathname.replace(/\/+$/, '') + '/socket.io';
         this.socket = io(socketUrl.origin, {
@@ -796,7 +802,9 @@ export class HmiService {
         if (!message.granted) {
             const msg = message.reason === 'forbidden'
                 ? this.translateService.instant('msg.project-access-denied', { name: message.name })
-                : this.translateService.instant('msg.project-access-unavailable');
+                : message.reason === 'not-running'
+                    ? this.translateService.instant('msg.project-access-not-running', { name: message.name })
+                    : this.translateService.instant('msg.project-access-unavailable');
             this.projectAccessToast = this.toastr.error(msg, '', { disableTimeOut: true, closeButton: true, tapToDismiss: false });
         }
     }

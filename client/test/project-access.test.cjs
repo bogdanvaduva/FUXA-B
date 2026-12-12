@@ -32,7 +32,8 @@ function service(pathname = '/home') {
         '../../environments/environment': { environment: { serverEnabled: true } },
         '../_models/hmi': { GaugeEventSetValueType: { add: 'add', remove: 'remove' } },
         '../_helpers/endpointapi': { EndPointApi: { getURL: () => '/api' } },
-        '../_helpers/utils': { Utils: { getEnumKey: (e, value) => value } }
+        '../_helpers/utils': { Utils: { getEnumKey: (e, value) => value } },
+        '../_helpers/runtime-project': { RuntimeProject: { get: () => null } }
     };
     const exports = {};
     vm.runInNewContext(result.outputText, {
