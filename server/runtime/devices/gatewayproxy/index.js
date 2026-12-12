@@ -30,7 +30,8 @@ function GatewayProxy(_data, _logger, _events, _runtime) {
     this.init = function () { };
 
     /**
-     * "Connected" when the gateway is connected: subscribe to the device of the running project
+     * "Connected" when the gateway is connected: subscribe to the device of its project, the one of the
+     * project runtime (runtime.projectId) or else the open project
      */
     this.connect = async function () {
         const hub = runtime.gatewayHub;
@@ -39,7 +40,8 @@ function GatewayProxy(_data, _logger, _events, _runtime) {
             _emitStatus('connect-error');
             throw `gateway '${gatewayId}' not connected`;
         }
-        projectId = await hub.getActiveProjectId();
+        projectId = (runtime.projectId !== undefined && runtime.projectId !== null)
+            ? runtime.projectId : await hub.getActiveProjectId();
         _unsubscribe();
         unsubscribe = hub.subscribe(projectId, data.id, _onEvent);
         connected = true;

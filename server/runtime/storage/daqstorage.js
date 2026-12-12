@@ -17,6 +17,13 @@ const tableNames = require('./table-name');
 var calculator = require('./calculator');
 var utils = require('../utils');
 
+/**
+ * create() returns a DAQ storage with its own nodes (one per running project).
+ * The body below is not indented to keep the history readable.
+ */
+function create() {
+
+
 var daqStoreType;
 
 var settings;
@@ -437,7 +444,7 @@ function _getValue(value) {
     return value.toString();
 }
 
-module.exports = {
+var daqstorage = {
     init: init,
     reset: reset,
     addDaqNode: addDaqNode,
@@ -451,3 +458,10 @@ module.exports = {
     PROJECT_DB_ID: PROJECT_DB_ID,
     PROJECT_PG_ID: PROJECT_PG_ID,
 };
+
+return daqstorage;
+}
+
+// the instance of the open project; project runtimes call create() (docs/specs/002-project-runtimes)
+module.exports = create();
+module.exports.create = create;

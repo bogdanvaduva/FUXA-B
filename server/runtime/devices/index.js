@@ -5,6 +5,13 @@
 'use strict';
 var Device = require('./device');
 
+/**
+ * create() returns a devices manager with its own device lists (one per running project).
+ * The body below is not indented to keep the history readable.
+ */
+function create() {
+
+
 var sharedDevices = {};             // Shared Devices list
 var activeDevices = {};             // Actives Devices list
 var failedDevices = {};             // Configured devices that could not be created
@@ -566,7 +573,7 @@ async function getHistoricalTags(tagIds, fromTs, toTs) {
     });
 }
 
-var devices = module.exports = {
+var devices = {
     init: init,
     start: start,
     stop: stop,
@@ -599,3 +606,10 @@ var devices = module.exports = {
     setDeviceProperty: setDeviceProperty,
     getHistoricalTags: getHistoricalTags
 }
+
+return devices;
+}
+
+// the instance of the open project; project runtimes call create() (docs/specs/002-project-runtimes)
+module.exports = create();
+module.exports.create = create;
