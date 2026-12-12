@@ -717,10 +717,14 @@ process.on('uncaughtException', function (err) {
     }
 });
 
-process.on('SIGINT', function () {
-    FUXA.stop().then(function () {
+// process end: release the high availability lease first (at most 3 s), so a standby server takes over at once
+function onProcessEnd() {
+    FUXA.stop().catch(() => {});
+    logger.info('FUXA end!');
+    const timeout = new Promise(resolve => setTimeout(resolve, 3000));
+    Promise.race([FUXA.shutdown().catch(() => {}), timeout]).then(function () {
         process.exit();
     });
-    logger.info('FUXA end!');
-    process.exit();
-});
+}
+process.on('SIGINT', onProcessEnd);
+process.on('SIGTERM', onProcessEnd);

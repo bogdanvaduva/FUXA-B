@@ -6,31 +6,8 @@
 const assert = require('node:assert/strict');
 const haModule = require('../../runtime/ha');
 
-function memoryStore(clock) {
-    const rows = new Map();
-    return {
-        rows,
-        failing: false,
-        async claim(pid, node, seconds) {
-            if (this.failing) {
-                throw new Error('store down');
-            }
-            const row = rows.get(pid);
-            if (!row || row.owner === node || row.expires < clock.now) {
-                rows.set(pid, { owner: node, expires: clock.now + seconds * 1000 });
-                return { owner: node, expiresAt: String(clock.now + seconds * 1000), mine: true };
-            }
-            return { owner: row.owner, expiresAt: String(row.expires), mine: false };
-        },
-        async release(node) {
-            for (const [pid, row] of rows) {
-                if (row.owner === node) {
-                    rows.delete(pid);
-                }
-            }
-        }
-    };
-}
+const { memoryLease } = require('../helpers/memory-lease');
+const memoryStore = (clock) => memoryLease(clock);
 
 function server(store, node, extra = {}) {
     const changes = [];

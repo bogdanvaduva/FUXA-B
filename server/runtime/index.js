@@ -31,6 +31,8 @@ const liveModule = require('./live');
 const projectRuntimeModule = require('./project-runtime');
 const projectRuntimeManager = require('./project-runtime/manager');
 const presenceModule = require('./live/presence');
+const haModule = require('./ha');
+const pgLeaseModule = require('./ha/pg-lease');
 
 var api;
 var settings
@@ -44,6 +46,9 @@ var gatewayHub = null;           // gateways (settings.role 'gateway') connected
 var live = liveModule.create();  // project rooms: the only path of live data to the clients
 var projectRuntimes = null;      // projects running in addition to the open one (settings.runtimeProjects)
 var presence = presenceModule.create({ live: live });   // the views the editors are editing
+var ha = null;                   // high availability: is this server the active one (lease)
+var processing = false;          // the open project is processed here (devices, alarms, scripts, ...)
+var processingReady = null;
 var schedulerInitPromise = Promise.resolve();
 var tagsSubscription = new Map();
 var socketPool = new Map();
@@ -246,6 +251,20 @@ function init(_io, _api, _settings, _log, eventsMain) {
             sendValues: sendDeviceValuesTo,
             sendStatus: (pid, event) => live.emitToProject(pid, Events.IoEventTypes.DEVICE_STATUS, event)
         })
+    });
+
+    // high availability: one active server per project on a PostgreSQL store (docs/specs/004-high-availability)
+    var leaseStore = null;
+    const lease = () => leaseStore || (leaseStore = pgLeaseModule.create({ settings: settings, logger: logger }));
+    ha = haModule.create({
+        settings: settings,
+        logger: logger,
+        leaseStore: {
+            claim: (pid, node, seconds) => lease().claim(pid, node, seconds),
+            release: (node) => lease().release(node)
+        },
+        projectId: async () => (await runningProjectSource()).id,
+        onChange: onHaRoleChange
     });
 
     events.on('project-device:change', updateDevice);
@@ -668,95 +687,122 @@ function init(_io, _api, _settings, _log, eventsMain) {
 function start() {
     runtimeStarted = true;
     gatewayHub && gatewayHub.notifyChanged();
-    return new Promise(function (resolve, reject) {
-        // load project
-        project.load().then(result => {
-            // the projects that run in addition to the open one, before the clients attach to them
-            return projectRuntimes.reconcile();
-        }).then(() => {
-            // the running project may have changed: move the clients to its room
-            return live.reattachAll();
-        }).then(() => {
-            return schedulerInitPromise.then(() => schedulerService.loadSchedulers());
-        }).then(() => {
-            // start to comunicate with devices
-            devices.start().then(function () {
-                resolve(true);
-            }).catch(function (err) {
-                logger.error('runtime.failed-to-start-devices: ' + err);
-                reject();
-            });
-            // start alarms manager
-            alarmsMgr.start().then(function () {
-                resolve(true);
-            }).catch(function (err) {
-                logger.error('runtime.failed-to-start-alarms: ' + err);
-                reject();
-            });
-            // start notificator manager
-            notificatorMgr.start().then(function () {
-                resolve(true);
-            }).catch(function (err) {
-                logger.error('runtime.failed-to-start-notificator: ' + err);
-                reject();
-            });
-            // start scripts manager
-            scriptsMgr.start().then(function () {
-                resolve(true);
-            }).catch(function (err) {
-                logger.error('runtime.failed-to-start-scripts: ' + err);
-                reject();
-            });
-            // start jobs manager
-            jobsMgr.start().then(function () {
-                resolve(true);
-            }).catch(function (err) {
-                logger.error('runtime.failed-to-start-jobs: ' + err);
-                reject();
-            });
-        }).catch(function (err) {
-            logger.error('runtime.failed-to-start: ' + err);
-            reject();
-        });
+    return project.load().then(async () => {
+        // high availability: the first claim of the lease decides if this server processes the project
+        await ha.start();
+        if (ha.role() === haModule.Role.active) {
+            await startProcessing();
+        } else {
+            // standby: editor and views only; the running project may have changed: move the clients
+            await live.reattachAll();
+            logger.info('runtime: standby, the project is processed by the active server', true);
+        }
+        return true;
+    }).catch(function (err) {
+        logger.error('runtime.failed-to-start: ' + (err && err.message ? err.message : err));
+        throw err;
     });
 }
 
-function stop() {
-    return new Promise(function (resolve, reject) {
-        Promise.all([
-            devices.stop().catch(function (err) {
-                logger.error('runtime.failed-to-stop-devices: ' + err);
-            }),
-            alarmsMgr.stop().catch(function (err) {
-                logger.error('runtime.failed-to-stop-alarms: ' + err);
-            }),
-            notificatorMgr.stop().catch(function (err) {
-                logger.error('runtime.failed-to-stop-notificatorMgr: ' + err);
-            }),
-            scriptsMgr.stop().catch(function (err) {
-                logger.error('runtime.failed-to-stop-scriptsMgr: ' + err);
-            }),
-            schedulerService.stopAllSchedulers().catch(function (err) {
-                logger.error('runtime.failed-to-stop-schedulers: ' + err);
-            }),
-            jobsMgr.stop().catch(function (err) {
-                logger.error('runtime.failed-to-stop-jobsMgr: ' + err);
-            }),
-            (projectRuntimes ? projectRuntimes.stopAll() : Promise.resolve()).catch(function (err) {
-                logger.error('runtime.failed-to-stop-project-runtimes: ' + err);
-            })
-        ]).then(function () {
-            resolve(true);
-        }).catch(function (err) {
-            reject(err);
+/**
+ * Process the open project: project runtimes, devices, alarms, notifications, scripts, jobs and scheduler.
+ * Only on the active server (docs/specs/004-high-availability); always with high availability off.
+ */
+function startProcessing() {
+    if (processing) {
+        return processingReady;
+    }
+    processing = true;
+    processingReady = (async () => {
+        // the projects that run in addition to the open one, before the clients attach to them
+        await projectRuntimes.reconcile();
+        // the running project may have changed: move the clients to its room
+        await live.reattachAll();
+        await schedulerInitPromise.then(() => schedulerService.loadSchedulers());
+        const results = await Promise.all([
+            devices.start().then(() => true, err => logger.error('runtime.failed-to-start-devices: ' + err)),
+            alarmsMgr.start().then(() => true, err => logger.error('runtime.failed-to-start-alarms: ' + err)),
+            notificatorMgr.start().then(() => true, err => logger.error('runtime.failed-to-start-notificator: ' + err)),
+            scriptsMgr.start().then(() => true, err => logger.error('runtime.failed-to-start-scripts: ' + err)),
+            jobsMgr.start().then(() => true, err => logger.error('runtime.failed-to-start-jobs: ' + err))
+        ]);
+        if (results.some(result => result !== true)) {
+            throw new Error('runtime: a manager failed to start');
+        }
+        return true;
+    })();
+    return processingReady;
+}
+
+/**
+ * Stop processing the open project (runtime stop, or this server became standby)
+ */
+function stopProcessing() {
+    if (!processing) {
+        return Promise.resolve(true);
+    }
+    processing = false;
+    const previous = processingReady || Promise.resolve();
+    processingReady = null;
+    return previous.catch(() => {}).then(() => Promise.all([
+        devices.stop().catch(function (err) {
+            logger.error('runtime.failed-to-stop-devices: ' + err);
+        }),
+        alarmsMgr.stop().catch(function (err) {
+            logger.error('runtime.failed-to-stop-alarms: ' + err);
+        }),
+        notificatorMgr.stop().catch(function (err) {
+            logger.error('runtime.failed-to-stop-notificatorMgr: ' + err);
+        }),
+        scriptsMgr.stop().catch(function (err) {
+            logger.error('runtime.failed-to-stop-scriptsMgr: ' + err);
+        }),
+        schedulerService.stopAllSchedulers().catch(function (err) {
+            logger.error('runtime.failed-to-stop-schedulers: ' + err);
+        }),
+        jobsMgr.stop().catch(function (err) {
+            logger.error('runtime.failed-to-stop-jobsMgr: ' + err);
+        }),
+        (projectRuntimes ? projectRuntimes.stopAll() : Promise.resolve()).catch(function (err) {
+            logger.error('runtime.failed-to-stop-project-runtimes: ' + err);
+        })
+    ])).then(() => true);
+}
+
+/**
+ * The role of this server changed (high availability lease)
+ */
+function onHaRoleChange(role) {
+    if (role === haModule.Role.active) {
+        startProcessing().catch(err => logger.error(`runtime: start as active server failed: ${err && err.message || err}`));
+    } else {
+        gatewayHub && gatewayHub.closeAll && gatewayHub.closeAll('standby');
+        stopProcessing().then(() => live.reattachAll()).catch(err => {
+            logger.error(`runtime: stop as standby server failed: ${err && err.message || err}`);
         });
-    });
+    }
+}
+
+function stop() {
+    return stopProcessing();
+}
+
+/**
+ * Process end: give up the high availability lease, so a standby server takes over at once
+ */
+function shutdown() {
+    return ha.stop();
 }
 
 function update(cmd, data) {
     return new Promise(function (resolve, reject) {
         try {
             gatewayHub && gatewayHub.notifyChanged();
+            if (!processing) {
+                // standby: the active server applies the change (it is notified through the store)
+                resolve(true);
+                return;
+            }
             if (cmd === project.ProjectDataCmdType.SetDevice) {
                 devices.updateDevice(data);
                 alarmsMgr.reset();
@@ -890,6 +936,9 @@ async function _applyExternalChange() {
             (reconnected ? 'restart' : 'reload project'), true);
         if (reconnected) {
             await restart(false);
+        } else if (!processing) {
+            // standby: only the project data, for the editor and the views
+            await project.load();
         } else {
             const applied = await externalChangeApply.applyExternalChange(tables, {
                 project: project, devices: devices, alarmsMgr: alarmsMgr, notificatorMgr: notificatorMgr,
@@ -1196,6 +1245,9 @@ var runtime = module.exports = {
     get gatewayHub() { return gatewayHub },
     get live() { return live },
     get projectRuntimes() { return projectRuntimes },
+    get ha() { return ha },
+    isProcessing: () => processing,
+    shutdown: shutdown,
     emitDeviceValues: sendDeviceValues,
     events: events,
     scriptSendCommand: scriptSendCommand,

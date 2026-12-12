@@ -36,7 +36,7 @@ function token(id, groups) {
 }
 
 /**
- * @param {*} options { settings, projects: { name: { id, permission } }, current }
+ * @param {*} options { settings, projects: { name: { id, permission } }, current, leaseStore (high availability) }
  */
 async function createLiveRuntime(options = {}) {
     const env = {
@@ -96,14 +96,17 @@ async function createLiveRuntime(options = {}) {
             TableType: { DEVICESSECURITY: 'devicesSecurity' }
         },
         './project/external-change': { applyExternalChange: async () => ({ devices: { updated: [], removed: [] }, reset: [] }) },
-        './gateway/hub': { create: () => ({ init() {}, notifyChanged() {}, close() {} }) },
+        './gateway/hub': { create: () => ({ init() {}, notifyChanged() {}, close() {}, closeAll: record('gateway.closeAll') }) },
         './storage/daqstorage': { init, getNodeValues: record('daqstorage.getNodeValues', () => Promise.resolve([])), create: daqInstance },
         './live': require('../../runtime/live'),
         './project-runtime': require('../../runtime/project-runtime'),
         './project-runtime/manager': require('../../runtime/project-runtime/manager'),
         './live/presence': require('../../runtime/live/presence'),
+        './ha': require('../../runtime/ha'),
+        './ha/pg-lease': options.leaseStore ? { create: () => options.leaseStore } : require('../../runtime/ha/pg-lease'),
         './project': {
-            init, load: resolved('project.load'), ProjectDataCmdType: {},
+            init, load: resolved('project.load'),
+            ProjectDataCmdType: { SetDevice: 'set-device', DelDevice: 'del-device', SetView: 'set-view', DelView: 'del-view' },
             readProject: async (pid) => { env.calls.push(['project.readProject', pid]); return env.definitions[pid] || { devices: {} }; }
         },
         './devices': {
@@ -114,6 +117,8 @@ async function createLiveRuntime(options = {}) {
             getDevicesValues: record('devices.getDevicesValues', () => env.values),
             getDevicesStatus: record('devices.getDevicesStatus', () => env.status),
             setDeviceValue: record('devices.setDeviceValue'),
+            updateDevice: record('devices.updateDevice'),
+            removeDevice: record('devices.removeDevice'),
             enableDevice: record('devices.enableDevice'),
             getSupportedProperty: record('devices.getSupportedProperty', () => Promise.resolve({})),
             browseDevice: record('devices.browseDevice', () => Promise.resolve([])),
@@ -256,6 +261,9 @@ async function createLiveRuntime(options = {}) {
     }
 
     async function close() {
+        if (runtime.ha) {
+            await runtime.ha.stop();        // the lease timer
+        }
         clients.forEach(client => client.close());
         runtime.live && runtime.live.close();
         io.close();

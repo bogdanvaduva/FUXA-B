@@ -33,6 +33,10 @@ module.exports = {
             logger.info('FUXA-B stopped!');
         })
     },
+    /** process end: give up the high availability lease (docs/specs/004-high-availability) */
+    shutdown: function () {
+        return runtime.shutdown ? runtime.shutdown() : Promise.resolve();
+    },
 
     version: getVersion,
     get httpApi() { return api.apiApp },
