@@ -27,7 +27,7 @@ In addition to upstream FUXA capabilities (Modbus, OPC UA, MQTT, Siemens S7, BAC
 
 - **Gateways** - start FUXA-B with `FUXA_ROLE=gateway` as a backend-only reader: it reads the devices assigned to it in the main server's projects, forwards their values and carries out writes. It connects outbound, so the plant network needs no open inbound port. See [docs/HowTo-Gateway.md](docs/HowTo-Gateway.md) and the [architecture and roadmap](docs/Architecture.md).
 - **Remote FUXA servers** - connect other FUXA instances as `FuxaRemote` devices for horizontal scaling; mirror selected tags through one central HMI.
-- **Repeater control** - repeat a template view for every item from URL (JSON/CSV), DAQ SQL, or FUXA App/Project DB, with live tag values and actions.
+- **Repeater control** - repeat a template view for every item from URL (JSON/CSV), DAQ SQL, or FUXA App/Project DB, with live tag values and actions; DB lines can carry their own access permission, and the layout side menu itself can be fed from a data set.
 - **Dynamic map locations** - create one map marker per Repeater data item, with live tag value, actions, and card/URL placeholders.
 - **PostgreSQL DAQ storage** - store historian/tag data in PostgreSQL.
 - **PostgreSQL project storage** - store the project in PostgreSQL; switch from editor (**Setup → Settings → Project storage**) or via settings.

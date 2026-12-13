@@ -130,6 +130,14 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- A tag bound to several variables of an SVG widget updated only the first one: `HtmlImageComponent.processValue`
+  used `find` on the widget bindings, so the other variables bound to the same tag stayed stale. All matching
+  bindings now receive the value. (The widget color tests also need the real `RepeaterComponent` in their
+  harness now that the editor saves views through its `stripRenderedContent`; with Chromium installed the full
+  client suite passes.)
+- Running a script by an id that does not exist crashed the script module with
+  `TypeError: Cannot read properties of undefined (reading 'name')`. It now throws a named
+  `script '<id>' not found!` error, which callers log and handle (scale-script calls pass the raw value through).
 - Installing a plugin could fail for good with `ENOTEMPTY: directory not empty, rmdir .../_pkg/runtime/node_modules/moment/locale`:
   npm rewrites the whole isolated runtime tree on every install, and on the container overlay filesystem (or when a
   server stop interrupts an install) it can leave a package half-deleted, after which every install failed the same
