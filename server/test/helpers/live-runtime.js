@@ -117,6 +117,7 @@ async function createLiveRuntime(options = {}) {
         './project/external-change': { applyExternalChange: async () => ({ devices: { updated: [], removed: [] }, reset: [] }) },
         './gateway/hub': { create: () => ({ init() {}, notifyChanged() {}, close() {}, closeAll: record('gateway.closeAll') }) },
         './storage/daqstorage': { init, getNodeValues: record('daqstorage.getNodeValues', () => Promise.resolve([])), create: daqInstance },
+        './devices/tag-permission': require('../../runtime/devices/tag-permission'),
         './live': require('../../runtime/live'),
         './project-runtime': require('../../runtime/project-runtime'),
         './project-runtime/manager': require('../../runtime/project-runtime/manager'),
