@@ -34,6 +34,16 @@
                     {{'repeater.config-line-project-pg-hint' | translate}}
                 </div>
             </div>
+            <div class="my-form-field" style="display: block;margin-bottom: 10px;">
+                <span>{{'repeater.config-line-access' | translate}}</span>
+                <button mat-stroked-button type="button" (click)="onAccessClick()">
+                    {{'repeater.config-line-access' | translate}}
+                    <span *ngIf="hasLinePermission()">({{ 'repeater.config-line-access-set' | translate }})</span>
+                </button>
+                <div style="font-size: 11px; color: gray; width: 300px; margin-top: 3px;">
+                    {{'repeater.config-line-access-hint' | translate}}
+                </div>
+            </div>
             <div style="display: block; margin-bottom: 10px;">
                 <button mat-stroked-button type="button" (click)="onTestSql()" [disabled]="testing || !data.daq || !data.sql">
                     {{'repeater.config-line-test' | translate}}

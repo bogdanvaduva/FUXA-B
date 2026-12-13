@@ -124,6 +124,13 @@ describe('Repeater FUXA Project DB API', function () {
                 }
             },
             daqStorage: daqStorage,
+            // groups bitmask and roles 'enabled' list, like runtime.checkPermission
+            checkPermission: (permission, ctx) => ({
+                show: true,
+                enabled: ctx.permissionRoles?.enabled?.length
+                    ? ctx.permissionRoles.enabled.some(role => permission?.info?.roles?.includes(role))
+                    : (!ctx.permission || (ctx.permission & permission) !== 0)
+            }),
             devices: { getDevicesValues: () => ({ d1: { t1: { id: 't1', value: 42, timestamp: 5 } } }) },
             scriptsMgr: { isAuthorised: () => true },
             logger: { error() {} }
@@ -158,6 +165,27 @@ describe('Repeater FUXA Project DB API', function () {
         assert.equal(res.status, 200);
         assert.deepEqual(res.body, [{ id: 'v1', title: 'Main' }, { id: 'v2', title: 'Plant' }]);
         assert.deepEqual(getProjectArgs, ['operator', 1]);
+    });
+
+    it('spec 014: a line permission denies users without the group and allows with it', async function () {
+        line.permission = 2;
+        checkGroups = () => 1;
+        let res = await query('SELECT id FROM views');
+        assert.equal(res.status, 403);
+        checkGroups = () => 2;
+        res = await query('SELECT id FROM views');
+        assert.equal(res.status, 200);
+        assert.deepEqual(res.body, [{ id: 'v1' }, { id: 'v2' }]);
+    });
+
+    it('spec 014: a line permissionRoles enabled list gates by role', async function () {
+        line.permissionRoles = { show: [], enabled: ['operator'] };
+        checkGroups = () => ({ info: { roles: ['viewer'] } });
+        let res = await query('SELECT id FROM views');
+        assert.equal(res.status, 403);
+        checkGroups = () => ({ info: { roles: ['operator'] } });
+        res = await query('SELECT id FROM views');
+        assert.equal(res.status, 200);
     });
 
     it('returns the current tag values', async function () {

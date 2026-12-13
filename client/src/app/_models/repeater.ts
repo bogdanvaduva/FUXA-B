@@ -23,6 +23,10 @@ export class RepeaterDataLine {
     url_data_properties: string;
     /** optional dotted path to the items inside the JSON (e.g. 'data' or 'result.items') */
     url_data_path?: string;
+    /** DB lines only (spec 014): groups bitmask restricting who may read the line rows (void = unrestricted) */
+    permission?: number;
+    /** DB lines only (spec 014): roles restricting who may read the line rows; 'enabled' gates the endpoint */
+    permissionRoles?: { show: string[], enabled: string[] };
 }
 
 export enum RepeaterSourceType {

@@ -154,6 +154,13 @@ value, actions and card/URL placeholders. This reuses the same Repeater data set
 The Repeater uses the standard FUXA permission dialog like other controls: it controls whether the Repeater and
 its items are shown and whether they are enabled.
 
+A **DB data line** can also carry its own permission (line dialog → **Access**, DB lines only): the
+server then answers the rows only to users in the enabled groups/roles (403 otherwise), for every
+consumer of the line — Repeater controls and the DB-fed layout navigation alike. Lines without an
+access setting stay readable by every signed-in user, as before. URL lines are fetched by the browser
+directly from their URL and cannot be scoped this way. Note the line permission gates the *data*;
+whether a Repeater control or a menu item is *shown* remains governed by their own permissions.
+
 ## Notes
 
 - The Repeater loads the data when the view is opened; the server runs the SQL of a DB line from the **saved**

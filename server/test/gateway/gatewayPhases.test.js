@@ -54,12 +54,15 @@ function fakeDeviceModule() {
                 writes: [],
                 started: false,
                 lastRead: 0,
+                current: {},
                 start() { this.started = true; },
                 stop() { return Promise.resolve(); },
                 bindGetProperty(fnc) { this.getProperty = fnc; },
                 bindSaveDaqValue() { },
                 getStatus() { return 'connect-ok'; },
                 lastReadTimestamp() { return this.lastRead; },
+                getValue(id) { return id in this.current ? { id, value: this.current[id] } : null; },
+                getTagProperty(id) { return data.tags[id] || null; },
                 async setValue(tagId, value) {
                     const tag = data.tags[tagId];
                     const raw = await deviceUtils.tagRawCalculator(value, tag, runtime);
@@ -70,6 +73,7 @@ function fakeDeviceModule() {
                 async readNodeAttribute(node) { return { node: node, value: 'attr-ok' }; },
                 async emitValues(values) {
                     this.lastRead = Date.now();
+                    Object.assign(this.current, values);
                     const vars = {};
                     for (const id of Object.keys(values)) {
                         const value = await deviceUtils.tagValueCompose(values[id], null, data.tags[id], runtime);
@@ -202,6 +206,26 @@ describe('Gateway completion (011)', function () {
         await waitFor(() => proxy.getValue('t1') && proxy.getValue('t1').value === 40);
         assert.strictEqual(await proxy.setValue('t1', 50), true);
         assert.deepStrictEqual(dev.writes, [['t1', 5]]);
+    });
+
+    it('AC-5 (014): scale scripts can use the gateway-local $getTag/$setTag system functions', async function () {
+        projects[0].devices[0].tags.t1.scaleReadFunction = 's-sum';
+        projects[0].devices[0].tags.t1.scaleWriteFunction = 's-set';
+        projects[0].devices[0].tags.t2 = { id: 't2', name: 'T2', type: 'number' };
+        projects[0].scripts = [
+            { id: 's-sum', name: 'scaleSum', code: "return value + $getTag('t2');", parameters: [{ name: 'value' }] },
+            { id: 's-set', name: 'scaleSet', code: "await $setTag('t2', value); return value;", parameters: [{ name: 'value' }] },
+        ];
+        await startHub();
+        startAgent();
+        await waitFor(() => agent.isOnline() && Device.created.length === 1);
+        const { proxy } = proxyFor(projects[0].devices[0]);
+        await proxy.connect();
+        const dev = Device.created[0];
+        await dev.emitValues({ t1: 1, t2: 5 });
+        await waitFor(() => proxy.getValue('t1') && proxy.getValue('t1').value === 6);
+        assert.strictEqual(await proxy.setValue('t1', 7), true);
+        await waitFor(() => dev.writes.some(w => w[0] === 't2' && w[1] === 7));
     });
 
     it('AC-1: values read while disconnected are backfilled to DAQ on reconnect, live value is the latest', async function () {

@@ -16,6 +16,12 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Permissions on DB Repeater lines and gateway scale-script system functions (spec 014)**: a DB
+  data line can carry an access permission (line dialog → Access) that the server enforces on
+  `GET /api/daq/sql/repeater` (403), protecting the rows of Repeater controls and the DB-fed
+  navigation alike; unconfigured lines are unchanged. Scale scripts on gateways can now use the
+  device-backed system functions against the gateway's local devices (`$getTag`, `$setTag`,
+  `$getTagId`, `$getDevice`, `$enableDevice`, `$getDeviceProperty`, `$setDeviceProperty`).
 - **Element visibility by database function now also on SQLite (spec 013)**: with the default
   SQLite project storage, bindings to the default `fuxa_element_visible` contract are evaluated
   from the `fuxa_element_visibility` table (same grant/deny rules and admin override as on

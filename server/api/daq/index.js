@@ -153,6 +153,14 @@ module.exports = {
             if (!line || line.type !== 'db' || !line.daq || !line.sql) {
                 return res.status(404).json({ error: "not_found", message: "Repeater DB data line not found" });
             }
+            // line permission (spec 014): a DB line may be restricted to groups/roles like a gauge;
+            // unconfigured lines stay unrestricted (legacy behavior)
+            if ((line.permission || line.permissionRoles) && runtime.checkPermission) {
+                if (!runtime.checkPermission(checkGroupsFnc(req), line).enabled) {
+                    runtime.logger.error("api get daq sql repeater: Unauthorized");
+                    return res.status(403).json({ error: "unauthorized_error", message: "Unauthorized!" });
+                }
+            }
             _queryRepeaterLine(req, line).then(rows => {
                 res.json(rows);
             }).catch(err => {

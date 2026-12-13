@@ -58,6 +58,93 @@ function GatewayAgent(options) {
     const scaleRunner = MyScriptModule.create(new EventEmitter(), logger);
     var scaleScriptsReady = false;
 
+    // device-backed system functions for scale scripts (spec 014): the gateway has the real
+    // devices locally, so $getTag/$setTag &co. work on them; the main-server-only ones
+    // ($setView, $sendMessage, alarms, historical tags) stay unavailable on a gateway
+    var _findEntryByTag = function (tagId) {
+        for (const entry of devices.values()) {
+            if (entry.dev && entry.dev.getTagProperty && entry.dev.getTagProperty(tagId)) {
+                return entry;
+            }
+        }
+        return null;
+    };
+    var _findEntryByName = function (name) {
+        for (const entry of devices.values()) {
+            if (entry.data.name === name || entry.data.id === name) {
+                return entry;
+            }
+        }
+        return null;
+    };
+    scaleRunner.init({
+        $getTag: function (tagId, fully) {
+            const entry = _findEntryByTag(tagId);
+            if (!entry || !entry.dev || !entry.dev.getValue) {
+                return null;
+            }
+            const value = entry.dev.getValue(tagId);
+            if (!value) {
+                return null;
+            }
+            return fully ? value : (typeof value === 'object' ? value.value : value);
+        },
+        $setTag: async function (tagId, value) {
+            const entry = _findEntryByTag(tagId);
+            if (!entry || !entry.dev) {
+                return null;
+            }
+            return entry.dev.setValue(tagId, value);
+        },
+        $getTagId: function (tagName, deviceName) {
+            const entry = _findEntryByName(deviceName);
+            if (!entry) {
+                return null;
+            }
+            const tag = Object.values(entry.data.tags || {}).find(t => t && t.name === tagName);
+            return tag ? tag.id : null;
+        },
+        $getDevice: function (deviceName, asInterface) {
+            const entry = _findEntryByName(deviceName);
+            if (!entry || !entry.dev) {
+                return null;
+            }
+            return (asInterface && entry.dev.getComm) ? entry.dev.getComm() : entry.dev;
+        },
+        $getDeviceProperty: function (deviceName) {
+            const entry = _findEntryByName(deviceName);
+            return entry ? entry.data.property : null;
+        },
+        $setDeviceProperty: async function (deviceName, property) {
+            const entry = _findEntryByName(deviceName);
+            if (!entry) {
+                return null;
+            }
+            entry.data.property = property;
+            const key = protocol.deviceKey(entry.project, entry.data.id);
+            await _stopEntry(entry);
+            devices.delete(key);
+            devices.set(key, _startEntry({ project: { id: entry.project }, device: entry.data, security: entry.security }));
+            return null;
+        },
+        $enableDevice: async function (deviceName, enable) {
+            const entry = _findEntryByName(deviceName);
+            if (!entry) {
+                return null;
+            }
+            enable = (typeof enable === 'string') ? enable === 'true' : Boolean(enable);
+            entry.data.enabled = enable;
+            if (entry.dev) {
+                if (enable) {
+                    entry.dev.start();
+                } else {
+                    await entry.dev.stop();
+                }
+            }
+            return null;
+        }
+    });
+
     var _loadScaleScripts = function (projects) {
         const byId = {};
         (projects || []).forEach(prj => (prj.scripts || []).forEach(script => {
@@ -324,6 +411,7 @@ function GatewayAgent(options) {
         const entry = {
             project: item.project.id,
             data: device,
+            security: item.security || null,
             signature: _signature(item),
             events: events,
             dev: null,

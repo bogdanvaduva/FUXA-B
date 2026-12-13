@@ -1,5 +1,5 @@
 /* eslint-disable @angular-eslint/component-class-suffix */
-import { Component, OnInit, Inject } from '@angular/core';
+import { Component, Inject } from '@angular/core';
 import { MatDialog, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 
 import { TranslateService } from '@ngx-translate/core';
@@ -9,13 +9,15 @@ import { Utils } from '../../_helpers/utils';
 import { RepeaterData, RepeaterDataLine, RepeaterDataType, RepeaterSourceType, RepeaterDaqNode, RepeaterUtils } from '../../_models/repeater';
 import { ConfirmDialogComponent } from '../../gui-helpers/confirm-dialog/confirm-dialog.component';
 import { EditNameComponent } from '../../gui-helpers/edit-name/edit-name.component';
+import { PermissionDialogComponent, hasPermissionForMode } from '../../gauges/gauge-property/permission-dialog/permission-dialog.component';
+import { SettingsService } from '../../_services/settings.service';
 
 @Component({
   selector: 'app-repeater-config',
   templateUrl: './repeater-config.component.html',
   styleUrls: ['./repeater-config.component.scss']
 })
-export class RepeaterConfigComponent implements OnInit {
+export class RepeaterConfigComponent {
 
     selectedRepeaterData = <RepeaterData>{ id: null, name: null, lines: [] };
     data = <IDataRepeaterDataConfig>{ repeaters: [] };
@@ -27,9 +29,6 @@ export class RepeaterConfigComponent implements OnInit {
         private projectService: ProjectService
         ) {
             this.loadData();
-    }
-
-    ngOnInit() {
     }
 
     loadData() {
@@ -137,7 +136,8 @@ export class RepeaterConfigComponent implements OnInit {
         let dialogRef = this.dialog.open(DialogRepeaterDataLine, {
             position: { top: '60px' },
             data: <RepeaterDataLine>{ id: line.id || Utils.getShortGUID(), name: line.name, type: RepeaterUtils.isDb(line) ? RepeaterSourceType.db : RepeaterSourceType.url,
-                daq: line.daq ?? null, sql: line.sql ?? '', url: line.url, url_data_type: RepeaterUtils.isCsv(line) ? RepeaterDataType.csv : RepeaterDataType.json, url_data_properties: line.url_data_properties, url_data_path: line.url_data_path }
+                daq: line.daq ?? null, sql: line.sql ?? '', url: line.url, url_data_type: RepeaterUtils.isCsv(line) ? RepeaterDataType.csv : RepeaterDataType.json, url_data_properties: line.url_data_properties, url_data_path: line.url_data_path,
+                permission: line.permission, permissionRoles: line.permissionRoles ? JSON.parse(JSON.stringify(line.permissionRoles)) : undefined }
         });
         dialogRef.afterClosed().subscribe((result:RepeaterDataLine) => {
             if (result) {
@@ -150,6 +150,8 @@ export class RepeaterConfigComponent implements OnInit {
                 line.url_data_type = result.url_data_type;
                 line.url_data_properties = result.url_data_properties;
                 line.url_data_path = result.url_data_path;
+                line.permission = result.permission || undefined;
+                line.permissionRoles = (result.permissionRoles?.enabled?.length || result.permissionRoles?.show?.length) ? result.permissionRoles : undefined;
             }
         });
     }
@@ -181,6 +183,8 @@ export class DialogRepeaterDataLine {
 
     constructor(
         public dialogRef: MatDialogRef<DialogRepeaterDataLine>,
+        public dialog: MatDialog,
+        private settingsService: SettingsService,
         @Inject(MAT_DIALOG_DATA) public data: any) {
         RepeaterUtils.getDaqNodes().subscribe({
             next: nodes => this.daqNodes = nodes || [],
@@ -190,6 +194,27 @@ export class DialogRepeaterDataLine {
 
     onNoClick(): void {
         this.dialogRef.close();
+    }
+
+    /** Access of the DB line (spec 014): who may read the rows, enforced by the server endpoint */
+    hasLinePermission(): boolean {
+        return hasPermissionForMode(this.data, !!this.settingsService.getSettings()?.userRole);
+    }
+
+    onAccessClick(): void {
+        let dialogRef = this.dialog.open(PermissionDialogComponent, {
+            position: { top: '60px' },
+            data: {
+                permission: this.data.permission,
+                permissionRoles: this.data.permissionRoles ? JSON.parse(JSON.stringify(this.data.permissionRoles)) : { show: null, enabled: null }
+            }
+        });
+        dialogRef.afterClosed().subscribe(result => {
+            if (result) {
+                this.data.permission = result.permission || undefined;
+                this.data.permissionRoles = (result.permissionRoles?.enabled?.length || result.permissionRoles?.show?.length) ? result.permissionRoles : undefined;
+            }
+        });
     }
 
     onOkClick(): void {
