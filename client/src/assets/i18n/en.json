@@ -2210,6 +2210,7 @@
     "msg.project-save-success": "Project save successful!",
     "msg.project-changed-external-editor": "The project was changed on another computer. Click here to reload it.",
     "msg.project-access-denied": "You have no access to the running project '{{name}}'. Live values are not shown.",
+    "msg.project-access-signin": "Click here to sign in.",
     "msg.project-access-unavailable": "The running project could not be checked. Live values are not shown.",
     "msg.project-access-not-running": "The project '{{name}}' is not running on this server. Live values are not shown.",
     "msg.project-save-conflict": "'{{name}}' was changed by another user and your change was not saved. Click to reload the project with the latest version.",

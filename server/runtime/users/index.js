@@ -5,6 +5,7 @@
 'use strict';
 
 const usrstorage = require('./usrstorage');
+const securityStore = require('./security-store');
 
 const version = '1.00';
 var settings;                   // Application settings
@@ -68,6 +69,21 @@ function reload() {
  */
 function storeKey(_settings) {
     return usrstorage.storeKey(_settings || settings);
+}
+
+/**
+ * Apply the security settings stored with the users (PostgreSQL), or store the current ones when there are none
+ * (docs/specs/006-security-in-project-store). Resolve { source, changed, signOut }
+ */
+function syncSecurity() {
+    return securityStore.sync(settings, usrstorage);
+}
+
+/**
+ * Store the current security settings with the users (PostgreSQL): resolve false with SQLite
+ */
+function saveSecurity() {
+    return securityStore.save(settings, usrstorage);
 }
 
 /**
@@ -299,6 +315,8 @@ module.exports = {
     init: init,
     reload: reload,
     storeKey: storeKey,
+    syncSecurity: syncSecurity,
+    saveSecurity: saveSecurity,
     getUsers: getUsers,
     setUsers: setUsers,
     removeUsers: removeUsers,

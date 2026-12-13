@@ -8,9 +8,11 @@ const rxjs = require('rxjs');
 
 // docs/specs/001-project-live-updates TASK-008: the actual HmiService handlers of 'project-access' and
 // 'project-changed', with a fake socket.io connection and controlled Angular services.
-function service(pathname = '/home') {
+function service(pathname = '/home', options = {}) {
     const decorator = () => () => {};
-    const angular = { Injectable: decorator, Output: decorator, EventEmitter: rxjs.Subject };
+    // Angular's EventEmitter is a Subject with emit()
+    class EventEmitter extends rxjs.Subject { emit(value) { this.next(value); } }
+    const angular = { Injectable: decorator, Output: decorator, EventEmitter };
     const filename = path.join(__dirname, '../src/app/_services/hmi.service.ts');
     const result = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
         fileName: filename,
@@ -43,23 +45,30 @@ function service(pathname = '/home') {
     }, { filename });
     const reloads = [];
     const toasts = [];
-    const project = { onLoadHmi: new rxjs.Subject(), getHmi: () => null, reload: () => reloads.push(true) };
+    const project = { onLoadHmi: new rxjs.Subject(), getHmi: () => null, reload: () => reloads.push(true), isSecurityEnabled: () => !!options.secure };
     const translate = { instant: (key, params) => params ? `${key} ${JSON.stringify(params)}` : key, get: () => rxjs.of('') };
     let nextToastId = 1;
     const toastr = {
         error: (message, title, options) => {
-            const toast = { toastId: nextToastId++, message, options, open: true };
+            const toast = { toastId: nextToastId++, message, options, open: true, onTap: new rxjs.Subject() };
             toasts.push(toast);
             return toast;
         },
         info: (message) => ({ onTap: new rxjs.Subject(), message }),
         clear: (id) => toasts.filter(toast => toast.toastId === id).forEach(toast => { toast.open = false; })
     };
-    const auth = { currentUser$: new rxjs.Subject() };
+    const signOuts = [];
+    const auth = {
+        currentUser$: new rxjs.Subject(),
+        isLoggedIn: () => !!options.user,
+        isGuestOrAnonymousUser: () => !!options.secure && (!options.user || options.user === 'guest'),
+        signOut: () => signOuts.push(true)
+    };
     const hmi = new exports.HmiService(project, translate, auth, {}, {}, toastr);
     return {
-        hmi, reloads, toasts,
+        hmi, reloads, toasts, signOuts,
         access: (message) => handlers['project-access'](message),
+        usersStoreChanged: () => handlers['users-store-changed'](),
         changed: (message) => handlers['project-changed'](message),
         open: () => toasts.filter(toast => toast.open)
     };
@@ -123,4 +132,33 @@ test('project-changed of another project is ignored, of the current one or witho
     assert.equal(r.reloads.length, 1);
     r.changed({ tables: ['views'], project: { id: 3, name: 'a' } });
     assert.equal(r.reloads.length, 2);
+});
+
+// docs/specs/006-security-in-project-store FR-9: sign in from the no-access message
+test('with security on, the no-access message of a guest offers to sign in and asks for it on tap', () => {
+    const r = service('/home', { secure: true });
+    const requests = [];
+    r.hmi.onSignInRequest.subscribe(() => requests.push(true));
+    r.access({ id: 1, name: 'default', granted: false, reason: 'forbidden' });
+    assert.equal(r.open().length, 1);
+    assert.equal(r.open()[0].message, 'msg.project-access-denied {"name":"default"} msg.project-access-signin');
+    r.open()[0].onTap.next();
+    assert.equal(requests.length, 1);
+    r.access({ id: 1, name: 'default', granted: true });
+    assert.equal(r.open().length, 0);
+});
+
+test('a signed in user refused the project gets no sign in offer', () => {
+    const r = service('/home', { secure: true, user: 'operator' });
+    r.access({ id: 1, name: 'default', granted: false, reason: 'forbidden' });
+    assert.equal(r.open()[0].message, 'msg.project-access-denied {"name":"default"}');
+});
+
+test('users-store-changed signs out a signed in user, not a guest', () => {
+    const signedIn = service('/home', { secure: true, user: 'operator' });
+    signedIn.usersStoreChanged();
+    assert.equal(signedIn.signOuts.length, 1);
+    const guest = service('/home', { secure: true });
+    guest.usersStoreChanged();
+    assert.equal(guest.signOuts.length, 0);
 });

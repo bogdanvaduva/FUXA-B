@@ -83,9 +83,10 @@ with an account of the new database. The sessions of the previous users are no l
 the same name exists in the new database. A browser that was showing views without signing in stays connected.
 A switch to another project of the same schema keeps the same users, and nobody is signed out.
 
-The security settings themselves (**Settings → Authentication**, the `secureEnabled` and `secretCode` entries of
-`mysettings.json`) belong to each FUXA and are not stored in the database. Turn security on in each FUXA that uses
-the database's users.
+The security settings (**Settings → Authentication**: security on or off, the editor-only mode, the user roles, the
+session durations and the secret) are stored in the database with the users, in the table `security_settings`. After
+the switch, FUXA applies the database's settings over its own. A database without them gets the settings of this FUXA.
+See [Settings](Settings.md#authentication).
 
 ### Several FUXA on the same project
 
@@ -109,8 +110,8 @@ PostgreSQL advisory lock per schema), the others wait for it and then use them.
 A FUXA on another schema, or on another project of the same schema, is not notified (a change without
 project ids, sent by an older FUXA, is applied by all). When the listener connection was lost the
 runtime is restarted after it reconnects (changes in the meantime are unknown). Only the project is
-shared, with the users and roles of the schema: the application settings (security, DAQ, SMTP, alarms history...)
-stay in each FUXA `_appdata`.
+shared, with the users, the roles and the security settings of the schema: the other application settings (DAQ,
+SMTP, alarms history, rate limits...) stay in each FUXA `_appdata`.
 
 The OpenID Connect login keeps its pending state in the memory of each FUXA: behind a load balancer
 route `/api/auth/oidc/*` with sticky sessions (see [OpenID Connect](oidc-security.md)).

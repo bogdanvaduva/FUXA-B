@@ -7,6 +7,14 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Security settings stored with the users**: with the project storage in PostgreSQL, the security settings
+  (security on or off, editor-only mode, user roles, session durations, refresh cookies, the signing secret) are
+  stored in the table `security_settings` of the storage schema. A server that uses the schema applies them over its
+  local ones; a schema without them gets the settings of the first server. A change on one server applies to the
+  others at once (NOTIFY), and the sessions are valid on every server of the schema. A new secret or security turned
+  on signs everyone out. Rate limits, Node-RED, HTTPS and OIDC stay per server. With SQLite nothing changes. See
+  docs/Settings.md and docs/specs/006-security-in-project-store.
+- With security on, the "no access to the running project" message of a browser that isn't signed in offers to sign in.
 - **DAQ storage on the project's connection**: with DAQ type PostgreSQL, the new option **Use the project's
   connection** (`daqstore.useProjectConnection`) records the history in the project storage database and schema,
   with its login. Only the table name is set; the history follows a project storage switch, a project table name is

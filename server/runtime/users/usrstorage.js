@@ -27,6 +27,9 @@ var backendType = null;     // backend in use: 'sqlite' | 'postgres'
 const OIDC_INDEX_SQL = 'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_oidc_sub ON users(oidc_sub) WHERE oidc_sub IS NOT NULL';
 const USERS_TABLE_SQL = 'CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, fullname TEXT, password TEXT, groups INTEGER, info TEXT, oidc_sub TEXT)';
 const ROLES_TABLE_SQL = 'CREATE TABLE IF NOT EXISTS roles (name TEXT PRIMARY KEY, value TEXT)';
+// security settings of the users of the store (PostgreSQL only, docs/specs/006-security-in-project-store)
+const SECURITY_TABLE_SQL = 'CREATE TABLE IF NOT EXISTS security_settings (name TEXT PRIMARY KEY, value TEXT)';
+const SECURITY_ROW = 'security';
 
 function _backendType() {
     return (settings && settings.storage && settings.storage.type) === 'postgres' ? 'postgres' : 'sqlite';
@@ -100,6 +103,7 @@ async function _initPostgres() {
         }
         await client.query(USERS_TABLE_SQL);
         await client.query(ROLES_TABLE_SQL);
+        await client.query(SECURITY_TABLE_SQL);
         await client.query(OIDC_INDEX_SQL);
     });
     // after the lock (it uses other connections of the pool): idempotent, only when the users table is empty
@@ -309,6 +313,52 @@ function close() {
 }
 
 /**
+ * Backend of the users store: 'sqlite' | 'postgres'
+ */
+function backend() {
+    return _backendType();
+}
+
+/**
+ * Security settings stored with the users (PostgreSQL), null when none (or SQLite: they are in mysettings.json)
+ */
+async function getSecurity() {
+    await _resolve();
+    if (backendType !== 'postgres') {
+        return null;
+    }
+    const rows = await _all('SELECT value FROM security_settings WHERE name = $1', [SECURITY_ROW]);
+    if (!rows || !rows.length || !rows[0].value) {
+        return null;
+    }
+    try {
+        return JSON.parse(rows[0].value);
+    } catch (err) {
+        if (logger) {
+            logger.error(`usrstorage.get-security unreadable value: ${err}`);
+        }
+        return null;
+    }
+}
+
+/**
+ * Store the security settings with the users (PostgreSQL) and tell the other FUXA of the schema
+ * @param {*} values
+ */
+async function setSecurity(values) {
+    await _resolve();
+    if (backendType !== 'postgres') {
+        return false;
+    }
+    await _run('INSERT INTO security_settings (name, value) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value',
+        [SECURITY_ROW, JSON.stringify(values || {})]);
+    if (typeof prjStoragePostgres.notifySecurity === 'function') {
+        await prjStoragePostgres.notifySecurity(_getPgPool(), prjStoragePostgres.getConnectionOptions(settings).schema || '');
+    }
+    return true;
+}
+
+/**
  * Set default users value in database (administrator)
  */
 function setDefault() {
@@ -498,6 +548,9 @@ module.exports = {
     close: close,
     setDefault: setDefault,
     storeKey: storeKey,
+    backend: backend,
+    getSecurity: getSecurity,
+    setSecurity: setSecurity,
     getUsers: getUsers,
     setUser: setUser,
     removeUser: removeUser,

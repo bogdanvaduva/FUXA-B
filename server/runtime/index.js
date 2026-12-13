@@ -185,10 +185,12 @@ function init(_io, _api, _settings, _log, eventsMain) {
         logger.error('runtime.failed-to-init apiKeys: ' + err);
     });
 
-    users.init(settings, logger).then(result => {
+    users.init(settings, logger).then(async result => {
         logger.info('runtime init users successful!', true);
         usersStoreKey = _usersStoreKey();
         _setTokensUsersStore(usersStoreKey);
+        // the security settings of the users store, before the server listens (docs/specs/006-security-in-project-store)
+        await _syncSecurity('start');
         events.emit('init-users-ok');
     }).catch(function (err) {
         logger.error('runtime.failed-to-init users');
@@ -847,6 +849,56 @@ function update(cmd, data) {
     });
 }
 
+/**
+ * Apply the security settings stored with the users (PostgreSQL), or store this server's when there are none.
+ * A change initializes the authentication again; security turned on or a new secret signs out the signed in users.
+ * Errors are logged: the current values stay. Resolve the sync result or null
+ * @param {*} reason for the log
+ */
+async function _syncSecurity(reason) {
+    if (typeof users.syncSecurity !== 'function') {
+        return null;
+    }
+    try {
+        const result = await users.syncSecurity();
+        if (result && result.source === 'seeded') {
+            logger.info(`runtime: security settings stored with the users (${reason})`, true);
+        }
+        if (result && result.changed) {
+            logger.info(`runtime: security settings of the users store applied (${reason})`, true);
+            if (api && typeof api.reloadAuth === 'function') {
+                api.reloadAuth();
+            }
+            if (result.signOut) {
+                signOutUsers();
+            }
+        }
+        return result;
+    } catch (err) {
+        logger.error(`runtime: security settings sync failed (${reason}): ${err && err.message ? err.message : err}`);
+        return null;
+    }
+}
+
+/**
+ * Store the security settings with the users (PostgreSQL), see docs/specs/006-security-in-project-store
+ */
+function saveSecurity() {
+    return typeof users.saveSecurity === 'function' ? users.saveSecurity() : Promise.resolve(false);
+}
+
+/**
+ * The signed in clients must sign in again (security turned on, new secret): told and disconnected
+ */
+function signOutUsers() {
+    if (!settings || !settings.secureEnabled) {
+        return 0;
+    }
+    const count = live.signOutAuthenticated(Events.IoEventTypes.USERS_STORE_CHANGED);
+    logger.info(`runtime: ${count} signed in client(s) must sign in again`, true);
+    return count;
+}
+
 function _usersStoreKey() {
     try {
         return typeof users.storeKey === 'function' ? users.storeKey(settings) : null;
@@ -891,6 +943,7 @@ function restart(clear) {
                 if (usersStoreKey !== usersStoreKeyNow) {
                     usersStoreKey = usersStoreKeyNow;
                     await users.reload();
+                    await _syncSecurity('users store changed');
                     if (_setTokensUsersStore(usersStoreKey)) {
                         _signOutUsersOfOtherStore();
                     }
@@ -928,6 +981,11 @@ function restart(clear) {
  * @param {*} change { tables, reconnected }
  */
 function onProjectStorageChange(change) {
+    if (change && change.security) {
+        // security settings changed by another FUXA on the same users store: not the project
+        _syncSecurity('changed by another FUXA');
+        return;
+    }
     gatewayHub && gatewayHub.notifyChanged();
     if (change && Array.isArray(change.otherProjects)) {
         // only other projects changed: the open project is untouched, their project runtimes reload
@@ -1268,6 +1326,8 @@ var runtime = module.exports = {
     stop: stop,
     update: update,
     restart: restart,
+    saveSecurity: saveSecurity,
+    signOutUsers: signOutUsers,
 
     get io() { return io },
     get logger() { return logger },

@@ -14,11 +14,12 @@ Security is on by default (`secureEnabled: true`, `secureOnlyEditor: true`), so 
     | `admin` | `123456` |
 
 3. **Change the password at once.** Open **Setup → Users**, edit `admin` and set a new password. Anyone who knows the default password can change your project.
-4. In `server/_appdata/settings.js`, set your own `secretCode` (a long random text) and restart the server. The secret signs the sign-in tokens.
+4. In `server/_appdata/settings.js`, set your own `secretCode` (a long random text) and restart the server. The secret signs the sign-in tokens. With the project storage in PostgreSQL, the security settings and the secret are stored in the database and shared by every server on it (see [Settings](Settings.md#authentication)).
 
 ### The sign-in doesn't work
 
 * **"Too many requests" or nothing happens.** The server limits the requests of each address: 100 sign-ins and 1000 API requests in 5 minutes. When the limit is reached, every request is refused, including a sign-in with the right password, until the 5 minutes are over. Wait 5 minutes or restart the server, then sign in again. You can see it in `server/_logs/api.log` (answers `429`). In development builds before the fix listed in the CHANGELOG, opening the editor without signing in could use up the limit by itself. The limits are `authRateLimitMax`, `apiRateLimitMax` and their `...WindowMs` in `settings.js`.
+* **"You have no access to the running project".** The open project allows only some users, and this browser isn't signed in with one of them. Click the message to sign in, or give the project the permission "everyone" in the projects list.
 * **"Invalid username/password".** The password was changed. The default password applies only to a new users store. To start over with the default account, stop the server, rename `server/_appdata/users.fuxap.db` (SQLite store) and start the server again: it creates `admin` / `123456` again. This removes all the other user accounts. With the PostgreSQL store, an administrator can set a new password in **Setup → Users**.
 
 The default account is created only when the users store is empty: on the first start, or with a new PostgreSQL users store. Add one account per engineer and operator in **Setup → Users**. Give engineers the administrator group, because only administrators can edit projects. See [Settings](Settings.md#authentication) and [Single sign-on (OIDC)](oidc-security.md).

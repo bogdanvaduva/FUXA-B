@@ -224,8 +224,17 @@ function init(_server, _runtime) {
                             authJwt.init(runtime.settings.secureEnabled, runtime.settings.secretCode, runtime.settings.tokenExpiresIn);
                             authApi.init(runtime, authJwt.secretCode, authJwt.tokenExpiresIn, runtime.settings.enableRefreshCookieAuth, runtime.settings.refreshTokenExpiresIn);
                         }
-                        // saved: answer even when the runtime fails to restart (logged by the runtime)
-                        runtime.restart(true).catch(function(err) {
+                        // security turned on or new secret: the signed in users sign in again (spec 006 FR-5)
+                        const signOut = (!prevAuth.secureEnabled && runtime.settings.secureEnabled) || prevAuth.secretCode !== runtime.settings.secretCode;
+                        // the security settings go with the users (PostgreSQL users store: every FUXA of the schema)
+                        Promise.resolve().then(() => typeof runtime.saveSecurity === 'function' ? runtime.saveSecurity() : false).catch(function (err) {
+                            runtime.logger.error("api post settings: security settings not stored with the users: " + (err && err.message ? err.message : err));
+                        }).then(function () {
+                            if (signOut && typeof runtime.signOutUsers === 'function') {
+                                runtime.signOutUsers();
+                            }
+                            return runtime.restart(true);
+                        }).catch(function(err) {
                             runtime.logger.error("api post settings: runtime restart failed" + (err ? ': ' + (err.message || err) : ''));
                         }).then(function() {
                             res.end();
@@ -461,8 +470,21 @@ function start() {
 function stop() {
 }
 
+/**
+ * Initialize the authentication again from runtime.settings (security settings applied from the users store,
+ * docs/specs/006-security-in-project-store)
+ */
+function reloadAuth() {
+    if (!runtime || !runtime.settings) {
+        return;
+    }
+    authJwt.init(runtime.settings.secureEnabled, runtime.settings.secretCode, runtime.settings.tokenExpiresIn);
+    authApi.init(runtime, authJwt.secretCode, authJwt.tokenExpiresIn, runtime.settings.enableRefreshCookieAuth, runtime.settings.refreshTokenExpiresIn);
+}
+
 module.exports = {
     init: init,
+    reloadAuth: reloadAuth,
     start: start,
     stop: stop,
 

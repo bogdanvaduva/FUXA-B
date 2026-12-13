@@ -38,6 +38,8 @@ export class HmiService {
     @Output() onSchedulerRemainingTime: EventEmitter<any> = new EventEmitter();
     @Output() onGaugeEvent: EventEmitter<any> = new EventEmitter();
     @Output() onWriteUnauthorized: EventEmitter<void> = new EventEmitter();
+    /** the user asked to sign in from the "no access" message (docs/specs/006-security-in-project-store FR-9) */
+    @Output() onSignInRequest: EventEmitter<void> = new EventEmitter();
     @Output() onRecipeDownloadProgress: EventEmitter<any> = new EventEmitter();
     @Output() onRecipeDownloadComplete: EventEmitter<any> = new EventEmitter();
     @Output() onRecipeDownloadError: EventEmitter<any> = new EventEmitter();
@@ -831,7 +833,14 @@ export class HmiService {
                 : message.reason === 'not-running'
                     ? this.translateService.instant('msg.project-access-not-running', { name: message.name })
                     : this.translateService.instant('msg.project-access-unavailable');
-            this.projectAccessToast = this.toastr.error(msg, '', { disableTimeOut: true, closeButton: true, tapToDismiss: false });
+            if (message.reason === 'forbidden' && this.canSignInForAccess()) {
+                // not signed in: signing in may give the access
+                const signIn = this.translateService.instant('msg.project-access-signin');
+                this.projectAccessToast = this.toastr.error(`${msg} ${signIn}`, '', { disableTimeOut: true, closeButton: true, tapToDismiss: false });
+                this.projectAccessToast?.onTap?.subscribe(() => this.onSignInRequest.emit());
+            } else {
+                this.projectAccessToast = this.toastr.error(msg, '', { disableTimeOut: true, closeButton: true, tapToDismiss: false });
+            }
         }
     }
 
@@ -843,6 +852,14 @@ export class HmiService {
         if (this.socket) {
             this.socket.emit(IoEventTypes.EDITOR_PRESENCE, { viewId: this.editingView });
         }
+    }
+
+    /**
+     * Security is on and nobody is signed in (or a guest): a sign in can give the access to the project
+     */
+    private canSignInForAccess(): boolean {
+        return !!this.projectService.isSecurityEnabled() &&
+            (!this.authService.isLoggedIn() || this.authService.isGuestOrAnonymousUser());
     }
 
     private clearProjectAccessToast() {

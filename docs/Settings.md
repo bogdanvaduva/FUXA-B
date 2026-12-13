@@ -12,6 +12,22 @@ tokenExpiresIn: '1h'            // token expiration delay '1h'=1hour, 60=60secon
 
 The default user ‘admin’ have the ‘123456’ as password, of course you can change it.
 
+**With the project storage in PostgreSQL**, these settings go with the users: `secureEnabled`, `secureOnlyEditor`,
+`userRole`, `tokenExpiresIn`, `enableRefreshCookieAuth`, `refreshTokenExpiresIn` and `secretCode` are stored in the
+table `security_settings` of the storage schema, and every FUXA of the schema uses them:
+
+* A FUXA that switches to (or starts on) a schema that has them applies them, over its own local ones.
+* A schema that has none gets the settings of the first FUXA that uses it (a `secretCode` is generated if missing).
+* A change saved in **Settings** on one FUXA applies to the others at once, without a restart. A new secret, or
+  security turned on, signs everyone out.
+* The sessions are valid on every FUXA of the schema (same secret).
+* The request rate limits, Node-RED, HTTPS and single sign-on (OIDC) stay per server, in `mysettings.json`.
+* To start over with this server's own settings (for example to turn security off and recover access), delete the
+  row: `DELETE FROM <schema>.security_settings;`, set the settings in `mysettings.json`, and restart this FUXA: it
+  stores them again.
+
+With the SQLite users store, the settings stay in `mysettings.json` as before.
+
 ### Live updates and project access
 The server runs one project at a time. A browser (view or editor) receives the live data of that project (tag values,
 device status, alarms, scheduler and recipe progress, script console, "project changed" notifications) only if its
@@ -22,7 +38,9 @@ have access. With `secureEnabled: false` every browser receives the live data, a
 * **No access**: a browser whose user may not access the running project shows a persistent message
   ("You have no access to the running project ...") and receives no live data of it. Its tag writes are answered
   as unauthorized and its history (DAQ) queries with an `unauthorized` error. This includes guests: a guest no
-  longer sees the live values of a project restricted to some groups.
+  longer sees the live values of a project restricted to some groups. With security on, a browser that isn't signed
+  in can click the message to sign in; after signing in with an account that may access the project, the live
+  values are shown without reloading the page.
 * **Project switch**: when an administrator opens another project, every connected browser is told which project now
   runs. Views reload it, the editor asks to reload. Browsers whose users may not access the new project get the
   no-access message.

@@ -756,6 +756,19 @@ function _notify(executor, tables, projects) {
 }
 
 /**
+ * NOTIFY the other FUXA instances of the schema that the security settings of its users changed
+ * (docs/specs/006-security-in-project-store); older instances get tables [] and ignore it
+ * @param {*} executor pool of the users store
+ * @param {*} schema schema of the users store
+ */
+function notifySecurity(executor, schema) {
+    const payload = JSON.stringify({ origin: INSTANCE_ID, schema: schema || '', tables: [], security: true });
+    return Promise.resolve().then(() => executor.query('SELECT pg_notify($1, $2)', [NOTIFY_CHANNEL, payload])).catch(err => {
+        logger && logger.warn(`prjstorage.postgres notify security failed: ${err.message || err}`);
+    });
+}
+
+/**
  * True if a change notification concerns the project with id pid: the change lists that project,
  * or it lists no projects (not project-scoped, or sent by a version without project ids)
  * @param {*} change parsed NOTIFY payload
@@ -820,6 +833,11 @@ function _startListener(reconnected) {
             return;
         }
         if (!change || change.origin === INSTANCE_ID || (change.schema || '') !== schemaName) {
+            return;
+        }
+        if (change.security === true) {
+            // security settings of the users of the schema, not the project
+            changeCallback({ security: true, tables: [], reconnected: false });
             return;
         }
         const tables = Array.isArray(change.tables) ? change.tables : Object.values(TableType);
@@ -954,5 +972,6 @@ module.exports = {
     INSTANCE_ID: INSTANCE_ID,
     // for the migration tool
     getConnectionOptions: getConnectionOptions,
+    notifySecurity: notifySecurity,
     SCHEMA_FILE: SCHEMA_FILE,
 };

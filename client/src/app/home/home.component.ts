@@ -81,6 +81,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     private subscriptiongoTo: Subscription;
     private subscriptionOpen: Subscription;
     private subscriptionWriteUnauthorized: Subscription;
+    private subscriptionSignInRequest: Subscription;
     private loginDialogRef: MatDialogRef<LoginComponent> = null;
     private destroy$ = new Subject<void>();
     loggedUser$: Observable<User>;
@@ -129,6 +130,12 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
                     this.onLogin();
                 }
             });
+            // "no access" message of a guest: sign in (the socket reconnects with the new token)
+            this.subscriptionSignInRequest = this.hmiService.onSignInRequest.subscribe(() => {
+                if (!this.isLoggedIn() || this.authService.isGuestOrAnonymousUser()) {
+                    this.openLoginDialog();
+                }
+            });
 
             this.language$ = this.languageService.languageConfig$;
             this.loggedUser$ = this.authService.currentUser$;
@@ -174,6 +181,9 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
             }
             if (this.subscriptionWriteUnauthorized) {
                 this.subscriptionWriteUnauthorized.unsubscribe();
+            }
+            if (this.subscriptionSignInRequest) {
+                this.subscriptionSignInRequest.unsubscribe();
             }
             this.destroy$.next(null);
             this.destroy$.complete();
@@ -313,45 +323,52 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
                 }
             });
         } else {
-            if (this.loginDialogRef) {
+            this.openLoginDialog();
+        }
+    }
+
+    /**
+     * The sign in dialog, then the start view of the user
+     */
+    private openLoginDialog() {
+        if (this.loginDialogRef) {
+            return;
+        }
+        let dialogConfig = {
+            data: {},
+            disableClose: true,
+            autoFocus: false,
+            ...(this.hmi?.layout?.loginoverlaycolor && this.hmi.layout.loginoverlaycolor !== LoginOverlayColorType.none) && {
+                backdropClass: this.hmi.layout.loginoverlaycolor === LoginOverlayColorType.black ? 'backdrop-black' : 'backdrop-white'
+            }
+        };
+
+        let dialogRef = this.loginDialogRef = this.dialog.open(LoginComponent, dialogConfig);
+        dialogRef.afterClosed().subscribe(result => {
+            this.loginDialogRef = null;
+            // resync the display in case the rejected write's optimistic value is still showing (e.g. user cancelled sign-in)
+            this.hmiService.askDeviceValues();
+            if (!result) {
                 return;
             }
-            let dialogConfig = {
-                data: {},
-                disableClose: true,
-                autoFocus: false,
-                ...(this.hmi?.layout?.loginoverlaycolor && this.hmi.layout.loginoverlaycolor !== LoginOverlayColorType.none) && {
-                    backdropClass: this.hmi.layout.loginoverlaycolor === LoginOverlayColorType.black ? 'backdrop-black' : 'backdrop-white'
+            const userInfo = new UserInfo(this.authService.getUser()?.info);
+            const userStart = this.hmi.views?.find(x => x.id === userInfo.start);
+            if (userStart) {
+                this.onGoToPage(userStart.id, true);
+            } else {
+                // Without a user-specific start page, explicitly navigate
+                // to the project default after authentication. The project
+                // reload emits its HMI event before its lazy view finishes
+                // loading, so this keeps the post-login render in sync.
+                const viewName = this.route.snapshot.queryParamMap.get('viewName')?.trim();
+                const queryView = viewName ? this.hmi.views?.find(x => x.name === viewName) : null;
+                const projectStart = this.hmi.views?.find(x => x.id === this.hmi.layout?.start) || this.hmi.views?.[0];
+                const startView = queryView || projectStart;
+                if (startView) {
+                    this.onGoToPage(startView.id, true);
                 }
-            };
-
-            let dialogRef = this.loginDialogRef = this.dialog.open(LoginComponent, dialogConfig);
-            dialogRef.afterClosed().subscribe(result => {
-                this.loginDialogRef = null;
-                // resync the display in case the rejected write's optimistic value is still showing (e.g. user cancelled sign-in)
-                this.hmiService.askDeviceValues();
-                if (!result) {
-                    return;
-                }
-                const userInfo = new UserInfo(this.authService.getUser()?.info);
-                const userStart = this.hmi.views?.find(x => x.id === userInfo.start);
-                if (userStart) {
-                    this.onGoToPage(userStart.id, true);
-                } else {
-                    // Without a user-specific start page, explicitly navigate
-                    // to the project default after authentication. The project
-                    // reload emits its HMI event before its lazy view finishes
-                    // loading, so this keeps the post-login render in sync.
-                    const viewName = this.route.snapshot.queryParamMap.get('viewName')?.trim();
-                    const queryView = viewName ? this.hmi.views?.find(x => x.name === viewName) : null;
-                    const projectStart = this.hmi.views?.find(x => x.id === this.hmi.layout?.start) || this.hmi.views?.[0];
-                    const startView = queryView || projectStart;
-                    if (startView) {
-                        this.onGoToPage(startView.id, true);
-                    }
-                }
-            });
-        }
+            }
+        });
     }
 
     askValue() {

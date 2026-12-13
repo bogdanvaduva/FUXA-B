@@ -31,13 +31,31 @@ function loadBrowserClient() {
     return context.io;
 }
 
+/**
+ * The events module with every runtime event name also given to observe(name)
+ */
+function observedEvents(observe) {
+    return Object.assign({}, Events, {
+        create() {
+            const events = Events.create();
+            const emit = events.emit.bind(events);
+            events.emit = (name, ...args) => {
+                observe(name);
+                return emit(name, ...args);
+            };
+            return events;
+        }
+    });
+}
+
 function token(id, groups) {
     return jwt.sign({ id, groups }, SECRET, { expiresIn: '5m' });
 }
 
 /**
  * @param {*} options { settings, projects: { name: { id, permission } }, current, leaseStore (high availability),
- *                  users, authJwt (merged into their stubs) }
+ *                  users, authJwt (merged into their stubs), api (other members of the api object),
+ *                  events (called with the name of every runtime event) }
  */
 async function createLiveRuntime(options = {}) {
     const env = {
@@ -86,7 +104,7 @@ async function createLiveRuntime(options = {}) {
         };
     }
     const dependencies = {
-        bluebird: require('bluebird'), './events': Events, './utils': utils,
+        bluebird: require('bluebird'), './events': options.events ? observedEvents(options.events) : Events, './utils': utils,
         path, jsonwebtoken: jwt, './localization': { init },
         './project/prjstorage': {
             onExternalChange(fn) { env.externalChange = fn; },
@@ -168,14 +186,14 @@ async function createLiveRuntime(options = {}) {
     };
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), context, { filename });
     const runtime = context.module.exports;
-    runtime.init(io, {
+    runtime.init(io, Object.assign({}, options.api || {}, {
         authJwt: Object.assign({
             secretCode: SECRET,
             decode: (value) => jwt.verify(value, SECRET),
             getGuestToken: () => token('guest', 0),
             haveAdminPermission: (permission) => permission === -1 || permission === 255
         }, options.authJwt || {})
-    }, settings, logger, new EventEmitter());
+    }), settings, logger, new EventEmitter());
     // barrier: answered after the server handled every packet sent before it
     io.on('connection', socket => socket.on('fixture:barrier', acknowledge => acknowledge()));
     await new Promise((resolve, reject) => {

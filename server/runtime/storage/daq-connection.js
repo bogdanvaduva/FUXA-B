@@ -14,7 +14,7 @@ const DAQ_POSTGRESQL = 'postgresql';
 const DAQ_SQLITE = 'SQlite';
 
 // tables of the project storage schema: the history must never be written to them
-const PROJECT_TABLES = new Set(Object.values(TableType).concat(['projects', 'users', 'roles', 'fuxa_ha_lease'])
+const PROJECT_TABLES = new Set(Object.values(TableType).concat(['projects', 'users', 'roles', 'fuxa_ha_lease', 'security_settings'])
     .map(name => name.toLowerCase()));
 
 /**
