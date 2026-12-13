@@ -462,7 +462,8 @@ function getDevice(deviceName, asInterface) {
             return null;
         }
         if (device) {
-            return asInterface ? activeDevices[device.id].getComm() : activeDevices[device.id];
+            const activeDevice = activeDevices[device.id];
+            return activeDevice ? (asInterface ? activeDevice.getComm() : activeDevice) : null;
         }
         return null;
     } catch (err) {
