@@ -4,6 +4,8 @@
 
 **FUXA-B** is a multi-user, web-based SCADA/HMI/Dashboard platform forked from [frangoteam/FUXA](https://github.com/frangoteam/FUXA). It keeps the upstream visualization/editor model and focuses on running FUXA in shared environments: multiple users, multiple projects, role-based access, and centralized storage.
 
+> **Status: beta.** FUXA-B is under active development. The fork-specific features (multi-project storage, gateways, role permissions, live multi-instance updates, and more) are still settling: configuration, behavior and storage formats may change between versions, and not every edge case is covered yet. Test before using it to control production processes, and keep backups of your projects and databases.
+
 > Upstream reference: [FUXA](https://github.com/frangoteam/FUXA) · [FUXA documentation](https://frangoteam.github.io/FUXA/)
 
 **Documentation:** [FUXA-B documentation](https://bogdanvaduva.github.io/FUXA-B/) — installation, devices and tags, Repeater, project storage (SQLite/PostgreSQL), OIDC, scheduler, remote FUXA servers and more.

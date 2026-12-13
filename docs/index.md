@@ -2,6 +2,9 @@
 
 FUXA-B is a powerful **web-based** platform to rapidly build and deploy scalable SCADA, HMI, Dashboard and IIoT systems. It is an open-source fork of [FUXA](https://github.com/frangoteam/FUXA) by frangoteam, extended with enterprise features while keeping the same editor, runtime and project format.
 
+!!! warning "Status: beta"
+    FUXA-B is under active development. The fork-specific features (multi-project storage, gateways, role permissions, live multi-instance updates, and more) are still settling: configuration, behavior and storage formats may change between versions, and not every edge case is covered yet. Test before using it to control production processes, and keep backups of your projects and databases.
+
 ![](images/fuxa-editor.png)
 
 With FUXA-B you can create modern process visualizations with individual designs for your machines and real-time data display, as well as control instruments of automated industrial plants. A Node.js runtime serves the editor and the client visualizations to any web browser.
