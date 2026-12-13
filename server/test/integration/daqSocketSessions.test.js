@@ -82,6 +82,7 @@ function registerRuntime(io, getNodeValues) {
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), context, { filename });
     context.module.exports.init(io, { authJwt: {
         secretCode: SECRET,
+        decode: (value) => jwt.verify(value, SECRET),
         getGuestToken: () => jwt.sign({ id: 'guest', groups: 0 }, SECRET, { expiresIn: '1m' })
     } },
         { secureEnabled: true }, { info() {}, warn() {}, error() {} }, new EventEmitter());

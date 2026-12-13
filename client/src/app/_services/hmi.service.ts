@@ -377,6 +377,10 @@ export class HmiService {
             const editors: EditorPresence[] = Array.isArray(message?.editors) ? message.editors : [];
             this.editorPresence$.next(editors.filter(editor => editor.id !== this.socket?.id));
         });
+        // the project storage switched to another database: its users, sign in again with them
+        this.socket.on(IoEventTypes.USERS_STORE_CHANGED, () => {
+            this.onUsersStoreChanged();
+        });
         // recipes
         this.socket.on(IoEventTypes.RECIPE_DOWNLOAD_PROGRESS, (message) => {
             this.onRecipeDownloadProgress.emit(message);
@@ -800,6 +804,16 @@ export class HmiService {
      * The server reloaded the project changed on another computer: the views reload it,
      * the editor asks first (an open view may have changes not saved yet)
      */
+    /**
+     * The users of the server are now those of another store (project storage switched): the signed in user
+     * signs out (the page reloads and asks to sign in where security requires it)
+     */
+    private onUsersStoreChanged() {
+        if (this.authService.isLoggedIn() && !this.authService.isGuestOrAnonymousUser()) {
+            this.authService.signOut();
+        }
+    }
+
     private onProjectAccessMessage(message: ProjectAccess) {
         if (!message) {
             return;
@@ -943,7 +957,8 @@ export enum IoEventTypes {
     RECIPE_CANCELED = 'recipe:cancel-confirmed',
     PROJECT_CHANGED = 'project-changed',
     PROJECT_ACCESS = 'project-access',
-    EDITOR_PRESENCE = 'editor-presence'
+    EDITOR_PRESENCE = 'editor-presence',
+    USERS_STORE_CHANGED = 'users-store-changed'
 }
 
 export const ScriptCommandEnum = {

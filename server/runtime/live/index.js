@@ -16,6 +16,7 @@ const { canAccessProject } = require('../../api/project-permission');
 const ROOM_PREFIX = 'project:';
 const ROOM_NONE = ROOM_PREFIX + 'none';      // security off and the running project unknown
 const PROJECT_ACCESS = 'project-access';
+const SIGN_OUT_DISCONNECT_DELAY = 1000;   // ms: the client receives the sign out event before the disconnection
 
 function roomOf(id) {
     return (id === null || id === undefined) ? null : ROOM_PREFIX + id;
@@ -122,6 +123,29 @@ function LiveChannel() {
         if (io) {
             io.emit(event, data);
         }
+    };
+
+    /**
+     * Tell every connected socket the event, then disconnect the signed in ones (not the guests):
+     * their user is no longer valid (users store changed), the client signs in again. Return the disconnected count
+     */
+    this.signOutAuthenticated = function (event) {
+        if (!io) {
+            return 0;
+        }
+        io.emit(event, {});
+        let count = 0;
+        Array.from(io.sockets.sockets.values()).forEach(socket => {
+            if (socket.isAuthenticated && socket.userId && socket.userId !== 'guest') {
+                count++;
+                // no rights from now on, disconnected once the event is sent
+                socket.isAuthenticated = false;
+                socket.userId = null;
+                socket.userGroups = null;
+                setTimeout(() => socket.disconnect(true), SIGN_OUT_DISCONNECT_DELAY);
+            }
+        });
+        return count;
     };
 
     /**

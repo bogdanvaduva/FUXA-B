@@ -36,7 +36,8 @@ function token(id, groups) {
 }
 
 /**
- * @param {*} options { settings, projects: { name: { id, permission } }, current, leaseStore (high availability) }
+ * @param {*} options { settings, projects: { name: { id, permission } }, current, leaseStore (high availability),
+ *                  users, authJwt (merged into their stubs) }
  */
 async function createLiveRuntime(options = {}) {
     const env = {
@@ -127,7 +128,7 @@ async function createLiveRuntime(options = {}) {
             getRequestResult: record('devices.getRequestResult', () => Promise.resolve({})),
             getDeviceTagsResult: record('devices.getDeviceTagsResult', () => Promise.resolve({}))
         },
-        './users': { init, reload: resolved('users.reload'), getUserCache: () => undefined },
+        './users': Object.assign({ init, reload: resolved('users.reload'), getUserCache: () => undefined }, options.users || {}),
         './scheduler/scheduler-service': {
             init, loadSchedulers: resolved('scheduler.load'), stopAllSchedulers: resolved('scheduler.stop'),
             reconcileProjectSchedulers: resolved('scheduler.reconcile')
@@ -168,11 +169,12 @@ async function createLiveRuntime(options = {}) {
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), context, { filename });
     const runtime = context.module.exports;
     runtime.init(io, {
-        authJwt: {
+        authJwt: Object.assign({
             secretCode: SECRET,
+            decode: (value) => jwt.verify(value, SECRET),
             getGuestToken: () => token('guest', 0),
             haveAdminPermission: (permission) => permission === -1 || permission === 255
-        }
+        }, options.authJwt || {})
     }, settings, logger, new EventEmitter());
     // barrier: answered after the server handled every packet sent before it
     io.on('connection', socket => socket.on('fixture:barrier', acknowledge => acknowledge()));

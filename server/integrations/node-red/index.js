@@ -3,7 +3,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const jwt = require('jsonwebtoken');
 
 const basePath = require('../../basepath');
 
@@ -247,7 +246,7 @@ function isAuthorizedNodeRedWebSocket(request, { settings, authJwt }) {
     if (!token) return false;
 
     try {
-        const decoded = jwt.verify(token, authJwt.secretCode);
+        const decoded = authJwt.decode(token);
         return !!decoded?.id && decoded.type !== 'refresh' &&
             !authJwt.isGuestUser(decoded.id, decoded.groups) &&
             authJwt.haveAdminPermission(decoded.groups);

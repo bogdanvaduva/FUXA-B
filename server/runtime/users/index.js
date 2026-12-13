@@ -50,25 +50,24 @@ function init(_settings, log) {
  * and reload the users cache
  */
 function reload() {
-    return new Promise(function (resolve, reject) {
-        usrstorage.init(settings, logger).then(result => {
-            if (result) {
-                resolve();
-                _loadUsers();
-            } else {
-                usrstorage.setDefault().then(result => {
-                    resolve();
-                    _loadUsers();
-                }).catch(function (err) {
-                    logger.error(`users.usrstorage.set-default failed! ${err}`);
-                    resolve();
-                });
-            }
-        }).catch(function (err) {
-            logger.error(`users.usrstorage-init failed ${err}`);
-            reject(err);
-        });
+    return usrstorage.init(settings, logger).then(result => {
+        if (!result) {
+            return usrstorage.setDefault().catch(function (err) {
+                logger.error(`users.usrstorage.set-default failed! ${err}`);
+            });
+        }
+    }).then(() => _loadUsers()).catch(function (err) {
+        logger.error(`users.usrstorage-init failed ${err}`);
+        throw err;
     });
+}
+
+/**
+ * Key of the users store in use (or of the one of _settings): changes when the users are in another store
+ * @param {*} _settings
+ */
+function storeKey(_settings) {
+    return usrstorage.storeKey(_settings || settings);
 }
 
 /**
@@ -279,15 +278,18 @@ function _parseInfo(info) {
 }
 
 function _loadUsers() {
-    getUsers().then(users => {
-        for (var id = 0; id < users.length; id++) {
+    return getUsers().then(users => {
+        // a new cache: the users of a previous users store must not stay
+        const loaded = new Map();
+        for (var id = 0; id < (users || []).length; id++) {
             try {
                 const info = JSON.parse(users[id].info);
-                usersMap.set(users[id].username, { info: info, groups: users[id].groups });
+                loaded.set(users[id].username, { info: info, groups: users[id].groups });
             } catch (e) {
                 logger.error(`users.usrstorage-loadUsers failed! ${e}`);
             }
         }
+        usersMap = loaded;
     }).catch(function (err) {
         logger.error(`users.usrstorage-loadUsers failed! ${err}`);
     });
@@ -296,6 +298,7 @@ function _loadUsers() {
 module.exports = {
     init: init,
     reload: reload,
+    storeKey: storeKey,
     getUsers: getUsers,
     setUsers: setUsers,
     removeUsers: removeUsers,

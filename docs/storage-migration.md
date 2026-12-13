@@ -4,9 +4,10 @@ The project (views, devices, scripts, alarms, texts, recipes, notifications, rep
 locations, AR markers and the general settings) is stored by default in the SQLite file
 `server/_appdata/project.fuxap.db`. It can be stored in a PostgreSQL database instead.
 
-Only the project moves. The users, the alarm history, the API keys, the recipes runtime
-data, the scheduler and the DAQ values keep their own stores (the DAQ values can be saved in
-PostgreSQL with the separate **DAQ storage** setting).
+The users and roles go with the project storage: with SQLite they are in `server/_appdata/users.fuxap.db`, with
+PostgreSQL in the tables `users` and `roles` of the storage schema (see [Users after a switch](#users-after-a-switch)).
+The alarm history, the API keys, the recipes runtime data, the scheduler and the DAQ values keep their own stores
+(the DAQ values can be saved in PostgreSQL with the separate **DAQ storage** setting).
 
 ## 1. Prepare the database
 
@@ -67,6 +68,24 @@ On a new installation that never started, setting `storage.type: 'postgres'` (wi
 `settings.js` copies the SQLite project to PostgreSQL at the next start (see below): use the editor
 button instead.
 
+### Users after a switch
+
+After a switch to another database or schema, FUXA uses the users and roles stored there:
+
+* **The database already has users** (for example from another FUXA): they are used as they are. Nothing is
+  copied over them.
+* **The database has no users yet**: the users of the local SQLite store are copied to it once. Without local users,
+  the default account `admin` / `123456` is created.
+
+With security on, everyone signed in before the switch is signed out, and the editor asks to sign in again: sign in
+with an account of the new database. The sessions of the previous users are no longer valid, even when a user with
+the same name exists in the new database. A browser that was showing views without signing in stays connected.
+A switch to another project of the same schema keeps the same users, and nobody is signed out.
+
+The security settings themselves (**Settings → Authentication**, the `secureEnabled` and `secretCode` entries of
+`mysettings.json`) belong to each FUXA and are not stored in the database. Turn security on in each FUXA that uses
+the database's users.
+
 ### Several FUXA on the same project
 
 All the FUXA connected to the same database **and schema** with the same `storage.project` share the
@@ -89,7 +108,8 @@ PostgreSQL advisory lock per schema), the others wait for it and then use them.
 A FUXA on another schema, or on another project of the same schema, is not notified (a change without
 project ids, sent by an older FUXA, is applied by all). When the listener connection was lost the
 runtime is restarted after it reconnects (changes in the meantime are unknown). Only the project is
-shared: the application settings (DAQ, SMTP, users, alarms history...) stay in each FUXA `_appdata`.
+shared, with the users and roles of the schema: the application settings (security, DAQ, SMTP, alarms history...)
+stay in each FUXA `_appdata`.
 
 The OpenID Connect login keeps its pending state in the memory of each FUXA: behind a load balancer
 route `/api/auth/oidc/*` with sticky sessions (see [OpenID Connect](oidc-security.md)).

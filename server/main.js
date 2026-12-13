@@ -7,7 +7,6 @@ const https = require('https');
 const socketIO = require('socket.io');
 const nopt = require("nopt");
 const schedule = require('node-schedule');
-const jwt = require('jsonwebtoken');
 
 const paths = require('./paths');
 const logger = require('./runtime/logger');
@@ -464,7 +463,7 @@ function snapshotAuth(req, res, next) {
     }
 
     try {
-        const decoded = jwt.verify(token, authJwt.secretCode);
+        const decoded = authJwt.decode(token);
         if (!decoded?.id || authJwt.isGuestUser(decoded.id, decoded.groups)) {
             return res.status(401).end();
         }

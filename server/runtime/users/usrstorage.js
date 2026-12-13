@@ -10,6 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 var sqlite3 = require('sqlite3').verbose();
 const bcrypt = require('bcryptjs');
 const { forEach } = require('async');
@@ -29,6 +30,23 @@ const ROLES_TABLE_SQL = 'CREATE TABLE IF NOT EXISTS roles (name TEXT PRIMARY KEY
 
 function _backendType() {
     return (settings && settings.storage && settings.storage.type) === 'postgres' ? 'postgres' : 'sqlite';
+}
+
+/**
+ * Key of the users store of _settings: SQLite <workDir>/users.fuxap.db or the PostgreSQL database and schema
+ * (a hash: it goes in the tokens)
+ * @param {*} _settings
+ */
+function storeKey(_settings) {
+    const type = (_settings && _settings.storage && _settings.storage.type) === 'postgres' ? 'postgres' : 'sqlite';
+    let location;
+    if (type === 'postgres') {
+        const connection = prjStoragePostgres.getConnectionOptions(_settings);
+        location = `postgres:${connection.options.host}:${connection.options.port}/${connection.options.database}/${connection.schema}`;
+    } else {
+        location = `sqlite:${path.resolve((_settings && _settings.workDir) || '', 'users.fuxap.db')}`;
+    }
+    return crypto.createHash('sha1').update(location).digest('hex').substring(0, 16);
 }
 
 function _getPgPool() {
@@ -260,6 +278,12 @@ function init(_settings, _log) {
     backendType = null;
     pgUsersReady = false;
     db_usr = null;
+    if (pgPool) {
+        // bound again: the PostgreSQL connection may be another one (other database or schema)
+        const _pool = pgPool;
+        pgPool = null;
+        _pool.end().catch(() => { });
+    }
     return _bind();
 }
 
@@ -473,6 +497,7 @@ module.exports = {
     init: init,
     close: close,
     setDefault: setDefault,
+    storeKey: storeKey,
     getUsers: getUsers,
     setUser: setUser,
     removeUser: removeUser,

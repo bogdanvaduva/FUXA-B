@@ -84,6 +84,7 @@ function registerRuntime(io, log) {
     context.module.exports.init(io, {
         authJwt: {
             secretCode: SECRET,
+            decode: (value) => jwt.verify(value, SECRET),
             getGuestToken: () => jwt.sign({ id: 'guest', groups: 0 }, SECRET, { expiresIn: '1m' })
         }
     }, { secureEnabled: true, broadcastAll: false }, log, new EventEmitter());

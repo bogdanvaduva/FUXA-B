@@ -49,6 +49,13 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- Project storage switch to another database: the users signed in before the switch stayed signed in with their
+  local session. A user with the same name in the new database (for example `admin`) got its rights without its
+  password, and the users cache kept the local users. Now the sessions (tokens, refresh cookies, sockets) are tied to
+  the users store that signed them in: after the switch they are no longer valid, the signed-in browsers get
+  `users-store-changed` and sign out, and the editor asks to sign in with an account of the new database. A switch
+  between two PostgreSQL databases or schemas now also loads the users of the new one (before, only a SQLite ↔
+  PostgreSQL switch did). See docs/storage-migration.md "Users after a switch".
 - Editor: opening the editor before signing in looped (the project revisions answered `401`, which signed out and
   reloaded the project, which asked for the revisions again). The loop used up the API rate limit, and then the
   sign-in itself was refused with `Too many requests`, which looked like a wrong password.

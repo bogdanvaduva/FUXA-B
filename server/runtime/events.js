@@ -35,7 +35,8 @@ const IoEventTypes = {
     RECIPE_CANCELED: 'recipe:cancel-confirmed',
     SCRIPT_COMMAND: 'script-command',
     PROJECT_CHANGED: 'project-changed',
-    EDITOR_PRESENCE: 'editor-presence'
+    EDITOR_PRESENCE: 'editor-presence',
+    USERS_STORE_CHANGED: 'users-store-changed'
 }
 
 // module.exports = IoEventTypes;

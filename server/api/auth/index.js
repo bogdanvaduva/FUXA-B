@@ -52,11 +52,22 @@ function getCookieValue(req, name) {
 }
 
 function buildAccessToken(user) {
-    return jwt.sign({ id: user.username, groups: user.groups }, secretCode, { expiresIn: tokenExpiresIn });
+    return jwt.sign(authJwt.withStore({ id: user.username, groups: user.groups }), secretCode, { expiresIn: tokenExpiresIn });
 }
 
 function buildRefreshToken(user) {
-    return jwt.sign({ id: user.username, type: 'refresh' }, secretCode, { expiresIn: refreshTokenExpiresIn });
+    return jwt.sign(authJwt.withStore({ id: user.username, type: 'refresh' }), secretCode, { expiresIn: refreshTokenExpiresIn });
+}
+
+/**
+ * Verify a token, also that it is of the users store in use (throw if not valid)
+ */
+function verifyToken(token, options) {
+    const decoded = jwt.verify(token, secretCode, options);
+    if (!authJwt.isOfUsersStore(decoded)) {
+        throw new jwt.JsonWebTokenError('token of another users store');
+    }
+    return decoded;
 }
 
 function setRefreshCookie(res, token) {
@@ -98,7 +109,7 @@ function getLogoutUser(req) {
     const accessToken = req.headers['x-access-token'];
     if (accessToken) {
         try {
-            const decoded = jwt.verify(accessToken, secretCode, { ignoreExpiration: true });
+            const decoded = verifyToken(accessToken, { ignoreExpiration: true });
             if (typeof decoded.id === 'string' && decoded.id && decoded.id !== 'guest' && decoded.type !== 'refresh') {
                 return { username: decoded.id };
             }
@@ -110,7 +121,7 @@ function getLogoutUser(req) {
     const refreshToken = getCookieValue(req, refreshCookieName);
     if (refreshToken) {
         try {
-            const decoded = jwt.verify(refreshToken, secretCode);
+            const decoded = verifyToken(refreshToken);
             if (decoded.type === 'refresh' && typeof decoded.id === 'string' && decoded.id && decoded.id !== 'guest') {
                 return { username: decoded.id };
             }
@@ -218,7 +229,7 @@ module.exports = {
                 return res.status(401).json({ status: 'error', message: 'Refresh token missing' });
             }
             try {
-                const decoded = jwt.verify(refreshToken, secretCode);
+                const decoded = verifyToken(refreshToken);
                 if (decoded?.type !== 'refresh') {
                     clearRefreshCookie(res);
                     return res.status(401).json({ status: 'error', message: 'Invalid refresh token' });

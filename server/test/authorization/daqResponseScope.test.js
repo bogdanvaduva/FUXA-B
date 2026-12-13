@@ -75,7 +75,7 @@ function createRuntime(getNodeValues) {
         setInterval() {}
     };
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), context, { filename });
-    context.module.exports.init(io, { authJwt: {} }, { secureEnabled: true },
+    context.module.exports.init(io, { authJwt: { decode: token => ({ id: token, groups: 1 }) } }, { secureEnabled: true },
         { info() {}, warn() {}, error() {} }, new EventEmitter());
 
     return {

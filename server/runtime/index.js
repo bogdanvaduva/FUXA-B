@@ -16,7 +16,6 @@ var scripts = require('./scripts');
 var plugins = require('./plugins');
 var utils = require('./utils');
 var localization = require('./localization');
-const jwt = require('jsonwebtoken');
 const path = require('path');
 const daqstorage = require('./storage/daqstorage');
 const prjstorage = require('./project/prjstorage');
@@ -54,7 +53,7 @@ var tagsSubscription = new Map();
 var socketPool = new Map();
 var socketMutex = new Map();
 var runtimeStarted = false;
-var usersStorageType = null;    // backend type of the users store in use ('sqlite' | 'postgres')
+var usersStoreKey = null;       // users store in use (users.storeKey(): SQLite file or PostgreSQL database and schema)
 
 // project changes of other FUXA instances (shared PostgreSQL project storage)
 const EXTERNAL_CHANGE_DELAY = 1000;
@@ -188,7 +187,8 @@ function init(_io, _api, _settings, _log, eventsMain) {
 
     users.init(settings, logger).then(result => {
         logger.info('runtime init users successful!', true);
-        usersStorageType = (settings && settings.storage && settings.storage.type) === 'postgres' ? 'postgres' : 'sqlite';
+        usersStoreKey = _usersStoreKey();
+        _setTokensUsersStore(usersStoreKey);
         events.emit('init-users-ok');
     }).catch(function (err) {
         logger.error('runtime.failed-to-init users');
@@ -294,7 +294,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
         socket.isAuthenticated = !settings.secureEnabled;
         if (settings.secureEnabled) {
             try {
-                const decoded = jwt.verify(token, api.authJwt.secretCode);
+                const decoded = api.authJwt.decode(token);
                 socket.userId = decoded.id;
                 socket.userGroups = decoded.groups;
                 socket.isAuthenticated = decoded.id && decoded.id !== 'guest';
@@ -847,6 +847,37 @@ function update(cmd, data) {
     });
 }
 
+function _usersStoreKey() {
+    try {
+        return typeof users.storeKey === 'function' ? users.storeKey(settings) : null;
+    } catch (err) {
+        logger.error(`runtime: users store key failed ${err}`);
+        return null;
+    }
+}
+
+/**
+ * The tokens are of the users store in use: return true when it replaced another one
+ */
+function _setTokensUsersStore(key) {
+    if (key && api && api.authJwt && typeof api.authJwt.setUsersStore === 'function') {
+        return api.authJwt.setUsersStore(key);
+    }
+    return false;
+}
+
+/**
+ * The users store changed (project storage switched to another database): the signed in users were of the
+ * previous store, they must sign in again with the users of this one (their tokens are no longer valid)
+ */
+function _signOutUsersOfOtherStore() {
+    if (!settings || !settings.secureEnabled) {
+        return;
+    }
+    const count = live.signOutAuthenticated(Events.IoEventTypes.USERS_STORE_CHANGED);
+    logger.info(`runtime: users store changed, ${count} signed in client(s) must sign in again`, true);
+}
+
 function restart(clear) {
     return new Promise(function (resolve, reject) {
         try {
@@ -855,11 +886,14 @@ function restart(clear) {
                     alarmsMgr.clear();
                     notificatorMgr.clear();
                 }
-                // the users store backend can change with the project storage (PostgreSQL / SQLite)
-                const usersStorageTypeNow = (settings && settings.storage && settings.storage.type) === 'postgres' ? 'postgres' : 'sqlite';
-                if (usersStorageType !== usersStorageTypeNow) {
-                    usersStorageType = usersStorageTypeNow;
+                // the users store can change with the project storage (PostgreSQL / SQLite, another database or schema)
+                const usersStoreKeyNow = _usersStoreKey();
+                if (usersStoreKey !== usersStoreKeyNow) {
+                    usersStoreKey = usersStoreKeyNow;
                     await users.reload();
+                    if (_setTokensUsersStore(usersStoreKey)) {
+                        _signOutUsersOfOtherStore();
+                    }
                 }
                 logger.info('runtime.update-project: stopped!', true);
                 start().then(function () {
