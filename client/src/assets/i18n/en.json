@@ -856,7 +856,7 @@
     "editor.transform-hide": "Hide",
     "editor.transform-lock": "Lock",
     "editor.transform-visibility": "Visibility by function",
-    "editor.transform-visibility-title": "Decide visibility with a function of the project PostgreSQL database, called with the signed-in user (needs PostgreSQL storage)",
+    "editor.transform-visibility-title": "Decide visibility with a function of the project database, called with the signed-in user (custom functions need PostgreSQL storage; the default fuxa_element_visible also works on SQLite)",
     "editor.align": "Align",
     "editor.align-left-title": "Align Left",
     "editor.align-center-title": "Align Center",
