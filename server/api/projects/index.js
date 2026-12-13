@@ -196,7 +196,10 @@ module.exports = {
                         reloadProjectRuntime(pid);
                         return res.end();
                     }
-                    runtime.restart(true).then(function(result) {
+                    // saved: answer even when the runtime fails to restart (logged by the runtime)
+                    runtime.restart(true).catch(function(err) {
+                        runtime.logger.error("api post project: runtime restart failed" + (err ? ': ' + (err.message || err) : ''));
+                    }).then(function() {
                         res.end();
                     });
                 }).catch(function(err) {

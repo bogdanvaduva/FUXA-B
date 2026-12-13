@@ -52,7 +52,7 @@ describe('Project revisions API (003 TASK-002)', function () {
         const runtime = {
             settings: sqliteSettings(), logger: logger, project: project,
             update: async (cmd) => { updates.push(cmd); if (updateError) { throw updateError; } },
-            restart: async () => {}
+            restart: async () => { if (updateError) { throw undefined; } }
         };
         const projectsApi = require('../../api/projects');
         projectsApi.init(runtime, (req, res, next) => next(), () => -1);
@@ -75,6 +75,12 @@ describe('Project revisions API (003 TASK-002)', function () {
         assert.strictEqual(res.status, 200);
         assert.strictEqual(res.body.key, 'views:v1');
         assert.strictEqual(res.body.rev, await revisionsModule.create(prjstorage).revisionOf('views', 'v1'));
+    });
+
+    it('answers a project save when the runtime fails to restart', async () => {
+        updateError = new Error('restart failed');      // runtime.restart rejects without a reason
+        const res = await call('POST', '/api/project', { version: '1.01', hmi: { layout: {}, views: [] }, devices: {} });
+        assert.strictEqual(res.status, 200);
     });
 
     it('AC-1: lists the revision of every item of the project', async () => {

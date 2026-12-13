@@ -208,7 +208,10 @@ function init(_server, _runtime) {
                             authJwt.init(runtime.settings.secureEnabled, runtime.settings.secretCode, runtime.settings.tokenExpiresIn);
                             authApi.init(runtime, authJwt.secretCode, authJwt.tokenExpiresIn, runtime.settings.enableRefreshCookieAuth, runtime.settings.refreshTokenExpiresIn);
                         }
-                        runtime.restart(true).then(function(result) {
+                        // saved: answer even when the runtime fails to restart (logged by the runtime)
+                        runtime.restart(true).catch(function(err) {
+                            runtime.logger.error("api post settings: runtime restart failed" + (err ? ': ' + (err.message || err) : ''));
+                        }).then(function() {
                             res.end();
                         });
                     } catch (err) {
