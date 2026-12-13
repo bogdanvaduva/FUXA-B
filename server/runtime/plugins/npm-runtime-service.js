@@ -13,14 +13,14 @@ function listInstalledPackages(baseDir) {
         return packages;
     }
 
-    const entries = fs.readdirSync(nodeModulesDir, { withFileTypes: true });
+    const entries = _readDirEntries(nodeModulesDir);
     entries.forEach((entry) => {
         if (!entry.isDirectory()) {
             return;
         }
         if (entry.name.startsWith('@')) {
             const scopeDir = path.join(nodeModulesDir, entry.name);
-            fs.readdirSync(scopeDir, { withFileTypes: true }).forEach((scopedEntry) => {
+            _readDirEntries(scopeDir).forEach((scopedEntry) => {
                 if (!scopedEntry.isDirectory()) {
                     return;
                 }
@@ -39,14 +39,14 @@ function listLegacyPackages(packageDir) {
     if (!fs.existsSync(packageDir)) {
         return packages;
     }
-    const entries = fs.readdirSync(packageDir, { withFileTypes: true });
+    const entries = _readDirEntries(packageDir);
     entries.forEach((entry) => {
         if (!entry.isDirectory() || entry.name === 'runtime') {
             return;
         }
         if (entry.name.startsWith('@')) {
             const scopeDir = path.join(packageDir, entry.name);
-            fs.readdirSync(scopeDir, { withFileTypes: true }).forEach((scopedEntry) => {
+            _readDirEntries(scopeDir).forEach((scopedEntry) => {
                 if (!scopedEntry.isDirectory()) {
                     return;
                 }
@@ -59,12 +59,74 @@ function listLegacyPackages(packageDir) {
     return packages;
 }
 
+// npm rewrites node_modules while an install runs, so a scan may find a
+// directory gone between the exists check and the read: return what is
+// readable instead of throwing (the installed list is best-effort).
+function _readDirEntries(dir) {
+    try {
+        return fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+        return [];
+    }
+}
+
+// Filesystem errors npm hits when it rewrites the tree but a directory is
+// not in the state it expected (ENOTEMPTY on rmdir of a package folder such
+// as moment/locale, on the container overlay filesystem or after a server
+// stop interrupted an install). The tree is left half-deleted, so every
+// following install fails the same way until the incomplete package npm
+// points at is removed and the command retried.
+function isRetryableFsError(err) {
+    const message = (err && err.message) || String(err || '');
+    return /\b(ENOTEMPTY|EBUSY|EPERM|EACCES|ENOTDIR)\b/.test(message);
+}
+
+function findPackageRootInError(message, runtimeDir) {
+    if (!message || !runtimeDir) {
+        return null;
+    }
+    const quoted = message.match(/'([^']*node_modules[^']*)'|"([^"]*node_modules[^"]*)"/);
+    const token = quoted ? (quoted[1] || quoted[2]) : (message.match(/\S*node_modules\S*/) || [])[0];
+    if (!token) {
+        return null;
+    }
+    const parts = token.split(/[\\/]+/).filter(Boolean);
+    let index = -1;
+    for (let i = parts.length - 1; i >= 0; i--) {
+        if (parts[i] === 'node_modules') {
+            index = i;
+            break;
+        }
+    }
+    if (index < 0) {
+        return null;
+    }
+    let end = index + 1;
+    if (parts[end] && parts[end].startsWith('@') && parts[end + 1]) {
+        end += 2;
+    } else if (parts[end]) {
+        end += 1;
+    }
+    const rootParts = parts.slice(0, end);
+    const rootPath = path.isAbsolute(token) || /^[a-zA-Z]:[\\/]/.test(token)
+        ? path.join(path.parse(token).root, ...rootParts)
+        : path.join(...rootParts);
+    const resolvedRoot = path.resolve(rootPath);
+    const resolvedRuntime = path.resolve(runtimeDir);
+    if (resolvedRoot !== resolvedRuntime && !resolvedRoot.startsWith(resolvedRuntime + path.sep)) {
+        return null;
+    }
+    return resolvedRoot;
+}
+
 function createRuntimeService(options) {
     const logger = options.logger;
     const packageDir = path.resolve(options.packageDir);
     const runtimeDir = path.join(packageDir, 'runtime');
     const runtimePackageJson = path.join(runtimeDir, 'package.json');
+    const runNpmCommand = options.runNpmCommand || ((args) => _runNpmCommand(runtimeDir, args));
     let runtimeRequire = null;
+    let npmQueue = Promise.resolve();
 
     function init() {
         fs.mkdirSync(packageDir, { recursive: true });
@@ -92,17 +154,62 @@ function createRuntimeService(options) {
         return !!listInstalledPackages(runtimeDir)[name];
     }
 
+    // Two npm processes rewriting the same node_modules at once corrupt each
+    // other's tree (ENOTEMPTY and friends), so installs and uninstalls run
+    // one after the other.
+    function _enqueueNpmOperation(operation) {
+        const task = npmQueue.then(operation, operation);
+        npmQueue = task.then(() => undefined, () => undefined);
+        return task;
+    }
+
+    async function _runNpmWithRecovery(args) {
+        const maxAttempts = 3;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                return await runNpmCommand(args);
+            } catch (err) {
+                if (attempt === maxAttempts || !isRetryableFsError(err)) {
+                    if (logger) {
+                        logger.error(`[plugin-runtime] npm ${args[0]} failed: ${err.message}`);
+                    }
+                    throw err;
+                }
+                const removed = _removeIncompletePackage(err);
+                if (logger) {
+                    const logWarn = (logger.warn || logger.error).bind(logger);
+                    logWarn(`[plugin-runtime] npm ${args[0]} failed with a transient filesystem error, retrying (attempt ${attempt + 1}/${maxAttempts})${removed ? ` after removing ${removed}` : ''}: ${err.message}`);
+                }
+            }
+        }
+    }
+
+    function _removeIncompletePackage(err) {
+        const target = findPackageRootInError(err && err.message, runtimeDir)
+            || path.join(runtimeDir, 'node_modules');
+        try {
+            fs.rmSync(target, { recursive: true, force: true });
+            return target;
+        } catch {
+            return null;
+        }
+    }
+
     async function installPackage(name, version) {
-        init();
-        const spec = version && version !== 'latest' ? `${name}@${version}` : name;
-        await _runNpmCommand(runtimeDir, ['install', '--no-audit', '--no-fund', '--save-exact', spec], logger);
-        const installed = getInstalledPackages();
-        return installed[name] || version || 'latest';
+        return _enqueueNpmOperation(async () => {
+            init();
+            const spec = version && version !== 'latest' ? `${name}@${version}` : name;
+            await _runNpmWithRecovery(['install', '--no-audit', '--no-fund', '--save-exact', spec]);
+            const installed = getInstalledPackages();
+            return installed[name] || version || 'latest';
+        });
     }
 
     async function uninstallPackage(name) {
-        init();
-        await _runNpmCommand(runtimeDir, ['uninstall', '--no-audit', '--no-fund', name], logger);
+        return _enqueueNpmOperation(async () => {
+            init();
+            await _runNpmWithRecovery(['uninstall', '--no-audit', '--no-fund', name]);
+        });
     }
 
     function requirePackage(name) {
@@ -188,7 +295,7 @@ function _resolveLegacyPackageJson(packageDir, packageName) {
     return fs.existsSync(packageJson) ? packageJson : null;
 }
 
-function _runNpmCommand(cwd, args, logger) {
+function _runNpmCommand(cwd, args) {
     const isWindows = process.platform === 'win32';
     const command = isWindows ? (process.env.ComSpec || 'cmd.exe') : 'npm';
     const commandArgs = isWindows ? ['/d', '/s', '/c', 'npm.cmd', ...args] : args;
@@ -215,9 +322,6 @@ function _runNpmCommand(cwd, args, logger) {
             }
             const error = new Error((stderr || stdout || `npm exited with code ${code}`).trim());
             error.code = 'npm_runtime_error';
-            if (logger) {
-                logger.error(`[plugin-runtime] npm ${args[0]} failed: ${error.message}`);
-            }
             reject(error);
         });
     });
@@ -227,4 +331,6 @@ module.exports = {
     createRuntimeService,
     listInstalledPackages,
     listLegacyPackages,
+    isRetryableFsError,
+    findPackageRootInError,
 };

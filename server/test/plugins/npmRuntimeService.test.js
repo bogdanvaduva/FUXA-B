@@ -6,6 +6,8 @@ const {
     createRuntimeService,
     listInstalledPackages,
     listLegacyPackages,
+    isRetryableFsError,
+    findPackageRootInError,
 } = require('../../runtime/plugins/npm-runtime-service');
 
 describe('npm runtime service', () => {
@@ -54,5 +56,119 @@ describe('npm runtime service', () => {
 
         expect(fs.existsSync(paths.runtimeDir)).to.equal(true);
         expect(fs.existsSync(paths.runtimePackageJson)).to.equal(true);
+    });
+
+    it('recognizes the transient filesystem errors npm reports while rewriting node_modules', () => {
+        expect(isRetryableFsError(new Error('npm error code ENOTEMPTY\nnpm error ENOTEMPTY: directory not empty, rmdir \'/x/node_modules/moment/locale\''))).to.equal(true);
+        expect(isRetryableFsError(new Error('npm error code E404\nnpm error 404 Not Found'))).to.equal(false);
+        expect(isRetryableFsError(null)).to.equal(false);
+    });
+
+    it('finds the package root npm could not remove', () => {
+        const runtimeDir = path.join(tempDir, 'runtime');
+        const message = 'npm error path ' + path.join(runtimeDir, 'node_modules', 'moment', 'locale')
+            + '\nnpm error ENOTEMPTY: directory not empty, rmdir \'' + path.join(runtimeDir, 'node_modules', 'moment', 'locale') + '\'';
+        expect(findPackageRootInError(message, runtimeDir))
+            .to.equal(path.join(runtimeDir, 'node_modules', 'moment'));
+
+        const scoped = path.join(runtimeDir, 'node_modules', '@scope', 'pkg', 'dist');
+        expect(findPackageRootInError(`rmdir '${scoped}'`, runtimeDir))
+            .to.equal(path.join(runtimeDir, 'node_modules', '@scope', 'pkg'));
+
+        expect(findPackageRootInError("rmdir '/elsewhere/node_modules/moment/locale'", runtimeDir)).to.equal(null);
+        expect(findPackageRootInError('npm error code ENOTEMPTY', runtimeDir)).to.equal(null);
+    });
+
+    it('removes the incomplete package and retries an install that fails with ENOTEMPTY', async () => {
+        const momentDir = path.join(tempDir, 'runtime', 'node_modules', 'moment');
+        fs.mkdirSync(path.join(momentDir, 'locale'), { recursive: true });
+        fs.writeFileSync(path.join(momentDir, 'locale', 'af.js'), '// leftover');
+
+        const calls = [];
+        const service = createRuntimeService({
+            packageDir: tempDir,
+            runNpmCommand: async (args) => {
+                calls.push(args);
+                if (calls.length === 1) {
+                    throw new Error('npm error code ENOTEMPTY\nnpm error syscall rmdir\nnpm error path '
+                        + path.join(momentDir, 'locale')
+                        + '\nnpm error ENOTEMPTY: directory not empty, rmdir \'' + path.join(momentDir, 'locale') + '\'');
+                }
+                return '';
+            },
+        });
+
+        const current = await service.installPackage('some-plugin', '1.0.0');
+
+        expect(calls).to.have.lengthOf(2);
+        expect(calls[1]).to.deep.equal(calls[0]);
+        expect(fs.existsSync(momentDir)).to.equal(false);
+        expect(current).to.equal('1.0.0');
+    });
+
+    it('does not retry an install that fails for a non-filesystem reason', async () => {
+        let calls = 0;
+        const service = createRuntimeService({
+            packageDir: tempDir,
+            runNpmCommand: async () => {
+                calls++;
+                throw new Error('npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/nope');
+            },
+        });
+
+        let error = null;
+        try {
+            await service.installPackage('nope', '9.9.9');
+        } catch (err) {
+            error = err;
+        }
+        expect(calls).to.equal(1);
+        expect(error && error.message).to.contain('E404');
+    });
+
+    it('gives up after three attempts on a persistent ENOTEMPTY', async () => {
+        let calls = 0;
+        const service = createRuntimeService({
+            packageDir: tempDir,
+            runNpmCommand: async () => {
+                calls++;
+                throw new Error('npm error code ENOTEMPTY: directory not empty, rmdir \'/x/node_modules/moment/locale\'');
+            },
+        });
+
+        let error = null;
+        try {
+            await service.installPackage('some-plugin', '1.0.0');
+        } catch (err) {
+            error = err;
+        }
+        expect(calls).to.equal(3);
+        expect(error && error.message).to.contain('ENOTEMPTY');
+    });
+
+    it('runs installs and uninstalls one at a time', async () => {
+        let active = 0;
+        let maxActive = 0;
+        const order = [];
+        const service = createRuntimeService({
+            packageDir: tempDir,
+            runNpmCommand: async (args) => {
+                active++;
+                maxActive = Math.max(maxActive, active);
+                await new Promise((resolve) => setTimeout(resolve, 20));
+                order.push(args[args.length - 1]);
+                active--;
+                return '';
+            },
+        });
+
+        await Promise.all([
+            service.installPackage('first', '1.0.0'),
+            service.installPackage('second', '2.0.0'),
+            service.uninstallPackage('third'),
+        ]);
+
+        expect(maxActive).to.equal(1);
+        expect(order).to.deep.equal(['first@1.0.0', 'second@2.0.0', 'third']);
     });
 });

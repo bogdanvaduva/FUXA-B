@@ -62,6 +62,12 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- Installing a plugin could fail for good with `ENOTEMPTY: directory not empty, rmdir .../_pkg/runtime/node_modules/moment/locale`:
+  npm rewrites the whole isolated runtime tree on every install, and on the container overlay filesystem (or when a
+  server stop interrupts an install) it can leave a package half-deleted, after which every install failed the same
+  way. Installs and uninstalls now run one at a time, and on such a transient filesystem error the incomplete
+  package npm points at is removed and the install retried, so the next install recovers by itself. Until this fix,
+  delete the leftover package folder (for example `_pkg/runtime/node_modules/moment`) and install again.
 - With `secureOnlyEditor` (only the editor secured), the views show the live values of the running project without
   a sign-in, even when the project is restricted to some groups. Before, a browser that wasn't signed in got "You
   have no access to the running project" and no values (docs/specs/001-project-live-updates ADR-005).
