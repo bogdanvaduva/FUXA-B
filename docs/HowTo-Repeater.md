@@ -112,7 +112,9 @@ That makes a database-driven menu (or per-equipment/per-site navigation) a Repea
 4. Put a Repeater with that template in the host view, laid out as a row.
 
 Every entry then shows its label and opens its own view; adding a row to the table adds a menu
-entry, no view redesign. The opened view still receives all item fields as placeholders.
+entry, no view redesign. The opened view still receives all item fields as placeholders. (This
+pattern builds a menu *inside a view*; to feed the shared **layout side menu** itself, see
+section 5 below.)
 
 ## 5. Feed the layout side menu from a data set
 
