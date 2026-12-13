@@ -16,6 +16,11 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Element visibility by database function now also on SQLite (spec 013)**: with the default
+  SQLite project storage, bindings to the default `fuxa_element_visible` contract are evaluated
+  from the `fuxa_element_visibility` table (same grant/deny rules and admin override as on
+  PostgreSQL; a missing table fails closed). Custom PostgreSQL functions remain PostgreSQL‑only —
+  on SQLite their bindings are ignored and the static Hide flag applies, as before.
 - **Tag permissions per running project; persistent gateway backfill (spec 012)**: each running
   project now has its own tag/device permission index (built from its own devices), so
   `runtimeProjects` tags are restricted like the open project's; and the gateway backfill buffer

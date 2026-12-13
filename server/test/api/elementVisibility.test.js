@@ -111,6 +111,67 @@ describe('Element visibility by database function (spec 008)', function () {
             expect(result).to.deep.equal({ evaluated: false, visibility: {} });
         });
 
+        // spec 013: the default table-driven contract evaluated on SQLite
+        async function createVisibilityTable() {
+            const sqlite3 = require('sqlite3').verbose();
+            const db = new sqlite3.Database(path.join(workDir, 'project.fuxap.db'));
+            try {
+                await new Promise((resolve, reject) => db.exec(`
+                    CREATE TABLE fuxa_element_visibility (
+                        project text NOT NULL DEFAULT 'default',
+                        view_id text NOT NULL,
+                        element_id text NOT NULL,
+                        username text NOT NULL DEFAULT '',
+                        role text NOT NULL DEFAULT '',
+                        visible integer NOT NULL,
+                        PRIMARY KEY (project, view_id, element_id, username, role));
+                    INSERT INTO fuxa_element_visibility VALUES ('default', 'main', 'pump_symbol', '', 'operator', 1);
+                    INSERT INTO fuxa_element_visibility VALUES ('default', 'main', 'secret_gauge', 'alice', '', 1);
+                    INSERT INTO fuxa_element_visibility VALUES ('default', 'main', 'pump_symbol', 'bob', '', 0);
+                `, err => err ? reject(err) : resolve()));
+            } finally {
+                db.close();
+            }
+        }
+
+        it('SQLite evaluates the default fuxa_element_visible contract (grant, deny wins, admin)', async () => {
+            await storage.init({ workDir }, logger);
+            await createVisibilityTable();
+            const bindings = [
+                { id: 'pump_symbol', fn: 'fuxa_element_visible' },
+                { id: 'secret_gauge', fn: 'public.fuxa_element_visible' },
+                { id: 'other_el', fn: '"fuxa_element_visible"' }
+            ];
+            const alice = await storage.evalElementVisibility(bindings,
+                { username: 'alice', groups: 2, roles: ['operator'] }, 'default', 'main');
+            expect(alice).to.deep.equal({ evaluated: true, visibility: { pump_symbol: true, secret_gauge: true, other_el: false } });
+            const bob = await storage.evalElementVisibility(bindings,
+                { username: 'bob', groups: 0, roles: ['operator'] }, 'default', 'main');
+            expect(bob.visibility).to.deep.equal({ pump_symbol: false, secret_gauge: false, other_el: false });
+            const carol = await storage.evalElementVisibility(bindings,
+                { username: 'carol', groups: 0, roles: [] }, 'default', 'main');
+            expect(carol.visibility).to.deep.equal({ pump_symbol: false, secret_gauge: false, other_el: false });
+            const admin = await storage.evalElementVisibility(bindings,
+                { username: 'root', groups: -1, roles: [] }, 'default', 'main');
+            expect(admin.visibility).to.deep.equal({ pump_symbol: true, secret_gauge: true, other_el: true });
+        });
+
+        it('SQLite fails closed when the default function is bound but the table is missing', async () => {
+            await storage.init({ workDir }, logger);
+            const result = await storage.evalElementVisibility(
+                [{ id: 'pump_symbol', fn: 'fuxa_element_visible' }], { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(result).to.deep.equal({ evaluated: true, visibility: { pump_symbol: false } });
+        });
+
+        it('SQLite stays not-evaluated when a custom function is mixed with the default one', async () => {
+            await storage.init({ workDir }, logger);
+            await createVisibilityTable();
+            const result = await storage.evalElementVisibility(
+                [{ id: 'a', fn: 'fuxa_element_visible' }, { id: 'b', fn: 'my.custom_fn' }],
+                { username: 'alice', groups: -1, roles: [] }, 'default', 'main');
+            expect(result).to.deep.equal({ evaluated: false, visibility: {} });
+        });
+
         it('PostgreSQL evaluates per identity, batched, NULL as false', async function () {
             if (!PG_URL) {
                 this.skip();

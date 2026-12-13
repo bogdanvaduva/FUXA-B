@@ -132,8 +132,15 @@ $$;
 Called with the session user name, numeric groups permission (`-1` for admin), role names,
 the project name (`default` for the default project), the view id and the element id as designed
 in the view; returning `NULL` counts as not visible. When a binding is present it replaces the
-static Hide flag for that element. This needs the **PostgreSQL** project storage: with SQLite the
-binding is ignored and the static Hide flag applies. See [Project storage schema](storage-schema.md).
+static Hide flag for that element.
+
+**SQLite projects** cannot define SQL functions, so there the default table-driven contract below
+is evaluated by FUXA-B itself (binding the function name `fuxa_element_visible`): create the same
+`fuxa_element_visibility` table in the SQLite project file (`project.fuxap.db`, `visible` as
+integer `1`/`0`) and the same grant/deny rules apply, including administrators always seeing. A
+binding to any *other* function name is ignored on SQLite (the static Hide flag applies), and with
+the default name bound but no table, bound elements stay hidden. Custom functions need the
+**PostgreSQL** project storage. See [Project storage schema](storage-schema.md).
 
 **Default table-driven function.** Instead of encoding the rules in the function body, install this
 default: visibility is granted by rows of `fuxa_element_visibility` (project, view, element, plus an

@@ -820,11 +820,59 @@ async function importAlarmProject(data, pid) {
 }
 
 /**
- * Element visibility by database function (spec 008) needs PostgreSQL: on SQLite the
- * bindings are not evaluated and the client falls back to the static Hide flag.
+ * Element visibility by database function (spec 008, SQLite support spec 013): SQLite has no
+ * user-defined SQL functions, so only the documented default contract is evaluated, by the
+ * built-in implementation of `fuxa_element_visible` over the `fuxa_element_visibility` table
+ * (administrators always see; otherwise a matching grant row and no matching deny row).
+ * Any other function name keeps the legacy behavior: not evaluated, the static Hide applies.
+ * A missing table with the default function bound fails closed (all hidden), like a missing
+ * function on PostgreSQL.
  */
-async function evalElementVisibility() {
-    return { evaluated: false, visibility: {} };
+async function evalElementVisibility(bindings, identity, projectName, viewId) {
+    const visibility = {};
+    const list = (bindings || []).filter(binding => binding && binding.id && binding.fn);
+    if (!list.length) {
+        return { evaluated: true, visibility: visibility };
+    }
+    const isDefaultFn = (fn) => {
+        const parts = String(fn).trim().split('.')
+            .map(part => part.trim().replace(/^"|"$/g, '').toLowerCase()).filter(part => part);
+        return parts.length > 0 && parts[parts.length - 1] === 'fuxa_element_visible';
+    };
+    if (list.some(binding => !isDefaultFn(binding.fn))) {
+        return { evaluated: false, visibility: {} };
+    }
+    const username = (identity && identity.username) ? String(identity.username) : 'guest';
+    const groups = identity && Number.isFinite(Number(identity.groups)) ? Math.trunc(Number(identity.groups)) : 0;
+    const roles = identity && Array.isArray(identity.roles) ? identity.roles.map(role => String(role)) : [];
+
+    const tables = await _all("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'fuxa_element_visibility'");
+    if (!tables.length) {
+        if (logger) {
+            logger.error('element visibility: fuxa_element_visibility table not found in the SQLite project store, bound elements stay hidden');
+        }
+        list.forEach(binding => { visibility[binding.id] = false; });
+        return { evaluated: true, visibility: visibility };
+    }
+    const rows = await _all(
+        'SELECT element_id, username, role, visible FROM fuxa_element_visibility WHERE project = ? AND view_id = ?',
+        [projectName || '', viewId || '']);
+    const truthy = (value) => value === true || value === 1 || value === '1'
+        || (typeof value === 'string' && value.toLowerCase() === 'true');
+    const falsy = (value) => value === false || value === 0 || value === '0'
+        || (typeof value === 'string' && value.toLowerCase() === 'false');
+    const matches = (row) => (row.username === '' || row.username === null || row.username === username)
+        && (row.role === '' || row.role === null || roles.includes(String(row.role)));
+    list.forEach(binding => {
+        if (groups === -1) {
+            visibility[binding.id] = true;
+            return;
+        }
+        const grant = rows.some(row => row.element_id === binding.id && truthy(row.visible) && matches(row));
+        const deny = rows.some(row => row.element_id === binding.id && falsy(row.visible) && matches(row));
+        visibility[binding.id] = grant && !deny;
+    });
+    return { evaluated: true, visibility: visibility };
 }
 
 module.exports = {

@@ -145,3 +145,5 @@ read-only, with the signed-in user's identity, and applies the returned booleans
 involved beyond the binding stored in the view items JSON (`visibility.fn`). [Settings](Settings.md#element-visibility-by-database-function)
 includes a ready-to-install, table-driven default function (`fuxa_element_visible` backed by a
 `fuxa_element_visibility` grant table) for integrators who do not want to encode the rules in SQL.
+On SQLite the same default contract is evaluated by the backend from the same-named table
+(spec 013); custom functions remain PostgreSQL-only.

@@ -112,8 +112,11 @@ for one signed-in user and resolves `{ evaluated, visibility }`:
   `unnest(element ids)` — in a read-only transaction with a 5 s statement timeout. Function
   names must be optionally schema-qualified identifiers (`^[A-Za-z_][A-Za-z0-9_]*$` per part)
   and are quoted; anything else rejects. A `NULL` function result counts as `false`.
-- SQLite: resolves `{ evaluated: false, visibility: {} }` without touching the database (the
-  client falls back to the static Hide flag of each element).
+- SQLite (spec 013): SQLite has no user-defined SQL functions, so only the documented default
+  contract is evaluated — bindings naming `fuxa_element_visible` (optionally schema-qualified)
+  are computed from the `fuxa_element_visibility` table with the same grant/deny semantics
+  (`evaluated: true`); a missing table fails closed (all hidden). Any other function name
+  resolves `{ evaluated: false, visibility: {} }` (the client falls back to the static Hide flag).
 
 ### Per-user project permissions
 
