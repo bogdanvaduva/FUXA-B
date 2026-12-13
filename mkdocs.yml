@@ -28,6 +28,8 @@ nav:
   - Architecture and roadmap: Architecture.md
   - Getting Started:
       - Installing and Running: Installing-and-Running.md
+      - Using the SCADA features: Using-FUXA-B.md
+      - First project: Getting-Started.md
   - HowTo:
       - Devices and Tags: HowTo-Devices-and-Tags.md
       - Repeater: HowTo-Repeater.md

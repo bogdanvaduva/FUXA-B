@@ -45,6 +45,25 @@
   instead of going to every browser.
 
 ### Fixed
+- Editor: opening the editor before signing in looped (the project revisions answered `401`, which signed out and
+  reloaded the project, which asked for the revisions again). The loop used up the API rate limit, and then the
+  sign-in itself was refused with `Too many requests`, which looked like a wrong password.
+- Deleting an item (view, device, text, alarm, script, ...) that the server did not have in memory, for example one
+  added by another server on the same PostgreSQL store, wrote the item to the store again instead of deleting it.
+- The runtime start never finished when the jobs manager was started (its `start()` never resolved): with the new
+  start sequence the server did not open its port.
+- High availability: when the lease could not be renewed, the active server stepped down only after the lease had
+  expired, so a standby that took over could run in parallel for a few seconds, and a lease query that hung never
+  stepped down. The active server now steps down before its lease can expire, and the lease queries time out.
+- High availability: after opening another project, the server kept the role it had for the old project until its
+  next claim. It now claims the lease of the new project at once and releases the old one, so the old project's
+  standby takes over without waiting for the lease to expire.
+- Editing together: an editor moved to another project (project switch) still showed, in the new project, as
+  editing a view of the old one, and the old project's editors were not told it had left.
+- Several projects running: a running project whose first start failed (store not reachable) stayed in `error`
+  until the server restarted; the next device save or store change now starts it.
+- `POST /api/projectData`, `POST /api/project` and `POST /api/settings` never answered when the runtime failed to
+  apply the saved change (the browser waited forever). The change is saved, so they answer and log the failure.
 - PostgreSQL: several FUXA starting at the same time on a new (empty) schema failed with
   `duplicate key value violates unique constraint` (the `CREATE SCHEMA/TABLE IF NOT EXISTS` of the project
   storage, users and DAQ storage ran in parallel). The table creation is now serialized with a PostgreSQL
@@ -55,6 +74,9 @@
   skipped when the file is read.
 
 ### Docs
+- New page "Using the SCADA features" (docs/Using-FUXA-B.md): first sign-in with the default account, and how to use
+  gateways, several running projects, editing together and high availability step by step. Getting Started is in
+  the docs menu.
 - New editor screenshots (Setup rail, views, layout, project menu, home) and the Setup rail paths in the
   HowTo pages; screenshots of the Repeater (data, DB line test, settings, runtime) and of Project storage.
 

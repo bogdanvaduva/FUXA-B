@@ -11,6 +11,8 @@ The goal of this tutorial is to demonstrate the basic usage of the most popular 
 You will need to have FUXA server up and running. To install FUXA using [**Installation Guide**](Installing-and-Running.md).
 FUXA UI will be available using the URL: http://localhost:1881.
 
+Sign in to the editor with the default account `admin` / `123456`, then change the password in **Setup → Users**. See [Using the SCADA features](Using-FUXA-B.md#first-sign-in), which also shows how to use gateways, several running projects, editing together and high availability.
+
 Principally FUXA web server performs two page: 
 - Visualization for end-user http://localhost:1881/home
 - Editor to project and design http://localhost:1881/editor
