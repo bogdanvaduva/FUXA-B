@@ -62,6 +62,9 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- With `secureOnlyEditor` (only the editor secured), the views show the live values of the running project without
+  a sign-in, even when the project is restricted to some groups. Before, a browser that wasn't signed in got "You
+  have no access to the running project" and no values (docs/specs/001-project-live-updates ADR-005).
 - Project storage switch to another database: the users signed in before the switch stayed signed in with their
   local session. A user with the same name in the new database (for example `admin`) got its rights without its
   password, and the users cache kept the local users. Now the sessions (tokens, refresh cookies, sockets) are tied to

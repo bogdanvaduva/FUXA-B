@@ -225,7 +225,8 @@ function init(_io, _api, _settings, _log, eventsMain) {
     live.init({
         io: io,
         logger: logger,
-        isSecure: () => !!(settings && settings.secureEnabled),
+        // the views are open when only the editor is secured (secureOnlyEditor): no sign in, no project permission
+        isSecure: () => !!(settings && settings.secureEnabled && !settings.secureOnlyEditor),
         socketPermission: getSocketPermission,
         isAdmin: isSocketLiveAdmin,
         projectSource: runningProjectSource,

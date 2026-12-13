@@ -33,13 +33,15 @@ The server runs one project at a time. A browser (view or editor) receives the l
 device status, alarms, scheduler and recipe progress, script console, "project changed" notifications) only if its
 user may access the project, by the same rule as the project API: a project without permission is open to everyone,
 otherwise the user must be in one of its groups (or have one of its roles with `userRole`); administrators always
-have access. With `secureEnabled: false` every browser receives the live data, as before.
+have access. With `secureEnabled: false` every browser receives the live data, as before. With
+`secureOnlyEditor: true` the views need no sign-in: every browser receives the live data of the running project,
+whatever its permission. To restrict the views to the project's groups, turn `secureOnlyEditor` off.
 
 * **No access**: a browser whose user may not access the running project shows a persistent message
   ("You have no access to the running project ...") and receives no live data of it. Its tag writes are answered
-  as unauthorized and its history (DAQ) queries with an `unauthorized` error. This includes guests: a guest no
-  longer sees the live values of a project restricted to some groups. With security on, a browser that isn't signed
-  in can click the message to sign in; after signing in with an account that may access the project, the live
+  as unauthorized and its history (DAQ) queries with an `unauthorized` error. With `secureOnlyEditor: false` this
+  includes guests: a guest doesn't see the live values of a project restricted to some groups. A browser
+  that isn't signed in can then click the message to sign in; after signing in with an account that may access the project, the live
   values are shown without reloading the page.
 * **Project switch**: when an administrator opens another project, every connected browser is told which project now
   runs. Views reload it, the editor asks to reload. Browsers whose users may not access the new project get the

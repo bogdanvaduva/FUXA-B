@@ -56,6 +56,20 @@ describe('project live updates (PRD AC-1 to AC-9)', () => {
         assert.deepEqual(liveEventsOf(outsider), []);
     });
 
+    // docs/specs/001-project-live-updates ADR-006: with secureOnlyEditor the views are open to everyone
+    it('with only the editor secured, a browser not signed in gets the live values of a restricted project', async () => {
+        await start({ secureOnlyEditor: true });
+        const viewer = await fixture.session(null);
+        const access = await fixture.waitFor(viewer, 'project-access');
+        assert.deepEqual(access, { id: 3, name: 'P', granted: true });
+        viewer.emit('device-tags-subscribe', { tagsId: ['t1'] });
+        await fixture.settle(viewer);
+        fixture.runtime.events.emit('device-value:changed', { id: 'd1', values: { t1: value('t1', 7) } });
+        assert.deepEqual(await fixture.waitFor(viewer, 'device-values'), { id: 'd1', values: [value('t1', 7)] });
+        const outsider = await fixture.attached(token('u', 2));
+        assert.equal(outsider.received.find(([event]) => event === 'project-access')[1].granted, true);
+    });
+
     it('AC-2: a user of the project receives the new value of a tag', async () => {
         await start();
         const member = await fixture.attached(token('m', G));

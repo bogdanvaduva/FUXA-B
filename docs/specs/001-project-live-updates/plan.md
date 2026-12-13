@@ -75,7 +75,7 @@ Neither the rooms nor the client contract needs to change for that.
 
 * **Default deny.** A socket without an attachment gets no project data and can't make project requests.
 * The permission rule is the REST one (`canAccessProject`), so the socket and REST checks can't drift apart.
-* **Guests** (no login, `secureOnlyEditor`) are checked with their guest permission. Projects without a permission set, including the default project, stay open to them as today. Restricted projects become closed to them, which is the intended fix.
+* **Guests** (no login, `secureOnlyEditor`) are checked with their guest permission. Projects without a permission set, including the default project, stay open to them as today. Restricted projects become closed to them, which is the intended fix. *(Amended by ADR-005, 2026-12-13: with `secureOnlyEditor` the views are open to everyone.)*
 * Permission changes take effect at the next connection or the next project switch (PRD decision 2).
 
 ## 5. Compatibility

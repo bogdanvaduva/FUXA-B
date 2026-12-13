@@ -74,3 +74,7 @@ These are implementation details. The contracts in design.md and data-model.md d
 ## 7. Verdict
 
 Every acceptance criterion has passing test evidence. **Gate: green.** Phase 2 is marked Done in `docs/Architecture.md`.
+
+## Amendment 2026-12-13 (ADR-005)
+
+With `secureOnlyEditor` the views get the live values without a sign-in, whatever the project permission. Evidence: `test/integration/projectLiveUpdates.test.js` "with only the editor secured, a browser not signed in gets the live values of a restricted project" (fails without the change, passes with it). Server suite: 1585 passing, 0 failing.
