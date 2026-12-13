@@ -77,6 +77,9 @@ export class LayoutPropertyComponent implements OnInit, OnDestroy {
         }
         this.headerItems = data.layout.header.items ?? [];
         this.draggableListLeft = data.layout.navigation.items;
+        // '' = none/first line, so the selectors show their placeholder option on legacy projects
+        data.layout.navigation.repeaterData = data.layout.navigation.repeaterData || '';
+        data.layout.navigation.repeaterLine = data.layout.navigation.repeaterLine || '';
         this.repeatersData = this.projectService.getRepeaters() || [];
         this.resourcesService.getResources(ResourceType.images).subscribe((result: Resources) => {
             if (result) {
