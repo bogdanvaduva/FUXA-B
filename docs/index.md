@@ -5,6 +5,19 @@ FUXA-B is a powerful **web-based** platform to rapidly build and deploy scalable
 !!! warning "Status: beta"
     FUXA-B is under active development. The fork-specific features (multi-project storage, gateways, role permissions, live multi-instance updates, and more) are still settling: configuration, behavior and storage formats may change between versions, and not every edge case is covered yet. Test before using it to control production processes, and keep backups of your projects and databases.
 
+## Known limitations
+
+The items below are removed one by one as fixes land in later releases. Until then, plan around them:
+
+- **Tag/device read-write permissions cover the open project only.** The permission index is built from the open project's devices, so tags of additional running projects (`runtimeProjects`) are not restricted by it. (Until the index becomes per-project-runtime.)
+- **DB-fed navigation items are filtered on the client.** The rows of a Repeater data set used for the layout side menu are readable by whoever can read that data line (for example through the PostgreSQL reader login); the per-user permission filter only hides items in the browser. Do not store secrets in menu rows. See [Repeater](HowTo-Repeater.md).
+- **Visibility by database function needs PostgreSQL.** With SQLite project storage the binding is ignored and the static Hide setting of the element applies. See [Settings](Settings.md).
+- **Gateways are phase 1.** Values read while a gateway is offline are not backfilled, tag scale scripts do not run on a gateway, OPC UA node attributes are not available through a gateway, and any valid API key is accepted for any gateway id. See the [limits](HowTo-Gateway.md) on the Gateways page.
+- **Multi-server features have less field history.** High availability, gateways and multi-instance PostgreSQL deployments are comparatively new and still accumulating operational experience — pilot them outside critical paths first.
+- **Updates are from source, between tagged releases.** The current code is a development snapshot ahead of the last tagged release and there is no automatic updater: pin the exact commit you run, back up the project store and `_appdata/settings` before updating, and restart the server after updating server code (a new client bundle is served immediately, server code is not).
+- **Check your views after an upgrade.** Automated UI coverage for some widgets is limited, so after updating, open the editor and the runtime views and verify the controls you rely on.
+- **The newest editor dialogs have seen less use.** The editor parts of the most recent features (Repeater `@field` destinations, DB-fed navigation) are newer than the classic dialogs; if one misbehaves, reload the editor as a workaround and report it.
+
 ![](images/fuxa-editor.png)
 
 With FUXA-B you can create modern process visualizations with individual designs for your machines and real-time data display, as well as control instruments of automated industrial plants. A Node.js runtime serves the editor and the client visualizations to any web browser.
