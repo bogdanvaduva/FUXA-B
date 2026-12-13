@@ -11,7 +11,7 @@ describe('Editor presence (003 TASK-003)', () => {
     beforeEach(async () => {
         fixture = await createLiveRuntime({
             current: 'a',
-            projects: { a: { id: 3, permission: null }, b: { id: 4, permission: null } },
+            projects: { a: { id: 3, permission: null }, b: { id: 4, permission: null }, c: { id: 5, permission: null } },
             settings: { runtimeProjects: ['b'] }
         });
         await fixture.runtime.start();
@@ -67,6 +67,21 @@ describe('Editor presence (003 TASK-003)', () => {
         assert.deepEqual(presenceOf(editor), []);
         assert.ok(fixture.env.warnings.some(message => message.includes('editor-presence: unauthorized request from op')));
         assert.ok(fixture.env.warnings.some(message => message.includes('editor-presence: refused, only for the open project')));
+    });
+
+    it('a socket moved to another project no longer edits the view of the old one', async () => {
+        const e1 = await fixture.attached(token('e1', -1));
+        const e2 = await fixture.attached(token('e2', -1));
+        e1.emit('editor-presence', { viewId: 'v1' });
+        await fixture.waitFor(e2, 'editor-presence', message => message.editors.length === 1);
+        fixture.env.current = 'c';
+        await fixture.runtime.restart();
+        await fixture.waitFor(e1, 'project-access', message => message.id === 5);
+        await fixture.waitFor(e2, 'project-access', message => message.id === 5);
+        const e3 = await fixture.attached(token('e3', -1));
+        e3.emit('editor-presence', { viewId: 'v9' });
+        const seen = await fixture.waitFor(e2, 'editor-presence', message => message.editors.some(editor => editor.user === 'e3'));
+        assert.deepEqual(seen, { editors: [{ id: e3.id, user: 'e3', viewId: 'v9' }] });
     });
 
     it('ignores a view id that is not a short string', async () => {

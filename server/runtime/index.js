@@ -236,7 +236,9 @@ function init(_io, _api, _settings, _log, eventsMain) {
         projectName: (id) => {
             const prt = projectRuntimes && projectRuntimes.get(id);
             return prt ? prt.name : null;
-        }
+        },
+        // a socket moved to another project (switch, permission) no longer edits a view of the old one
+        onLeave: (socket, projectId) => presence.leave(socket, projectId)
     });
 
     // projects that run in addition to the open one: own devices and DAQ, values to their room

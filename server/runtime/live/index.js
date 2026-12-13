@@ -32,11 +32,12 @@ function LiveChannel() {
     var requestedProject = () => null;      // (socket) => project name the socket asked for, or null
     var resolveProject = async () => null;  // async (name) => { id, name } of a running project, or null
     var projectName = () => null;           // (id) => name of a running project, for countByProject
+    var onLeave = () => {};                 // (socket, projectId) before a socket leaves its project room
     var running = null;                     // { id, name } cache of projectSource
 
     /**
      * @param {*} options { io, logger, isSecure, socketPermission, isAdmin, projectSource, projectPermission,
-     *                      requestedProject, resolveProject, projectName }
+     *                      requestedProject, resolveProject, projectName, onLeave }
      */
     this.init = function (options) {
         io = options.io;
@@ -49,6 +50,7 @@ function LiveChannel() {
         requestedProject = options.requestedProject || (() => null);
         resolveProject = options.resolveProject || (async () => null);
         projectName = options.projectName || (() => null);
+        onLeave = options.onLeave || (() => {});
         running = null;
     };
 
@@ -223,6 +225,13 @@ function LiveChannel() {
 
     async function _leave(socket) {
         const room = socket.projectRoom;
+        if (room) {
+            try {
+                onLeave(socket, socket.projectId);
+            } catch (err) {
+                _log('error', `live: leave of ${socket.id} failed: ${err && err.message || err}`);
+            }
+        }
         socket.projectRoom = null;
         socket.projectId = null;
         if (room) {
