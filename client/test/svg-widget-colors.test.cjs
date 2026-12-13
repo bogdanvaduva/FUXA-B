@@ -13,7 +13,9 @@ const sources = [
     ['utils', '_helpers/utils.ts'], ['svgUtils', '_helpers/svg-utils.ts'],
     ['base', 'gauges/gauge-base/gauge-base.component.ts'],
     ['image', 'gauges/controls/html-image/html-image.component.ts'],
-    ['gauges', 'gauges/gauges.component.ts'], ['editor', 'editor/editor.component.ts']
+    ['gauges', 'gauges/gauges.component.ts'],
+    ['repeater', 'gauges/controls/repeater/repeater.component.ts'],
+    ['editor', 'editor/editor.component.ts']
 ].map(([name, file]) => [name, ts.transpileModule(fs.readFileSync(path.join(root, 'src/app', file), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true }
 }).outputText]);
@@ -88,6 +90,9 @@ async function fixture(t, content = fs.readFileSync(path.join(__dirname, 'fixtur
                 imports['../gauges/controls/html-image/html-image.component'] = exports;
             } else if (name === 'gauges') {
                 imports['../gauges/gauges.component'] = exports;
+            } else if (name === 'repeater') {
+                // the editor saves views through RepeaterComponent.stripRenderedContent
+                imports['../gauges/controls/repeater/repeater.component'] = exports;
             }
         }
         Object.assign(window, {
