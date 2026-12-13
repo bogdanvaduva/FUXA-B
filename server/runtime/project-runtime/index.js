@@ -31,6 +31,7 @@ function ProjectRuntime(options) {
     var state = State.stopped;
     var error = null;
     var queue = Promise.resolve();          // start / reload / stop run one after the other
+    var initialized = false;                // devices and DAQ initialized (after the first read)
 
     const settings = Object.create(base.settings || {});
     settings.storage = Object.assign({}, (base.settings && base.settings.storage) || {}, { project: project.name });
@@ -52,6 +53,7 @@ function ProjectRuntime(options) {
         project: {
             getDevices: () => data.devices,
             getServer: () => data.devices['0'] || data.server || null,
+            getDevice: (name) => Object.values(data.devices).find(device => device.name === name),
             getDeviceProperty: (query) => _getDeviceProperty(query)
         }
     };
@@ -74,8 +76,7 @@ function ProjectRuntime(options) {
             error = null;
             try {
                 await _read();
-                daqStorage.init(settings, logger, context);
-                devices.init(context);
+                _initOnce();
                 await devices.start();
                 state = State.running;
                 logger.info(`project runtime started (${_deviceCount()} devices)`);
@@ -94,8 +95,11 @@ function ProjectRuntime(options) {
                 return;
             }
             try {
-                await devices.stop();
+                if (initialized) {
+                    await devices.stop();
+                }
                 await _read();
+                _initOnce();            // a start that failed before the init recovers here
                 await devices.start();
                 state = State.running;
                 error = null;
@@ -112,8 +116,10 @@ function ProjectRuntime(options) {
                 return;
             }
             try {
-                await devices.stop();
-                daqStorage.reset && _safeReset();
+                if (initialized) {
+                    await devices.stop();
+                    daqStorage.reset && _safeReset();
+                }
             } catch (err) {
                 logger.error(`project runtime stop failed: ${_message(err)}`);
             }
@@ -133,6 +139,14 @@ function ProjectRuntime(options) {
     function _enqueue(fn) {
         queue = queue.catch(() => {}).then(fn);
         return queue;
+    }
+
+    function _initOnce() {
+        if (!initialized) {
+            daqStorage.init(settings, logger, context);
+            devices.init(context);
+            initialized = true;
+        }
     }
 
     async function _read() {

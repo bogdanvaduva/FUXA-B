@@ -97,6 +97,26 @@ describe('ProjectRuntime (002 TASK-002)', function () {
         assert.strictEqual(prt.isRunning(), false);
     });
 
+    it('recovers on reload after a start that failed before reading the project', async function () {
+        let fail = true;
+        const { prt, record } = setup({
+            readProject: async () => {
+                if (fail) {
+                    throw new Error('store down');
+                }
+                return { devices: { d1: { id: 'd1', name: 'D1' } } };
+            }
+        });
+        await prt.start();
+        assert.strictEqual(prt.info().state, 'error');
+        fail = false;
+        await prt.reload();
+        assert.deepStrictEqual(prt.info(), { id: 4, name: 'b', state: 'running', devices: 1, error: null });
+        assert.deepStrictEqual(record.starts, [['d1']]);
+        assert.strictEqual(record.contexts.length, 1);
+        assert.strictEqual(record.contexts[0].project.getDevice('D1').id, 'd1');
+    });
+
     it('reloads the devices with the new definition', async function () {
         const { prt, record, setDefinition } = setup();
         await prt.start();
