@@ -57,9 +57,13 @@ function MyScriptsModule(_events, _logger) {
 
     this.runScript = function (_script) {
         if (scriptsModule) {
-            var paramValues = _script.parameters.map(p => utils.isNullOrUndefined(p.value) ? p : p.value);
+            var paramValues = (_script.parameters || []).map(p => utils.isNullOrUndefined(p.value) ? p : p.value);
+            const requestedId = _script.id;
             if (_script.id) {
                 _script = Object.values(scriptsMap).find(s => s.id === _script.id);
+            }
+            if (!_script || !_script.name) {
+                throw new Error(`script '${requestedId || ''}' not found!`);
             }
             try {
                 return scriptsModule[_script.name](...paramValues);
@@ -72,8 +76,12 @@ function MyScriptsModule(_events, _logger) {
 
     this.runScriptWithoutParameter = function (_script) {
         if (scriptsModule) {
+            const requestedId = _script.id;
             if (!_script.name) {
                 _script = Object.values(scriptsMap).find(s => s.id === _script.id);
+            }
+            if (!_script || !_script.name) {
+                throw new Error(`script '${requestedId || ''}' not found!`);
             }
             try {
                 return scriptsModule[_script.name]();

@@ -45,4 +45,19 @@ describe('Server script syntax isolation', function () {
         assert.equal(errors.length, 1);
         assert.match(errors[0], /load\.script broken error:/);
     });
+
+    it('a missing script id throws a named error instead of a TypeError', function () {
+        const scriptModule = scriptModuleFactory.create(new EventEmitter(), { error() { }, warn() { } });
+        scriptModule.loadScripts([{
+            id: 'helper-id',
+            name: 'helper',
+            parameters: [{ name: 'value' }],
+            sync: true,
+            code: 'return value + 1;'
+        }]);
+        assert.throws(() => scriptModule.runScript({ id: 'missing-id', parameters: [{ value: 1 }] }), /script 'missing-id' not found/);
+        assert.throws(() => scriptModule.runScriptWithoutParameter({ id: 'missing-id' }), /script 'missing-id' not found/);
+        // and a call without parameters no longer crashes on .map (value is undefined)
+        assert.ok(Number.isNaN(scriptModule.runScript({ id: 'helper-id' })));
+    });
 });
