@@ -846,6 +846,8 @@
     "editor.transform-angle-title": "Change rotation angle",
     "editor.transform-hide": "Hide",
     "editor.transform-lock": "Lock",
+    "editor.transform-visibility": "Visibility by function",
+    "editor.transform-visibility-title": "Decide visibility with a function of the project PostgreSQL database, called with the signed-in user (needs PostgreSQL storage)",
     "editor.align": "Align",
     "editor.align-left-title": "Align Left",
     "editor.align-center-title": "Align Center",
