@@ -257,7 +257,10 @@ module.exports = {
                         }
                         return res.json(answer);
                     }
-                    runtime.update(cmd, data).then(result => {
+                    // saved: the answer is the new revision even when the runtime fails to apply it
+                    return Promise.resolve().then(() => runtime.update(cmd, data)).catch(err => {
+                        runtime.logger.error(`api post projectData: runtime update failed: ${err && err.message || err}`);
+                    }).then(() => {
                         res.json(answer);
                     });
                 }).catch(function(err) {

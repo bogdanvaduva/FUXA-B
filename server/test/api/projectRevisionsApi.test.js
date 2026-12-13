@@ -14,7 +14,7 @@ const assert = require('assert');
 
 describe('Project revisions API (003 TASK-002)', function () {
     this.timeout(30000);
-    let prjstorage, project, revisionsModule, workDir, server, updates, pid2;
+    let prjstorage, project, revisionsModule, workDir, server, updates, pid2, updateError;
 
     const sqliteSettings = (name) => ({ workDir: workDir, storage: Object.assign({ type: 'sqlite' }, name ? { project: name } : {}) });
 
@@ -48,9 +48,10 @@ describe('Project revisions API (003 TASK-002)', function () {
         await project.load();
         pid2 = await project.getProjectIdByName('p2');
         updates = [];
+        updateError = null;
         const runtime = {
             settings: sqliteSettings(), logger: logger, project: project,
-            update: async (cmd) => { updates.push(cmd); },
+            update: async (cmd) => { updates.push(cmd); if (updateError) { throw updateError; } },
             restart: async () => {}
         };
         const projectsApi = require('../../api/projects');
@@ -66,6 +67,14 @@ describe('Project revisions API (003 TASK-002)', function () {
         try { prjstorage.close(); } catch (_) {}
         await new Promise(resolve => setTimeout(resolve, 60));
         try { fs.rmSync(workDir, { recursive: true, force: true }); } catch (_) {}
+    });
+
+    it('answers with the new revision when the runtime fails to apply a saved change', async () => {
+        updateError = new Error('scheduler down');
+        const res = await save(view('a'));
+        assert.strictEqual(res.status, 200);
+        assert.strictEqual(res.body.key, 'views:v1');
+        assert.strictEqual(res.body.rev, await revisionsModule.create(prjstorage).revisionOf('views', 'v1'));
     });
 
     it('AC-1: lists the revision of every item of the project', async () => {
