@@ -8,6 +8,7 @@ const daqConnection = require('../../runtime/storage/daq-connection');
 
 describe('DAQ PostgreSQL on the project connection (spec 005)', function () {
     let expect;
+    let loadedWithFakePg = [];
     let originalPgCache;
     let PostgreSQL;
 
@@ -44,10 +45,15 @@ describe('DAQ PostgreSQL on the project connection (spec 005)', function () {
         require.cache[pgPath] = { id: pgPath, filename: pgPath, loaded: true, exports: { Pool: FakePool } };
         const modulePath = require.resolve('../../runtime/storage/postgresql/index.js');
         delete require.cache[modulePath];
+        const before = new Set(Object.keys(require.cache));
         PostgreSQL = require('../../runtime/storage/postgresql/index.js');
+        // the modules loaded with the fake pg: dropped after the test, so the later tests get the real pg
+        loadedWithFakePg = Object.keys(require.cache).filter(key => !before.has(key));
     });
 
     afterEach(function () {
+        loadedWithFakePg.forEach(key => delete require.cache[key]);
+        loadedWithFakePg = [];
         const pgPath = require.resolve('pg');
         if (originalPgCache) {
             require.cache[pgPath] = originalPgCache;

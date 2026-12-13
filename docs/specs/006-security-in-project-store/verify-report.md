@@ -18,3 +18,7 @@ Date: 2026-12-13. Gate: **green**, with one test that needs PostgreSQL (see the 
 Needs PostgreSQL: "Security settings in the PostgreSQL users store", the table and the round trip with `usrstorage`, is skipped without
 `FUXA_TEST_PG`. Docker isn't available on this machine, and the user's database wasn't used for tests.
 The other tests use a fake users store.
+
+## PostgreSQL run 2026-12-13
+
+The gated test "seeds the store, then applies its values" passed on a local PostgreSQL 18 (`FUXA_TEST_PG`), in the full suite: 1653 passing, 0 failing.
