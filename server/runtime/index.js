@@ -88,7 +88,7 @@ function scopeOf(socket) {
     const projectId = socket ? socket.projectId : null;
     const open = live.runningProject();
     if (projectId === null || projectId === undefined || (open && Number(open.id) === Number(projectId))) {
-        return { open: true, projectId: open ? open.id : null, devices: devices, daqStorage: daqstorage, sendValues: updateDeviceValues };
+        return { open: true, projectId: open ? open.id : null, devices: devices, daqStorage: daqstorage, tagPermission: tagPermission, sendValues: updateDeviceValues };
     }
     const prt = projectRuntimes && projectRuntimes.get(projectId);
     if (!prt) {
@@ -96,6 +96,7 @@ function scopeOf(socket) {
     }
     return {
         open: false, projectId: prt.id, devices: prt.devices, daqStorage: prt.daqStorage,
+        tagPermission: (prt.devices && prt.devices.tagPermission) || tagPermission,
         sendValues: (event) => sendDeviceValuesTo(prt.id, event)
     };
 }
@@ -393,7 +394,8 @@ function init(_io, _api, _settings, _log, eventsMain) {
                         socket.emit(Events.IoEventTypes.DEVICE_VALUES, { cmd: 'set-unauthorized', var: message.var });
                         return;
                     }
-                    if (tagPermission.isActive() && !tagPermission.canWrite(getSocketPermission(socket), message.var.id)) {
+                    const tp = scope.tagPermission || tagPermission;
+                    if (tp.isActive() && !tp.canWrite(getSocketPermission(socket), message.var.id)) {
                         logger.warn(`${Events.IoEventTypes.DEVICE_VALUES}: tag write not authorized '${message.var.id}' from ${socket.userId || 'guest'}`);
                         socket.emit(Events.IoEventTypes.DEVICE_VALUES, { cmd: 'set-unauthorized', var: message.var, unauthorized: { write: [message.var.id] } });
                         return;
@@ -487,8 +489,9 @@ function init(_io, _api, _settings, _log, eventsMain) {
                 if (msg && Array.isArray(msg.sids) && msg.sids.length) {
                     // Not authorized tags are returned empty (no error, to keep the UI stable)
                     // (only if tag permission is configured, otherwise null and as before)
-                    const deniedSids = tagPermission.isActive()
-                        ? tagPermission.getDeniedRead(getSocketPermission(socket), msg.sids)
+                    const tp = scope.tagPermission || tagPermission;
+                    const deniedSids = tp.isActive()
+                        ? tp.getDeniedRead(getSocketPermission(socket), msg.sids)
                         : null;
                     const unauthorizedSids = deniedSids?.size ? deniedSids : null;
                     const TIME_CHUNK_SIZE = 6 * 60 * 60 * 1000;
@@ -651,8 +654,9 @@ function init(_io, _api, _settings, _log, eventsMain) {
                     : [];
                 // tag read permission: checked here, once for the subscription, the broadcast uses the result
                 socket.tagsReadFilter = null;
-                if (tagPermission.isActive()) {
-                    const readFilter = getSocketReadFilter(socket);
+                const tp = tagPermissionOf(socket);
+                if (tp.isActive()) {
+                    const readFilter = getSocketReadFilter(socket, tp);
                     // inform the client about the subscribed tags not authorized (their values are not sent)
                     const deniedRead = readFilter.denied.size
                         ? socket.tagsClientSubscriptions.filter(id => readFilter.denied.has(id))
@@ -1136,7 +1140,8 @@ function sendDeviceValuesTo(projectId, event) {
     try {
         //!TOFIX
         // Tag read permission: no check here, each socket has its read filter computed at the subscription
-        const tagPermissionActive = tagPermission.isActive();
+        const tp = tagPermissionForProject(projectId);
+        const tagPermissionActive = tp.isActive();
         if (settings.broadcastAll === false) {
             const allTags = Object.values(event.values);
             forEachSocket((socket) => {
@@ -1146,7 +1151,7 @@ function sendDeviceValuesTo(projectId, event) {
                     let tags;
                     if (tagPermissionActive) {
                         // subscribed and readable tags
-                        const allowed = getSocketReadFilter(socket).allowed;
+                        const allowed = getSocketReadFilter(socket, tp).allowed;
                         tags = allTags.filter((tag) => allowed.has(tag.id));
                     } else {
                         const subscriptions = Array.isArray(socket.tagsClientSubscriptions)
@@ -1162,13 +1167,13 @@ function sendDeviceValuesTo(projectId, event) {
                     logger.error(`${Events.IoEventTypes.DEVICE_VALUES}: ${err.message}`);
                 }
             });
-        } else if (tagPermissionActive && tagPermission.hasRestrictedTags(event.id)) {
+        } else if (tagPermissionActive && tp.hasRestrictedTags(event.id)) {
             // device with restricted tags: group the sockets with the same not readable tags
             // (same Set per user permission), one payload and one encoding per group
             const groups = new Map();                   // denied Set => [socket]
             forEachSocket((socket) => {
                 try {
-                    const denied = getSocketReadFilter(socket).denied;
+                    const denied = getSocketReadFilter(socket, tp).denied;
                     let group = groups.get(denied);
                     if (!group) {
                         group = [];
@@ -1205,14 +1210,33 @@ function sendDeviceValuesTo(projectId, event) {
  * { version, denied: Set of all not readable tags (shared per user permission), allowed: Set of subscribed readable tags }
  * @param {*} socket
  */
-function getSocketReadFilter(socket) {
-    const version = tagPermission.getVersion();
+/**
+ * The tag-permission index of the socket's project (spec 012): each running project
+ * has its own devices manager and its own index; the open project uses the default one.
+ */
+function tagPermissionOf(socket) {
+    const scope = scopeOf(socket);
+    return (scope && scope.tagPermission) || tagPermission;
+}
+
+function tagPermissionForProject(projectId) {
+    if (projectId === undefined) {
+        return tagPermission;
+    }
+    const prt = projectRuntimes && projectRuntimes.get(projectId);
+    return (prt && prt.devices && prt.devices.tagPermission) || tagPermission;
+}
+
+function getSocketReadFilter(socket, tp) {
+    tp = tp || tagPermissionOf(socket);
+    const version = tp.getVersion();
     let filter = socket.tagsReadFilter;
-    if (!filter || filter.version !== version) {
-        const denied = tagPermission.getDeniedReadAll(getSocketPermission(socket));
+    if (!filter || filter.version !== version || filter.tagPermission !== tp) {
+        const denied = tp.getDeniedReadAll(getSocketPermission(socket));
         const subscriptions = Array.isArray(socket.tagsClientSubscriptions) ? socket.tagsClientSubscriptions : [];
         filter = {
             version: version,
+            tagPermission: tp,
             denied: denied,
             allowed: new Set(denied.size ? subscriptions.filter((id) => !denied.has(id)) : subscriptions)
         };

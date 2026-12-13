@@ -16,6 +16,11 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Tag permissions per running project; persistent gateway backfill (spec 012)**: each running
+  project now has its own tag/device permission index (built from its own devices), so
+  `runtimeProjects` tags are restricted like the open project's; and the gateway backfill buffer
+  is persisted to a local file (`gateway.backfillFile`), surviving gateway restarts. The
+  corresponding known limitations are removed.
 - **Gateway completion (spec 011)**: the phase‑1 gateway limits are gone — values read while a
   gateway is disconnected are buffered (bounded, `gateway.backfillMax`) and backfilled into DAQ
   on reconnection with their original timestamps; tag scale scripts run on the gateway (the main

@@ -4,14 +4,15 @@
 
 'use strict';
 var Device = require('./device');
-var tagPermission = require('./tag-permission');
+var tagPermissionModule = require('./tag-permission');
 
 /**
  * create() returns a devices manager with its own device lists (one per running project).
  * The body below is not indented to keep the history readable.
  */
-function create() {
+function create(tagPermissionInstance) {
 
+const tagPermission = tagPermissionInstance || tagPermissionModule.create();
 
 var sharedDevices = {};             // Shared Devices list
 var activeDevices = {};             // Actives Devices list
@@ -679,12 +680,14 @@ var devices = {
     setTagDaqSettings: setTagDaqSettings,
     getDeviceProperty: getDeviceProperty,
     setDeviceProperty: setDeviceProperty,
-    getHistoricalTags: getHistoricalTags
+    getHistoricalTags: getHistoricalTags,
+    tagPermission: tagPermission
 }
 
 return devices;
 }
 
-// the instance of the open project; project runtimes call create() (docs/specs/002-project-runtimes)
-module.exports = create();
+// the instance of the open project (with the default tag-permission index);
+// project runtimes call create() and get their own index (docs/specs/002-project-runtimes, spec 012)
+module.exports = create(tagPermissionModule);
 module.exports.create = create;

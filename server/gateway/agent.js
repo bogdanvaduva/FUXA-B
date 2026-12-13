@@ -48,6 +48,8 @@ function GatewayAgent(options) {
     var backfillBuffer = [];            // VALUES items read while disconnected (spec 011)
     var backfillSamples = 0;
     var backfillOverflowWarned = false;
+    var backfillPersistWarned = false;
+    const backfillFile = gw.backfillFile || '';
 
     // the device drivers see a runtime with only what they need: role 'gateway' disables the proxy
     const deviceSettings = Object.assign(Object.create(settings), { role: 'gateway', daqEnabled: false });
@@ -74,6 +76,7 @@ function GatewayAgent(options) {
 
     this.start = function () {
         stopped = false;
+        _loadBackfill();
         const cached = _readCache();
         if (cached) {
             logger.info(`gateway '${gw.id}': start the ${_countDevices(cached.projects)} devices of the cached config`);
@@ -297,8 +300,12 @@ function GatewayAgent(options) {
             }
         }
         // buffered samples of devices that are no longer assigned are dropped
-        backfillBuffer = backfillBuffer.filter(item => desired.has(protocol.deviceKey(item.p, item.d)));
-        backfillSamples = backfillBuffer.reduce((total, item) => total + _bufferSamples(item), 0);
+        const filtered = backfillBuffer.filter(item => desired.has(protocol.deviceKey(item.p, item.d)));
+        if (filtered.length !== backfillBuffer.length) {
+            backfillBuffer = filtered;
+            backfillSamples = backfillBuffer.reduce((total, item) => total + _bufferSamples(item), 0);
+            _persistBackfill();
+        }
         await Promise.all(stopping);
         for (const [key, item] of desired) {
             if (!devices.has(key) && !stopped) {
@@ -402,16 +409,83 @@ function GatewayAgent(options) {
         return Object.keys(item.v || {}).length;
     };
 
+    // persisted backfill (spec 012): one JSON item per line, survives a gateway restart;
+    // truncated after a successful send, rewritten when items are dropped or filtered out
+    var _persistBackfill = function () {
+        if (!backfillFile) {
+            return;
+        }
+        try {
+            const tmp = backfillFile + '.tmp';
+            fs.writeFileSync(tmp, backfillBuffer.map(item => JSON.stringify(item)).join('\n') + (backfillBuffer.length ? '\n' : ''), { mode: 0o600 });
+            fs.renameSync(tmp, backfillFile);
+        } catch (err) {
+            if (!backfillPersistWarned) {
+                backfillPersistWarned = true;
+                logger.warn(`gateway '${gw.id}': cannot persist the backfill buffer in ${backfillFile}: ${err.message || err} (in-memory only)`);
+            }
+        }
+    };
+
+    var _appendBackfill = function (item) {
+        if (!backfillFile) {
+            return;
+        }
+        try {
+            fs.appendFileSync(backfillFile, JSON.stringify(item) + '\n', { mode: 0o600 });
+        } catch (err) {
+            if (!backfillPersistWarned) {
+                backfillPersistWarned = true;
+                logger.warn(`gateway '${gw.id}': cannot persist the backfill buffer in ${backfillFile}: ${err.message || err} (in-memory only)`);
+            }
+        }
+    };
+
+    var _loadBackfill = function () {
+        if (!backfillFile || !fs.existsSync(backfillFile)) {
+            return;
+        }
+        try {
+            const lines = fs.readFileSync(backfillFile, 'utf8').split('\n');
+            lines.forEach(line => {
+                if (!line.trim()) {
+                    return;
+                }
+                try {
+                    const item = JSON.parse(line);
+                    if (item && item.v && typeof item.v === 'object') {
+                        backfillBuffer.push(item);
+                        backfillSamples += _bufferSamples(item);
+                    }
+                } catch (err) { /* corrupted line: skipped */ }
+            });
+            while (backfillSamples > gw.backfillMax && backfillBuffer.length) {
+                backfillSamples -= _bufferSamples(backfillBuffer.shift());
+            }
+            if (backfillBuffer.length) {
+                logger.info(`gateway '${gw.id}': loaded ${backfillSamples} buffered samples from the previous run`);
+            }
+        } catch (err) {
+            logger.warn(`gateway '${gw.id}': cannot read the backfill buffer ${backfillFile}: ${err.message || err}`);
+        }
+    };
+
     var _bufferItem = function (item) {
         backfillBuffer.push(item);
         backfillSamples += _bufferSamples(item);
+        _appendBackfill(item);
+        let droppedAny = false;
         while (backfillSamples > gw.backfillMax && backfillBuffer.length) {
             const dropped = backfillBuffer.shift();
             backfillSamples -= _bufferSamples(dropped);
+            droppedAny = true;
             if (!backfillOverflowWarned) {
                 backfillOverflowWarned = true;
                 logger.warn(`gateway '${gw.id}': backfill buffer full (${gw.backfillMax} samples), oldest samples are dropped`);
             }
+        }
+        if (droppedAny) {
+            _persistBackfill();
         }
     };
 
@@ -441,6 +515,7 @@ function GatewayAgent(options) {
         backfillBuffer = [];
         backfillSamples = 0;
         backfillOverflowWarned = false;
+        _persistBackfill();        // truncate the file: the samples are on the main server now
     };
 
     var _flush = function () {

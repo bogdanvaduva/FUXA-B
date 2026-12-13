@@ -64,9 +64,11 @@ To list the connected gateways and the status of their devices, call `GET /api/g
 
 ## Backfill
 
-While disconnected, the gateway keeps reading its devices and buffers the value changes it would have sent, in memory, up to `gateway.backfillMax` samples (default 10000, or `FUXA_GATEWAY_BACKFILL_MAX`). A *sample* is one changed tag value in a flush batch, so the bound covers roughly `backfillMax` changes — at a 250 ms batch with a few changing tags, hours of outage; raise it for plants with many fast tags. Beyond the bound the oldest samples are dropped and a warning is logged (`backfill buffer full`); the gateway keeps working.
+While disconnected, the gateway keeps reading its devices and buffers the value changes it would have sent, up to `gateway.backfillMax` samples (default 10000, or `FUXA_GATEWAY_BACKFILL_MAX`). A *sample* is one changed tag value in a flush batch, so the bound covers roughly `backfillMax` changes — at a 250 ms batch with a few changing tags, hours of outage; raise it for plants with many fast tags. Beyond the bound the oldest samples are dropped and a warning is logged (`backfill buffer full`); the gateway keeps working.
 
-On reconnection the gateway sends the buffered samples first; the main server writes them to DAQ with their original timestamps, honoring each tag's DAQ settings (enabled/restored, changed‑only or interval — evaluated over the buffered sequence), and only then sends the snapshot of the current values. The live values in the views are never regressed by the backfill: it goes to DAQ only. A gateway *restart* loses the in‑memory buffer (the cached configuration still lets it restart without the main server).
+The buffer is also appended to a local file (`gateway.backfillFile`, default `<workDir>/gateway-backfill.jsonl`, owner‑only), so a gateway *restart* doesn't lose it: on startup the samples are reloaded, and the file is truncated after a successful backfill. If the file cannot be written, the gateway logs one warning and buffers in memory only.
+
+On reconnection the gateway sends the buffered samples first; the main server writes them to DAQ with their original timestamps, honoring each tag's DAQ settings (enabled/restored, changed‑only or interval — evaluated over the buffered sequence), and only then sends the snapshot of the current values. The live values in the views are never regressed by the backfill: it goes to DAQ only.
 
 ## Scale scripts and node attributes
 

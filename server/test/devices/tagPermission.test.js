@@ -318,4 +318,30 @@ describe('tag permission', function () {
             assert.strictEqual(tagPermission.canAccessDeviceInContext('dev2'), true);   // system
         });
     });
+
+    // spec 012: create() returns an independent index per running project
+    describe('per-instance indexes (012)', function () {
+        it('instances are isolated from each other and from the default', function () {
+            const other = tagPermission.create();
+            other.init({ settings: { secureEnabled: true, userRole: false } });
+            other.rebuild([{ id: 'devX', tags: { secret: { id: 'secret', permission: (OPERATOR << 8) | OPERATOR } } }]);
+
+            assert.strictEqual(other.isActive(), true);
+            assert.strictEqual(other.check(VIEWER, 'secret').read, false);
+            assert.strictEqual(other.check(OPERATOR, 'secret').read, true);
+            // the default instance is unaffected
+            assert.strictEqual(tagPermission.isActive(), false);
+            assert.strictEqual(tagPermission.check(VIEWER, 'secret').read, true);
+        });
+
+        it('devices managers own distinct indexes, the default manager uses the default index', function () {
+            const devicesModule = require('../../runtime/devices');
+            const a = devicesModule.create();
+            const b = devicesModule.create();
+            assert.ok(a.tagPermission && b.tagPermission);
+            assert.notStrictEqual(a.tagPermission, b.tagPermission);
+            assert.notStrictEqual(a.tagPermission, tagPermission);
+            assert.strictEqual(devicesModule.tagPermission, tagPermission);
+        });
+    });
 });

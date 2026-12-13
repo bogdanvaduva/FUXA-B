@@ -9,10 +9,9 @@ FUXA-B is a powerful **web-based** platform to rapidly build and deploy scalable
 
 The items below are removed one by one as fixes land in later releases. Until then, plan around them:
 
-- **Tag/device read-write permissions cover the open project only.** The permission index is built from the open project's devices, so tags of additional running projects (`runtimeProjects`) are not restricted by it. (Until the index becomes per-project-runtime.)
 - **DB-fed navigation items are filtered on the client.** The rows of a Repeater data set used for the layout side menu are readable by whoever can read that data line (for example through the PostgreSQL reader login); the per-user permission filter only hides items in the browser. Do not store secrets in menu rows. See [Repeater](HowTo-Repeater.md).
 - **Visibility by database function needs PostgreSQL.** With SQLite project storage the binding is ignored and the static Hide setting of the element applies. See [Settings](Settings.md).
-- **Gateway backfill is in-memory and bounded.** Samples buffered while a gateway is disconnected (default 10000) are lost if the gateway itself restarts, the oldest are dropped beyond the bound, and scale scripts on a gateway cannot use system functions (`$getTag`, …). See [Gateways](HowTo-Gateway.md).
+- **Gateway backfill is bounded.** Samples buffered while a gateway is disconnected (default 10000) drop the oldest beyond the bound, and scale scripts on a gateway cannot use system functions (`$getTag`, …). See [Gateways](HowTo-Gateway.md).
 - **Multi-server features have less field history.** High availability, gateways and multi-instance PostgreSQL deployments are comparatively new and still accumulating operational experience — pilot them outside critical paths first.
 - **Updates are from source, between tagged releases.** The current code is a development snapshot ahead of the last tagged release and there is no automatic updater: pin the exact commit you run, back up the project store and `_appdata/settings` before updating, and restart the server after updating server code (a new client bundle is served immediately, server code is not).
 - **Check your views after an upgrade.** Automated UI coverage for some widgets is limited, so after updating, open the editor and the runtime views and verify the controls you rely on.

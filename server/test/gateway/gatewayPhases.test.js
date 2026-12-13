@@ -262,4 +262,41 @@ describe('Gateway completion (011)', function () {
         assert.ok(backfilled.includes(12) && backfilled.includes(13));
         assert.strictEqual(proxy.getValue('t1').value, 13);
     });
+
+    it('AC-2 (012): buffered samples survive a gateway restart (persisted backfill file)', async function () {
+        const backfillFile = cacheFile + '.backfill';
+        projects[0].devices[0].tags.t1.daq = { enabled: true, changed: true };
+        await startHub({ accepts: false });
+        startAgent({ reconnectMin: 120, reconnectMax: 200, backfillFile });
+        await waitFor(() => agent.isOnline());
+        const { proxy, daq } = proxyFor(projects[0].devices[0]);
+        await proxy.connect();
+        const dev = agent.getDevices().get('1:d1').dev;
+        await dev.emitValues({ t1: 1 });
+        await waitFor(() => proxy.getValue('t1').value === 1);
+        daq.length = 0;
+
+        hubState.active = false;
+        hub.closeAll('test offline');
+        await waitFor(() => !agent.isOnline());
+        await dev.emitValues({ t1: 2 });
+        await new Promise(resolve => setTimeout(resolve, 80));
+        await dev.emitValues({ t1: 3 });
+        await new Promise(resolve => setTimeout(resolve, 80));
+        assert.ok(fs.existsSync(backfillFile) && fs.readFileSync(backfillFile, 'utf8').trim().length > 0);
+
+        // gateway restart: new agent, same files; the buffer is reloaded and backfilled
+        await agent.stop();
+        hubState.active = true;
+        startAgent({ reconnectMin: 120, reconnectMax: 200, backfillFile });
+        await waitFor(() => agent.isOnline());
+        await waitFor(() => daq.length >= 2);
+        const backfilled = daq.map(entry => entry.t1.value);
+        assert.ok(backfilled.includes(2) && backfilled.includes(3), `backfilled ${JSON.stringify(backfilled)}`);
+        // the restarted agent's devices have not emitted yet: the snapshot carries no values,
+        // so emit the current value again and check the live path after the restart
+        await agent.getDevices().get('1:d1').dev.emitValues({ t1: 3 });
+        await waitFor(() => proxy.getValue('t1').value === 3);
+        assert.strictEqual(fs.readFileSync(backfillFile, 'utf8').trim(), '', 'backfill file truncated after send');
+    });
 });

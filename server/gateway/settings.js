@@ -22,6 +22,7 @@ const DEFAULTS = {
     reconnectMax: 30000,
     rejectUnauthorized: true,       // false: accept a self-signed certificate of the main server (wss)
     backfillMax: 10000,             // samples buffered while disconnected (oldest dropped beyond it)
+    backfillFile: '',               // default <workDir>/gateway-backfill.jsonl
     cacheFile: '',                  // default <workDir>/gateway-config.json
 };
 
@@ -48,6 +49,10 @@ function resolve(settings) {
     }
     gw.backfillMax = Number.isFinite(Number(gw.backfillMax)) && Number(gw.backfillMax) > 0
         ? Math.floor(Number(gw.backfillMax)) : DEFAULTS.backfillMax;
+    if (process.env.FUXA_GATEWAY_BACKFILL_FILE) {
+        gw.backfillFile = process.env.FUXA_GATEWAY_BACKFILL_FILE;
+    }
+    gw.backfillFile = gw.backfillFile || path.join(settings.workDir || process.cwd(), 'gateway-backfill.jsonl');
     if (!protocol.isValidGatewayId(gw.id)) {
         throw new Error('gateway: settings.gateway.id (or FUXA_GATEWAY_ID) is missing or invalid (letters, digits, . _ -, max 64)');
     }
