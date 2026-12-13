@@ -13,6 +13,8 @@ Use a gateway when the devices sit in a network the main server cannot reach, su
 * **Read and write.** Writes from views, scripts and the API go to the gateway, which writes the device.
 * **Several projects.** One gateway serves the devices assigned to it in every project of the main server's store.
 * **DAQ, alarms and scripts** stay on the main server. They see a gateway device like any other device.
+* **Backfill.** Values read while the gateway is disconnected are buffered and written to DAQ on reconnection, with their original timestamps — see [Backfill](#backfill).
+* **Scale scripts and attributes.** Tag scale scripts run on the gateway, and OPC UA node attribute reads are forwarded to it — see [Scale scripts and node attributes](#scale-scripts-and-node-attributes).
 
 Gateways are part of the move toward a multi-user SCADA; see [Architecture and roadmap](Architecture.md).
 
@@ -42,6 +44,7 @@ gateway: {
     server: 'https://scada.example.com/fuxa',   // with the base path, if any
     apiKey: '<api key>',
     rejectUnauthorized: true,                   // false: accept a self-signed certificate
+    backfillMax: 10000,                         // samples buffered while disconnected (optional)
 },
 ```
 
@@ -55,13 +58,25 @@ To list the connected gateways and the status of their devices, call `GET /api/g
 
 ## Connection loss
 
-* **Gateway disconnected.** On the main server, the values of its devices turn to `null`, their status becomes `connect-error`, and writes to them fail. When the gateway reconnects, it sends all its current values.
-* **Main server down.** The gateway keeps reading its devices. It keeps the last configuration in `_appdata/gateway-config.json`, so it can also restart without the main server. That file holds the device credentials and is readable by its owner only.
+* **Gateway disconnected.** On the main server, the values of its devices turn to `null`, their status becomes `connect-error`, and writes to them fail. The gateway keeps reading and buffers the changes; when it reconnects, the buffered samples are backfilled into DAQ first, then all its current values follow as the snapshot.
+* **Main server down.** The gateway keeps reading its devices (buffering for the backfill). It keeps the last configuration in `_appdata/gateway-config.json`, so it can also restart without the main server. That file holds the device credentials and is readable by its owner only.
 * **Same id twice.** A second gateway that connects with an id already in use is refused.
 
-## Backfill, scale scripts and attributes
+## Backfill
 
-* **Backfill.** While disconnected, the gateway keeps reading and buffers the value changes (in memory, up to `gateway.backfillMax` samples, default 10000; the oldest are dropped beyond it and a warning is logged). On reconnection the buffered samples are sent first and written to DAQ on the main server with their original timestamps — no gap — then the snapshot sets the live values. A gateway *restart* loses the buffer.
-* **Scale scripts.** Tag scale scripts (`scaleReadFunction` / `scaleWriteFunction`) run on the gateway: the main server sends the gateway the scripts its devices reference, and they execute locally with the same semantics as on the main server. Scripts that use system functions (`$getTag`, `$setTag`, …) are not supported on a gateway — scaling scripts should work from their parameters only.
-* **Node attributes.** The main server forwards OPC UA node attribute reads to the gateway as well as OPC UA and BACnet browse.
-* A gateway also reads the devices of projects that aren't running. Their values are used only by the projects that run on the main server: the open project and the ones in `runtimeProjects` (see [Several projects running at once](HowTo-Project-Runtimes.md)).
+While disconnected, the gateway keeps reading its devices and buffers the value changes it would have sent, in memory, up to `gateway.backfillMax` samples (default 10000, or `FUXA_GATEWAY_BACKFILL_MAX`). A *sample* is one changed tag value in a flush batch, so the bound covers roughly `backfillMax` changes — at a 250 ms batch with a few changing tags, hours of outage; raise it for plants with many fast tags. Beyond the bound the oldest samples are dropped and a warning is logged (`backfill buffer full`); the gateway keeps working.
+
+On reconnection the gateway sends the buffered samples first; the main server writes them to DAQ with their original timestamps, honoring each tag's DAQ settings (enabled/restored, changed‑only or interval — evaluated over the buffered sequence), and only then sends the snapshot of the current values. The live values in the views are never regressed by the backfill: it goes to DAQ only. A gateway *restart* loses the in‑memory buffer (the cached configuration still lets it restart without the main server).
+
+## Scale scripts and node attributes
+
+* **Scale scripts** (`scaleReadFunction` / `scaleWriteFunction`) run on the gateway. The main server sends the gateway the scripts referenced by its devices' tags as part of the config (full script definitions, refreshed with every config change), and they execute locally with the same semantics as on the main server, composed with linear scaling and expressions exactly as for a locally read device. One limitation: scripts that use system functions (`$getTag`, `$setTag`, scheduled‑script globals, …) are not available on a gateway — write scaling scripts from their parameters (`value` and the tag's scale parameters) only. A failing script behaves as on the main server: the unscaled value passes through and the error is logged.
+* **Node attributes.** OPC UA node attribute reads are forwarded to the gateway like browse (OPC UA and BACnet browse already were). Attribute reads on other device types return the usual "not supported" error.
+
+## API keys bound to a gateway
+
+In Setup → API Keys, a key's optional **Bound gateway** field ties the key to one gateway id. The hub then accepts that key only from a connection presenting that id (a mismatch is refused with close code 4401 and logged); keys without a binding work for any gateway, as before. The binding constrains gateway connections only — using the same key against the HTTP API is unaffected. Recommended setup: one key per gateway, bound to its id, so a key can be disabled per gateway without touching the others.
+
+## Projects that are not running
+
+A gateway also reads the devices of projects that aren't running. Their values are used only by the projects that run on the main server: the open project and the ones in `runtimeProjects` (see [Several projects running at once](HowTo-Project-Runtimes.md)).

@@ -28,7 +28,7 @@ This page describes the target architecture, what works today and the planned ph
 
 * **Main server.** It is the single source of truth for every project in the store. It serves the editor and views, and it runs DAQ, alarms, scripts, the scheduler and reports.
 * **Project store.** All projects live in one SQLite file or one PostgreSQL schema (see [Project storage schema](storage-schema.md)). Several main servers on the same PostgreSQL store stay in sync through `LISTEN`/`NOTIFY` (see [Project storage migration](storage-migration.md)).
-* **Gateways.** A gateway is FUXA-B started with the role `gateway`: no web server, no editor. It gets the list of its devices from the main server, reads them, sends the current values and carries out the writes. It opens the connection itself, so the plant network needs no open inbound port. A device has exactly one reader: the gateway named in the device, or the main server when it has none. See [Gateways](HowTo-Gateway.md).
+* **Gateways.** A gateway is FUXA-B started with the role `gateway`: no web server, no editor. It gets the list of its devices from the main server, reads them, sends the current values and carries out the writes. It opens the connection itself, so the plant network needs no open inbound port. A device has exactly one reader: the gateway named in the device, or the main server when it has none. Values read while disconnected are backfilled into DAQ on reconnection, tag scale scripts run on the gateway, and an API key can be bound to one gateway id. See [Gateways](HowTo-Gateway.md).
 * **Browsers.** Each user works on a project. Values, alarms and edits reach only the users of that project.
 
 ### Gateways and FuxaRemote
