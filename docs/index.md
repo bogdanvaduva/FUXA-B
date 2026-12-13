@@ -16,7 +16,7 @@ The items below are removed one by one as fixes land in later releases. Until th
 - **Multi-server features have less field history.** High availability, gateways and multi-instance PostgreSQL deployments are comparatively new and still accumulating operational experience — pilot them outside critical paths first.
 - **Updates are from source, between tagged releases.** The current code is a development snapshot ahead of the last tagged release and there is no automatic updater: pin the exact commit you run, back up the project store and `_appdata/settings` before updating, and restart the server after updating server code (a new client bundle is served immediately, server code is not).
 - **Check your views after an upgrade.** Automated UI coverage for some widgets is limited, so after updating, open the editor and the runtime views and verify the controls you rely on.
-- **The newest editor dialogs have seen less use.** The editor parts of the most recent features (Repeater `@field` destinations, DB-fed navigation) are newer than the classic dialogs; if one misbehaves, reload the editor as a workaround and report it.
+- **The newest editor dialogs have seen less use.** The editor parts of the most recent features (Repeater `@field` destinations, DB-fed navigation, the API-key **Bound gateway** field) are newer than the classic dialogs; if one misbehaves, reload the editor as a workaround and report it.
 
 ![](images/fuxa-editor.png)
 
