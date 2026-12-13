@@ -7,6 +7,13 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Layout side menu from a data set**: the navigation side menu itself can be fed by a Repeater
+  data set — in Layout → Navigation, **Menu items from data** selects a data set (and line); each
+  row then becomes a navigation item with the same options as a static item (text, view by id or
+  name, `[link]`/`[alarms]` targets, icon, image, group/role permission, and children via a
+  `parent` column), filtered by the signed-in user's permissions. The static list stays as
+  fallback when the data cannot be loaded. See docs/HowTo-Repeater.md §5 and
+  docs/specs/010-navigation-from-repeater.
 - **Repeater items can open the view named by the item**: a navigation destination (open view,
   window, dialog, card or panel) of exactly `@field` in a Repeater template resolves from the
   clicked item's field, so a DB-driven main menu is one Repeater over a menu table — each row's

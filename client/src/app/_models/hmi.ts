@@ -84,6 +84,10 @@ export class NavigationSettings {
     fgcolor = '#1D1D1D';
     /** Menu items */
     items: NaviItem[];
+    /** Repeater data set id feeding the menu items at runtime (optional) */
+    repeaterData?: string;
+    /** Repeater data line id (optional, first line of the data set when unset) */
+    repeaterLine?: string;
     /** Custom logo resource */
     logo?: boolean = false;
     constructor() {

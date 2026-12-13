@@ -114,6 +114,34 @@ That makes a database-driven menu (or per-equipment/per-site navigation) a Repea
 Every entry then shows its label and opens its own view; adding a row to the table adds a menu
 entry, no view redesign. The opened view still receives all item fields as placeholders.
 
+## 5. Feed the layout side menu from a data set
+
+The **layout navigation side menu itself** can come from a Repeater data set — no host view or
+Repeater control needed. In the editor, **Layout → Navigation** tab, set **Menu items from data**
+to a data set (and a data line, when the set has several; the first line is the default). At
+runtime every row of that line becomes one side-menu item, with the same options a static menu
+item has in the editor:
+
+| Row column | Menu item option | Notes |
+|---|---|---|
+| `text` (aliases `label`, `name`, `title`) | label | translated like static item texts |
+| `view` (aliases `page`, `view_name`) | target view | view id, view **name**, `[link]` or `[alarms]` |
+| `link` (aliases `url`, `href`) | link address | used when `view` is `[link]` |
+| `icon` | icon | Material icon name |
+| `image` (alias `img`) | image | image resource path |
+| `permission` | access (group mode) | numeric group bitmask |
+| `permissionRoles` (aliases `roles`, `role`) | access (role mode) | `{show:[],enabled:[]}` object or JSON string, or a comma-separated role list → `enabled` |
+| `id` + `parent` | submenu | a row whose `parent` is another row's `id` becomes its child (one level, like static items); orphans/cycles stay top-level |
+| `children` | submenu | alternatively, a nested array of rows |
+
+Column names are matched case-insensitively, separators ignored (`parent_id` = `parent`), and row
+order is preserved — put the ordering in the SQL `ORDER BY`. Items are filtered by the signed-in
+user's permissions exactly like static items (a row can carry `permission`/`permissionRoles`;
+filtered-out parents take their children with them). When a data set is chosen, a successful load
+**replaces** the static list (zero rows = empty menu); if the data set or its query fails, the
+static items edited in Layout remain as fallback. The menu is fetched when the layout is applied
+(project load), so save the project after changing a query, and a project reload refetches it.
+
 ## Dynamic map
 
 With the **dynamic map locations** feature, a map shows one marker per Repeater data item, with the live tag

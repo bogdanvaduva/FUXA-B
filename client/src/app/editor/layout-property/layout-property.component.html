@@ -216,6 +216,30 @@
                                     </mat-option>
                                 </mat-select>
                             </div>
+                            <div class="my-form-field" style="display: block; margin-top: 10px;">
+                                <span>{{'dlg.layout-lbl-nav-items-data' | translate}}</span>
+                                <mat-select [(value)]="data.layout.navigation.repeaterData" style="width: 300px"
+                                            (selectionChange)="onNavRepeaterDataChanged()">
+                                    <mat-option [value]="''">{{'dlg.layout-nav-items-none' | translate}}</mat-option>
+                                    <mat-option *ngFor="let repeater of repeatersData" [value]="repeater.id">
+                                        {{ repeater.name || repeater.id }}
+                                    </mat-option>
+                                </mat-select>
+                            </div>
+                            <div class="my-form-field" style="display: block; margin-top: 10px;"
+                                 *ngIf="selectedNavRepeater?.lines?.length > 1">
+                                <span>{{'dlg.layout-lbl-nav-items-line' | translate}}</span>
+                                <mat-select [(value)]="data.layout.navigation.repeaterLine" style="width: 300px">
+                                    <mat-option [value]="''">{{'dlg.layout-nav-items-first-line' | translate}}</mat-option>
+                                    <mat-option *ngFor="let line of selectedNavRepeater.lines" [value]="line.id">
+                                        {{ line.name || line.id }}
+                                    </mat-option>
+                                </mat-select>
+                            </div>
+                            <div class="my-form-field" style="display: block; margin-top: 10px; max-width: 300px;"
+                                 *ngIf="data.layout.navigation.repeaterData">
+                                <span style="font-size: 12px;">{{'dlg.layout-nav-items-hint' | translate}}</span>
+                            </div>
                         </div>
                     </div>
                 </div>

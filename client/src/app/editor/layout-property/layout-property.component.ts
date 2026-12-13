@@ -9,6 +9,7 @@ import { LayoutSettings, NaviModeType, NaviItem, NaviItemType, NotificationModeT
 import { Define } from '../../_helpers/define';
 import { Utils } from '../../_helpers/utils';
 import { ResourceGroup, ResourceItem, Resources, ResourceType } from '../../_models/resources';
+import { RepeaterData } from '../../_models/repeater';
 import { ResourcesService } from '../../_services/resources.service';
 import { interval, Subject, takeUntil } from 'rxjs';
 import { GaugeDialogType, GaugePropertyComponent } from '../../gauges/gauge-property/gauge-property.component';
@@ -40,6 +41,7 @@ export class LayoutPropertyComponent implements OnInit, OnDestroy {
     startView: string;
     sideMode: string;
     resources: ResourceItem[] = [];
+    repeatersData: RepeaterData[] = [];
     navMode: any;
     navType: any;
     notifyMode: any;
@@ -75,6 +77,7 @@ export class LayoutPropertyComponent implements OnInit, OnDestroy {
         }
         this.headerItems = data.layout.header.items ?? [];
         this.draggableListLeft = data.layout.navigation.items;
+        this.repeatersData = this.projectService.getRepeaters() || [];
         this.resourcesService.getResources(ResourceType.images).subscribe((result: Resources) => {
             if (result) {
                 result.groups.forEach((group: ResourceGroup) => {
@@ -182,6 +185,14 @@ export class LayoutPropertyComponent implements OnInit, OnDestroy {
 
     onRemoveMenuItem(index: number, item) {
         this.draggableListLeft.splice(index, 1);
+    }
+
+    get selectedNavRepeater(): RepeaterData {
+        return this.repeatersData.find(repeater => repeater.id === this.data.layout.navigation.repeaterData);
+    }
+
+    onNavRepeaterDataChanged() {
+        this.data.layout.navigation.repeaterLine = '';
     }
 
     onMoveMenuItem(index, direction) {
