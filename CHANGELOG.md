@@ -7,6 +7,11 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **DAQ storage on the project's connection**: with DAQ type PostgreSQL, the new option **Use the project's
+  connection** (`daqstore.useProjectConnection`) records the history in the project storage database and schema,
+  with its login. Only the table name is set; the history follows a project storage switch, a project table name is
+  refused, and while the project storage is SQLite the history goes to the local SQLite store.
+  `GET /api/settings` (admin) returns `daqstoreStatus`. See docs/Settings.md and docs/specs/005-daq-project-connection.
 - **Gateways**: FUXA-B started with `FUXA_ROLE=gateway` (or `role: 'gateway'`) runs backend-only and reads the
   devices whose new **Gateway** field (Device properties) names its id, in every project of the main server's store.
   It forwards their values over an outbound WebSocket (`<basePath>/gateway`, API key authentication) and carries

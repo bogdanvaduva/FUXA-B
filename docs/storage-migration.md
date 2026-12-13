@@ -7,7 +7,8 @@ locations, AR markers and the general settings) is stored by default in the SQLi
 The users and roles go with the project storage: with SQLite they are in `server/_appdata/users.fuxap.db`, with
 PostgreSQL in the tables `users` and `roles` of the storage schema (see [Users after a switch](#users-after-a-switch)).
 The alarm history, the API keys, the recipes runtime data, the scheduler and the DAQ values keep their own stores
-(the DAQ values can be saved in PostgreSQL with the separate **DAQ storage** setting).
+(the DAQ values can be saved in PostgreSQL with the separate **DAQ storage** setting, also on the project's own
+connection: see [Settings](Settings.md#daq-storage-on-the-projects-connection)).
 
 ## 1. Prepare the database
 

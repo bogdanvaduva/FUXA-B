@@ -10,6 +10,7 @@ const SqliteDB = require("./sqlite");
 const InfluxDB = require("./influxdb");
 const TDengine  =require("./tdengine");
 const PostgreSQL = require("./postgresql");
+const daqConnection = require("./daq-connection");
 const CurrentStorage = require("./sqlite/currentstorage");
 const projectTables = require('../project/project-tables');
 const tableNames = require('./table-name');
@@ -44,6 +45,9 @@ function init(_settings, _log, _runtime) {
 
 function reset() {
     daqStoreType = _getDbType();
+    if (daqConnection.status(settings) === 'fallback-sqlite') {
+        logger.warn('daqstorage: the project storage is not PostgreSQL, the history is recorded in SQLite (DAQ "use the project\'s connection")');
+    }
     for (var id in daqDB) {
         daqDB[id].close();
     }
@@ -159,7 +163,9 @@ function checkRetention() {
     return new Promise(async function (resolve, reject) {
         if (settings.daqstore && _getDbType() === DaqStoreTypeEnum.SQlite && settings.daqstore.retention !== 'none') {
             try {
-                SqliteDB.checkRetention(utils.getRetentionLimit(settings.daqstore.retention), settings.dbDir,
+                // on the fallback from PostgreSQL (spec 005) no retention may be set: one year, never "older than today"
+                const retention = settings.daqstore.retention || (daqConnection.status(settings) === 'fallback-sqlite' ? 'year1' : settings.daqstore.retention);
+                SqliteDB.checkRetention(utils.getRetentionLimit(retention), settings.dbDir,
                 (fileDeleted) => {
                     logger.info(`daqstorage.checkRetention file ${fileDeleted} removed`);
                 },
@@ -406,13 +412,8 @@ function _sqliteTableName(id) {
 }
 
 function _getDbType() {
-    if (settings.daqstore && settings.daqstore.type) {
-        if (settings.daqstore.type === 'QuestDB') {
-            return DaqStoreTypeEnum.questDB;
-        }
-        return settings.daqstore.type;
-    }
-    return DaqStoreTypeEnum.SQlite;
+    // PostgreSQL with the project's connection while the project storage isn't PostgreSQL: SQLite (spec 005)
+    return daqConnection.effectiveType(settings);
 }
 
 function _getQuestDbModule() {

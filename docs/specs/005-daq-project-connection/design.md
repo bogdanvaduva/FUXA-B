@@ -35,4 +35,4 @@ Returns `daqConnection.effectiveType(settings)`. On a fallback, `reset()` logs a
 * App settings, DAQ tab, PostgreSQL block: checkbox **Use the project's connection** (`dlg.app-settings-daqstore-project-connection`).
   It is disabled while `/api/project-storage` reports a current type other than `postgres`, with the hint
   `dlg.app-settings-daqstore-project-connection-sqlite`. When it is checked, only **Table name** is shown.
-* When `daqstoreStatus.projectConnection === 'fallback-sqlite'`, the warning `dlg.app-settings-daqstore-project-connection-fallback` is shown.
+* When the option is on and the project storage in use (`/api/project-storage` `current.type`) is not `postgres`, the warning `dlg.app-settings-daqstore-project-connection-fallback` is shown. This is the same rule as `daqstoreStatus` (the settings service keeps only the known settings fields, so the dialog reads the storage it already loads).

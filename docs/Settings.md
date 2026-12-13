@@ -80,6 +80,30 @@ storage: {
 
 The storage can also be switched from the editor Setup rail (**Settings → Project storage**): the project is copied to the new storage automatically, both ways. See [Project storage migration](storage-migration.md).
 
+### DAQ storage on the project's connection
+With the project storage in PostgreSQL, the history (DAQ) can be recorded in the same database and schema. Select
+**Settings → DAQ storage → PostgreSQL** and turn on **Use the project's connection**, then set only the **Table name**
+(default `data`):
+
+```
+daqstore: {
+    type: 'postgresql',
+    useProjectConnection: true,
+    tableName: 'data',
+},
+```
+
+* The history uses the project storage's server, database, schema and login. After a project storage switch it is
+  recorded in the new database.
+* The option can be turned on only while the project storage is PostgreSQL. If the project storage is later switched
+  to SQLite, the history is recorded in the local SQLite store (retention one year when none is set) until the
+  project storage is PostgreSQL again. The settings dialog shows a warning meanwhile.
+* The table name can't be one of the project's tables (`views`, `devices`, `users`, `roles`, `projects`, ...):
+  saving it is refused.
+* The history login is then the project login, so the Repeater DB lines on the history need a `reader` login (see
+  below).
+* The history already recorded elsewhere is not moved.
+
 ### DAQ storage SQL queries (PostgreSQL)
 A Repeater DB line on a PostgreSQL DAQ storage runs read-only, one statement, with a timeout, and is refused when the
 DAQ login is a superuser or can read the project tables. Give the queries their own login:

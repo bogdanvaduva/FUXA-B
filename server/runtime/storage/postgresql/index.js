@@ -13,9 +13,9 @@
 var utils = require('../../utils');
 const { Pool } = require('pg');
 const pgReaderCheck = require('../../project/storage/postgres');
-const { URL } = require('url');
 const projectScope = require('../project-scope');
 const tableNames = require('../table-name');
+const daqConnection = require('../daq-connection');
 
 const DEFAULT_DATA_TABLE = 'data';
 const TABLE_IDENTIFIER = tableNames.TABLE_IDENTIFIER;
@@ -107,11 +107,23 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
         return index;
     };
 
+    // with the project's connection the DAQ is in the project schema: never a project table (views, users, ...)
+    const projectTableError = function (fullTable) {
+        if (daqConnection.usesProjectConnection(settings) && daqConnection.isProjectTable(fullTable.slice(schemaPrefix.length))) {
+            return new Error(`the DAQ table '${fullTable.slice(schemaPrefix.length)}' is a project table, choose another table name`);
+        }
+        return null;
+    };
+
     const ensureTable = async function (fullTableName, indexName) {
         if (!client || status !== PostgreSQLStatusEnum.OPEN) {
             return;
         }
         const table = fullTableName || tableName;
+        const refused = projectTableError(table);
+        if (refused) {
+            throw refused;
+        }
         if (ensuredTables[table]) {
             return;
         }
@@ -131,13 +143,14 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
     };
 
     this.init = async function () {
-        if (!settings.daqstore.credentials) {
+        const projectConnection = daqConnection.usesProjectConnection(settings);
+        if (!projectConnection && !settings.daqstore.credentials) {
             logger.error('postgresql-init failed! credentials missing');
             return;
         }
         try {
-            const parsedUrl = new URL(settings.daqstore.url);
-            const schema = settings.daqstore.schema || '';
+            const connection = daqConnection.connection(settings);
+            const schema = connection.schema || '';
             if (schema && !TABLE_IDENTIFIER.test(schema)) {
                 throw new Error(`schema name '${schema}' not valid (letters, digits and _ only)`);
             }
@@ -149,11 +162,12 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
             dataIndex = getDataTableIndex(appBase, scope, dataTable);
             tableName = schemaPrefix + dataTable;
             client = new Pool({
-                user: settings.daqstore.credentials.username,
-                password: settings.daqstore.credentials.password,
-                database: settings.daqstore.database,
-                host: parsedUrl.hostname,
-                port: parsedUrl.port || 5432,
+                user: connection.user,
+                password: connection.password,
+                database: connection.database,
+                host: connection.host,
+                port: connection.port,
+                ssl: connection.ssl,
             });
             client.on('error', (err) => logger.error(`postgresql-pool error: ${err}`));
             if (schema) {
@@ -162,7 +176,7 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
             }
             status = PostgreSQLStatusEnum.OPEN;
             await ensureTable(tableName, dataIndex);
-            logger.info('postgresql-init successful!');
+            logger.info(`postgresql-init successful!${projectConnection ? ' (project storage connection)' : ''}`);
         } catch (error) {
             logger.error(`postgresql-init failed! ${error}`);
         }
@@ -262,7 +276,7 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
         }
         const reader = settings.daqstore.reader;
         const pool = (reader && reader.user) ? getReaderPool(reader) : client;
-        const login = (reader && reader.user) ? reader.user : settings.daqstore.credentials.username;
+        const login = (reader && reader.user) ? reader.user : daqConnection.connection(settings).user;
         const timeout = Number(reader && reader.statementTimeout) || DEFAULT_STATEMENT_TIMEOUT;
         const run = async () => {
             const conn = await pool.connect();
@@ -295,13 +309,14 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
         const key = JSON.stringify([reader.user, reader.password || '']);
         if (!readerPool || readerKey !== key) {
             closeReaderPool();
-            const parsedUrl = new URL(settings.daqstore.url);
+            const connection = daqConnection.connection(settings);
             readerPool = new Pool({
                 user: reader.user,
                 password: reader.password || '',
-                database: settings.daqstore.database,
-                host: parsedUrl.hostname,
-                port: parsedUrl.port || 5432,
+                database: connection.database,
+                host: connection.host,
+                port: connection.port,
+                ssl: connection.ssl,
                 max: 2,
             });
             readerPool.on('error', (err) => logger.error(`postgresql-reader-pool error: ${err}`));
@@ -333,6 +348,11 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
         }
         // table for the device that owns this tag (per-device `daqSettings.tableName`, else app-level DAQ table)
         const table = tableForTag(tagid);
+        const refused = projectTableError(table);
+        if (refused) {
+            logger.error(`postgresql-getDaqValue failed! ${refused.message}`);
+            return Promise.reject(refused);
+        }
         const run = () => client.query(`SELECT value, dt FROM ${table} WHERE tagId = $1 AND dt >= $2 AND dt <= $3 ORDER BY dt ASC`,
             [tagid, fromts, tots]).then(result => result.rows.map(row => {
                 const number = Number(row.value);

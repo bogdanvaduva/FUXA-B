@@ -32,6 +32,7 @@ const reports = require('../dist/reports.service');
 const reportsApi = new reports.ReportsApiService();
 const verifyApiOrToken = require('./apikeys/verify-api-or-token');
 const utils = require('../runtime/utils');
+const daqConnection = require('../runtime/storage/daq-connection');
 
 const version = '1.0.0';
 
@@ -137,9 +138,14 @@ function init(_server, _runtime) {
             apiApp.get('/api/settings', authMiddleware, function (req, res) {
                 if (runtime.settings) {
                     const permission = verifyGroups(req);
-                    const tosend = authJwt.haveAdminPermission(permission)
+                    const admin = authJwt.haveAdminPermission(permission);
+                    const tosend = admin
                         ? getSanitizedSettings(runtime.settings)
                         : getPublicSettings(runtime.settings);
+                    if (admin) {
+                        // DAQ "use the project's connection": used, or SQLite while the project storage isn't PostgreSQL
+                        tosend.daqstoreStatus = { projectConnection: daqConnection.status(runtime.settings) };
+                    }
                     // res.header("Access-Control-Allow-Origin", "*");
                     // res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept");
                     res.json(tosend);
@@ -166,6 +172,16 @@ function init(_server, _runtime) {
                         }
                         if (req.body.daqstore) {
                             req.body.daqstore.credentials = mergeDaqCredentials(req.body.daqstore.credentials, runtime.settings.daqstore?.credentials);
+                            if (req.body.daqstore.type === 'postgresql' && req.body.daqstore.useProjectConnection === true) {
+                                // the project storage connection (spec 005): only the table name, never a project table
+                                if (daqConnection.isProjectTable(req.body.daqstore.tableName)) {
+                                    return res.status(400).json({ error: 'invalid_table', message: `'${req.body.daqstore.tableName}' is a project table, choose another DAQ table name` });
+                                }
+                                delete req.body.daqstore.url;
+                                delete req.body.daqstore.database;
+                                delete req.body.daqstore.schema;
+                                delete req.body.daqstore.credentials;
+                            }
                         }
                         // the project storage is changed only with /api/project-storage/switch (copy of the project)
                         delete req.body.storage;

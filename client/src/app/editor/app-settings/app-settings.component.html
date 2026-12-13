@@ -184,14 +184,25 @@
                             </div>
                             <div *ngSwitchCase="'postgresql'">
                                 <div class="my-form-field block mt15 w100">
+                                    <span>{{'dlg.app-settings-daqstore-project-connection' | translate}}</span>
+                                    <mat-slide-toggle color="primary" [(ngModel)]="settings.daqstore.useProjectConnection"
+                                        [disabled]="!settings.daqstore.useProjectConnection && !isPrjStoragePostgres()"></mat-slide-toggle>
+                                    <div *ngIf="!settings.daqstore.useProjectConnection && !isPrjStoragePostgres()" class="daq-project-connection-hint">
+                                        {{'dlg.app-settings-daqstore-project-connection-sqlite' | translate}}
+                                    </div>
+                                    <div *ngIf="settings.daqstore.useProjectConnection && !isPrjStoragePostgres()" class="daq-project-connection-warning">
+                                        {{'dlg.app-settings-daqstore-project-connection-fallback' | translate}}
+                                    </div>
+                                </div>
+                                <div *ngIf="!settings.daqstore.useProjectConnection" class="my-form-field block mt15 w100">
                                     <span>{{'dlg.app-settings-daqstore-url' | translate}}</span>
                                     <input [(ngModel)]="settings.daqstore.url" placeholder="postgres://localhost:5432" class="input-row" type="text">
                                 </div>
-                                <div class="my-form-field block mt15 w100">
+                                <div *ngIf="!settings.daqstore.useProjectConnection" class="my-form-field block mt15 w100">
                                     <span>{{'dlg.app-settings-daqstore-database' | translate}}</span>
                                     <input [(ngModel)]="settings.daqstore.database" placeholder="" class="input-row" type="text">
                                 </div>
-                                <div class="my-form-field block mt15 w100">
+                                <div *ngIf="!settings.daqstore.useProjectConnection" class="my-form-field block mt15 w100">
                                     <span>{{'dlg.app-settings-daqstore-schema' | translate}}</span>
                                     <input [(ngModel)]="settings.daqstore.schema" placeholder="" class="input-row" type="text">
                                 </div>
@@ -199,15 +210,15 @@
                                     <span>{{'dlg.app-settings-daqstore-table' | translate}}</span>
                                     <input [(ngModel)]="settings.daqstore.tableName" placeholder="data" class="input-row" type="text">
                                 </div>
-                                <div class="my-form-field block mt15 w100">
+                                <div *ngIf="!settings.daqstore.useProjectConnection" class="my-form-field block mt15 w100">
                                     <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>
                                     <input [(ngModel)]="settings.daqstore.credentials.username" placeholder="" class="input-row" type="text">
                                 </div>
-                                <div class="my-form-field block mt15 w100">
+                                <div *ngIf="!settings.daqstore.useProjectConnection" class="my-form-field block mt15 w100">
                                     <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>
                                     <input autocomplete="new-password" [(ngModel)]="settings.daqstore.credentials.password" [placeholder]="daqPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''" class="input-row" type="password">
                                 </div>
-                            </div>                            
+                            </div>
                             <div *ngSwitchCase="influxDB18">
                                 <div class="my-form-field block mt15 w100">
                                     <span>{{'dlg.app-settings-daqstore-url' | translate}}</span>

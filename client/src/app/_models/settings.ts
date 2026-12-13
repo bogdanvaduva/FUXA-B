@@ -92,6 +92,8 @@ export class DaqStore {
     bucket?: string;
     database?: string;
     schema?: string;
+    /** PostgreSQL: use the project storage connection, only the table name is set (spec 005) */
+    useProjectConnection?: boolean;
     retention = DaqStoreRetentionType.year1;
 
     constructor(daqstore: DaqStore | null = null) {
@@ -106,6 +108,7 @@ export class DaqStore {
             this.bucket = daqstore.bucket;
             this.database = daqstore.database;
             this.schema = daqstore.schema;
+            this.useProjectConnection = daqstore.useProjectConnection === true;
             this.retention = daqstore.retention || DaqStoreRetentionType.year1;
         }
     }
@@ -114,6 +117,7 @@ export class DaqStore {
         if (this.type === store.type && this.bucket === store.bucket && this.url === store.url &&
             this.host === store.host && this.tableName === store.tableName && this.configurationString === store.configurationString &&
             this.organization === store.organization && this.database === store.database && this.schema === store.schema &&
+            !!this.useProjectConnection === !!store.useProjectConnection &&
             ((!this.credentials && !store.credentials) ||
                 (this.credentials !== undefined && store.credentials !== undefined &&
                     StoreCredentials.isEquals(this.credentials, store.credentials))) && this.retention === store.retention) {

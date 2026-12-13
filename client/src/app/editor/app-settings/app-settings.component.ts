@@ -154,6 +154,13 @@ export class AppSettingsComponent implements OnInit {
         });
     }
 
+    /**
+     * The project storage in use is PostgreSQL: the DAQ can use its connection (spec 005)
+     */
+    isPrjStoragePostgres(): boolean {
+        return this.prjStorageCurrent?.type === 'postgres';
+    }
+
     prjStorageCurrentText(): string {
         const current = this.prjStorageCurrent;
         if (!current) {
