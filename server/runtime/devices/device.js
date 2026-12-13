@@ -576,7 +576,7 @@ function Device(data, runtime) {
      */
     this.bindGetProperty = function (fnc) {
         if (data.type === DeviceEnum.OPCUA || data.type === DeviceEnum.MQTTclient || data.type === DeviceEnum.ODBC || data.type === DeviceEnum.SNMP
-            || data.type === DeviceEnum.FuxaRemote) {
+            || data.type === DeviceEnum.FuxaRemote || data.type === DeviceEnum.IoTHTTP) {
             comm.bindGetProperty(fnc);
         }
     }

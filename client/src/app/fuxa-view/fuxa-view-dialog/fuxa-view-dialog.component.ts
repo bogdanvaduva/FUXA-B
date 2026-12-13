@@ -45,4 +45,5 @@ export interface FuxaViewDialogData {
     sourceDeviceId?: string;
     placeholderValues?: { [placeholder: string]: any };
     onPage: (request: PageNavigationRequest) => void;
+    viewIdPrefix?: string;
 }
