@@ -14,7 +14,7 @@ Use a gateway when the devices sit in a network the main server cannot reach, su
 * **Several projects.** One gateway serves the devices assigned to it in every project of the main server's store.
 * **DAQ, alarms and scripts** stay on the main server. They see a gateway device like any other device.
 
-Gateways are phase 1 of the move toward a multi-user SCADA; see [Architecture and roadmap](Architecture.md).
+Gateways are part of the move toward a multi-user SCADA; see [Architecture and roadmap](Architecture.md).
 
 ## Assign a device to a gateway
 
@@ -22,7 +22,7 @@ In the editor, open the device and type the gateway id in **Gateway**, for examp
 
 ## Start a gateway
 
-1. On the main server, create an **API key** (Setup → API Keys). The key is needed when the main server has security enabled (`secureEnabled`).
+1. On the main server, create an **API key** (Setup → API Keys). The key is needed when the main server has security enabled (`secureEnabled`). Optionally set **Bound gateway** on the key to this gateway's id: the key is then accepted only for that gateway's connection (other API uses of the key are not affected). Keys without a binding work for any gateway, as before — bind one key per gateway so each can be disabled on its own.
 2. Start FUXA-B on the gateway machine with the role `gateway`:
 
 ```bash
@@ -59,10 +59,9 @@ To list the connected gateways and the status of their devices, call `GET /api/g
 * **Main server down.** The gateway keeps reading its devices. It keeps the last configuration in `_appdata/gateway-config.json`, so it can also restart without the main server. That file holds the device credentials and is readable by its owner only.
 * **Same id twice.** A second gateway that connects with an id already in use is refused.
 
-## Limits (phase 1)
+## Backfill, scale scripts and attributes
 
-* Values read while the gateway is offline are **not** sent later: after the reconnection the main server gets the current values only, so DAQ has a gap.
-* Tag **scale scripts** (`scaleReadFunction` / `scaleWriteFunction`) don't run on a gateway: raw values are used. Linear scaling and the other tag options work.
-* The main server forwards OPC UA and BACnet **browse** to the gateway. Reading an OPC UA node's attributes doesn't work through a gateway.
+* **Backfill.** While disconnected, the gateway keeps reading and buffers the value changes (in memory, up to `gateway.backfillMax` samples, default 10000; the oldest are dropped beyond it and a warning is logged). On reconnection the buffered samples are sent first and written to DAQ on the main server with their original timestamps — no gap — then the snapshot sets the live values. A gateway *restart* loses the buffer.
+* **Scale scripts.** Tag scale scripts (`scaleReadFunction` / `scaleWriteFunction`) run on the gateway: the main server sends the gateway the scripts its devices reference, and they execute locally with the same semantics as on the main server. Scripts that use system functions (`$getTag`, `$setTag`, …) are not supported on a gateway — scaling scripts should work from their parameters only.
+* **Node attributes.** The main server forwards OPC UA node attribute reads to the gateway as well as OPC UA and BACnet browse.
 * A gateway also reads the devices of projects that aren't running. Their values are used only by the projects that run on the main server: the open project and the ones in `runtimeProjects` (see [Several projects running at once](HowTo-Project-Runtimes.md)).
-* Any valid API key is accepted for any gateway id. API keys already grant admin access, so this gives no new access, but keep one key per gateway so you can disable each one on its own.

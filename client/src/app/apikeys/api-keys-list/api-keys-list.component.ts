@@ -18,7 +18,7 @@ import { ApiKeysService } from '../../_services/apikeys.service';
 })
 export class ApiKeysListComponent implements OnInit, AfterViewInit, OnDestroy {
 
-    displayedColumns = ['select', 'name', 'key', 'description', 'created', 'expires', 'enabled', 'remove'];
+    displayedColumns = ['select', 'name', 'key', 'gateway', 'description', 'created', 'expires', 'enabled', 'remove'];
     id: string;
     name: string;
     key: string;

@@ -6,6 +6,8 @@ export class ApiKey {
     created: string;
     expires: string;
     enabled: boolean;
+    /** Gateway id this key is bound to (gateway connections only); empty: any gateway */
+    gateway?: string;
 }
 
 export class ApiKeys {

@@ -5,12 +5,15 @@
  * Gateway -> server
  *   values    { t, items: [{ p, d, v: { <tagId>: [value, ts] } }], snapshot? }   tag changes; snapshot: all the values,
  *                                                                               sent after every (re)connection
+ *   backfill  { t, items: [{ p, d, v: { <tagId>: [value, ts] } }] }              samples read while disconnected,
+ *                                                                               sent before the snapshot (DAQ only)
  *   health    { t, items: [{ p, d, status, lastRead }] }                         device status, every HEALTH_INTERVAL
  *   result    { t, req, ok, value?, error? }                                     answer to a server request
  * Server -> gateway
  *   config    { t, rev, projects: [{ id, name, devices: [{ device, security }] }] }  devices assigned to the gateway
  *   write     { t, req, p, d, tag, value }                                       write a tag (engineering value)
  *   browse    { t, req, p, d, node }                                             browse a device (OPC UA, BACnet)
+ *   attributes { t, req, p, d, node }                                            read a node attribute (OPC UA)
  *
  * p = numeric project id, d = device id (unique only inside a project), ts = gateway time in ms.
  */
@@ -24,11 +27,13 @@ const HEADER_VERSION = 'x-gateway-version';
 
 const MessageType = {
     VALUES: 'values',
+    BACKFILL: 'backfill',
     HEALTH: 'health',
     RESULT: 'result',
     CONFIG: 'config',
     WRITE: 'write',
     BROWSE: 'browse',
+    ATTRIBUTES: 'attributes',
 };
 
 const HEALTH_INTERVAL = 2000;           // ms, gateway -> server device status

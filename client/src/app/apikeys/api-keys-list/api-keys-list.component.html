@@ -35,6 +35,10 @@
                     </div>
                 </mat-cell>
             </ng-container>
+            <ng-container matColumnDef="gateway">
+                <mat-header-cell *matHeaderCellDef mat-sort-header> {{'apikeys.list-gateway' | translate}} </mat-header-cell>
+                <mat-cell *matCellDef="let element"> {{ element.gateway }} </mat-cell>
+            </ng-container>
             <ng-container matColumnDef="description">
                 <mat-header-cell *matHeaderCellDef mat-sort-header> {{'apikeys.list-description' | translate}} </mat-header-cell>
                 <mat-cell *matCellDef="let element"> {{ element.description }} </mat-cell>

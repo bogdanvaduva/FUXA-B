@@ -5,6 +5,7 @@
  *   FUXA_GATEWAY_SERVER    main server URL, e.g. https://scada.example.com/fuxa (ws/wss/http/https);
  *                          several URLs separated by commas: the gateway fails over between them
  *   FUXA_GATEWAY_APIKEY    API key created in the main server (required when the main server has security)
+ *   FUXA_GATEWAY_BACKFILL_MAX  max samples buffered while disconnected (default 10000)
  */
 
 'use strict';
@@ -20,6 +21,7 @@ const DEFAULTS = {
     reconnectMin: 1000,             // ms, reconnection backoff
     reconnectMax: 30000,
     rejectUnauthorized: true,       // false: accept a self-signed certificate of the main server (wss)
+    backfillMax: 10000,             // samples buffered while disconnected (oldest dropped beyond it)
     cacheFile: '',                  // default <workDir>/gateway-config.json
 };
 
@@ -41,6 +43,11 @@ function resolve(settings) {
     if (process.env.FUXA_GATEWAY_APIKEY) {
         gw.apiKey = process.env.FUXA_GATEWAY_APIKEY;
     }
+    if (process.env.FUXA_GATEWAY_BACKFILL_MAX) {
+        gw.backfillMax = Number(process.env.FUXA_GATEWAY_BACKFILL_MAX);
+    }
+    gw.backfillMax = Number.isFinite(Number(gw.backfillMax)) && Number(gw.backfillMax) > 0
+        ? Math.floor(Number(gw.backfillMax)) : DEFAULTS.backfillMax;
     if (!protocol.isValidGatewayId(gw.id)) {
         throw new Error('gateway: settings.gateway.id (or FUXA_GATEWAY_ID) is missing or invalid (letters, digits, . _ -, max 64)');
     }

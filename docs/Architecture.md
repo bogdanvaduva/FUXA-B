@@ -55,14 +55,14 @@ Use a gateway for centrally managed plants. Use FuxaRemote when each edge site n
 | 4 | **Editing together**: a revision on each project item, so a save based on an old revision is refused instead of overwriting (`GET /api/project/revisions`), and presence (who is editing which view, per server). See [Editing together](HowTo-Editing-Together.md) | Done |
 | 5 | **High availability**: several main servers on one PostgreSQL store, one active (a lease in the store) and the others on standby that take over; gateways configured with several server URLs fail over to the active one, and `GET /api/ha/health` steers a load balancer. See [High availability](HowTo-High-Availability.md) | Done |
 
-### Limits of phase 1
+### Gateway limits
 
 * **Only the values of running projects are used.** A gateway reads the devices of every project, but only the projects that run on the main server use their values: the open project and the ones in `runtimeProjects` (phase 3, see [Several projects running at once](HowTo-Project-Runtimes.md)).
-* **No backfill.** Values read while the gateway is offline are not sent later, so DAQ has a gap.
-* **No scale scripts on gateways.** Tag scale scripts don't run on a gateway.
-* **API keys aren't tied to gateway ids.** Any valid API key is accepted for any gateway id.
+* **Backfill is in-memory and bounded.** Values read while a gateway is disconnected are buffered (default 10000 samples) and written to DAQ on reconnection; a gateway restart loses the buffer, and the oldest samples are dropped beyond the bound.
+* **Scale scripts on gateways can't use system functions.** The scripts the gateway's devices reference are sent to the gateway and run there, but `$getTag`/`$setTag` and similar system functions are not available on a gateway.
+* **API keys can be bound to a gateway id.** A key with the optional `gateway` field is accepted only for that gateway's connection; unbound keys work for any gateway (legacy behavior).
 
-Details are in [Gateways](HowTo-Gateway.md#limits-phase-1).
+Details are in [Gateways](HowTo-Gateway.md).
 
 ### Limits of phase 3
 

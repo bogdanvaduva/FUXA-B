@@ -181,6 +181,17 @@ function GatewayHub() {
     };
 
     /**
+     * Read a node attribute (OPC UA only) through the gateway that owns the device.
+     */
+    this.readNodeAttribute = async function (gatewayId, projectId, deviceId, node) {
+        const result = await _request(gatewayId, { t: MessageType.ATTRIBUTES, p: projectId, d: deviceId, node: node });
+        if (!result.ok) {
+            throw new Error(result.error || 'read node attribute failed');
+        }
+        return result.value;
+    };
+
+    /**
      * Connected gateways (for the API)
      */
     this.list = function () {
@@ -217,7 +228,7 @@ function GatewayHub() {
             return ws.close(CloseCode.STANDBY, 'standby');
         }
         try {
-            if (!(await _authenticate(req))) {
+            if (!(await _authenticate(req, gatewayId))) {
                 logger.warn(`gateway '${gatewayId}' refused from ${remote}: invalid API key`);
                 return ws.close(CloseCode.UNAUTHORIZED, 'invalid API key');
             }
@@ -258,12 +269,21 @@ function GatewayHub() {
         conn.ready = gateways.get(gatewayId) === conn && ws.readyState === WebSocket.OPEN;
     };
 
-    var _authenticate = async function (req) {
+    var _authenticate = async function (req, gatewayId) {
         const apiKey = req.headers[protocol.HEADER_API_KEY];
         if (!runtime.settings || !runtime.settings.secureEnabled) {
             return true;                // like the HTTP API: without security everything is open
         }
-        return !!(await findValidApiKey(runtime, apiKey));
+        const record = await findValidApiKey(runtime, apiKey);
+        if (!record) {
+            return false;
+        }
+        // a key bound to a gateway (record.gateway) is accepted only for that gateway
+        if (record.gateway && record.gateway !== gatewayId) {
+            logger.warn(`gateway '${gatewayId}': API key bound to gateway '${record.gateway}'`);
+            return false;
+        }
+        return true;
     };
 
     var _onClose = function (conn) {
@@ -343,7 +363,10 @@ function GatewayHub() {
         }
         switch (message.t) {
             case MessageType.VALUES:
-                _onValues(conn, message);
+                _onValues(conn, message, 'values');
+                break;
+            case MessageType.BACKFILL:
+                _onValues(conn, message, 'backfill');
                 break;
             case MessageType.HEALTH:
                 _onHealth(conn, message);
@@ -372,7 +395,7 @@ function GatewayHub() {
         return { key, entry };
     };
 
-    var _onValues = function (conn, message) {
+    var _onValues = function (conn, message, eventType) {
         let dropped = 0;
         (message.items || []).forEach(item => {
             const owned = _ownedEntry(conn, item);
@@ -387,7 +410,7 @@ function GatewayHub() {
                     owned.entry.values[tagId] = changed[tagId] = { value: sample[0], ts: sample[1] };
                 }
             });
-            _emit(owned.key, { type: 'values', values: changed, snapshot: !!message.snapshot });
+            _emit(owned.key, { type: eventType, values: changed, snapshot: eventType === 'values' && !!message.snapshot });
         });
         if (dropped) {
             logger.warn(`gateway '${conn.id}' sent values of ${dropped} devices not assigned to it`);
@@ -486,7 +509,20 @@ function GatewayHub() {
                 const security = await prjstorage.getSection(TableType.DEVICESSECURITY, device.id, pid);
                 devices.push({ device: device, security: security.length ? { name: security[0].name, value: security[0].value } : null });
             }
-            result.push({ id: Number(pid), name: prj.name || '', devices: devices });
+            // the scale scripts the assigned devices use: the gateway runs them locally (spec 011)
+            const scriptIds = new Set();
+            devices.forEach(({ device }) => Object.values(device.tags || {}).forEach(tag => {
+                if (tag && tag.scaleReadFunction) scriptIds.add(tag.scaleReadFunction);
+                if (tag && tag.scaleWriteFunction) scriptIds.add(tag.scaleWriteFunction);
+            }));
+            let scripts = [];
+            if (scriptIds.size) {
+                const rows = await prjstorage.getSection(TableType.SCRIPTS, null, pid);
+                scripts = rows.map(row => {
+                    try { return JSON.parse(row.value); } catch (err) { return null; }
+                }).filter(script => script && scriptIds.has(script.id));
+            }
+            result.push({ id: Number(pid), name: prj.name || '', devices: devices, scripts: scripts });
         }
         return { projects: result };
     };

@@ -15,6 +15,7 @@ const fs = require('fs');
 const EventEmitter = require('events');
 const WebSocket = require('ws');
 const protocol = require('../runtime/gateway/protocol');
+const MyScriptModule = require('../runtime/scripts/msm');
 
 const { MessageType } = protocol;
 
@@ -44,9 +45,32 @@ function GatewayAgent(options) {
     var urlIndex = 0;                   // the server URL in use (failover between the URLs of a group)
     var roundOpened = false;            // a connection opened since the round over the URLs started
     var applying = Promise.resolve();   // configs are applied one after the other
+    var backfillBuffer = [];            // VALUES items read while disconnected (spec 011)
+    var backfillSamples = 0;
+    var backfillOverflowWarned = false;
 
     // the device drivers see a runtime with only what they need: role 'gateway' disables the proxy
     const deviceSettings = Object.assign(Object.create(settings), { role: 'gateway', daqEnabled: false });
+    // scale scripts (spec 011): definitions arrive in the config, executed by the same script
+    // module as on the main server; the events object is private (no UI for script-console here)
+    const scaleRunner = MyScriptModule.create(new EventEmitter(), logger);
+    var scaleScriptsReady = false;
+
+    var _loadScaleScripts = function (projects) {
+        const byId = {};
+        (projects || []).forEach(prj => (prj.scripts || []).forEach(script => {
+            if (script && script.id && script.name && script.code && !byId[script.id]) {
+                byId[script.id] = Object.assign({}, script, { parameters: script.parameters || [] });
+            }
+        }));
+        // loadScripts replaces the whole module: load everything together
+        try {
+            scaleRunner.loadScripts(byId);
+            scaleScriptsReady = true;
+        } catch (err) {
+            logger.error(`gateway '${gw.id}': load scale scripts failed: ${err.message || err}`);
+        }
+    };
 
     this.start = function () {
         stopped = false;
@@ -73,6 +97,8 @@ function GatewayAgent(options) {
             ws = null;
         }
         online = false;
+        backfillBuffer = [];
+        backfillSamples = 0;
         await Promise.all(Array.from(devices.values()).map(_stopEntry));
         devices.clear();
     };
@@ -170,6 +196,9 @@ function GatewayAgent(options) {
             case MessageType.BROWSE:
                 _onBrowse(message);
                 break;
+            case MessageType.ATTRIBUTES:
+                _onAttributes(message);
+                break;
             default:
                 logger.warn(`gateway '${gw.id}': unknown message '${message.t}'`);
         }
@@ -186,6 +215,7 @@ function GatewayAgent(options) {
         }
         if (ws === socket && !stopped) {
             online = true;
+            _sendBackfill();            // buffered samples first (DAQ), then the current values
             _sendSnapshot();
         }
     };
@@ -217,6 +247,22 @@ function GatewayAgent(options) {
         }
     };
 
+    var _onAttributes = async function (message) {
+        const entry = devices.get(protocol.deviceKey(message.p, message.d));
+        if (!entry || !entry.dev) {
+            return _send({ t: MessageType.RESULT, req: message.req, ok: false, error: 'device not running on the gateway' });
+        }
+        try {
+            if (typeof entry.dev.readNodeAttribute !== 'function') {
+                throw new Error('Read Node attribute not supported!');
+            }
+            const result = await entry.dev.readNodeAttribute(message.node);
+            _send({ t: MessageType.RESULT, req: message.req, ok: true, value: result });
+        } catch (err) {
+            _send({ t: MessageType.RESULT, req: message.req, ok: false, error: `${err.message || err}` });
+        }
+    };
+
     // --- devices --------------------------------------------------------------------------------
 
     var _applyConfig = function (projects) {
@@ -230,6 +276,7 @@ function GatewayAgent(options) {
         if (stopped) {
             return;
         }
+        _loadScaleScripts(projects);
         const desired = new Map();
         projects.forEach(prj => (prj.devices || []).forEach(item => {
             if (item && item.device && item.device.id && item.device.enabled !== false
@@ -249,6 +296,9 @@ function GatewayAgent(options) {
                 }
             }
         }
+        // buffered samples of devices that are no longer assigned are dropped
+        backfillBuffer = backfillBuffer.filter(item => desired.has(protocol.deviceKey(item.p, item.d)));
+        backfillSamples = backfillBuffer.reduce((total, item) => total + _bufferSamples(item), 0);
         await Promise.all(stopping);
         for (const [key, item] of desired) {
             if (!devices.has(key) && !stopped) {
@@ -288,12 +338,17 @@ function GatewayAgent(options) {
             plugins: plugins,
             project: { getDeviceProperty: getDeviceProperty },
             scriptsMgr: {
-                runScript: () => Promise.reject(new Error('scale scripts are not available on a gateway')),
+                // scale scripts only: the definitions sent in the config, run by the script module
+                runScript: (script) => {
+                    if (!scaleScriptsReady) {
+                        return Promise.reject(new Error('scale scripts not loaded on the gateway'));
+                    }
+                    return Promise.resolve(scaleRunner.runScript(script));
+                },
             },
         };
         events.on('device-value:changed', event => _onDeviceValues(entry, event && event.values));
         events.on('device-status:changed', event => { entry.status = event && event.status; });
-        _warnUnsupported(device);
         try {
             const dev = Device.create(device, runtime);
             if (!dev || !dev.start) {
@@ -324,13 +379,6 @@ function GatewayAgent(options) {
         }
     };
 
-    var _warnUnsupported = function (device) {
-        const tags = Object.values(device.tags || {}).filter(tag => tag && (tag.scaleReadFunction || tag.scaleWriteFunction));
-        if (tags.length) {
-            logger.warn(`gateway '${gw.id}': '${device.name}' has ${tags.length} tags with scale scripts, not supported on a gateway: raw values are used`);
-        }
-    };
-
     var _onDeviceValues = function (entry, values) {
         if (!values) {
             return;
@@ -350,12 +398,52 @@ function GatewayAgent(options) {
 
     // --- outgoing -------------------------------------------------------------------------------
 
-    var _flush = function () {
-        if (!online) {
-            // the snapshot after the reconnection sends the current values
-            devices.forEach(entry => { entry.pending = {}; });
+    var _bufferSamples = function (item) {
+        return Object.keys(item.v || {}).length;
+    };
+
+    var _bufferItem = function (item) {
+        backfillBuffer.push(item);
+        backfillSamples += _bufferSamples(item);
+        while (backfillSamples > gw.backfillMax && backfillBuffer.length) {
+            const dropped = backfillBuffer.shift();
+            backfillSamples -= _bufferSamples(dropped);
+            if (!backfillOverflowWarned) {
+                backfillOverflowWarned = true;
+                logger.warn(`gateway '${gw.id}': backfill buffer full (${gw.backfillMax} samples), oldest samples are dropped`);
+            }
+        }
+    };
+
+    var _sendBackfill = function () {
+        if (!backfillBuffer.length) {
             return;
         }
+        let chunk = [];
+        let chunkSamples = 0;
+        const sendChunk = () => {
+            if (chunk.length) {
+                _send({ t: MessageType.BACKFILL, items: chunk });
+                chunk = [];
+                chunkSamples = 0;
+            }
+        };
+        backfillBuffer.forEach(item => {
+            const samples = _bufferSamples(item);
+            if (chunkSamples + samples > 500) {
+                sendChunk();
+            }
+            chunk.push(item);
+            chunkSamples += samples;
+        });
+        sendChunk();
+        logger.info(`gateway '${gw.id}': backfill of ${backfillSamples} buffered samples sent`);
+        backfillBuffer = [];
+        backfillSamples = 0;
+        backfillOverflowWarned = false;
+    };
+
+    var _flush = function () {
         const items = [];
         devices.forEach(entry => {
             if (Object.keys(entry.pending).length) {
@@ -363,9 +451,15 @@ function GatewayAgent(options) {
                 entry.pending = {};
             }
         });
-        if (items.length) {
-            _send({ t: MessageType.VALUES, items: items });
+        if (!items.length) {
+            return;
         }
+        if (!online) {
+            // disconnected: keep the samples for the backfill after the reconnection
+            items.forEach(_bufferItem);
+            return;
+        }
+        _send({ t: MessageType.VALUES, items: items });
     };
 
     var _sendSnapshot = function () {

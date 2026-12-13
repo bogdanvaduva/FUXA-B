@@ -32,7 +32,8 @@ export class ApiKeyPropertyComponent implements OnInit {
             description: [this.original.description || ''],
             created: [this.toDateInputValue(created), Validators.required],
             expires: [this.toDateInputValue(expires)],
-            enabled: [this.original.enabled ?? true]
+            enabled: [this.original.enabled ?? true],
+            gateway: [this.original.gateway || '']
         });
     }
 
@@ -53,8 +54,12 @@ export class ApiKeyPropertyComponent implements OnInit {
             description: formValue.description || '',
             created: this.toIso(formValue.created),
             expires: formValue.expires ? this.toIso(formValue.expires) : '',
-            enabled: formValue.enabled
+            enabled: formValue.enabled,
+            gateway: (formValue.gateway || '').trim() || undefined
         };
+        if (!apiKey.gateway) {
+            delete apiKey.gateway;
+        }
         this.dialogRef.close(apiKey);
     }
 

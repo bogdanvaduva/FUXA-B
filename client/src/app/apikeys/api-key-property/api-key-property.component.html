@@ -31,6 +31,11 @@
             <span>{{'apikeys.edit-enabled' | translate}}</span>
             <mat-slide-toggle color="primary" formControlName="enabled"></mat-slide-toggle>
         </div>
+        <div class="my-form-field block mb10">
+            <span>{{'apikeys.edit-gateway' | translate}}</span>
+            <input matInput formControlName="gateway" type="text" class="full-input" placeholder="plant-1">
+            <div style="font-size: 12px;">{{'apikeys.edit-gateway-hint' | translate}}</div>
+        </div>
     </div>
     <div mat-dialog-actions class="dialog-action">
         <button mat-raised-button (click)="onCancelClick()">{{'dlg.cancel' | translate}}</button>

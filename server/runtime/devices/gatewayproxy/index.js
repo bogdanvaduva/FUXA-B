@@ -26,6 +26,7 @@ function GatewayProxy(_data, _logger, _events, _runtime) {
     var lastTimestampValue = 0;         // main server time of the last fresh read reported by the gateway
     var projectId = null;
     var unsubscribe = null;
+    var backfillLastSaved = {};         // tagId -> lastDaqSaved while applying a backfill (spec 011)
 
     this.init = function () { };
 
@@ -135,8 +136,11 @@ function GatewayProxy(_data, _logger, _events, _runtime) {
         return runtime.gatewayHub.browse(gatewayId, projectId, data.id, node);
     };
 
-    this.readAttribute = function () {
-        return Promise.reject('not available through a gateway');
+    this.readAttribute = function (node) {
+        if (!connected || !runtime.gatewayHub) {
+            return Promise.reject(`gateway '${gatewayId}' not connected`);
+        }
+        return runtime.gatewayHub.readNodeAttribute(gatewayId, projectId, data.id, node);
     };
 
     this.isConnected = function () {
@@ -171,6 +175,8 @@ function GatewayProxy(_data, _logger, _events, _runtime) {
     var _onEvent = function (event) {
         if (event.type === 'values') {
             _applyValues(event.values);
+        } else if (event.type === 'backfill') {
+            _applyBackfill(event.values);
         } else if (event.type === 'health') {
             if (event.receivedAt) {
                 lastTimestampValue = event.receivedAt;
@@ -223,6 +229,44 @@ function GatewayProxy(_data, _logger, _events, _runtime) {
         }
     };
 
+    /**
+     * Samples read by the gateway while disconnected (spec 011): written to DAQ only, with
+     * their original timestamps; the live variables are never touched, so a backfill that
+     * arrives after newer live values cannot regress what the views show. The per-tag DAQ
+     * settings are honored over the buffered sequence with a running lastDaqSaved.
+     * @param {*} values { tagId: { value, ts } }
+     */
+    var _applyBackfill = function (values) {
+        if (!self.addDaq || !values) {
+            return;
+        }
+        const changed = {};
+        Object.keys(values).forEach(tagId => {
+            const tag = data.tags ? data.tags[tagId] : null;
+            const sample = values[tagId];
+            if (!tag || !tag.daq || !(tag.daq.enabled || tag.daq.restored) || !sample
+                || utils.isNullOrUndefined(sample.value)) {
+                return;
+            }
+            const lastSaved = backfillLastSaved[tagId] !== undefined
+                ? backfillLastSaved[tagId] : (tag.daq.lastDaqSaved || 0);
+            const view = {
+                id: tagId,
+                value: sample.value,
+                type: tag.type,
+                daq: Object.assign({}, tag.daq, { lastDaqSaved: lastSaved }),
+                changed: true            // the agent buffers value changes only
+            };
+            if (deviceUtils.tagDaqToSave(view, sample.ts || Date.now())) {
+                backfillLastSaved[tagId] = view.daq.lastDaqSaved;
+                changed[tagId] = view;
+            }
+        });
+        if (!utils.isEmptyObject(changed)) {
+            self.addDaq(changed, data.name, data.id);
+        }
+    };
+
     var _sameValue = function (a, b) {
         if (a === b) {
             return true;
@@ -234,6 +278,7 @@ function GatewayProxy(_data, _logger, _events, _runtime) {
     };
 
     var _clearVarsValue = function () {
+        backfillLastSaved = {};
         for (const id in varsValue) {
             varsValue[id].value = null;
         }

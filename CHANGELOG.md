@@ -16,6 +16,13 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Gateway completion (spec 011)**: the phase‑1 gateway limits are gone — values read while a
+  gateway is disconnected are buffered (bounded, `gateway.backfillMax`) and backfilled into DAQ
+  on reconnection with their original timestamps; tag scale scripts run on the gateway (the main
+  server sends the referenced scripts in the config; system functions like `$getTag` are not
+  available there); an API key can be bound to one gateway id (`gateway` field on the key, refused
+  for other gateways); and OPC UA node attributes are read through the gateway like browse.
+  See docs/HowTo-Gateway.md and docs/specs/011-gateway-completion.
 - **Layout side menu from a data set**: the navigation side menu itself can be fed by a Repeater
   data set — in Layout → Navigation, **Menu items from data** selects a data set (and line); each
   row then becomes a navigation item with the same options as a static item (text, view by id or
