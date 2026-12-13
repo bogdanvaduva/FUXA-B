@@ -100,6 +100,11 @@ storage: {
 
 The storage can also be switched from the editor Setup rail (**Settings → Project storage**): the project is copied to the new storage automatically, both ways. See [Project storage migration](storage-migration.md).
 
+The **alarm state and history** are stored in the same project storage (per project), in both SQLite and
+PostgreSQL: a storage switch carries them with the project, and no separate alarm database file is used.
+On the first start after an update, an existing `_appdata/alarms.fuxap.db` is copied once into the project
+storage under the running project and then left untouched. See [Project storage schema](storage-schema.md).
+
 ### DAQ storage on the project's connection
 With the project storage in PostgreSQL, the history (DAQ) can be recorded in the same database and schema. Select
 **Settings → DAQ storage → PostgreSQL** and turn on **Use the project's connection**, then set only the **Table name**

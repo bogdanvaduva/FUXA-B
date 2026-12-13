@@ -7,6 +7,15 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Alarm state and history in the projects database**: the current alarms and the alarm history are no longer
+  kept in a separate local `alarms.fuxap.db` file. They are stored per project in the project storage
+  selected by `settings.storage.type` (SQLite `project.fuxap.db` or the PostgreSQL schema, tables
+  `alarmstate`/`alarmchronicle`), so a PostgreSQL server archives its history in PostgreSQL, two servers
+  on the same store see the same history, and switching the project storage (or the project) carries/shows
+  the right rows. An existing `alarms.fuxap.db` is copied once on the first start under the running project
+  and left untouched; copying a project to a new name carries the state with an empty history. The
+  migration tool copies the alarm tables too, and the reports/scripts **FUXA App DB** node reads them from
+  the project storage. See docs/storage-schema.md and docs/specs/007-alarms-in-project-store.
 - **Templates documented**: new page `docs/HowTo-Templates.md` describing every template mechanism in the app —
   one view for many devices (Target Device `@TagName` placeholders, variables mapping, `?tagName=` URL, internal
   adapter), the Repeater template view, device/connection templates (export JSON/CSV, import with template, the CSV

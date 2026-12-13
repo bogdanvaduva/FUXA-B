@@ -107,6 +107,28 @@ describe('Project storage switch (SQLite <-> PostgreSQL)', function () {
             expect(storage.getCurrent().type).to.equal('postgres');
         });
 
+        it('carries alarm state, history and marker to PostgreSQL and back (spec 007)', async () => {
+            await sqliteProject();
+            await storage.setAlarmRows([{
+                nametype: 'temp^~^high', type: 'high', status: 'NA', text: 'Hot', grp: 'g1',
+                ontime: 1710000000000, offtime: 1710000001000, acktime: 0, userack: '', value: '42', toremove: false
+            }]);
+            await storage.setAlarmMarker();
+            const markerBefore = await storage.getAlarmMarker();
+            const result = await storage.switchTo(pgSettings());
+            expect(result.rows).to.equal(5);
+            expect((await storage.getAlarmState()).map(r => r.nametype)).to.deep.equal(['temp^~^high']);
+            const history = await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER);
+            expect(history).to.have.length(1);
+            expect(history[0]).to.include({ text: 'Hot', value: '42', ontime: 1710000000000, offtime: 1710000001000 });
+            expect(await storage.getAlarmMarker()).to.equal(markerBefore);
+
+            await storage.switchTo(sqliteSettings());
+            expect((await storage.getAlarmState()).map(r => r.nametype)).to.deep.equal(['temp^~^high']);
+            expect((await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER)).map(r => r.text)).to.deep.equal(['Hot']);
+            expect(await storage.getAlarmMarker()).to.equal(markerBefore);
+        });
+
         it('switches back to SQLite with the changes, keeping a backup of the old SQLite project', async () => {
             await sqliteProject();
             await storage.switchTo(pgSettings());

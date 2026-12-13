@@ -1,6 +1,9 @@
 /**
- *  Module to manage the alarms in a database
- *  Table: 'alarms', 'chronicle'
+ *  Alarm state/history storage (spec 007): an adapter over the project storage facade
+ *  (runtime/project/prjstorage). State and history live in the projects database
+ *  (alarmstate/alarmchronicle tables, per project); this module keeps the historical
+ *  API and log messages, maps Alarm objects to rows, and copies the old local file
+ *  alarms.fuxap.db into the project store once (the file is kept untouched).
  */
 
 'use strict';
@@ -8,232 +11,245 @@
 const fs = require('fs');
 const path = require('path');
 var sqlite3 = require('sqlite3').verbose();
+const prjstorage = require('../project/prjstorage');
 
-var settings        // Application settings
-var logger;         // Application logger
-var db_alarms;      // Database of alarms
+var settings;         // Application settings
+var logger;           // Application logger
+var ready = false;    // init completed since the last close
+var closed = false;   // close() called: the next init must re-init the facade
+var initSettings;     // settings snapshot of the successful init (workDir + storage)
 
-function _run(sql, params = []) {
-    return new Promise((resolve, reject) => {
-        db_alarms.run(sql, params, function (err) {
-            if (err) {
-                reject(err);
-            } else {
-                resolve(this);
-            }
-        });
-    });
+function _sameSettings(a, b) {
+    return !!a && !!b && a.workDir === b.workDir && JSON.stringify(a.storage || null) === JSON.stringify(b.storage || null);
+}
+
+function _describeCurrent() {
+    const current = prjstorage.getCurrent();
+    if (!current) {
+        return 'unknown';
+    }
+    return current.type === 'postgres'
+        ? `PostgreSQL ${current.user}@${current.host}:${current.port}/${current.database}${current.schema ? ' schema ' + current.schema : ''}`
+        : `SQLite ${current.file}`;
 }
 
 /**
- * Init and bind the database resource
- * @param {*} _settings 
- * @param {*} _log 
+ * The facade may already be initialised by the runtime (project.init, fire-and-forget):
+ * wait for it instead of initialising again. When this adapter was closed (test
+ * lifecycle) or the facade has no store yet, initialise it with our settings.
  */
-function init(_settings, _log) {
-    settings = _settings;
-    logger = _log;
-
-    return _bind();
+async function _ensureStore(forceInit) {
+    if (ready && !forceInit) {
+        await prjstorage.whenReady();
+        return;
+    }
+    if (forceInit || !prjstorage.getCurrent()) {
+        await prjstorage.init(settings, logger);
+    } else {
+        await prjstorage.whenReady();
+    }
 }
 
-/**
- * Bind the database resource by create the table if not exist
- */
-function _bind() {
-    return new Promise(function (resolve, reject) {
-        var dbfile = path.join(settings.workDir, 'alarms.fuxap.db');
-        var dbfileExist = fs.existsSync(dbfile);
-
-        db_alarms = new sqlite3.Database(dbfile, function (err) {
-            if (err) {
-                logger.error('alarmsstorage.failed-to-bind: ' + err);
-                reject();
-            }
-            logger.info('alarmsstorage.connected-to ' + dbfile + ' database.', true);
-        });
-        // prepare query
-        var sql = "CREATE TABLE if not exists alarms (nametype TEXT PRIMARY KEY, type TEXT, status TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER);";
-        sql += "CREATE TABLE if not exists chronicle (Sn INTEGER, nametype TEXT, type TEXT, status TEXT, text TEXT, grp TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER, userack TEXT, value TEXT, PRIMARY KEY(Sn AUTOINCREMENT));";
-        db_alarms.exec(sql, function (err) {
-            if (err) {
-                logger.error('alarmsstorage.failed-to-bind: ' + err);
-                reject();
-            } else {
-                _ensureColumn('chronicle', 'value', 'TEXT').then(() => {
-                    resolve(dbfileExist);
-                }).catch(reject);
-            }
-        });
-    });
+function _lowerRow(row) {
+    const lowered = {};
+    Object.keys(row || {}).forEach(key => { lowered[key.toLowerCase()] = row[key]; });
+    return lowered;
 }
 
-function _ensureColumn(table, column, definition) {
+function _readLegacy(file) {
     return new Promise((resolve, reject) => {
-        db_alarms.all(`PRAGMA table_info(${table})`, function (err, rows) {
-            if (err) {
-                reject(err);
-                return;
-            }
-            if (rows.some(row => row.name === column)) {
-                resolve();
-                return;
-            }
-            db_alarms.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`, function (alterErr) {
-                if (alterErr) {
-                    reject(alterErr);
-                } else {
-                    resolve();
-                }
+        const db = new sqlite3.Database(file, sqlite3.OPEN_READONLY, err => {
+            if (err) { reject(err); return; }
+            db.all('SELECT * FROM alarms', (stateErr, stateRows) => {
+                if (stateErr) { db.close(); reject(stateErr); return; }
+                db.all('SELECT * FROM chronicle ORDER BY Sn', (chronicleErr, chronicleRows) => {
+                    db.close();
+                    if (chronicleErr) { reject(chronicleErr); return; }
+                    resolve({
+                        state: (stateRows || []).map(_lowerRow),
+                        chronicle: (chronicleRows || []).map(_lowerRow)
+                    });
+                });
             });
         });
     });
 }
 
 /**
- * Clear all Alarms from table
+ * Copy alarms.fuxap.db into the project store once (marker in alarmmeta).
+ * A missing file sets the marker; a file without the tables is an empty legacy
+ * database; any other failure is logged and swallowed (no marker), so the next
+ * start retries the copy.
  */
-function clearAlarms(all) {
-    return new Promise(function (resolve, reject) {
-        var sql = "DELETE FROM alarms;";
-        if (all) {
-            sql += "DELETE FROM chronicle;";
+async function _copyLegacyOnce(legacyFile, legacyExists) {
+    try {
+        if (await prjstorage.getAlarmMarker()) {
+            return;
         }
-        db_alarms.exec(sql, function (err, rows) {
-            if (err) {
-                reject(err);
-            } else {
-                resolve(rows);
+        if (!legacyExists) {
+            await prjstorage.setAlarmMarker();
+            return;
+        }
+        let legacy;
+        try {
+            legacy = await _readLegacy(legacyFile);
+        } catch (err) {
+            if (err && /no such table/i.test(err.message || String(err))) {
+                logger.warn('alarmsstorage.legacy-copy: no alarms/chronicle table in ' + legacyFile + ', nothing to copy');
+                await prjstorage.setAlarmMarker();
+                return;
             }
-        });
-    });
+            throw err;
+        }
+        const result = await prjstorage.importLegacyAlarms(legacy.state, legacy.chronicle);
+        await prjstorage.setAlarmMarker();
+        if (result.copied) {
+            logger.info(`alarmsstorage.copied-legacy: ${result.state} alarms, ${result.chronicle} history rows from ${legacyFile}`, true);
+        }
+    } catch (err) {
+        logger.error('alarmsstorage.failed-to-copy-legacy: ' + err);
+    }
 }
 
 /**
- * Clear Alarms history
+ * Init and bind the database resource: ensure the project store, copy the legacy
+ * alarms file once, then resolve whether the legacy file exists.
+ * @param {*} _settings
+ * @param {*} _log
+ */
+async function init(_settings, _log) {
+    const previousSettings = initSettings;
+    settings = _settings;
+    logger = _log;
+    try {
+        let forceInit = closed;
+        if (ready && previousSettings && !_sameSettings(previousSettings, settings)) {
+            try { prjstorage.close(); } catch (_) {}
+            ready = false;
+            forceInit = true;
+        }
+        await _ensureStore(forceInit);
+        const legacyFile = path.join(settings.workDir, 'alarms.fuxap.db');
+        const legacyExists = fs.existsSync(legacyFile);
+        // pathological guard: the legacy file IS the SQLite project file, there is nothing to copy
+        let sameFile = false;
+        try {
+            const described = require('../project/storage').getStorage(settings).describe(settings);
+            sameFile = described.type === 'sqlite' && described.file && path.resolve(described.file) === path.resolve(legacyFile);
+        } catch (_) {}
+        if (sameFile) {
+            await prjstorage.setAlarmMarker();
+        } else {
+            await _copyLegacyOnce(legacyFile, legacyExists);
+        }
+        logger.info('alarmsstorage.connected-to projects database (' + _describeCurrent() + ').', true);
+        ready = true;
+        closed = false;
+        initSettings = { workDir: settings.workDir, storage: settings.storage };
+        return legacyExists;
+    } catch (err) {
+        logger.error('alarmsstorage.failed-to-bind: ' + err);
+        throw err;
+    }
+}
+
+/**
+ * Clear all Alarms from table (state only, or state and history when all)
+ */
+function clearAlarms(all) {
+    return prjstorage.clearAlarms(all);
+}
+
+/**
+ * Clear Alarms history before the given date
  */
 function clearAlarmsHistory(dtlimit) {
-    return new Promise(function (resolve, reject) {
-        var sql = "DELETE FROM chronicle WHERE ontime < ?;";
-        db_alarms.all(sql, [dtlimit.getTime()], function (err, rows) {
-            if (err) {
-                reject(err);
-            } else {
-                resolve(rows);
-            }
-        });
-    });
+    return prjstorage.clearAlarmsHistoryBefore(dtlimit.getTime());
 }
 
 /**
  * Return the Alarms list
  */
 function getAlarms() {
-    return new Promise(function (resolve, reject) {
-        if (!db_alarms) {
-            reject(false);
-        } else {
-            var sql = "SELECT * FROM alarms";
-            db_alarms.all(sql, function (err, rows) {
-                if (err) {
-                    reject(err);
-                } else {
-                    resolve(rows);
-                }
-            });
-        }
-    });
+    if (!ready) {
+        return Promise.reject(false);
+    }
+    return prjstorage.getAlarmState();
 }
 
 /**
  * Return the Alarms history
  */
- function getAlarmsHistory(from, to) {
-    return new Promise(function (resolve, reject) {
-        if (!db_alarms) {
-            reject(false);
-        } else {
-            var start = from || 0;
-            var end = (to || to === 0) ? to : Number.MAX_SAFE_INTEGER;
-            var sql = "SELECT * FROM chronicle WHERE ontime BETWEEN ? and ? ORDER BY ontime DESC";
-            db_alarms.all(sql, [start, end], function (err, rows) {
-                if (err) {
-                    reject(err);
-                } else {
-                    resolve(rows);
-                }
-            });
-        }
-    });
+function getAlarmsHistory(from, to) {
+    if (!ready) {
+        return Promise.reject(false);
+    }
+    var start = from || 0;
+    var end = (to || to === 0) ? to : Number.MAX_SAFE_INTEGER;
+    return prjstorage.getAlarmHistory(start, end);
+}
+
+function _normalizeValue(value) {
+    if (value === null || value === undefined) {
+        return null;
+    }
+    if (typeof value === 'boolean') {
+        return value ? '1' : '0';
+    }
+    if (typeof value === 'object') {
+        return JSON.stringify(value);
+    }
+    return value;
 }
 
 /**
  * Set alarm value in database
  */
-function setAlarms(alarms) {
-    return new Promise(async function (resolve, reject) {
-        if (!alarms || !alarms.length) {
-            resolve();
-            return;
-        }
-        try {
-            await _run('BEGIN TRANSACTION');
-            for (const alr of alarms) {
-                let grp = alr.subproperty.group || '';
-                let status = alr.status || '';
-                let userack = alr.userack || '';
-                const alarmId = alr.getId();
-                await _run(
-                    "INSERT OR REPLACE INTO alarms (nametype, type, status, ontime, offtime, acktime) VALUES(?, ?, ?, ?, ?, ?)",
-                    [alarmId, alr.type, status, alr.ontime, alr.offtime, alr.acktime]
-                );
-                await _run(
-                    "INSERT OR REPLACE INTO chronicle (Sn, nametype, type, status, text, grp, ontime, offtime, acktime, userack, value) VALUES ((SELECT Sn from chronicle WHERE ontime = ? AND nametype = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    [alr.ontime, alarmId, alarmId, alr.type, status, alr.subproperty.text, grp, alr.ontime, alr.offtime, alr.acktime, userack, alr.value]
-                );
-                if (alr.toremove) {
-                    await _run("DELETE FROM alarms WHERE nametype = ?", [alarmId]);
-                }
-            }
-            await _run('COMMIT');
-            resolve();
-        } catch (err) {
-            try {
-                await _run('ROLLBACK');
-            } catch (_) {}
-            logger.error('alarmsstorage.failed-to-set: ' + err);
-            reject();
-        }
-    });
+async function setAlarms(alarms) {
+    if (!alarms || !alarms.length) {
+        return;
+    }
+    try {
+        const rows = alarms.map(alr => ({
+            nametype: alr.getId(),
+            type: alr.type,
+            status: alr.status || '',
+            text: alr.subproperty.text,
+            grp: alr.subproperty.group || '',
+            ontime: alr.ontime !== undefined && alr.ontime !== null ? alr.ontime : null,
+            offtime: alr.offtime !== undefined && alr.offtime !== null ? alr.offtime : null,
+            acktime: alr.acktime !== undefined && alr.acktime !== null ? alr.acktime : null,
+            userack: alr.userack || '',
+            value: _normalizeValue(alr.value),
+            toremove: !!alr.toremove
+        }));
+        await prjstorage.setAlarmRows(rows);
+    } catch (err) {
+        logger.error('alarmsstorage.failed-to-set: ' + err);
+        throw undefined;
+    }
 }
 
 /**
  * Remove alarm from database
  */
-function removeAlarm(alarm) {
-    return new Promise(function (resolve, reject) {
-        // prepare query
-        var sql = "DELETE FROM alarms WHERE nametype = ?";
-        _run(sql, [alarm.getId()]).then(function () {
-            resolve();
-        }).catch(function (err) {
-            logger.error('alarmsstorage.failed-to-remove: ' + err);
-            reject();
-        });
-    });
+async function removeAlarm(alarm) {
+    try {
+        await prjstorage.removeAlarmState(alarm.getId());
+    } catch (err) {
+        logger.error('alarmsstorage.failed-to-remove: ' + err);
+        throw undefined;
+    }
 }
 
 /**
- * Close the database
+ * Close the database (the facade; the next init re-initialises it)
  */
 function close() {
-    if (!db_alarms) return Promise.resolve();
-
-    const db = db_alarms;
-    db_alarms = null;
-    return new Promise((resolve, reject) => {
-        db.close(err => err ? reject(err) : resolve());
-    });
+    ready = false;
+    closed = true;
+    try { prjstorage.close(); } catch (_) {}
+    return Promise.resolve();
 }
 
 module.exports = {

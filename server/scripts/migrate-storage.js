@@ -21,7 +21,7 @@ const path = require('path');
 const nopt = require('nopt');
 const sqlite3 = require('sqlite3');
 const { Pool } = require('pg');
-const { TableType } = require('../runtime/project/storage/tables');
+const { TableType, AlarmTableType } = require('../runtime/project/storage/tables');
 const pgStorage = require('../runtime/project/storage/postgres');
 
 const knownOpts = {
@@ -50,6 +50,10 @@ class UsageError extends Error {}
 
 // copy order: the projects first (foreign keys), then the TableType order
 const TABLES = Object.values(TableType);
+// alarm state/history (spec 007), copied after the key/value tables through the same project map
+const ALARM_TABLES = [AlarmTableType.STATE, AlarmTableType.CHRONICLE];
+const ALARM_STATE_COLUMNS = 'nametype, type, status, ontime, offtime, acktime';
+const ALARM_CHRONICLE_COLUMNS = 'sn, nametype, type, status, text, grp, ontime, offtime, acktime, userack, value';
 
 function usage() {
     return [
@@ -159,6 +163,41 @@ function readTargetRows(client, table, projectId) {
     return client.query(`SELECT ${columns} FROM ${table} WHERE project_id = $1 ORDER BY seq`, [projectId]).then(result => result.rows);
 }
 
+function readSourceAlarmRows(db, table, project) {
+    const columns = table === AlarmTableType.STATE ? ALARM_STATE_COLUMNS : ALARM_CHRONICLE_COLUMNS;
+    const order = table === AlarmTableType.STATE ? 'nametype' : 'ontime, sn';
+    if (project.id === null) {
+        return sqliteAll(db, `SELECT ${columns} FROM ${table} ORDER BY ${order}`);
+    }
+    return sqliteAll(db, `SELECT ${columns} FROM ${table} WHERE project_id = ? ORDER BY ${order}`, [project.id]);
+}
+
+async function sourceAlarmMarker(db, tables) {
+    if (!tables.includes(AlarmTableType.META)) {
+        return null;
+    }
+    const rows = await sqliteAll(db, 'SELECT value FROM alarmmeta WHERE name = ?', ['legacyCopied']);
+    return rows.length ? rows[0].value : null;
+}
+
+async function targetAlarmMarker(client) {
+    const exist = await client.query(`SELECT to_regclass('${AlarmTableType.META}') IS NOT NULL AS exist`);
+    if (!exist.rows[0].exist) {
+        return null;
+    }
+    const result = await client.query('SELECT value FROM alarmmeta WHERE name = $1', ['legacyCopied']);
+    return result.rows.length ? result.rows[0].value : null;
+}
+
+function alarmRowValues(row, table) {
+    const num = value => (value === null || value === undefined) ? null : Number(value);
+    if (table === AlarmTableType.STATE) {
+        return [row.nametype, row.type, row.status, num(row.ontime), num(row.offtime), num(row.acktime)];
+    }
+    return [num(row.sn), row.nametype, row.type, row.status, row.text, row.grp,
+        num(row.ontime), num(row.offtime), num(row.acktime), row.userack, row.value];
+}
+
 async function targetProjectIds(client) {
     const result = await client.query('SELECT id, name FROM projects');
     const ids = {};
@@ -203,6 +242,12 @@ async function migrate(source, target, force) {
                 notEmpty.push(`${table} (${result.rows[0].count})`);
             }
         }
+        for (const table of ALARM_TABLES) {
+            const result = await client.query(`SELECT count(*)::int AS count FROM ${table}`);
+            if (result.rows[0].count > 0) {
+                notEmpty.push(`${table} (${result.rows[0].count})`);
+            }
+        }
         if (notEmpty.length) {
             if (!force) {
                 const err = new UsageError(`target tables not empty: ${notEmpty.join(', ')}. Use --force to replace their content.`);
@@ -210,6 +255,10 @@ async function migrate(source, target, force) {
             }
             log(`--force: emptying the target tables ${notEmpty.join(', ')}`);
             for (const table of TABLES) {
+                await client.query(`DELETE FROM ${table}`);
+            }
+            // alarm rows reference projects: empty them before deleting projects below
+            for (const table of ALARM_TABLES.concat([AlarmTableType.META])) {
                 await client.query(`DELETE FROM ${table}`);
             }
             await client.query('DELETE FROM projects WHERE NOT (name = ANY($1))', [projects.map(prj => prj.name)]);
@@ -249,6 +298,43 @@ async function migrate(source, target, force) {
                 counts[table] += rows.length;
             }
             log(`  ${table}: ${counts[table]} rows`);
+        }
+
+        const alarmSource = ALARM_TABLES.every(table => sourceTables.includes(table));
+        if (!alarmSource) {
+            log(`  ${ALARM_TABLES.join('/')}: not in the source, skipped`);
+            ALARM_TABLES.forEach(table => { counts[table] = 0; });
+        } else {
+            for (const table of ALARM_TABLES) {
+                counts[table] = 0;
+                for (const prj of projects) {
+                    const rows = await readSourceAlarmRows(source, table, prj);
+                    for (const row of rows) {
+                        try {
+                            if (table === AlarmTableType.STATE) {
+                                await client.query(`INSERT INTO ${table} (${ALARM_STATE_COLUMNS}, project_id) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+                                    [row.nametype, row.type, row.status, row.ontime, row.offtime, row.acktime, ids[prj.name]]);
+                            } else {
+                                await client.query(`INSERT INTO ${table} (${ALARM_CHRONICLE_COLUMNS}, project_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+                                    [row.sn, row.nametype, row.type, row.status, row.text, row.grp, row.ontime, row.offtime, row.acktime, row.userack, row.value, ids[prj.name]]);
+                            }
+                        } catch (err) {
+                            throw new Error(`${table} '${row.nametype}' (project ${prj.name}): ${err.message}`);
+                        }
+                    }
+                    counts[table] += rows.length;
+                }
+                log(`  ${table}: ${counts[table]} rows`);
+            }
+            const maxSn = await client.query(`SELECT COALESCE(MAX(sn), 0) AS max FROM ${AlarmTableType.CHRONICLE}`);
+            const seqMax = Number(maxSn.rows[0].max);
+            await client.query(`SELECT setval(pg_get_serial_sequence('${AlarmTableType.CHRONICLE}', 'sn'), $1, $2)`, [seqMax > 0 ? seqMax : 1, seqMax > 0]);
+            const marker = await sourceAlarmMarker(source, sourceTables);
+            counts[AlarmTableType.META] = marker === null ? 0 : 1;
+            if (marker !== null) {
+                await client.query(`INSERT INTO ${AlarmTableType.META} (name, value) VALUES ('legacyCopied', $1)
+                    ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`, [marker]);
+            }
         }
         await client.query('COMMIT');
         return counts;
@@ -306,6 +392,46 @@ async function verify(source, target) {
             }
             log(`  ${table}: ${count} rows ${errors.some(e => e.startsWith(table + ' ')) ? 'DIFFERENT' : 'ok'}`);
         }
+        const alarmSource = ALARM_TABLES.every(table => sourceTables.includes(table));
+        if (!alarmSource) {
+            log(`  ${ALARM_TABLES.join('/')}: not in the source, skipped`);
+        } else {
+            const targetExist = await client.query(`SELECT to_regclass('${AlarmTableType.STATE}') IS NOT NULL AS exist`);
+            for (const table of ALARM_TABLES) {
+                let count = 0;
+                for (const prj of projects) {
+                    if (ids[prj.name] === undefined) {
+                        continue;
+                    }
+                    const where = `${table} (project ${prj.name})`;
+                    if (!targetExist.rows[0].exist) {
+                        errors.push(`${where}: not in PostgreSQL`);
+                        continue;
+                    }
+                    const columns = table === AlarmTableType.STATE ? ALARM_STATE_COLUMNS : ALARM_CHRONICLE_COLUMNS;
+                    const order = table === AlarmTableType.STATE ? 'nametype' : 'ontime, sn';
+                    const srows = await readSourceAlarmRows(source, table, prj);
+                    const trows = (await client.query(`SELECT ${columns} FROM ${table} WHERE project_id = $1 ORDER BY ${order}`, [ids[prj.name]])).rows;
+                    count += trows.length;
+                    if (srows.length !== trows.length) {
+                        errors.push(`${where}: ${srows.length} rows in SQLite, ${trows.length} in PostgreSQL`);
+                        continue;
+                    }
+                    for (let i = 0; i < srows.length; i++) {
+                        if (JSON.stringify(alarmRowValues(srows[i], table)) !== JSON.stringify(alarmRowValues(trows[i], table))) {
+                            errors.push(`${where}: row ${i} ('${srows[i].nametype}') differs`);
+                            break;
+                        }
+                    }
+                }
+                log(`  ${table}: ${count} rows ${errors.some(e => e.startsWith(table + ' ')) ? 'DIFFERENT' : 'ok'}`);
+            }
+            const sourceMarker = await sourceAlarmMarker(source, sourceTables);
+            const targetMarker = await targetAlarmMarker(client);
+            if (sourceMarker !== targetMarker) {
+                errors.push(`alarmmeta legacyCopied: '${sourceMarker}' in SQLite, '${targetMarker}' in PostgreSQL`);
+            }
+        }
     } finally {
         client.release();
     }
@@ -313,7 +439,7 @@ async function verify(source, target) {
 }
 
 function summary(counts) {
-    const parts = TABLES.filter(table => counts[table]).map(table => `${counts[table]} ${table}`);
+    const parts = TABLES.concat(ALARM_TABLES).filter(table => counts[table]).map(table => `${counts[table]} ${table}`);
     return parts.length ? parts.join(', ') : 'no rows';
 }
 

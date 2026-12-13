@@ -353,7 +353,7 @@ function AlarmsManager(_runtime) {
                 logger.info('alarms.alarmstorage-init-successful!', true);
                 resolve();
             }).catch(function (err) {
-                logger.error('project.prjstorage.failed-to-init: ' + err);
+                logger.error('alarms.alarmstorage.failed-to-init: ' + err);
                 reject(err);
             });
         });

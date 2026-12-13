@@ -4,8 +4,9 @@ The project configuration (views, devices, scripts, alarms, ...) is stored by th
 project storage backend selected with `settings.storage.type`
 (see [Settings](Settings.md) and [Project storage migration](storage-migration.md)).
 
-The users (`users.fuxap.db`), alarm history (`alarms.fuxap.db`), API keys, recipes,
-scheduler and DAQ databases are separate stores and are not part of the project storage.
+The users (`users.fuxap.db`), API keys, recipes, scheduler and DAQ databases are separate
+stores and are not part of the project storage. The alarm **state and history** are part of
+the project storage (see [Alarm state and history](#alarm-state-and-history) below).
 
 ### Per-project DAQ history
 
@@ -47,6 +48,9 @@ table lists every project; every scoped table has a `project_id` column referenc
 | `devicesSecurity` | `DEVICESSECURITY` | device id | device security (credentials) | yes | **no** |
 | `texts` | `TEXTS` | text name | text | yes | yes |
 | `alarms` | `ALARMS` | alarm name | alarm definition | yes | yes |
+| `alarmstate` | — | `nametype` (with `project_id`) | current state of one alarm (`type`, `status`, `ontime`/`offtime`/`acktime`) | yes | **no** |
+| `alarmchronicle` | — | `sn` (auto) | one history row per alarm activation (`nametype`, `type`, `status`, `text`, `grp`, times, `userack`, `value`) | yes | **no** |
+| `alarmmeta` | — | `legacyCopied` (store-wide) | marker that the old `alarms.fuxap.db` file was copied into this store | — | **no** |
 | `recipes` | `RECIPES` | recipe id | recipe | yes | yes |
 | `notifications` | `NOTIFICATIONS` | notification id | notification | yes | yes |
 | `scripts` | `SCRIPTS` | script id | script | yes | yes |
@@ -57,8 +61,30 @@ table lists every project; every scoped table has a `project_id` column referenc
 The primary key of every scoped table is `(name, project_id)`: the same `name` can exist
 in different projects. There are indexes on `project_id` of every scoped table.
 
-Every table is a key/value store: `name` is the key, `value` is the JSON text of the
+Every `TableType` table is a key/value store: `name` is the key, `value` is the JSON text of the
 object (`JSON.stringify` on write, the caller does `JSON.parse` on read).
+
+### Alarm state and history
+
+The `alarmstate`/`alarmchronicle`/`alarmmeta` tables are operational rows, **not** key/value
+sections: a project save (`clearProject`) never deletes them, and they are not part of the
+key/value export of a project (the project JSON/file export contains only the definitions
+above). Both backends create them on every init (`IF NOT EXISTS`); the PostgreSQL definitions
+are in `schema.sql` too. They belong to their project: switching the project shows that
+project's own state and history, deleting a project deletes its alarm rows, and clearing the
+state/history or the retention cleanup only touches the running project's rows.
+
+A storage switch (SQLite ↔ PostgreSQL, live in **Settings → Project storage** or at start)
+carries the alarm state and history with the project, like the definitions; the migration
+tool (`npm run migrate-storage`) copies them too. Copying a project to a **new project name**
+in the same store carries the current state but starts with an empty history.
+
+On the first start after updating from a version that kept alarms in a local file, an existing
+`alarms.fuxap.db` is copied once into this store under the project that is running at that
+start; the old file is left untouched and is never read again (the `alarmmeta.legacyCopied`
+marker records the copy, so a cleared history stays cleared). No separate alarm file is
+created any more. The reports/scripts SQL node **FUXA App DB** reads the tables `alarms`
+(state) and `chronicle` (history) of the running project from this store.
 
 ## SQLite (`<workDir>/project.fuxap.db`, default `_appdata/project.fuxap.db`)
 
@@ -76,6 +102,12 @@ CREATE TABLE if not exists scripts (name TEXT, project_id INTEGER NOT NULL, valu
 CREATE TABLE if not exists reports (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));
 CREATE TABLE if not exists locations (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));
 CREATE TABLE if not exists arMarkers (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));
+CREATE TABLE if not exists alarmstate (nametype TEXT NOT NULL, project_id INTEGER NOT NULL REFERENCES projects(id), type TEXT, status TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER, PRIMARY KEY (nametype, project_id));
+CREATE TABLE if not exists alarmchronicle (sn INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id), nametype TEXT, type TEXT, status TEXT, text TEXT, grp TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER, userack TEXT, value TEXT);
+CREATE TABLE if not exists alarmmeta (name TEXT PRIMARY KEY, value TEXT);
+CREATE INDEX if not exists idx_alarmstate_project_id ON alarmstate(project_id);
+CREATE INDEX if not exists idx_alarmchronicle_project_ontime ON alarmchronicle(project_id, ontime);
+CREATE INDEX if not exists idx_alarmchronicle_project_nametype_ontime ON alarmchronicle(project_id, nametype, ontime);
 ```
 
 Notes:
@@ -91,7 +123,9 @@ Notes:
 ## PostgreSQL
 
 See [`server/runtime/project/storage/postgres/schema.sql`](../server/runtime/project/storage/postgres/schema.sql).
-The same tables and columns, plus a `seq` column that reproduces the SQLite insertion order:
+The same tables and columns — including `alarmstate`, `alarmchronicle` (times `BIGINT`, `sn`
+`BIGSERIAL`) and `alarmmeta`, which are also created on every init so older schemas gain them —
+plus a `seq` column that reproduces the SQLite insertion order on the key/value tables:
 
 | SQLite | PostgreSQL | Why |
 |--------|------------|-----|

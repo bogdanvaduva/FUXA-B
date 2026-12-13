@@ -302,6 +302,224 @@ describe('Project storage contract', function () {
                     }
                 });
 
+                describe('alarm tables (spec 007)', () => {
+                    const alarmRow = (ontime, extra = {}) => Object.assign({
+                        nametype: 'temp^~^high', type: 'high', status: 'NA', text: 'Hot', grp: 'g1',
+                        ontime: ontime, offtime: 0, acktime: 0, userack: '', value: '42', toremove: false
+                    }, extra);
+                    const settingsForProject = (name) => Object.assign({}, fixture.settings, {
+                        storage: Object.assign({}, fixture.settings.storage || { type: 'sqlite' }, { project: name })
+                    });
+                    const settingsForDefault = () => {
+                        const block = Object.assign({}, fixture.settings.storage || { type: 'sqlite' });
+                        delete block.project;
+                        return Object.assign({}, fixture.settings, { storage: block });
+                    };
+
+                    it('state and history round-trip; the same activation updates one chronicle row; toremove deletes state only', async () => {
+                        await storage.setAlarmRows([alarmRow(1710000000000)]);
+                        expect(await storage.getAlarmState()).to.deep.equal([{
+                            nametype: 'temp^~^high', type: 'high', status: 'NA',
+                            ontime: 1710000000000, offtime: 0, acktime: 0
+                        }]);
+                        let history = await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER);
+                        expect(history).to.have.length(1);
+                        expect(history[0]).to.include({ nametype: 'temp^~^high', text: 'Hot', grp: 'g1', value: '42' });
+                        expect(history[0].sn).to.be.a('number');
+
+                        await storage.setAlarmRows([alarmRow(1710000000000, { status: 'NF', offtime: 1710000001000, acktime: 1710000002000, userack: 'op' })]);
+                        history = await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER);
+                        expect(history).to.have.length(1);
+                        expect(history[0]).to.include({ status: 'NF', offtime: 1710000001000, acktime: 1710000002000, userack: 'op' });
+
+                        await storage.setAlarmRows([alarmRow(1710000000000, { toremove: true })]);
+                        expect(await storage.getAlarmState()).to.deep.equal([]);
+                        expect(await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER)).to.have.length(1);
+                    });
+
+                    it('history range, clearAlarms(all), retention and removeAlarmState are scoped to one project', async () => {
+                        await storage.setAlarmRows([alarmRow(1000), alarmRow(2000, { nametype: 'press^~^low', type: 'low' })]);
+                        expect((await storage.getAlarmHistory(1500, 2500)).map(r => r.nametype)).to.deep.equal(['press^~^low']);
+                        expect((await storage.getAlarmHistory(0, 1500)).map(r => r.nametype)).to.deep.equal(['temp^~^high']);
+
+                        await storage.removeAlarmState('press^~^low');
+                        expect((await storage.getAlarmState()).map(r => r.nametype)).to.deep.equal(['temp^~^high']);
+                        expect(await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER)).to.have.length(2);
+
+                        await storage.clearAlarmsHistoryBefore(1500);
+                        expect((await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER)).map(r => r.nametype)).to.deep.equal(['press^~^low']);
+
+                        await storage.setAlarmRows([alarmRow(3000)]);
+                        await storage.clearAlarms(false);
+                        expect(await storage.getAlarmState()).to.deep.equal([]);
+                        expect(await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER)).to.have.length(2);
+                        await storage.clearAlarms(true);
+                        expect(await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER)).to.deep.equal([]);
+                    });
+
+                    it('rows are isolated per project and clearProject never deletes them', async () => {
+                        await storage.setSection({ table: T().VIEWS, name: 'default-view', value: 1 });
+                        await storage.setAlarmRows([alarmRow(1000)]);
+                        await storage.switchTo(settingsForProject('other'), { empty: true });
+                        const otherPid = await storage.getProjectId('other');
+                        expect(otherPid).to.be.a('number');
+                        await storage.setAlarmRows([alarmRow(2000, { nametype: 'other^~^low', type: 'low', text: 'Other' })]);
+                        await storage.switchTo(settingsForDefault(), { use: true });
+
+                        expect((await storage.getAlarmState()).map(r => r.nametype)).to.deep.equal(['temp^~^high']);
+                        expect((await storage.getAlarmState(otherPid)).map(r => r.nametype)).to.deep.equal(['other^~^low']);
+                        expect((await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER, otherPid)).map(r => r.nametype)).to.deep.equal(['other^~^low']);
+
+                        await storage.clearProject();
+                        expect((await storage.getAlarmState()).map(r => r.nametype)).to.deep.equal(['temp^~^high']);
+
+                        await storage.clearAlarms(true, otherPid);
+                        expect(await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER, otherPid)).to.deep.equal([]);
+                        expect(await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER)).to.have.length(1);
+                    });
+
+                    it('marker get/set and legacy import: empty project copies with sn preserved, non-empty refuses', async () => {
+                        expect(await storage.getAlarmMarker()).to.equal(null);
+                        const legacyState = [{ nametype: 'old^~^high', type: 'high', status: 'NA', ontime: 500, offtime: 0, acktime: 0 }];
+                        const legacyChronicle = [{
+                            sn: 41, nametype: 'old^~^high', type: 'high', status: 'NA', text: 'Old', grp: 'g',
+                            ontime: 500, offtime: 0, acktime: 0, userack: '', value: null
+                        }];
+                        expect(await storage.importLegacyAlarms(legacyState, legacyChronicle))
+                            .to.deep.equal({ copied: true, state: 1, chronicle: 1 });
+                        const history = await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER);
+                        expect(history[0].sn).to.equal(41);
+                        expect(history[0].value).to.equal(null);
+
+                        expect((await storage.importLegacyAlarms(legacyState, legacyChronicle)).copied).to.equal(false);
+                        expect(await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER)).to.have.length(1);
+
+                        // the next runtime insert must not collide with the preserved sn
+                        await storage.setAlarmRows([alarmRow(600)]);
+                        const after = await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER);
+                        expect(after.map(r => r.sn).sort((a, b) => a - b)).to.deep.equal([41, 42]);
+
+                        await storage.setAlarmMarker();
+                        expect(await storage.getAlarmMarker()).to.be.a('string');
+                    });
+
+                    it('export/importAlarmProject: history false exports empty chronicle and clears the target history', async () => {
+                        await storage.setAlarmRows([alarmRow(1000)]);
+                        const exported = await storage.exportAlarmProject(undefined, { history: false });
+                        expect(exported.state).to.have.length(1);
+                        expect(exported.chronicle).to.deep.equal([]);
+                        const withHistory = await storage.exportAlarmProject(undefined, { history: true });
+                        expect(withHistory.chronicle).to.have.length(1);
+
+                        await storage.switchTo(settingsForProject('copy'), { empty: true });
+                        await storage.setAlarmRows([alarmRow(9000, { nametype: 'pre^~^low', type: 'low' })]);
+                        await storage.importAlarmProject(exported);
+                        expect((await storage.getAlarmState()).map(r => r.nametype)).to.deep.equal(['temp^~^high']);
+                        expect(await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER)).to.deep.equal([]);
+
+                        // a missing chronicle leaves the target history untouched
+                        await storage.setAlarmRows([alarmRow(2000, { nametype: 'keep^~^low', type: 'low' })]);
+                        await storage.importAlarmProject({ state: exported.state });
+                        expect((await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER)).map(r => r.nametype)).to.deep.equal(['keep^~^low']);
+                    });
+
+                    it('export/importAlarmTables re-keys projects by name into a fresh store', async () => {
+                        await storage.setAlarmRows([alarmRow(1000)]);
+                        await storage.setAlarmMarker();
+                        await storage.switchTo(settingsForProject('other'), { empty: true });
+                        const sourceOtherId = await storage.getProjectId('other');
+                        await storage.setAlarmRows([alarmRow(2000, { nametype: 'other^~^low', type: 'low', text: 'Other' })]);
+                        const exported = await storage.exportAlarmTables();
+                        expect(exported.state).to.have.length(2);
+                        expect(exported.chronicle).to.have.length(2);
+                        expect(exported.marker).to.be.a('string');
+
+                        const dirB = fs.mkdtempSync(path.join(os.tmpdir(), 'fuxa-prj-contract-b-'));
+                        const schemaB = backend.type === 'postgres'
+                            ? 'fuxa_test_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) : null;
+                        const settingsB = backend.type === 'postgres'
+                            ? { workDir: dirB, appDir: dirB, storage: pgSettings(schemaB) }
+                            : { workDir: dirB, appDir: dirB };
+                        try {
+                            storage.close();
+                            await storage.init(settingsB, logger);
+                            // occupy the source id of 'other' with a different project, so the import must assign a fresh id
+                            await storage.switchTo(settingsForProjectB(settingsB, backend.type, 'zzz'), { empty: true });
+                            await storage.switchTo(settingsForDefaultB(settingsB, backend.type), {});
+                            await storage.importAlarmTables(exported);
+
+                            const importedOtherId = await storage.getProjectId('other');
+                            expect(importedOtherId).to.be.a('number');
+                            expect(importedOtherId).to.not.equal(sourceOtherId);
+                            expect((await storage.getAlarmState(importedOtherId)).map(r => r.nametype)).to.deep.equal(['other^~^low']);
+                            expect((await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER, importedOtherId)).map(r => r.text)).to.deep.equal(['Other']);
+                            expect((await storage.getAlarmState()).map(r => r.nametype)).to.deep.equal(['temp^~^high']);
+                            expect(await storage.getAlarmMarker()).to.equal(exported.marker);
+                            // sn preserved and new inserts do not collide
+                            const sns = (await storage.exportAlarmTables()).chronicle.map(r => r.sn).sort((a, b) => a - b);
+                            expect(sns).to.deep.equal(exported.chronicle.map(r => r.sn).sort((a, b) => a - b));
+                            await storage.setAlarmRows([alarmRow(3000, { nametype: 'new^~^info', type: 'info' })], importedOtherId);
+                            expect((await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER, importedOtherId))).to.have.length(2);
+                        } finally {
+                            storage.close();
+                            await new Promise(resolve => setTimeout(resolve, 50));
+                            if (schemaB) {
+                                const pool = new Pool({ connectionString: PG_URL });
+                                try { await pool.query(`DROP SCHEMA IF EXISTS ${schemaB} CASCADE`); } finally { await pool.end(); }
+                            }
+                            try { fs.rmSync(dirB, { recursive: true, force: true }); } catch (_) {}
+                            await storage.init(fixture.settings, logger);
+                        }
+                    });
+
+                    it('deleteProject deletes only that project alarm rows (rows count stays key/value only)', async () => {
+                        await storage.setSection({ table: T().VIEWS, name: 'v', value: 1 });
+                        await storage.setAlarmRows([alarmRow(1000)]);
+                        await storage.switchTo(settingsForProject('other'), { empty: true });
+                        const otherPid = await storage.getProjectId('other');
+                        await storage.setAlarmRows([alarmRow(2000, { nametype: 'other^~^low', type: 'low' })]);
+                        await storage.switchTo(settingsForDefault(), { use: true });
+
+                        const removed = await storage.deleteProject('other', { backup: true });
+                        // only the key/value rows of setDefault count; the alarm rows do not
+                        expect(removed.rows).to.equal(2);
+                        expect(await storage.getAlarmState(otherPid)).to.deep.equal([]);
+                        expect((await storage.getAlarmState()).map(r => r.nametype)).to.deep.equal(['temp^~^high']);
+                        if (backend.type === 'sqlite') {
+                            expect(fs.existsSync(removed.backup)).to.equal(true);
+                            const count = await new Promise((resolve, reject) => {
+                                const db = new sqlite3.Database(removed.backup, sqlite3.OPEN_READONLY, err => {
+                                    if (err) { reject(err); return; }
+                                    db.get('SELECT count(*) AS count FROM alarmstate WHERE project_id = ?', [otherPid], (qerr, row) => {
+                                        db.close();
+                                        qerr ? reject(qerr) : resolve(row.count);
+                                    });
+                                });
+                            });
+                            expect(count).to.equal(1);
+                        } else {
+                            const pool = new Pool({ connectionString: PG_URL });
+                            try {
+                                const result = await pool.query(`SELECT count(*)::int AS count FROM "${removed.backup}".alarmstate WHERE project_id = $1`, [otherPid]);
+                                expect(result.rows[0].count).to.equal(1);
+                            } finally {
+                                await pool.end();
+                            }
+                        }
+                    });
+                });
+
+                function settingsForProjectB(base, type, name) {
+                    const storageBlock = type === 'postgres' ? base.storage : { type: 'sqlite' };
+                    return Object.assign({}, base, { storage: Object.assign({}, storageBlock, { project: name }) });
+                }
+
+                function settingsForDefaultB(base, type) {
+                    const storageBlock = Object.assign({}, type === 'postgres' ? base.storage : { type: 'sqlite' });
+                    delete storageBlock.project;
+                    return Object.assign({}, base, { storage: storageBlock });
+                }
+
                 it('data survives close and init', async () => {
                     await storage.setSection({ table: T().DEVICES, name: 'd1', value: { id: 'd1', tags: { b: {}, a: {} } } });
                     storage.close();
@@ -554,6 +772,35 @@ describe('Project storage contract', function () {
                         expect(await storage.getProjectPermission('p2')).to.deep.equal({ groups: 2, roles: [] });
                         storage.close();
                         await new Promise(resolve => setTimeout(resolve, 50));
+                    });
+
+                    it('copies alarm state, history and the legacy marker (spec 007)', async () => {
+                        await storage.init({ workDir: sqliteDir }, logger);
+                        await storage.setAlarmRows([{
+                            nametype: 'temp^~^high', type: 'high', status: 'NA', text: 'Hot', grp: 'g1',
+                            ontime: 1710000000000, offtime: 0, acktime: 0, userack: '', value: '42', toremove: false
+                        }]);
+                        await storage.setAlarmMarker();
+                        storage.close();
+                        await new Promise(resolve => setTimeout(resolve, 50));
+
+                        expect(await quiet(() => migrate.main(pgArgs(['--verify'])))).to.equal(0);
+
+                        await storage.init(fixture.settings, logger);
+                        expect(await storage.getAlarmMarker()).to.be.a('string');
+                        expect((await storage.getAlarmState()).map(r => r.nametype)).to.deep.equal(['temp^~^high']);
+                        const history = await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER);
+                        expect(history).to.have.length(1);
+                        expect(history[0]).to.include({ text: 'Hot', value: '42', ontime: 1710000000000 });
+                        storage.close();
+                        await new Promise(resolve => setTimeout(resolve, 50));
+
+                        // a second run without --force is refused because of the alarm rows too
+                        let error;
+                        await quiet(() => migrate.main(pgArgs())).catch(err => { error = err; });
+                        expect(error).to.be.instanceOf(migrate.UsageError);
+                        expect(error.message).to.contain('alarmstate');
+                        expect(await quiet(() => migrate.main(pgArgs(['--force', '--verify'])))).to.equal(0);
                     });
 
                     it('copies an old SQLite file (no projects table) as the project default', async () => {

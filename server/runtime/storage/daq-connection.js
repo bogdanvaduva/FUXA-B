@@ -8,13 +8,14 @@
 
 const { URL } = require('url');
 const prjStoragePostgres = require('../project/storage/postgres');
-const { TableType } = require('../project/storage/tables');
+const { TableType, AlarmTableType } = require('../project/storage/tables');
 
 const DAQ_POSTGRESQL = 'postgresql';
 const DAQ_SQLITE = 'SQlite';
 
 // tables of the project storage schema: the history must never be written to them
-const PROJECT_TABLES = new Set(Object.values(TableType).concat(['projects', 'users', 'roles', 'fuxa_ha_lease', 'security_settings'])
+const PROJECT_TABLES = new Set(Object.values(TableType).concat(Object.values(AlarmTableType))
+    .concat(['projects', 'users', 'roles', 'fuxa_ha_lease', 'security_settings'])
     .map(name => name.toLowerCase()));
 
 /**

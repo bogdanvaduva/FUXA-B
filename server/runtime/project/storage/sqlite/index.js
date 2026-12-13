@@ -13,7 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 var sqlite3 = require('sqlite3').verbose();
-const { TableType, ScopedTables, ClearableTables } = require('../tables');
+const { TableType, ScopedTables, ClearableTables, AlarmTableType } = require('../tables');
 const projectName = require('../project-name');
 
 const MIGRATION_FILE = path.join(__dirname, 'migrate-to-single-store.sql');
@@ -129,6 +129,13 @@ function _bind() {
                 sql += "CREATE TABLE if not exists reports (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
                 sql += "CREATE TABLE if not exists locations (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
                 sql += "CREATE TABLE if not exists arMarkers (name TEXT, project_id INTEGER NOT NULL, value TEXT, PRIMARY KEY (name, project_id), FOREIGN KEY(project_id) REFERENCES projects(id));\n";
+                // alarm state/history (spec 007): operational rows, not key/value sections
+                sql += "CREATE TABLE if not exists alarmstate (nametype TEXT NOT NULL, project_id INTEGER NOT NULL REFERENCES projects(id), type TEXT, status TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER, PRIMARY KEY (nametype, project_id));\n";
+                sql += "CREATE TABLE if not exists alarmchronicle (sn INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id), nametype TEXT, type TEXT, status TEXT, text TEXT, grp TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER, userack TEXT, value TEXT);\n";
+                sql += "CREATE TABLE if not exists alarmmeta (name TEXT PRIMARY KEY, value TEXT);\n";
+                sql += "CREATE INDEX if not exists idx_alarmstate_project_id ON alarmstate(project_id);\n";
+                sql += "CREATE INDEX if not exists idx_alarmchronicle_project_ontime ON alarmchronicle(project_id, ontime);\n";
+                sql += "CREATE INDEX if not exists idx_alarmchronicle_project_nametype_ontime ON alarmchronicle(project_id, nametype, ontime);\n";
                 db_prj.exec(sql, function (err) { err ? rej(err) : res(); });
             });
         })).then(() => {
@@ -572,6 +579,9 @@ async function deleteProject(name, options = {}) {
             removed += count;
             await _run(`DELETE FROM ${table} WHERE project_id = ?`, [pid]);
         }
+        // alarm state/history of the project (not counted in rows: those are key/value only)
+        await _run('DELETE FROM alarmstate WHERE project_id = ?', [pid]);
+        await _run('DELETE FROM alarmchronicle WHERE project_id = ?', [pid]);
         await _run('DELETE FROM projects WHERE id = ?', [pid]);
         await _run('COMMIT');
     } catch (err) {
@@ -579,6 +589,234 @@ async function deleteProject(name, options = {}) {
         throw err;
     }
     return { backup: backup, rows: removed };
+}
+
+/**
+ * Alarm state / history (spec 007). Operational rows scoped by project_id in the dedicated
+ * alarmstate/alarmchronicle tables; alarmmeta holds the store-wide legacy-copy marker.
+ * No fuxa_project notification (SQLite has none); rows use the legacy column names.
+ */
+function _alarmPid(pid) {
+    return (pid === undefined || pid === null) ? projectId : pid;
+}
+
+function _alarmVal(value) {
+    return value === undefined ? null : value;
+}
+
+async function _alarmTx(work) {
+    await _run('BEGIN TRANSACTION');
+    try {
+        const result = await work();
+        await _run('COMMIT');
+        return result;
+    } catch (err) {
+        try { await _run('ROLLBACK'); } catch (_) {}
+        throw err;
+    }
+}
+
+const ALARM_STATE_COLUMNS = 'nametype, type, status, ontime, offtime, acktime';
+const ALARM_CHRONICLE_COLUMNS = 'sn, nametype, type, status, text, grp, ontime, offtime, acktime, userack, value';
+
+async function getAlarmState(pid) {
+    return _all(`SELECT ${ALARM_STATE_COLUMNS} FROM alarmstate WHERE project_id = ? ORDER BY nametype`, [_alarmPid(pid)]);
+}
+
+async function setAlarmRows(rows, pid) {
+    const targetPid = _alarmPid(pid);
+    await _alarmTx(async () => {
+        for (const row of (rows || [])) {
+            await _run(`INSERT INTO alarmstate (nametype, project_id, type, status, ontime, offtime, acktime) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (nametype, project_id) DO UPDATE SET type = excluded.type, status = excluded.status,
+                ontime = excluded.ontime, offtime = excluded.offtime, acktime = excluded.acktime`,
+                [row.nametype, targetPid, _alarmVal(row.type), _alarmVal(row.status), _alarmVal(row.ontime), _alarmVal(row.offtime), _alarmVal(row.acktime)]);
+            const updated = await _run(`UPDATE alarmchronicle SET type = ?, status = ?, text = ?, grp = ?, offtime = ?, acktime = ?, userack = ?, value = ?
+                WHERE project_id = ? AND nametype = ? AND ontime = ?`,
+                [_alarmVal(row.type), _alarmVal(row.status), _alarmVal(row.text), _alarmVal(row.grp), _alarmVal(row.offtime),
+                 _alarmVal(row.acktime), _alarmVal(row.userack), _alarmVal(row.value), targetPid, row.nametype, _alarmVal(row.ontime)]);
+            if (!updated.changes) {
+                await _run(`INSERT INTO alarmchronicle (project_id, nametype, type, status, text, grp, ontime, offtime, acktime, userack, value)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [targetPid, row.nametype, _alarmVal(row.type), _alarmVal(row.status), _alarmVal(row.text), _alarmVal(row.grp),
+                     _alarmVal(row.ontime), _alarmVal(row.offtime), _alarmVal(row.acktime), _alarmVal(row.userack), _alarmVal(row.value)]);
+            }
+            if (row.toremove) {
+                await _run('DELETE FROM alarmstate WHERE nametype = ? AND project_id = ?', [row.nametype, targetPid]);
+            }
+        }
+    });
+}
+
+async function getAlarmHistory(from, to, pid) {
+    return _all(`SELECT ${ALARM_CHRONICLE_COLUMNS} FROM alarmchronicle WHERE project_id = ? AND ontime BETWEEN ? AND ? ORDER BY ontime DESC`,
+        [_alarmPid(pid), from, to]);
+}
+
+async function clearAlarms(all, pid) {
+    const targetPid = _alarmPid(pid);
+    await _alarmTx(async () => {
+        await _run('DELETE FROM alarmstate WHERE project_id = ?', [targetPid]);
+        if (all) {
+            await _run('DELETE FROM alarmchronicle WHERE project_id = ?', [targetPid]);
+        }
+    });
+}
+
+async function clearAlarmsHistoryBefore(before, pid) {
+    await _run('DELETE FROM alarmchronicle WHERE project_id = ? AND ontime < ?', [_alarmPid(pid), before]);
+}
+
+async function removeAlarmState(nametype, pid) {
+    await _run('DELETE FROM alarmstate WHERE nametype = ? AND project_id = ?', [nametype, _alarmPid(pid)]);
+}
+
+async function getAlarmMarker() {
+    const row = await _get('SELECT value FROM alarmmeta WHERE name = ?', ['legacyCopied']);
+    return row ? row.value : null;
+}
+
+async function setAlarmMarker() {
+    await _run(`INSERT INTO alarmmeta (name, value) VALUES (?, ?)
+        ON CONFLICT (name) DO UPDATE SET value = excluded.value`, ['legacyCopied', new Date().toISOString()]);
+}
+
+async function _insertAlarmStateRow(row, targetPid) {
+    await _run(`INSERT INTO alarmstate (nametype, project_id, type, status, ontime, offtime, acktime) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [row.nametype, targetPid, _alarmVal(row.type), _alarmVal(row.status), _alarmVal(row.ontime), _alarmVal(row.offtime), _alarmVal(row.acktime)]);
+}
+
+async function _insertAlarmChronicleRow(row, targetPid, preserveSn) {
+    const values = [_alarmVal(row.type), _alarmVal(row.status), _alarmVal(row.text), _alarmVal(row.grp),
+        _alarmVal(row.ontime), _alarmVal(row.offtime), _alarmVal(row.acktime), _alarmVal(row.userack), _alarmVal(row.value)];
+    if (preserveSn && row.sn !== undefined && row.sn !== null) {
+        await _run(`INSERT INTO alarmchronicle (sn, project_id, nametype, type, status, text, grp, ontime, offtime, acktime, userack, value)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [row.sn, targetPid, row.nametype].concat(values));
+    } else {
+        await _run(`INSERT INTO alarmchronicle (project_id, nametype, type, status, text, grp, ontime, offtime, acktime, userack, value)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [targetPid, row.nametype].concat(values));
+    }
+}
+
+async function importLegacyAlarms(stateRows, chronicleRows, pid) {
+    const targetPid = _alarmPid(pid);
+    return _alarmTx(async () => {
+        const stateCount = (await _get('SELECT count(*) AS count FROM alarmstate WHERE project_id = ?', [targetPid])).count;
+        const chronicleCount = (await _get('SELECT count(*) AS count FROM alarmchronicle WHERE project_id = ?', [targetPid])).count;
+        if (stateCount || chronicleCount) {
+            return { copied: false, state: 0, chronicle: 0 };
+        }
+        for (const row of (stateRows || [])) {
+            await _insertAlarmStateRow(row, targetPid);
+        }
+        for (const row of (chronicleRows || [])) {
+            await _insertAlarmChronicleRow(row, targetPid, true);
+        }
+        return { copied: true, state: (stateRows || []).length, chronicle: (chronicleRows || []).length };
+    });
+}
+
+async function exportAlarmTables() {
+    const projects = await _all('SELECT id, name FROM projects ORDER BY id');
+    const state = await _all(`SELECT ${ALARM_STATE_COLUMNS}, project_id FROM alarmstate ORDER BY project_id, nametype`);
+    const chronicle = await _all(`SELECT ${ALARM_CHRONICLE_COLUMNS.replace('sn, ', 'sn, project_id, ')} FROM alarmchronicle ORDER BY project_id, sn`);
+    return { projects: projects, state: state, chronicle: chronicle, marker: await getAlarmMarker() };
+}
+
+async function importAlarmTables(data) {
+    data = data || {};
+    await _alarmTx(async () => {
+        // resolve/create the target projects by name and build source-id -> target-id
+        const byName = {};
+        const byId = {};
+        (await _all('SELECT id, name FROM projects')).forEach(row => { byName[row.name] = row.id; byId[row.id] = row.name; });
+        const mapping = {};
+        async function resolveProject(sourceId, name) {
+            if (name) {
+                if (byName[name] !== undefined) {
+                    if (sourceId !== undefined && sourceId !== null) mapping[sourceId] = byName[name];
+                    return byName[name];
+                }
+                let targetId;
+                if (sourceId !== undefined && sourceId !== null && byId[sourceId] === undefined) {
+                    await _run('INSERT INTO projects (id, name, title) VALUES (?, ?, ?)', [sourceId, name, name]);
+                    targetId = sourceId;
+                } else {
+                    const result = await _run('INSERT INTO projects (name, title) VALUES (?, ?)', [name, name]);
+                    targetId = result.lastID;
+                }
+                byName[name] = targetId; byId[targetId] = name;
+                if (sourceId !== undefined && sourceId !== null) mapping[sourceId] = targetId;
+                return targetId;
+            }
+            if (sourceId === undefined || sourceId === null) {
+                return null;
+            }
+            if (mapping[sourceId] !== undefined) {
+                return mapping[sourceId];
+            }
+            if (byId[sourceId] !== undefined) {
+                mapping[sourceId] = sourceId;
+                return sourceId;
+            }
+            const fallbackName = 'project_' + sourceId;
+            return resolveProject(sourceId, fallbackName);
+        }
+        for (const prj of (data.projects || [])) {
+            await resolveProject(prj.id, prj.name);
+        }
+        const rowProject = async (row) => {
+            const name = row.project_name || row.project || null;
+            if (name || (row.project_id !== undefined && row.project_id !== null && mapping[row.project_id] === undefined)) {
+                return resolveProject(row.project_id, name);
+            }
+            return mapping[row.project_id];
+        };
+        await _run('DELETE FROM alarmstate');
+        await _run('DELETE FROM alarmchronicle');
+        for (const row of (data.state || [])) {
+            const targetPid = await rowProject(row);
+            if (targetPid === null || targetPid === undefined) continue;
+            await _insertAlarmStateRow(row, targetPid);
+        }
+        for (const row of (data.chronicle || [])) {
+            const targetPid = await rowProject(row);
+            if (targetPid === null || targetPid === undefined) continue;
+            await _insertAlarmChronicleRow(row, targetPid, true);
+        }
+        await _run('DELETE FROM alarmmeta');
+        if (data.marker !== undefined && data.marker !== null) {
+            await _run('INSERT INTO alarmmeta (name, value) VALUES (?, ?)', ['legacyCopied', data.marker]);
+        }
+    });
+}
+
+async function exportAlarmProject(pid, options = {}) {
+    const targetPid = _alarmPid(pid);
+    const state = await _all(`SELECT ${ALARM_STATE_COLUMNS} FROM alarmstate WHERE project_id = ? ORDER BY nametype`, [targetPid]);
+    const chronicle = options.history
+        ? await _all(`SELECT ${ALARM_CHRONICLE_COLUMNS} FROM alarmchronicle WHERE project_id = ? ORDER BY sn`, [targetPid])
+        : [];
+    return { state: state, chronicle: chronicle };
+}
+
+async function importAlarmProject(data, pid) {
+    const targetPid = _alarmPid(pid);
+    data = data || {};
+    await _alarmTx(async () => {
+        await _run('DELETE FROM alarmstate WHERE project_id = ?', [targetPid]);
+        for (const row of (data.state || [])) {
+            await _insertAlarmStateRow(row, targetPid);
+        }
+        // an array chronicle (even empty, e.g. history: false) replaces the target history;
+        // a missing chronicle leaves it untouched
+        if (Array.isArray(data.chronicle)) {
+            await _run('DELETE FROM alarmchronicle WHERE project_id = ?', [targetPid]);
+            for (const row of data.chronicle) {
+                await _insertAlarmChronicleRow(row, targetPid, false);
+            }
+        }
+    });
 }
 
 module.exports = {
@@ -602,4 +840,18 @@ module.exports = {
     clearProject: clearProject,
     describe: describe,
     listProjects: listProjects,
+    AlarmTableType: AlarmTableType,
+    getAlarmState: getAlarmState,
+    setAlarmRows: setAlarmRows,
+    getAlarmHistory: getAlarmHistory,
+    clearAlarms: clearAlarms,
+    clearAlarmsHistoryBefore: clearAlarmsHistoryBefore,
+    removeAlarmState: removeAlarmState,
+    getAlarmMarker: getAlarmMarker,
+    setAlarmMarker: setAlarmMarker,
+    importLegacyAlarms: importLegacyAlarms,
+    exportAlarmTables: exportAlarmTables,
+    importAlarmTables: importAlarmTables,
+    exportAlarmProject: exportAlarmProject,
+    importAlarmProject: importAlarmProject,
 };

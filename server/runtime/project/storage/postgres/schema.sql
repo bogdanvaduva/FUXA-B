@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS reports (name TEXT, project_id INTEGER NOT NULL REFER
 CREATE TABLE IF NOT EXISTS locations (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
 CREATE TABLE IF NOT EXISTS arMarkers (name TEXT, project_id INTEGER NOT NULL REFERENCES projects(id), value JSON, seq BIGINT NOT NULL DEFAULT nextval('prjstorage_seq'), PRIMARY KEY (name, project_id));
 
+-- alarm state/history (spec 007): operational rows, not key/value sections
+CREATE TABLE IF NOT EXISTS alarmstate (nametype TEXT NOT NULL, project_id INTEGER NOT NULL REFERENCES projects(id), type TEXT, status TEXT, ontime BIGINT, offtime BIGINT, acktime BIGINT, PRIMARY KEY (nametype, project_id));
+CREATE TABLE IF NOT EXISTS alarmchronicle (sn BIGSERIAL PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), nametype TEXT, type TEXT, status TEXT, text TEXT, grp TEXT, ontime BIGINT, offtime BIGINT, acktime BIGINT, userack TEXT, value TEXT);
+CREATE TABLE IF NOT EXISTS alarmmeta (name TEXT PRIMARY KEY, value TEXT);
+
 -- index on project_id for lookups (primary key already covers (name, project_id))
 CREATE INDEX IF NOT EXISTS idx_general_project_id ON general(project_id);
 CREATE INDEX IF NOT EXISTS idx_views_project_id ON views(project_id);
@@ -40,3 +45,6 @@ CREATE INDEX IF NOT EXISTS idx_scripts_project_id ON scripts(project_id);
 CREATE INDEX IF NOT EXISTS idx_reports_project_id ON reports(project_id);
 CREATE INDEX IF NOT EXISTS idx_locations_project_id ON locations(project_id);
 CREATE INDEX IF NOT EXISTS idx_armarkers_project_id ON armarkers(project_id);
+CREATE INDEX IF NOT EXISTS idx_alarmstate_project_id ON alarmstate(project_id);
+CREATE INDEX IF NOT EXISTS idx_alarmchronicle_project_ontime ON alarmchronicle(project_id, ontime);
+CREATE INDEX IF NOT EXISTS idx_alarmchronicle_project_nametype_ontime ON alarmchronicle(project_id, nametype, ontime);

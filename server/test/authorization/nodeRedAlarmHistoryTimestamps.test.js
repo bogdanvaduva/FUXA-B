@@ -158,8 +158,8 @@ describe('Node-RED alarm-history timestamp contract', () => {
             })));
         });
 
-        afterEach(() => {
-            storage.close();
+        afterEach(async () => {
+            await storage.close();
             if (directory) fs.rmSync(directory, { recursive: true, force: true });
         });
 

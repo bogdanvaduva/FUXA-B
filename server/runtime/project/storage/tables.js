@@ -33,8 +33,20 @@ const ScopedTables = Object.values(TableType);
  */
 const ClearableTables = Object.values(TableType).filter(table => table !== TableType.DEVICESSECURITY);
 
+/**
+ * Alarm state/history tables (spec 007): operational rows owned by project, NOT key/value
+ * sections. Deliberately outside TableType/ScopedTables/ClearableTables: clearProject must
+ * never delete them and exportTables must not include them.
+ */
+const AlarmTableType = {
+    STATE: 'alarmstate',
+    CHRONICLE: 'alarmchronicle',
+    META: 'alarmmeta',
+};
+
 module.exports = {
     TableType: TableType,
     ScopedTables: ScopedTables,
     ClearableTables: ClearableTables,
+    AlarmTableType: AlarmTableType,
 };

@@ -157,16 +157,28 @@ describe('Storage insert/select regression', () => {
             expect(history[0].value).to.equal('42');
         });
 
-        it('migrates old chronicle schema without value column', async () => {
+        it('copies a legacy alarms file with the old chronicle schema (no value column) on first init', async () => {
+            // simulate the pre-upgrade installation: only the old alarms.fuxap.db exists
             await alarmstorage.close();
+            for (const file of ['project.fuxap.db', 'prjstorage.json']) {
+                try { fs.unlinkSync(path.join(workDir, file)); } catch (_) {}
+            }
             const dbfile = path.join(workDir, 'alarms.fuxap.db');
-            fs.unlinkSync(dbfile);
             const db = new sqlite3.Database(dbfile);
             await runSql(db, 'CREATE TABLE alarms (nametype TEXT PRIMARY KEY, type TEXT, status TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER)');
             await runSql(db, 'CREATE TABLE chronicle (Sn INTEGER, nametype TEXT, type TEXT, status TEXT, text TEXT, grp TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER, userack TEXT, PRIMARY KEY(Sn AUTOINCREMENT))');
+            await runSql(db, "INSERT INTO alarms (nametype, type, status, ontime, offtime, acktime) VALUES ('legacy^~^high', 'high', 'NA', 1710000000500, 0, 0)");
+            await runSql(db, "INSERT INTO chronicle (Sn, nametype, type, status, text, grp, ontime, offtime, acktime, userack) VALUES (7, 'legacy^~^high', 'high', 'NA', 'Legacy text', 'g', 1710000000500, 0, 0, '')");
             await closeDb(db);
 
             await alarmstorage.init({ workDir }, makeLogger());
+
+            const copiedState = await alarmstorage.getAlarms();
+            expect(copiedState.map(row => row.nametype)).to.deep.equal(['legacy^~^high']);
+            const copiedHistory = await alarmstorage.getAlarmsHistory(0, Number.MAX_SAFE_INTEGER);
+            const legacyRow = copiedHistory.find(row => row.nametype === 'legacy^~^high');
+            expect(legacyRow.text).to.equal('Legacy text');
+            expect(legacyRow.value).to.equal(null);
 
             const alarm = {
                 getId: () => 'dev1.tag2',

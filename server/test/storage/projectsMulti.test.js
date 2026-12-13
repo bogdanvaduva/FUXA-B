@@ -97,16 +97,25 @@ describe('Multi-project storage', function () {
 
         it('copies the current project to a new project, then opens the previous one with use', async () => {
             await defaultProject();
+            await storage.setAlarmRows([{
+                nametype: 'temp^~^high', type: 'high', status: 'NA', text: 'Hot', grp: 'g',
+                ontime: 1710000000000, offtime: 0, acktime: 0, userack: '', value: '42', toremove: false
+            }]);
             const result = await storage.switchTo(sqliteSettings('copy1'));
             expect(result.rows).to.equal(5);
             expect(result.backup).to.equal(null);
             expect(await viewNames()).to.deep.equal(['v1', 'v2']);
+            // spec 007 Q1: the copy carries the alarm state but starts with an empty history
+            expect((await storage.getAlarmState()).map(r => r.nametype)).to.deep.equal(['temp^~^high']);
+            expect(await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER)).to.deep.equal([]);
             expect((await storage.getSection(storage.TableType.DEVICESSECURITY)).length).to.equal(1);
             await storage.setSection({ table: storage.TableType.VIEWS, name: 'only-copy', value: 1 });
 
             const back = await storage.switchTo(sqliteSettings(), { use: true });
             expect(back.used).to.equal(true);
             expect(await viewNames()).to.deep.equal(['v1', 'v2']);
+            // the source project keeps its history
+            expect((await storage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER)).map(r => r.text)).to.deep.equal(['Hot']);
             expect(storage.getCurrent().project).to.equal('');
             expect(marker().project).to.equal('default');
 

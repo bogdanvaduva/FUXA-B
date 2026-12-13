@@ -44,7 +44,7 @@ module.exports = {
 
     // Project storage (views, devices, scripts, alarms, ...)
     // type: 'sqlite' (file _appdata/project.fuxap.db) | 'postgres' (database in storage.postgres)
-    // The users, alarm history and DAQ databases are not moved by this setting.
+    // The users and DAQ databases are not moved by this setting (the alarm state and history are in this storage).
     // To copy an existing project to PostgreSQL: npm run migrate-storage (see docs/storage-migration.md)
     // Default: 'sqlite'
     storage: {

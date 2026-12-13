@@ -28,6 +28,7 @@ const PROJECT_TITLE = 'name';    // general row with the title of the project (P
 var backend = storage.getStorage();     // sqlite until init selects the configured backend
 var currentSettings;
 var logger;
+var initPromise = null;   // promise of the running/last init, for whenReady()
 var changeSubscriber = null;    // onExternalChange(): project written by another FUXA on the same storage
 
 function _markerFile(settings) {
@@ -123,7 +124,11 @@ function _previousSettings(settings, marker) {
  */
 async function _copy(from, to) {
     const data = await from.exportTables();
+    const alarmData = from.exportAlarmTables ? await from.exportAlarmTables() : null;
     const result = await to.importTables(data, { backup: true });
+    if (alarmData && to.importAlarmTables) {
+        await to.importAlarmTables(alarmData);
+    }
     return { rows: _countRows(data), backup: result.backup };
 }
 
@@ -134,7 +139,21 @@ async function _copy(from, to) {
  * @param {*} _settings
  * @param {*} _log
  */
-async function init(_settings, _log) {
+function init(_settings, _log) {
+    initPromise = _doInit(_settings, _log);
+    return initPromise;
+}
+
+/**
+ * Promise of the running (or last) init; resolves true when init was never called.
+ * Used by the alarm storage adapter: runtime.init starts project.init fire-and-forget
+ * while the alarms manager starts later.
+ */
+function whenReady() {
+    return initPromise || Promise.resolve(true);
+}
+
+async function _doInit(_settings, _log) {
     logger = _log;
     currentSettings = _settings;
     const target = storage.getStorage(_settings);
@@ -257,6 +276,8 @@ async function switchTo(_settings, options = {}) {
         try {
             // export current project data BEFORE switching (in case we need to copy it)
             const currentData = await backend.exportProject();
+            // alarm state only (no history) for a copy to a new project (spec 007, PRD Q1)
+            const currentAlarmData = backend.exportAlarmProject ? await backend.exportAlarmProject(undefined, { history: false }) : null;
             // init resolves/creates the target project and sets the active projectId
             await target.init(_settings, logger);
             let rows = 0;
@@ -267,6 +288,9 @@ async function switchTo(_settings, options = {}) {
                     throw new Error(`the project '${toProject}' already has data, use { use: true } to open it`);
                 }
                 await target.importProject(currentData);
+                if (currentAlarmData && target.importAlarmProject) {
+                    await target.importAlarmProject(currentAlarmData);
+                }
                 rows = _countRows(currentData);
             } else if (options.use) {
                 const targetHasData = await _projectHasData(target);
@@ -298,6 +322,7 @@ async function switchTo(_settings, options = {}) {
     // same backend (one connection): read the current project before closing it, reopen it on error
     const sameBackend = target === backend;
     const data = (options.use || options.empty) ? null : await backend.exportTables();
+    const alarmData = (options.use || options.empty || !backend.exportAlarmTables) ? null : await backend.exportAlarmTables();
     const reopen = async () => {
         if (sameBackend) {
             try { target.close(); } catch (_) {}
@@ -336,6 +361,9 @@ async function switchTo(_settings, options = {}) {
             result = { rows: 0, backup: null };
         } else {
             const imported = await target.importTables(data, { backup: true });
+            if (alarmData && target.importAlarmTables) {
+                await target.importAlarmTables(alarmData);
+            }
             result = { rows: _countRows(data), backup: imported.backup };
         }
     } catch (err) {
@@ -441,9 +469,15 @@ async function deleteProject(name, options) {
     return backend.deleteProject(name, options);
 }
 
+function _alarmForward(method, args) {
+    return backend[method] ? backend[method].apply(backend, args)
+        : Promise.reject(new Error(`alarm storage method '${method}' not supported by this backend`));
+}
+
 module.exports = {
     init: init,
-    close: () => backend.close(),
+    whenReady: whenReady,
+    close: () => { initPromise = null; currentSettings = undefined; backend.close(); },
     getSection: (table, name, pid) => backend.getSection(table, name, pid),
     setSections: (sections, pid) => backend.setSections(sections, pid),
     setSection: (section, pid) => backend.setSection(section, pid),
@@ -465,4 +499,18 @@ module.exports = {
     queryAsReader: (sql, tables) => backend && backend.queryAsReader ? backend.queryAsReader(sql, tables)
         : Promise.reject(new Error('the project storage is not PostgreSQL')),
     TableType: TableType,
+    // alarm state/history (spec 007): forwarded to the backend, scoped to a project (pid optional)
+    getAlarmState: (pid) => _alarmForward('getAlarmState', [pid]),
+    setAlarmRows: (rows, pid) => _alarmForward('setAlarmRows', [rows, pid]),
+    getAlarmHistory: (from, to, pid) => _alarmForward('getAlarmHistory', [from, to, pid]),
+    clearAlarms: (all, pid) => _alarmForward('clearAlarms', [all, pid]),
+    clearAlarmsHistoryBefore: (before, pid) => _alarmForward('clearAlarmsHistoryBefore', [before, pid]),
+    removeAlarmState: (nametype, pid) => _alarmForward('removeAlarmState', [nametype, pid]),
+    getAlarmMarker: () => _alarmForward('getAlarmMarker', []),
+    setAlarmMarker: () => _alarmForward('setAlarmMarker', []),
+    importLegacyAlarms: (stateRows, chronicleRows, pid) => _alarmForward('importLegacyAlarms', [stateRows, chronicleRows, pid]),
+    exportAlarmTables: () => _alarmForward('exportAlarmTables', []),
+    importAlarmTables: (data) => _alarmForward('importAlarmTables', [data]),
+    exportAlarmProject: (pid, options) => _alarmForward('exportAlarmProject', [pid, options]),
+    importAlarmProject: (data, pid) => _alarmForward('importAlarmProject', [data, pid]),
 };

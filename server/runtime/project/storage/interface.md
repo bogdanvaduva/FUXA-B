@@ -71,6 +71,34 @@ id and the permission through `runtime.project` (never its own `prjstorage` inst
 to a project that is not the active one changes only the store: the running project and the
 runtime (devices, alarms, scripts) are not touched.
 
+### Alarm tables (spec 007)
+
+Alarm **definitions** are the `alarms` key/value table above. The alarm **state** and
+**history** are operational rows in dedicated tables — `alarmstate`, `alarmchronicle` and the
+store-wide `alarmmeta` (names in `AlarmTableType`, tables.js) — deliberately **not** in
+`TableType`: `clearProject` never deletes them and `exportTables`/`exportProject` do not include
+them. They are created (`IF NOT EXISTS`) on every init in both backends. Rows use the legacy
+column names (`nametype`, `type`, `status`, `ontime`, `offtime`, `acktime`, `text`, `grp`,
+`userack`, `value`, `sn`); epoch-ms times are numbers on both backends.
+
+| Method | Resolves | Notes |
+|--------|----------|-------|
+| `getAlarmState(pid?)` | state rows `{ nametype, type, status, ontime, offtime, acktime }` | of the project `pid` (default the active one), ordered by `nametype`. |
+| `setAlarmRows(rows, pid?)` | nothing (rejects with the error, nothing written) | One transaction. Each write row (state fields + `text`, `grp`, `userack`, `value`, optional `toremove`) upserts the state row and the chronicle row keyed by `(project_id, nametype, ontime)` — update first, insert when no row matched, so on → off → ack stay one history entry and a `null` `ontime` always inserts. With `toremove` the state row is deleted after the chronicle upsert (the history row remains). |
+| `getAlarmHistory(from, to, pid?)` | chronicle rows `{ sn, nametype, ... }` | `ontime BETWEEN from AND to`, newest first. |
+| `clearAlarms(all, pid?)` | nothing | Deletes the project's state rows, and its chronicle rows too when `all` is true. One transaction. |
+| `clearAlarmsHistoryBefore(before, pid?)` | nothing | Deletes the project's chronicle rows with `ontime < before` (retention cleanup). |
+| `removeAlarmState(nametype, pid?)` | nothing | Deletes one state row; the history is kept. |
+| `getAlarmMarker()` / `setAlarmMarker()` | `string \| null` / nothing | The `alarmmeta` row `legacyCopied` (store-wide): whether the old `alarms.fuxap.db` was already copied (spec 007 FR-3). Set writes the current ISO time. |
+| `importLegacyAlarms(stateRows, chronicleRows, pid?)` | `{ copied, state, chronicle }` | One transaction; inserts nothing and resolves `copied: false` when the project already has any state or chronicle row. Otherwise inserts all rows preserving `sn` (PostgreSQL sequences are reset). |
+| `exportAlarmTables()` | `{ projects, state, chronicle, marker }` | All projects; rows include `project_id` (state additionally ordered by `nametype`, chronicle by `sn`). `projects` is `[{ id, name }]` so the import can re-key by name. |
+| `importAlarmTables(data)` | nothing (rejects with the error) | Replace-all: resolves/creates the target projects **by name** (a missing project gets its source id when free, else a fresh id), deletes every alarm row, inserts with mapped ids preserving `sn`, replaces the marker. PostgreSQL sequences of `projects` and `alarmchronicle` are reset. |
+| `exportAlarmProject(pid?, { history })` | `{ state, chronicle }` | One project (default active); `chronicle` is `[]` unless `history` is true. Used by the copy-to-a-new-project switch (state only, empty history). |
+| `importAlarmProject(data, pid?)` | nothing (rejects with the error) | Replaces the target project's state rows; replaces its chronicle rows (fresh `sn`) when `data.chronicle` is an array — an empty array clears the history — and leaves them untouched when it is missing. |
+
+Alarm methods never send the PostgreSQL `fuxa_project` NOTIFY: they are operational rows
+written only by the processing server, so other instances must not reload the project for them.
+
 ### Per-user project permissions
 
 The `projects` table has a `permission` column: `null` means everyone, otherwise

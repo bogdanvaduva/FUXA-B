@@ -208,50 +208,50 @@ function getSqlNodes() {
 
 /**
  * Read-only query on the FUXA application databases:
- * alarms.fuxap.db (tables alarms, chronicle) as main, with the existing ones of
- * notifications.fuxap.db, recipes.db and scheduler.db attached as 'notifications', 'recipes', 'scheduler'.
+ * the alarm state (table alarms) and history (table chronicle) of the running project,
+ * from the project storage (spec 007; the old alarms.fuxap.db file is no longer written),
+ * with the existing ones of notifications.fuxap.db, recipes.db and scheduler.db attached
+ * as 'notifications', 'recipes', 'scheduler'.
  * plus the temporary table 'devices' with the devices of the running project (without credentials):
  * id, name, type, enabled, polling, address, port, slaveid, tags (count), status, tagList (JSON object of the tags by name).
  * users, apikeys and project are not exposed (passwords, credentials), other ATTACH are blocked
  */
-function _queryAppDb(sql) {
+async function _queryAppDb(sql) {
     const sqlite3 = require('sqlite3').verbose();
-    const alarmsFile = path.join(settings.workDir, 'alarms.fuxap.db');
+    const prjstorage = require('../project/prjstorage');
     const attach = [['notifications', 'notifications.fuxap.db'], ['recipes', 'recipes.db'], ['scheduler', 'scheduler.db']]
         .map(([name, file]) => [name, path.join(settings.workDir, file)])
         .filter(([, file]) => fs.existsSync(file));
-    return new Promise((resolve, reject) => {
-        if (!fs.existsSync(alarmsFile)) {
-            return reject(new Error('FUXA App DB (alarms.fuxap.db) not found'));
+    const stateRows = await prjstorage.getAlarmState();
+    const chronicleRows = await prjstorage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER);
+    const db = new sqlite3.Database(':memory:');
+    const run = (statement, params = []) => new Promise((resolve, reject) =>
+        db.run(statement, params, err => err ? reject(err) : resolve()));
+    const all = (statement, params = []) => new Promise((resolve, reject) =>
+        db.all(statement, params, (err, rows) => err ? reject(err) : resolve(rows)));
+    try {
+        // no further ATTACH from the query (e.g. users.fuxap.db)
+        db.configure('limit', sqlite3.LIMIT_ATTACHED, attach.length);
+        await run('CREATE TABLE alarms (nametype TEXT, type TEXT, status TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER)');
+        await run('CREATE TABLE chronicle (Sn INTEGER, nametype TEXT, type TEXT, status TEXT, text TEXT, grp TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER, userack TEXT, value TEXT)');
+        const insertState = db.prepare('INSERT INTO alarms (nametype, type, status, ontime, offtime, acktime) VALUES (?, ?, ?, ?, ?, ?)');
+        stateRows.forEach(row => insertState.run([row.nametype, row.type, row.status, row.ontime, row.offtime, row.acktime]));
+        await new Promise((resolve, reject) => insertState.finalize(err => err ? reject(err) : resolve()));
+        const insertChronicle = db.prepare('INSERT INTO chronicle (Sn, nametype, type, status, text, grp, ontime, offtime, acktime, userack, value) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        chronicleRows.forEach(row => insertChronicle.run([row.sn, row.nametype, row.type, row.status, row.text, row.grp, row.ontime, row.offtime, row.acktime, row.userack, row.value]));
+        await new Promise((resolve, reject) => insertChronicle.finalize(err => err ? reject(err) : resolve()));
+        for (const [name, file] of attach) {
+            await run(`ATTACH DATABASE ? AS ${name}`, [file]);
         }
-        const db = new sqlite3.Database(alarmsFile, sqlite3.OPEN_READONLY, (err) => {
-            if (err) {
-                return reject(err);
-            }
-            const run = () => db.all(sql, (err, rows) => {
-                db.close();
-                err ? reject(err) : resolve(_parseJsonValues(rows));
-            });
-            const fail = (err) => {
-                db.close();
-                reject(err);
-            };
-            const next = (i) => {
-                if (i >= attach.length) {
-                    // no further ATTACH from the query (e.g. users.fuxap.db)
-                    db.configure('limit', sqlite3.LIMIT_ATTACHED, attach.length);
-                    return _fillAppDevices(db).then(run).catch(fail);
-                }
-                db.run(`ATTACH DATABASE ? AS ${attach[i][0]}`, [attach[i][1]], (err) => {
-                    if (err) {
-                        return fail(err);
-                    }
-                    next(i + 1);
-                });
-            };
-            next(0);
-        });
-    });
+        await _fillAppDevices(db);
+        await run('PRAGMA query_only = ON');
+        const rows = await all(sql);
+        db.close();
+        return _parseJsonValues(rows);
+    } catch (err) {
+        db.close();
+        throw err;
+    }
 }
 
 /**
