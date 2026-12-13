@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 2026-12-13, waiting for approval |
+| Status | Approved 2026-12-13 as proposed (open questions: the secret in the database is accepted; OIDC stays per server), blanket approval of the next phases |
 | Requested by | Project owner, 2026-12-13 |
 
 ## 1. Problem
