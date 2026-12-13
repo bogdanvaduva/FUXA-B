@@ -7,6 +7,12 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Repeater items can open the view named by the item**: a navigation destination (open view,
+  window, dialog, card or panel) of exactly `@field` in a Repeater template resolves from the
+  clicked item's field, so a DB-driven main menu is one Repeater over a menu table — each row's
+  button opens the view named by its `view` column. Fixed destinations are unchanged; a missing
+  field opens nothing. The event editor accepts an `@field` destination (text input next to the
+  view list). See docs/HowTo-Repeater.md and docs/specs/009-repeater-item-navigation.
 - **Element visibility by database function**: any element in a view can have its visibility decided by a
   user-defined PostgreSQL function in the project database (editor: **Visibility by function** next to
   Hide). On view load the server calls the function with the signed-in user's identity

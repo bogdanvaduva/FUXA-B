@@ -373,15 +373,46 @@ export class RepeaterComponent extends GaugeBaseComponent {
                 const events = (context.gaugeManager.getBindMouseEvent(settings, GaugeEventType.click) || []).filter(ev =>
                     !(ev.action === runScriptAction && scripts.find(s => s.id === ev.actparam)?.mode === 'CLIENT'));
                 if (events.length) {
-                    // pass the item fields to the opened view/dialog as placeholder values ('@country' -> item.country)
+                    // pass the item fields to the opened view/dialog as placeholder values ('@country' -> item.country);
+                    // a navigation destination of exactly '@field' opens the view named by that field (e.g. a DB menu row)
                     const placeholderValues = this.getPlaceholderValues(context.items?.[itemRoot.getAttribute('data-repeater-item')]);
-                    const itemEvents = events.map(ev => ({ ...ev, actoptions: { ...ev.actoptions, placeholderValues } }));
+                    const itemEvents = events.map(ev => ({
+                        ...ev,
+                        actparam: this.resolveNavigationParam(ev.action, ev.actparam, placeholderValues),
+                        actoptions: { ...ev.actoptions, placeholderValues }
+                    }));
                     const self = context.parent.parent || context.parent;
                     self.runEvents(self, settings, event, itemEvents);
                 }
                 return;
             }
         });
+    }
+
+    /**
+     * Resolve the destination of a navigation event of a template control: a destination of
+     * exactly '@field' (e.g. '@view' of a menu row) opens the view named by the clicked item's
+     * field (id or name, as a fixed destination); a missing or empty field, a fixed
+     * destination and any non-navigation action are returned unchanged.
+     */
+    static resolveNavigationParam(action: string, actparam: any, placeholderValues: { [placeholder: string]: any }): any {
+        const navigationActions = [
+            Utils.getEnumKey(GaugeEventActionType, GaugeEventActionType.onpage),
+            Utils.getEnumKey(GaugeEventActionType, GaugeEventActionType.onwindow),
+            Utils.getEnumKey(GaugeEventActionType, GaugeEventActionType.ondialog),
+            Utils.getEnumKey(GaugeEventActionType, GaugeEventActionType.oncard),
+            Utils.getEnumKey(GaugeEventActionType, GaugeEventActionType.onViewToPanel)
+        ];
+        if (!navigationActions.includes(action)) {
+            return actparam;
+        }
+        if (typeof actparam === 'string' && actparam.startsWith('@') && placeholderValues?.hasOwnProperty(actparam)) {
+            const value = placeholderValues[actparam];
+            if (value !== null && value !== undefined && String(value).trim() !== '') {
+                return String(value);
+            }
+        }
+        return actparam;
     }
 
     /** show only the items with a value containing the search text (case insensitive), all with empty search */

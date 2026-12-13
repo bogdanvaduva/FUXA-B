@@ -125,7 +125,9 @@ between the data and the template view.
 * **Clicks pass the item on:** click events configured on controls *inside* the template view
   open their destination view/dialog with the current item's fields as placeholder values
   (`@name` → the item's `name`), so a detail page opened from a card can use the same
-  placeholder mechanics as in [2](#2-one-view-for-many-devices).
+  placeholder mechanics as in [2](#2-one-view-for-many-devices). The destination itself can also
+  come from the item: a destination of exactly `@field` (e.g. `@view`) opens the view named by
+  that field — the basis of a DB-driven menu (see [Repeater](HowTo-Repeater.md#4-clicks-open-the-view-named-by-the-item-a-menu)).
 * The content view is a normal view: opened on its own it has no item, so its placeholders
   resolve to nothing. Preview it inside the Repeater (the editor shows the items of the saved
   data). A Repeater nested inside its own template view is not repeated.

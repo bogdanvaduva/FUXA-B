@@ -90,6 +90,30 @@ gauge with tag `@tags.Level` shows the live value of the tag of that item.
 The FUXA Project DB also exposes `devices.tagList` (its entries are live tags in the Repeater) and
 `tags.tagValue`, `tags.timestamp` and `tags.tag`.
 
+## 4. Clicks open the view named by the item (a menu)
+
+A click event on a control inside the template view opens its configured destination and passes
+the item's fields to it as `@field` placeholders. The destination can also **come from the item**:
+set the event destination to exactly `@field` (no fixed view) and clicking the item opens the view
+whose id **or name** is that field's value. This applies to the navigation actions — open view,
+open window, open dialog, open card and set view in panel. A fixed destination, or a field the
+item does not have (or an empty value), behaves as before: a fixed view opens, a missing field
+opens nothing.
+
+That makes a database-driven menu (or per-equipment/per-site navigation) a Repeater:
+
+1. Keep the menu in a table, one row per entry, with the label and the target view, e.g.
+   `fuxa_menu(label, view, ord)` in the project PostgreSQL database, readable by the reader login
+   of the *FUXA Project DB (PostgreSQL)* node.
+2. Add a DB line `SELECT label, view FROM fuxa.fuxa_menu ORDER BY ord`.
+3. Design the template view with one button: text `@label`, and a click event **open view** whose
+   destination is `@view` (in the event editor, the destination's *item field* button switches the
+   view list to a text input).
+4. Put a Repeater with that template in the host view, laid out as a row.
+
+Every entry then shows its label and opens its own view; adding a row to the table adds a menu
+entry, no view redesign. The opened view still receives all item fields as placeholders.
+
 ## Dynamic map
 
 With the **dynamic map locations** feature, a map shows one marker per Repeater data item, with the live tag
