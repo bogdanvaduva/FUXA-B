@@ -55,7 +55,12 @@ function create(options) {
      * First claim at once, then every third of the lease time. Resolves after the first claim.
      */
     async function start() {
-        if (!enabled() || running) {
+        if (!enabled()) {
+            return;
+        }
+        if (running) {
+            // runtime restart, maybe with another project: the role must be the one of that project now
+            await _claim();
             return;
         }
         running = true;
@@ -118,7 +123,12 @@ function create(options) {
             const cfg = config();
             const started = Date.now();
             try {
-                projectId = await options.projectId();
+                const pid = await options.projectId();
+                if (projectId !== null && projectId !== undefined && pid !== projectId) {
+                    // another project is open: give up the lease of the old one, its standby takes over
+                    await options.leaseStore.release(cfg.node);
+                }
+                projectId = pid;
                 const result = await options.leaseStore.claim(projectId, cfg.node, cfg.leaseSeconds);
                 lastClaim = result;
                 if (result.mine) {

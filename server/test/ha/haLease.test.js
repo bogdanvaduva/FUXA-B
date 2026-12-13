@@ -11,10 +11,11 @@ const memoryStore = (clock) => memoryLease(clock);
 
 function server(store, node, extra = {}) {
     const changes = [];
+    const pid = extra.pid || { value: 1 };
     const settings = Object.assign({ ha: { enabled: true, node, leaseSeconds: 15 }, storage: { type: 'postgres' } }, extra.settings || {});
     const ha = haModule.create({
         settings, logger: { info() {}, warn() {}, error() {} }, leaseStore: store,
-        projectId: async () => 1, onChange: role => changes.push(role)
+        projectId: async () => pid.value, onChange: role => changes.push(role)
     });
     return { ha, changes };
 }
@@ -150,5 +151,20 @@ describe('High availability lease (004 TASK-001)', () => {
         } finally {
             Date.now = realNow;
         }
+    });
+
+    it('a restart with another project takes the role of that project and releases the old lease', async () => {
+        const pa = { value: 1 };
+        const a = add('a', { pid: pa });
+        const b = add('b', { pid: { value: 2 } });
+        await a.ha.start();
+        await b.ha.start();
+        assert.equal(a.ha.role(), 'active');
+        assert.equal(b.ha.role(), 'active');
+        pa.value = 2;                           // a opens the project of b
+        await a.ha.start();
+        assert.equal(a.ha.role(), 'standby');
+        assert.equal(store.rows.has(1), false);
+        assert.equal(store.rows.get(2).owner, 'b');
     });
 });
