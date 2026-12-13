@@ -58,7 +58,10 @@ export class ResWebApiService implements ResourceStorageService {
      * Load the revisions of the project items; an older server without revisions: no check
      */
     loadRevisions(): Observable<void> {
-        return this.http.get<{ revisions: { [key: string]: string } }>(this.endPointConfig + '/api/project/revisions').pipe(
+        // Skip-Error: a 401 here (not signed in yet) must not sign out and reload the project, which would load the
+        // revisions again: an endless loop that uses up the API rate limit and then blocks the sign-in
+        const headers = new HttpHeaders({ 'Skip-Error': 'true' });
+        return this.http.get<{ revisions: { [key: string]: string } }>(this.endPointConfig + '/api/project/revisions', { headers }).pipe(
             map(result => {
                 this.revisions = new Map(Object.entries(result?.revisions || {}));
                 this.conflictToastShown = false;

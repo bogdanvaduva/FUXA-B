@@ -40,10 +40,12 @@ test('the client key rule is the server one, for every command', () => {
 
 function webapi(options = {}) {
     const posts = [];
+    const gets = [];
     const reloads = [];
     const toasts = [];
     const http = {
-        get: (url) => {
+        get: (url, requestOptions) => {
+            gets.push({ url, options: requestOptions });
             if (url.endsWith('/api/project/revisions')) {
                 return options.revisionsError ? rxjs.throwError(() => ({ status: 404 })) : rxjs.of({ revisions: { 'views:v1': 'r1' } });
             }
@@ -68,14 +70,14 @@ function webapi(options = {}) {
     const translate = { instant: (key, params) => `${key} ${JSON.stringify(params)}` };
     const exports = load('_services/rcgi/reswebapi.service.ts', {
         '@angular/core': { Injectable: () => () => {} },
-        '@angular/common/http': { HttpHeaders: function () {}, HttpParams: function () {} },
+        '@angular/common/http': { HttpHeaders: function (init) { this.init = init; }, HttpParams: function () {} },
         rxjs,
         '../../_helpers/endpointapi': { EndPointApi: { getURL: () => '/srv', getAppPath: () => options.path || '/editor' } },
         '../../_helpers/runtime-project': { RuntimeProject: { get: () => null } },
         '../../_helpers/project-revisions': helper
     }, { location: { reload: () => reloads.push(true) } });
     const api = new exports.ResWebApiService(http, translate, toastr);
-    return { api, posts, toasts, reloads };
+    return { api, posts, gets, toasts, reloads };
 }
 
 const run = (observable) => rxjs.firstValueFrom(observable);
@@ -122,4 +124,12 @@ test('no revision is sent when the server has none, or outside the editor', asyn
     await run(view.api.getStorageProject());
     await run(view.api.setServerProjectData('set-view', { id: 'v1' }));
     assert.equal('rev' in view.posts[0], false);
+});
+
+test('the revisions request skips the sign-out on 401 (no reload loop before signing in)', async () => {
+    const r = webapi();
+    await run(r.api.getStorageProject());
+    const request = r.gets.find(get => get.url.endsWith('/api/project/revisions'));
+    assert.ok(request, 'revisions requested');
+    assert.equal(request.options.headers.init['Skip-Error'], 'true');
 });
