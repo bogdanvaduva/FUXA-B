@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Merged with upstream FUXA (2026-12-12): **Panel context variables** (a Panel, card or dialog maps the variables of
+its view to other tags; the Panel settings open as a dialog), IoTHTTP driver review fixes, the permission icon in the
+script list, and the runtime header shadow fix.
+
 ### Added
 - **Gateways**: FUXA-B started with `FUXA_ROLE=gateway` (or `role: 'gateway'`) runs backend-only and reads the
   devices whose new **Gateway** field (Device properties) names its id, in every project of the main server's store.
