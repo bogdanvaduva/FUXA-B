@@ -31,3 +31,7 @@ the same codebase, so the script module is reused as‑is.
   parameter scripts (the normal scaling use) work.
 - Legacy gateways that receive a config without `scripts` simply have no
   scale runner; their drivers keep today's behavior until upgraded.
+- Addendum (2026‑12‑13 review): the gateway keeps one script runner **per
+  project**, because the script module keys scripts by name and two projects
+  may define a same‑named scale script with different code; each device's
+  runtime delegates to its own project's runner.

@@ -54,9 +54,9 @@ function GatewayAgent(options) {
     // the device drivers see a runtime with only what they need: role 'gateway' disables the proxy
     const deviceSettings = Object.assign(Object.create(settings), { role: 'gateway', daqEnabled: false });
     // scale scripts (spec 011): definitions arrive in the config, executed by the same script
-    // module as on the main server; the events object is private (no UI for script-console here)
-    const scaleRunner = MyScriptModule.create(new EventEmitter(), logger);
-    var scaleScriptsReady = false;
+    // module as on the main server; one runner per project (script names may repeat across
+    // projects with different code, and the script module keys scripts by name)
+    const scaleRunners = new Map();     // projectId -> { runner, ready }
 
     // device-backed system functions for scale scripts (spec 014): the gateway has the real
     // devices locally, so $getTag/$setTag &co. work on them; the main-server-only ones
@@ -77,7 +77,7 @@ function GatewayAgent(options) {
         }
         return null;
     };
-    scaleRunner.init({
+    const sysFunctions = {
         $getTag: function (tagId, fully) {
             const entry = _findEntryByTag(tagId);
             if (!entry || !entry.dev || !entry.dev.getValue) {
@@ -143,22 +143,42 @@ function GatewayAgent(options) {
             }
             return null;
         }
-    });
+    };
+
+    var _runnerFor = function (projectId) {
+        let rec = scaleRunners.get(projectId);
+        if (!rec) {
+            rec = { runner: MyScriptModule.create(new EventEmitter(), logger), ready: false };
+            rec.runner.init(sysFunctions);
+            scaleRunners.set(projectId, rec);
+        }
+        return rec;
+    };
 
     var _loadScaleScripts = function (projects) {
-        const byId = {};
-        (projects || []).forEach(prj => (prj.scripts || []).forEach(script => {
-            if (script && script.id && script.name && script.code && !byId[script.id]) {
-                byId[script.id] = Object.assign({}, script, { parameters: script.parameters || [] });
+        const seen = new Set();
+        (projects || []).forEach(prj => {
+            const byId = {};
+            (prj.scripts || []).forEach(script => {
+                if (script && script.id && script.name && script.code && !byId[script.id]) {
+                    byId[script.id] = Object.assign({}, script, { parameters: script.parameters || [] });
+                }
+            });
+            const rec = _runnerFor(prj.id);
+            seen.add(prj.id);
+            try {
+                rec.runner.loadScripts(byId);
+                rec.ready = true;
+            } catch (err) {
+                rec.ready = false;
+                logger.error(`gateway '${gw.id}': load scale scripts of project ${prj.id} failed: ${err.message || err}`);
             }
-        }));
-        // loadScripts replaces the whole module: load everything together
-        try {
-            scaleRunner.loadScripts(byId);
-            scaleScriptsReady = true;
-        } catch (err) {
-            logger.error(`gateway '${gw.id}': load scale scripts failed: ${err.message || err}`);
-        }
+        });
+        scaleRunners.forEach((rec, projectId) => {
+            if (!seen.has(projectId)) {
+                scaleRunners.delete(projectId);
+            }
+        });
     };
 
     this.start = function () {
@@ -433,12 +453,13 @@ function GatewayAgent(options) {
             plugins: plugins,
             project: { getDeviceProperty: getDeviceProperty },
             scriptsMgr: {
-                // scale scripts only: the definitions sent in the config, run by the script module
+                // scale scripts only: the definitions sent in the config, run by this project's runner
                 runScript: (script) => {
-                    if (!scaleScriptsReady) {
+                    const rec = scaleRunners.get(item.project.id);
+                    if (!rec || !rec.ready) {
                         return Promise.reject(new Error('scale scripts not loaded on the gateway'));
                     }
-                    return Promise.resolve(scaleRunner.runScript(script));
+                    return Promise.resolve(rec.runner.runScript(script));
                 },
             },
         };

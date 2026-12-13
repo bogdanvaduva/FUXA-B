@@ -208,6 +208,24 @@ describe('Gateway completion (011)', function () {
         assert.deepStrictEqual(dev.writes, [['t1', 5]]);
     });
 
+    it('scale scripts with the same name in two projects run the code of their own project', async function () {
+        const mk = (scriptId) => ({ id: 'd1', name: 'dev-d1', type: 'OPCUA', enabled: true, gateway: 'gw1',
+            tags: { t1_d1: { id: 't1_d1', name: 'T1', type: 'number', scaleReadFunction: scriptId } } });
+        projects = [
+            { id: 1, name: '', devices: [mk('s1')], scripts: [{ id: 's1', name: 'scaleIt', code: 'return value * 10;', parameters: [{ name: 'value' }] }] },
+            { id: 2, name: '', devices: [mk('s2')], scripts: [{ id: 's2', name: 'scaleIt', code: 'return value * 100;', parameters: [{ name: 'value' }] }] },
+        ];
+        await startHub();
+        startAgent();
+        await waitFor(() => agent.isOnline() && Device.created.length === 2);
+        const dev1 = agent.getDevices().get('1:d1').dev;
+        const dev2 = agent.getDevices().get('2:d1').dev;
+        await dev1.emitValues({ t1_d1: 2 });
+        await dev2.emitValues({ t1_d1: 2 });
+        await waitFor(() => hub.getEntry(1, 'd1') && hub.getEntry(1, 'd1').values.t1_d1.value === 20);
+        await waitFor(() => hub.getEntry(2, 'd1') && hub.getEntry(2, 'd1').values.t1_d1.value === 200);
+    });
+
     it('AC-5 (014): scale scripts can use the gateway-local $getTag/$setTag system functions', async function () {
         projects[0].devices[0].tags.t1.scaleReadFunction = 's-sum';
         projects[0].devices[0].tags.t1.scaleWriteFunction = 's-set';
