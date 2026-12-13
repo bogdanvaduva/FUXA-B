@@ -112,4 +112,43 @@ describe('High availability lease (004 TASK-001)', () => {
             Date.now = realNow;
         }
     });
+
+    it('steps down before the lease expires, so it never overlaps a standby that takes over', async () => {
+        const a = add('a');
+        await a.ha.start();
+        store.failing = true;
+        const realNow = Date.now;
+        const base = realNow();
+        try {
+            Date.now = () => base + 9000;       // next check (5 s period) is still inside the 15 s lease
+            await a.ha.claimNow();
+            assert.equal(a.ha.role(), 'active');
+            Date.now = () => base + 10500;      // the lease runs out before the next check
+            await a.ha.claimNow();
+            assert.equal(a.ha.role(), 'standby');
+        } finally {
+            Date.now = realNow;
+        }
+    });
+
+    it('steps down while a claim hangs', async () => {
+        const a = add('a');
+        await a.ha.start();
+        let release;
+        store.claim = () => new Promise((resolve, reject) => { release = () => reject(new Error('timeout')); });
+        const realNow = Date.now;
+        const base = realNow();
+        try {
+            const hung = a.ha.claimNow();
+            await new Promise(resolve => setImmediate(resolve));
+            assert.equal(typeof release, 'function');   // the claim is pending
+            Date.now = () => base + 11000;
+            a.ha.claimNow();                    // the timer tick while the first claim still hangs
+            assert.equal(a.ha.role(), 'standby');
+            release();
+            await hung;
+        } finally {
+            Date.now = realNow;
+        }
+    });
 });

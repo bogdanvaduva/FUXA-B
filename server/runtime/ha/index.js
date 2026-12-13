@@ -62,8 +62,7 @@ function create(options) {
         role = Role.standby;            // until the first claim succeeds
         lastSuccess = 0;
         await _claim();
-        const period = Math.max(1000, Math.floor(config().leaseSeconds * 1000 / 3));
-        timer = setInterval(_claim, period);
+        timer = setInterval(_tick, _period());
     }
 
     /**
@@ -87,28 +86,52 @@ function create(options) {
         _setRole(Role.standby);
     }
 
+    function _period() {
+        return Math.max(1000, Math.floor(config().leaseSeconds * 1000 / 3));
+    }
+
+    /**
+     * Timer tick: step down first if the lease runs out (also while a claim hangs), then claim
+     */
+    function _tick() {
+        _expireCheck();
+        return _claim();
+    }
+
+    /**
+     * The active server steps down when its lease would expire before the next check: a standby
+     * may take the lease as soon as it expires, two active servers must never overlap.
+     * lastSuccess is the start of the last successful claim, never later than the database expiry base.
+     */
+    function _expireCheck() {
+        if (role === Role.active && Date.now() + _period() >= lastSuccess + config().leaseSeconds * 1000) {
+            _log('warn', 'ha: the lease could not be renewed in time');
+            _setRole(Role.standby);
+        }
+    }
+
     async function _claim() {
         if (claiming) {
             return claiming;
         }
         claiming = (async () => {
             const cfg = config();
+            const started = Date.now();
             try {
                 projectId = await options.projectId();
                 const result = await options.leaseStore.claim(projectId, cfg.node, cfg.leaseSeconds);
                 lastClaim = result;
                 if (result.mine) {
-                    lastSuccess = Date.now();
+                    lastSuccess = started;
                     _setRole(Role.active);
+                    _expireCheck();         // a claim that took too long is no lease to act on
                 } else {
                     _setRole(Role.standby);
                 }
             } catch (err) {
                 _log('warn', `ha: lease claim failed: ${err && err.message || err}`);
-                // without renewal the lease of another server can't be ours; ours expires after leaseSeconds
-                if (role === Role.active && Date.now() - lastSuccess >= cfg.leaseSeconds * 1000) {
-                    _setRole(Role.standby);
-                }
+                // without renewal the lease of another server can't be ours; ours runs out
+                _expireCheck();
             }
         })();
         try {
@@ -156,7 +179,7 @@ function create(options) {
         }
     }
 
-    return { start, stop, role: getRole, status, enabled, claimNow: _claim };
+    return { start, stop, role: getRole, status, enabled, claimNow: _tick };
 }
 
 module.exports = { create, Role };

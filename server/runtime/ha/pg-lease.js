@@ -19,7 +19,12 @@ function create(options) {
     function _pool() {
         if (!pool) {
             const connection = getConnectionOptions(options.settings);
-            pool = new Pool(Object.assign({}, connection.options, { max: 2 }));
+            pool = new Pool(Object.assign({}, connection.options, {
+                max: 2,
+                // a hung claim must fail, not block: the role check runs on every tick anyway
+                connectionTimeoutMillis: 5000,
+                query_timeout: 5000
+            }));
             pool.on('error', err => options.logger && options.logger.warn(`ha: lease connection error: ${err.message || err}`));
         }
         return pool;
