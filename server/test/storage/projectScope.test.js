@@ -76,6 +76,17 @@ describe('Project scope (?projectId=)', function () {
             expect(await storedNames(prjstorage.TableType.DEVICES, pid2)).to.not.include('d_p2');
         });
 
+        it('deletes the stored row of the active project even when it is not in memory', async () => {
+            const Cmd = project.ProjectDataCmdType;
+            // stored only (e.g. written by another instance), the in-memory data do not have them
+            await prjstorage.setSection({ table: prjstorage.TableType.VIEWS, name: 'v_gone', value: { id: 'v_gone', name: 'Gone' } });
+            await prjstorage.setSection({ table: prjstorage.TableType.TEXTS, name: 't_gone', value: { id: 't_gone', name: 'Gone' } });
+            await project.setProjectData(Cmd.DelView, { id: 'v_gone' });
+            await project.setProjectData(Cmd.DelText, { id: 't_gone' });
+            expect(await storedNames(prjstorage.TableType.VIEWS)).to.not.include('v_gone');
+            expect(await storedNames(prjstorage.TableType.TEXTS)).to.not.include('t_gone');
+        });
+
         it('still updates the in-memory data of the active project without scope', async () => {
             await project.setProjectData(project.ProjectDataCmdType.SetDevice, { id: 'd_act', name: 'Active device', tags: {} });
             expect(project.getDevices()).to.have.property('d_act');

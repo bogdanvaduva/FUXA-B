@@ -223,7 +223,8 @@ function setProjectData(cmd, value, pid) {
             } else if (cmd === ProjectDataCmdType.DelView) {
                 section.table = prjstorage.TableType.VIEWS;
                 section.name = value.id;
-                toremove = apply(removeView, value);
+                apply(removeView, value);
+                toremove = true;    // the stored row goes even when it is not in memory
             } else if (cmd === ProjectDataCmdType.HmiLayout) {
                 section.table = prjstorage.TableType.GENERAL;
                 section.name = cmd;
@@ -235,7 +236,8 @@ function setProjectData(cmd, value, pid) {
             } else if (cmd === ProjectDataCmdType.DelDevice) {
                 section.table = prjstorage.TableType.DEVICES;
                 section.name = value.id;
-                toremove = apply(removeDevice, value);
+                apply(removeDevice, value);
+                toremove = true;    // the stored row goes even when it is not in memory
             } else if (cmd === ProjectDataCmdType.Charts) {
                 section.table = prjstorage.TableType.GENERAL;
                 section.name = cmd;
@@ -263,7 +265,8 @@ function setProjectData(cmd, value, pid) {
             } else if (cmd === ProjectDataCmdType.DelText) {
                 section.table = prjstorage.TableType.TEXTS;
                 section.name = value.id;
-                toremove = apply(removeText, value);
+                apply(removeText, value);
+                toremove = true;    // the stored row goes even when it is not in memory
             } else if (cmd === ProjectDataCmdType.SetAlarm) {
                 section.table = prjstorage.TableType.ALARMS;
                 section.name = value.name;
@@ -271,7 +274,8 @@ function setProjectData(cmd, value, pid) {
             } else if (cmd === ProjectDataCmdType.DelAlarm) {
                 section.table = prjstorage.TableType.ALARMS;
                 section.name = value.name;
-                toremove = apply(removeAlarm, value);
+                apply(removeAlarm, value);
+                toremove = true;    // the stored row goes even when it is not in memory
             } else if (cmd === ProjectDataCmdType.SetRecipe) {
                 section.table = prjstorage.TableType.RECIPES;
                 section.name = value.id;
@@ -279,7 +283,8 @@ function setProjectData(cmd, value, pid) {
             } else if (cmd === ProjectDataCmdType.DelRecipe) {
                 section.table = prjstorage.TableType.RECIPES;
                 section.name = value.id;
-                toremove = apply(removeRecipe, value);
+                apply(removeRecipe, value);
+                toremove = true;    // the stored row goes even when it is not in memory
             } else if (cmd === ProjectDataCmdType.SetNotification) {
                 section.table = prjstorage.TableType.NOTIFICATIONS;
                 section.name = value.id;
@@ -287,7 +292,8 @@ function setProjectData(cmd, value, pid) {
             } else if (cmd === ProjectDataCmdType.DelNotification) {
                 section.table = prjstorage.TableType.NOTIFICATIONS;
                 section.name = value.id;
-                toremove = apply(removeNotification, value);
+                apply(removeNotification, value);
+                toremove = true;    // the stored row goes even when it is not in memory
             } else if (cmd === ProjectDataCmdType.SetScript) {
                 section.table = prjstorage.TableType.SCRIPTS;
                 section.name = value.id;
@@ -295,7 +301,8 @@ function setProjectData(cmd, value, pid) {
             } else if (cmd === ProjectDataCmdType.DelScript) {
                 section.table = prjstorage.TableType.SCRIPTS;
                 section.name = value.id;
-                toremove = apply(removeScript, value);
+                apply(removeScript, value);
+                toremove = true;    // the stored row goes even when it is not in memory
             } else if (cmd === ProjectDataCmdType.SetReport) {
                 section.table = prjstorage.TableType.REPORTS;
                 section.name = value.id;
@@ -303,7 +310,8 @@ function setProjectData(cmd, value, pid) {
             } else if (cmd === ProjectDataCmdType.DelReport) {
                 section.table = prjstorage.TableType.REPORTS;
                 section.name = value.id;
-                toremove = apply(removeReport, value);
+                apply(removeReport, value);
+                toremove = true;    // the stored row goes even when it is not in memory
             } else if (cmd === ProjectDataCmdType.SetMapsLocation) {
                 section.table = prjstorage.TableType.LOCATIONS;
                 section.name = value.id;
@@ -311,7 +319,8 @@ function setProjectData(cmd, value, pid) {
             } else if (cmd === ProjectDataCmdType.DelMapsLocation) {
                 section.table = prjstorage.TableType.LOCATIONS;
                 section.name = value.id;
-                toremove = apply(removeMapsLocation, value);
+                apply(removeMapsLocation, value);
+                toremove = true;    // the stored row goes even when it is not in memory
             } else if (cmd === ProjectDataCmdType.SetArMarker) {
                 section.table = prjstorage.TableType.ARMARKERS;
                 section.name = value.id;
@@ -319,7 +328,8 @@ function setProjectData(cmd, value, pid) {
             } else if (cmd === ProjectDataCmdType.DelArMarker) {
                 section.table = prjstorage.TableType.ARMARKERS;
                 section.name = value.id;
-                toremove = apply(removeArMarker, value);
+                apply(removeArMarker, value);
+                toremove = true;    // the stored row goes even when it is not in memory
             } else {
                 logger.error(`prjstorage.setdata failed! '${section.table}'`);
                 reject('prjstorage.failed-to-setdata: Command not found!');
