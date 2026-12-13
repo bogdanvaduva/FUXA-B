@@ -39,8 +39,9 @@ On each "View Details" button:
 ![](images/target-page.PNG)
 
 4. Bind tags in the detail page template
-In the detail page, bind variables using `@[tag_name]` (example: `@[device_name]`).
+In the detail page, bind variables using `@tag_name` (example: `@device_name`): type `@` followed by the tag name in the tag field.
 When opened from the list page with Target Device, placeholders are resolved against the selected device tags.
+See [Templates](HowTo-Templates.md) for the placeholder rules, the variables mapping, the `?tagName=` URL parameter and the internal-adapter method.
 ![](images/target-output.PNG)
 
 - Chart configuration supports placeholders, so charts can be reused with the same dynamic device-binding approach.

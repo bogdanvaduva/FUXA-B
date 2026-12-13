@@ -48,6 +48,7 @@ FUXA-B requires no runtime licences: build as many HMI projects as you need, at 
 
 - [Installing and Running](Installing-and-Running.md)
 - [Devices and Tags](HowTo-Devices-and-Tags.md)
+- [Templates](HowTo-Templates.md)
 - [Settings](Settings.md)
 - [Architecture and roadmap](Architecture.md)
 - [Tips and Tricks](Tips-and-Tricks.md)

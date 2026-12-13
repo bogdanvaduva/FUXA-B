@@ -7,6 +7,12 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Templates documented**: new page `docs/HowTo-Templates.md` describing every template mechanism in the app —
+  one view for many devices (Target Device `@TagName` placeholders, variables mapping, `?tagName=` URL, internal
+  adapter), the Repeater template view, device/connection templates (export JSON/CSV, import with template, the CSV
+  format), alarm templates (create alarms for all tags of a device, export/import definitions), recipe types,
+  script snippets and the whole-project file; it also records that the `/api/resources/templates` endpoints are not
+  usable in this build. The `@[tag]` syntax in `docs/HowTo-use-same-view.md` is corrected to `@tag`.
 - **Security settings stored with the users**: with the project storage in PostgreSQL, the security settings
   (security on or off, editor-only mode, user roles, session durations, refresh cookies, the signing secret) are
   stored in the table `security_settings` of the storage schema. A server that uses the schema applies them over its
