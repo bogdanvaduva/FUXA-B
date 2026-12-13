@@ -108,7 +108,8 @@ storage under the running project and then left untouched. See [Project storage 
 ### Element visibility by database function
 
 Any element in a view can have its visibility decided by a **user-defined function in the project
-PostgreSQL database**, evaluated per signed-in user. In the editor, select the element and, in the
+database**, evaluated per signed-in user (custom functions on PostgreSQL; on SQLite the default
+table-driven contract below is evaluated by FUXA-B itself). In the editor, select the element and, in the
 transform panel next to **Hide**, tick **Visibility by function** and enter the function name
 (optionally schema-qualified, e.g. `public.fuxa_element_visible`). When a view is opened, the server
 calls the function with the signed-in user's identity and shows each bound element only if it returns

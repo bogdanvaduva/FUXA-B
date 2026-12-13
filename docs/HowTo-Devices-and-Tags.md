@@ -47,4 +47,34 @@ Here is the read script which returns the array element
 Here is the write script returning the actual tag value
 
 ![image](https://github.com/user-attachments/assets/51cfad3f-9354-45e5-a0a5-206507d1ca93)
+
+**Tag and device permissions**
+
+Devices and tags can carry read/write permissions, with the same editor dialog used for gauges
+(**Access** in the device property, and per tag in the tag list):
+
+- in **groups mode**, `permission` is the 16-bit mask: bits 0-7 = write (enabled), bits 8-15 = read (show);
+- in **roles mode**, `permissionRoles` lists the roles that may read (`show`) and write (`enabled`).
+
+Empty means full access for everyone, administrators (groups `-1`/`255`, API keys) always pass, and
+with security disabled (`secureEnabled: false`) permissions are not enforced. A **device** permission
+applies by default only to the device operations themselves (enable/disable, reading/writing its
+property, and scripts that take the whole device object); tick **apply to tags** (`permissionTags`) to
+inherit it by all its tags — a tag's own permission then also has to pass, both rules must allow.
+
+Enforced everywhere a value crosses to a user:
+
+- **Realtime views**: at subscription the server computes each client's readable tags; denied tags
+  are reported to the client (one notification listing them) and their values are never sent, in both
+  broadcast modes. A denied write is rejected, the client resyncs the value and notifies the user.
+- **History (DAQ)**: socket queries and `GET /api/daq` return denied tags empty and signal them
+  (response header/field), which the client turns into the same notification.
+- **Scripts**: a script started by a user runs with that user's tag permissions (`$getTag`, `$setTag`,
+  `$getDevice`, device enable/property, historical reads are checked); scripts run by the system
+  (scheduler, alarms) are not limited.
+- **Recipes**: download checks write and upload checks read per entry, as the user who started them;
+  denied entries fail with an explicit error, the others run.
+
+Each running project (the open project and every `runtimeProjects` entry) has its own permission
+index built from its devices, and saving a device updates it without a restart.
  
