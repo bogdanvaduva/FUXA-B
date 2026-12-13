@@ -106,6 +106,13 @@ export class RepeaterComponent extends GaugeBaseComponent {
             if (!v) {
                 return createComponent();
             }
+            // visibility of the template elements is decided by the server once (spec 008)
+            const hasVisibilityBindings = Object.values(v.items || {}).some((item: any) => !!item?.visibility?.fn);
+            const visibilityPromise = (isview && hasVisibilityBindings)
+                ? hmiService.projectService.getViewVisibility(v.id)
+                    .then(result => ({ evaluated: !!result?.evaluated, visibility: result?.visibility || {} }))
+                    .catch(() => ({ evaluated: true, visibility: {} }))
+                : null;
             if (v.items?.[gaugeSettings.id]) {
                 // the Repeater would copy the page it is placed in (including itself) for every item
                 const message = document.createElement("div");
@@ -131,7 +138,8 @@ export class RepeaterComponent extends GaugeBaseComponent {
             // only the last load renders: a Repeater initialized again before the data arrived would add the items twice
             const loadId = (svgDivContainer['repeaterLoadId'] || 0) + 1;
             svgDivContainer['repeaterLoadId'] = loadId;
-            RepeaterUtils.getItems(dataLine, _repeater.id).subscribe({ error: (err) => console.error(`Repeater: cannot load ${RepeaterUtils.isDb(dataLine) ? 'the DB data' : dataLine.url}`, err), next: result => {
+            RepeaterUtils.getItems(dataLine, _repeater.id).subscribe({ error: (err) => console.error(`Repeater: cannot load ${RepeaterUtils.isDb(dataLine) ? 'the DB data' : dataLine.url}`, err), next: async result => {
+                const visibility = visibilityPromise ? await visibilityPromise : null;
                 if (svgDivContainer['repeaterLoadId'] !== loadId) {
                     return;
                 }
@@ -159,6 +167,7 @@ export class RepeaterComponent extends GaugeBaseComponent {
                             this.applyFieldBindings(xml, fieldBindings, entry[1]);
                             var svgNodes = xml.getElementsByTagName("svg");
                             this.modifyIdsOfElements(svgNodes, prop, dataJSONPropertyToShow);
+                            this.applyVisibility(svgNodes[0], v, entry[0], visibility);
                             this.applyViewStyle(svgNodes[0], v);
                             if (isview) {
                                 (<SVGElement>svgNodes[0]).style.pointerEvents = 'auto';
@@ -187,7 +196,7 @@ export class RepeaterComponent extends GaugeBaseComponent {
                 }
                 this.filterItems(svgDivContainer);
                 // controls drawn by a component (gauge, chart, slider, ...): the copied SVG has only their empty container
-                gaugeBindings.push(...this.initComponentGauges(svgDivContainer, v, jsonObj, gaugeManager, resolver, viewContainerRef, isview, parent));
+                gaugeBindings.push(...this.initComponentGauges(svgDivContainer, v, jsonObj, gaugeManager, resolver, viewContainerRef, isview, parent, visibility));
                 gaugeBindings.forEach(binding => binding.tags.forEach(tagId => this.renderLiveTags.add(tagId)));
                 svgDivContainer['repeaterGaugeBindings'] = gaugeBindings;
                 const liveTags = Array.from(this.renderLiveTags);
@@ -277,6 +286,22 @@ export class RepeaterComponent extends GaugeBaseComponent {
      * would be inherited by the item elements without their own colors: reset them to the SVG defaults,
      * as in the standalone view, and use the view background color (not part of the view SVG content).
      */
+    /** Apply the template elements' visibility decisions to a cloned item SVG (spec 008) */
+    static applyVisibility(itemSvg: Element, view: View, itemKey: string, visibility: any) {
+        if (!visibility?.evaluated || !itemSvg) {
+            return;
+        }
+        Object.values(view.items || {}).forEach((item: any) => {
+            if (!item?.visibility?.fn || !item.id) {
+                return;
+            }
+            const clone = itemSvg.querySelector(`[id="${CSS.escape(item.id + '_' + itemKey)}"]`) || itemSvg.querySelector(`[id="${CSS.escape(item.id)}"]`);
+            if (clone) {
+                (<HTMLElement>clone).style.display = visibility.visibility?.[item.id] === true ? '' : 'none';
+            }
+        });
+    }
+
     static applyViewStyle(itemSvg: Element, view: View) {
         const style = (<SVGElement>itemSvg).style;
         if (!style) {
@@ -529,7 +554,7 @@ export class RepeaterComponent extends GaugeBaseComponent {
      * table, ...) in every item, bound to their tags (fixed or '@' item tags), updated like the other item controls
      */
     static initComponentGauges(container: HTMLElement, view: View, items: any, gaugeManager: GaugesManager, resolver: ComponentFactoryResolver,
-        viewContainerRef: ViewContainerRef, isview: boolean, parent?: any): RepeaterGaugeBinding[] {
+        viewContainerRef: ViewContainerRef, isview: boolean, parent?: any, visibility?: any): RepeaterGaugeBinding[] {
         const templates = Object.values(view.items || {}).filter((settings: GaugeSettings) => GaugesManager.isComponentGauge(settings?.type));
         const bindings: RepeaterGaugeBinding[] = [];
         if (!templates.length || !gaugeManager || !viewContainerRef) {
@@ -544,7 +569,8 @@ export class RepeaterComponent extends GaugeBaseComponent {
                 }
                 const first = viewContainerRef.length;
                 try {
-                    const result = gaugeManager.initRepeaterGauge(resolved.settings, resolver, viewContainerRef, isview, parent);
+                    const result = gaugeManager.initRepeaterGauge(resolved.settings, resolver, viewContainerRef, isview, parent,
+                        visibility ? Object.assign({}, visibility, { templateId: template.id }) : null);
                     const tags = Array.from(new Set([...resolved.tags, ...result.tags]));
                     if (tags.length) {
                         bindings.push({ id: resolved.settings.id, settings: resolved.settings, status: new GaugeStatus(), tags });

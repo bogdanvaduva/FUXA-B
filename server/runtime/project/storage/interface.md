@@ -99,6 +99,22 @@ column names (`nametype`, `type`, `status`, `ontime`, `offtime`, `acktime`, `tex
 Alarm methods never send the PostgreSQL `fuxa_project` NOTIFY: they are operational rows
 written only by the processing server, so other instances must not reload the project for them.
 
+### Element visibility function (spec 008)
+
+`evalElementVisibility(bindings, identity, projectName, viewId)` evaluates the
+integrator-provided PostgreSQL function bound to view elements (`GaugeSettings.visibility.fn`)
+for one signed-in user and resolves `{ evaluated, visibility }`:
+
+- `bindings`: `[{ id, fn }]` derived server-side from the stored view items (never from the client).
+- `identity`: `{ username, groups, roles }` from the authenticated session (server-derived).
+- PostgreSQL: `evaluated: true`; bindings are grouped by function and each group is one
+  parameterized query — `fn($1::text, $2::int, $3::text[], $4::text, $5::text, element)` over
+  `unnest(element ids)` — in a read-only transaction with a 5 s statement timeout. Function
+  names must be optionally schema-qualified identifiers (`^[A-Za-z_][A-Za-z0-9_]*$` per part)
+  and are quoted; anything else rejects. A `NULL` function result counts as `false`.
+- SQLite: resolves `{ evaluated: false, visibility: {} }` without touching the database (the
+  client falls back to the static Hide flag of each element).
+
 ### Per-user project permissions
 
 The `projects` table has a `permission` column: `null` means everyone, otherwise

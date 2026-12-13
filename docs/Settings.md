@@ -105,6 +105,86 @@ PostgreSQL: a storage switch carries them with the project, and no separate alar
 On the first start after an update, an existing `_appdata/alarms.fuxap.db` is copied once into the project
 storage under the running project and then left untouched. See [Project storage schema](storage-schema.md).
 
+### Element visibility by database function
+
+Any element in a view can have its visibility decided by a **user-defined function in the project
+PostgreSQL database**, evaluated per signed-in user. In the editor, select the element and, in the
+transform panel next to **Hide**, tick **Visibility by function** and enter the function name
+(optionally schema-qualified, e.g. `public.fuxa_element_visible`). When a view is opened, the server
+calls the function with the signed-in user's identity and shows each bound element only if it returns
+true. A bound element is never shown before its decision is known; if the function is missing or
+fails, bound elements stay hidden and the failure is logged.
+
+The function is yours — create it in the project database/schema, for example:
+
+```sql
+CREATE OR REPLACE FUNCTION public.fuxa_element_visible(
+    p_username text, p_groups integer, p_roles text[],
+    p_project text, p_view text, p_element text)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT CASE p_element
+           WHEN 'pump_symbol' THEN p_username = 'operator' OR p_groups = -1
+           ELSE true
+         END;
+$$;
+```
+
+Called with the session user name, numeric groups permission (`-1` for admin), role names,
+the project name (`default` for the default project), the view id and the element id as designed
+in the view; returning `NULL` counts as not visible. When a binding is present it replaces the
+static Hide flag for that element. This needs the **PostgreSQL** project storage: with SQLite the
+binding is ignored and the static Hide flag applies. See [Project storage schema](storage-schema.md).
+
+**Default table-driven function.** Instead of encoding the rules in the function body, install this
+default: visibility is granted by rows of `fuxa_element_visibility` (project, view, element, plus an
+optional user name and/or role; `''` means "any"). Change the schema qualifier (`public`) if the
+table and function live in another schema.
+
+```sql
+CREATE TABLE IF NOT EXISTS public.fuxa_element_visibility (
+    project    text    NOT NULL DEFAULT 'default',
+    view_id    text    NOT NULL,
+    element_id text    NOT NULL,
+    username   text    NOT NULL DEFAULT '',  -- '' = any user
+    role       text    NOT NULL DEFAULT '',  -- '' = any roles
+    visible    boolean NOT NULL,
+    PRIMARY KEY (project, view_id, element_id, username, role)
+);
+
+CREATE OR REPLACE FUNCTION public.fuxa_element_visible(
+    p_username text, p_groups integer, p_roles text[],
+    p_project text, p_view text, p_element text)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT COALESCE(p_groups = -1, false)          -- administrators always see the element
+      OR (EXISTS (SELECT 1 FROM public.fuxa_element_visibility g
+                  WHERE g.project = p_project AND g.view_id = p_view
+                    AND g.element_id = p_element AND g.visible
+                    AND (g.username = '' OR g.username = p_username)
+                    AND (g.role = '' OR g.role = ANY (COALESCE(p_roles, '{}'))))
+          AND NOT EXISTS (SELECT 1 FROM public.fuxa_element_visibility d
+                  WHERE d.project = p_project AND d.view_id = p_view
+                    AND d.element_id = p_element AND NOT d.visible
+                    AND (d.username = '' OR d.username = p_username)
+                    AND (d.role = '' OR d.role = ANY (COALESCE(p_roles, '{}')))));
+$$;
+```
+
+The rule: administrators (`p_groups = -1`) always see the element. Everybody else sees it only when
+a matching `visible = true` row exists and no matching `visible = false` row denies it — a deny wins
+over a grant, so a specific user can be excluded from a role grant. A row with both `username` and
+`role` set matches only that user with that role. Without any matching grant the element stays
+hidden; add rows to show it (nothing is re-saved in FUXA-B, and a changed rule applies from the next
+view load):
+
+```sql
+-- the 'operator' role may see the pump in view 'main' of the default project
+INSERT INTO public.fuxa_element_visibility VALUES ('default', 'main', 'pump_symbol', '', 'operator', true);
+-- alice (any role) may see the secret gauge; everybody else may not
+INSERT INTO public.fuxa_element_visibility VALUES ('default', 'main', 'secret_gauge', 'alice', '', true);
+-- ... except bob: the deny wins over his operator grant above
+INSERT INTO public.fuxa_element_visibility VALUES ('default', 'main', 'pump_symbol', 'bob', '', false);
+```
+
 ### DAQ storage on the project's connection
 With the project storage in PostgreSQL, the history (DAQ) can be recorded in the same database and schema. Select
 **Settings → DAQ storage → PostgreSQL** and turn on **Use the project's connection**, then set only the **Table name**

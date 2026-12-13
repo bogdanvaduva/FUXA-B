@@ -79,6 +79,12 @@ export class ResWebApiService implements ResourceStorageService {
         return this.http.get<View>(this.endPointConfig + `/api/project/view/${encodeURIComponent(id)}`, options);
     }
 
+    getStorageViewVisibility(id: string): Observable<any> {
+        const project = RuntimeProject.get();
+        const options = project ? { params: { projectId: project } } : {};
+        return this.http.get<any>(this.endPointConfig + `/api/project/view/${encodeURIComponent(id)}/visibility`, options);
+    }
+
     setServerProject(prj: ProjectData) {
         // let header = new HttpHeaders();
         // header.append("Access-Control-Allow-Origin", "*");

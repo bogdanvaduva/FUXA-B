@@ -1,7 +1,7 @@
 
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, of } from 'rxjs';
 
 import { ProjectData, ProjectDataCmdType, UploadFile } from '../../_models/project';
 import { ResourceStorageService } from './resource-storage.service';
@@ -78,6 +78,10 @@ export class ResClientService implements ResourceStorageService {
                 observer.error(err);
             });
         });
+    }
+
+    getStorageViewVisibility(id: string): Observable<any> {
+        return of({ evaluated: false, visibility: {} });
     }
 
     setServerProject(prj: ProjectData): Observable<any> {

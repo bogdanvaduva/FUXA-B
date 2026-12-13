@@ -25,6 +25,9 @@ export abstract class ResourceStorageService {
 
     public abstract getStorageView(id: string): Observable<View>;
 
+    /** Element visibility decisions of a view (spec 008): { evaluated, visibility } */
+    public abstract getStorageViewVisibility(id: string): Observable<any>;
+
     public abstract setServerProject(prj: ProjectData): Observable<any>;
 
     public abstract setServerProjectData(cmd: ProjectDataCmdType, data: any, prj: ProjectData): Observable<any>;

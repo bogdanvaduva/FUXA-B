@@ -1254,6 +1254,66 @@ async function importAlarmProject(data, pid) {
     });
 }
 
+/**
+ * Element visibility by database function (spec 008): evaluate the integrator's
+ * PostgreSQL function for the bound elements of one view, with the signed-in user's
+ * identity. One parameterized query per distinct function (unnest + LATERAL), in a
+ * read-only transaction with a statement timeout. The function name comes from the
+ * project configuration, is validated as an optionally schema-qualified identifier
+ * and quoted; every value is a parameter. NULL results count as not visible.
+ */
+const VISIBILITY_FN_TIMEOUT_MS = 5000;
+
+function _visibilityFnName(fn) {
+    const parts = String(fn || '').trim().split('.');
+    if (parts.length < 1 || parts.length > 2 || parts.some(part => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(part))) {
+        throw new Error(`invalid visibility function name '${fn}'`);
+    }
+    return parts.map(part => `"${part}"`).join('.');
+}
+
+async function evalElementVisibility(bindings, identity, projectName, viewId) {
+    const visibility = {};
+    const groups = new Map();
+    for (const binding of (bindings || [])) {
+        if (!binding || !binding.id || !binding.fn) {
+            continue;
+        }
+        if (!groups.has(binding.fn)) {
+            groups.set(binding.fn, []);
+        }
+        groups.get(binding.fn).push(binding.id);
+    }
+    if (!groups.size) {
+        return { evaluated: true, visibility: visibility };
+    }
+    const username = (identity && identity.username) ? String(identity.username) : 'guest';
+    const groupsValue = identity && Number.isFinite(Number(identity.groups)) ? Math.trunc(Number(identity.groups)) : 0;
+    const roles = identity && Array.isArray(identity.roles) ? identity.roles.map(role => String(role)) : [];
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN READ ONLY');
+        await client.query(`SET LOCAL statement_timeout = ${VISIBILITY_FN_TIMEOUT_MS}`);
+        for (const [fn, ids] of groups) {
+            const fnName = _visibilityFnName(fn);
+            const result = await client.query(
+                `SELECT e.id AS id, f.visible AS visible FROM unnest($6::text[]) AS e(id)
+                 CROSS JOIN LATERAL (SELECT ${fnName}($1::text, $2::int, $3::text[], $4::text, $5::text, e.id) AS visible) f`,
+                [username, groupsValue, roles, projectName || '', viewId || '', ids]);
+            for (const row of result.rows) {
+                visibility[row.id] = row.visible === true;
+            }
+        }
+        await client.query('COMMIT');
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+    } finally {
+        client.release();
+    }
+    return { evaluated: true, visibility: visibility };
+}
+
 module.exports = {
     init: init,
     close: close,
@@ -1300,4 +1360,5 @@ module.exports = {
     importAlarmTables: importAlarmTables,
     exportAlarmProject: exportAlarmProject,
     importAlarmProject: importAlarmProject,
+    evalElementVisibility: evalElementVisibility,
 };

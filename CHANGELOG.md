@@ -7,6 +7,14 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Element visibility by database function**: any element in a view can have its visibility decided by a
+  user-defined PostgreSQL function in the project database (editor: **Visibility by function** next to
+  Hide). On view load the server calls the function with the signed-in user's identity
+  (name/groups/roles), project, view and element id, and the client shows the element only when it
+  returns true — for every element type, evaluated per user on the server, fail-closed if the call
+  fails. Needs the PostgreSQL project storage; with SQLite the binding is ignored. The function is
+  external integrator code; docs/Settings.md includes a tested, table-driven default function.
+  See docs/Settings.md and docs/specs/008-element-visibility-function.
 - **Alarm state and history in the projects database**: the current alarms and the alarm history are no longer
   kept in a separate local `alarms.fuxap.db` file. They are stored per project in the project storage
   selected by `settings.storage.type` (SQLite `project.fuxap.db` or the PostgreSQL schema, tables

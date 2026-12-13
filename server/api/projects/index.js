@@ -96,6 +96,54 @@ function setProjectDataFor(pid, cmd, data) {
     return runtime.project.setProjectData(cmd, data, pid);
 }
 
+/**
+ * Element visibility by database function (spec 008): identity of the request for the
+ * function call, derived only from the authenticated session (never from the client).
+ * Admin and security-off sessions pass the -1 admin marker, as permissions do today.
+ */
+function visibilityIdentity(req, permission) {
+    let groups = 0;
+    let roles = [];
+    if (!runtime.settings || !runtime.settings.secureEnabled ||
+        authJwt.haveAdminPermission(permission) || authJwt.haveAdminPermission(req && req.userGroups)) {
+        groups = -1;
+    } else if (typeof permission === 'number') {
+        groups = permission;
+    } else if (permission && typeof permission === 'object') {
+        groups = Number(permission.groups) || 0;
+        roles = (permission.info && Array.isArray(permission.info.roles)) ? permission.info.roles : [];
+    }
+    if ((!roles.length || !groups) && runtime.users && typeof runtime.users.getUserCache === 'function' && req && req.userId) {
+        const cached = runtime.users.getUserCache(req.userId);
+        if (cached) {
+            if (!roles.length && cached.info && Array.isArray(cached.info.roles)) {
+                roles = cached.info.roles;
+            }
+            if (!groups && typeof cached.groups === 'number') {
+                groups = cached.groups;
+            }
+        }
+    }
+    return { username: (req && req.userId) || 'guest', groups: groups, roles: roles };
+}
+
+/**
+ * Project argument for the visibility function: the public project name of the request
+ * scope ('default' for the default project), resolved server-side.
+ */
+function visibilityProjectName(req, pid) {
+    const scoped = req && req.query ? req.query.projectId : undefined;
+    if (typeof scoped === 'string' && scoped && !/^\d+$/.test(scoped)) {
+        return scoped === 'default' ? 'default' : scoped;
+    }
+    if (pid === undefined || pid === null) {
+        let current = null;
+        try { current = require('../../runtime/project/prjstorage').getCurrent(); } catch (_) {}
+        return (current && current.project) || 'default';
+    }
+    return String(pid);
+}
+
 module.exports = {
     init: function (_runtime, _secureFnc, _checkGroupsFnc) {
         runtime = _runtime;
@@ -173,6 +221,48 @@ module.exports = {
                     res.status(400).json({error:"unexpected_error", message: err});
                     runtime.logger.error("api get project view: " + err);
                 }
+            });
+        });
+
+        /**
+         * GET Element visibility decisions of a view (spec 008)
+         * The bindings are derived from the stored view on the server and the database
+         * function is called with the session identity; the client only receives booleans.
+         * Evaluation failures answer fail-closed (evaluated with an empty map on PostgreSQL).
+         */
+        prjApp.get("/api/project/view/:id/visibility", secureFnc, function(req, res) {
+            const permission = checkGroupsFnc(req);
+            const prjstorage = require('../../runtime/project/prjstorage');
+            resolveProjectId(req).then(pid => {
+                return getProjectViewFor(pid, req.params.id, permission).then(view => {
+                    if (!view) {
+                        res.status(404).end();
+                        runtime.logger.error("api get project view visibility: Not Found!");
+                        return null;
+                    }
+                    const bindings = Object.entries(view.items || {})
+                        .filter(([, item]) => item && typeof item.visibility?.fn === 'string' && item.visibility.fn.trim())
+                        .map(([id, item]) => ({ id: id, fn: item.visibility.fn.trim() }));
+                    const identity = visibilityIdentity(req, permission);
+                    return prjstorage.evalElementVisibility(bindings, identity,
+                        visibilityProjectName(req, pid), view.id || req.params.id)
+                        .then(result => res.json(result))
+                        .catch(err => {
+                            runtime.logger.error('api get project view visibility: ' + (err && err.message ? err.message : err));
+                            let evaluated = false;
+                            try {
+                                const current = prjstorage.getCurrent();
+                                evaluated = !!current && current.type === 'postgres';
+                            } catch (_) {}
+                            res.json({ evaluated: evaluated, visibility: {} });
+                        });
+                });
+            }).catch(function(err) {
+                if (err && err.status) {
+                    return sendProjectError(res, err, 'get project view visibility');
+                }
+                runtime.logger.error("api get project view visibility: " + (err && err.message ? err.message : err));
+                res.status(400).json({ error: 'unexpected_error', message: err && err.message ? err.message : String(err) });
             });
         });
 

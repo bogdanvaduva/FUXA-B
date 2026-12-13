@@ -819,6 +819,14 @@ async function importAlarmProject(data, pid) {
     });
 }
 
+/**
+ * Element visibility by database function (spec 008) needs PostgreSQL: on SQLite the
+ * bindings are not evaluated and the client falls back to the static Hide flag.
+ */
+async function evalElementVisibility() {
+    return { evaluated: false, visibility: {} };
+}
+
 module.exports = {
     init: init,
     close: close,
@@ -854,4 +862,5 @@ module.exports = {
     importAlarmTables: importAlarmTables,
     exportAlarmProject: exportAlarmProject,
     importAlarmProject: importAlarmProject,
+    evalElementVisibility: evalElementVisibility,
 };

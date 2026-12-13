@@ -17,7 +17,7 @@ import { Subject, Subscription, take } from 'rxjs';
 import { ChangeDetectorRef } from '@angular/core';
 
 import { Event, GaugeEvent, GaugeEventActionType, GaugeSettings, GaugeProperty, GaugeEventType, GaugeRangeProperty, GaugeStatus, Hmi, View, ViewType, Variable, ZoomModeType, InputOptionType, DocAlignType, DictionaryGaugeSettings, GaugeEventRelativeFromType, ViewEventType, InputActionEscType, IPropertyVariable, DocProfile } from '../_models/hmi';
-import { GaugesManager } from '../gauges/gauges.component';
+import { GaugesManager, ElementVisibilityContext } from '../gauges/gauges.component';
 import { Utils } from '../_helpers/utils';
 import { ScriptParam, SCRIPT_PARAMS_MAP, ScriptParamType } from '../_models/script';
 import { ScriptService } from '../_services/script.service';
@@ -206,7 +206,7 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
      * load the svg content to show in browser, clear all binded to this view
      * @param view
      */
-    public loadHmi(view: View, legacyProfile?: boolean) {
+    public async loadHmi(view: View, legacyProfile?: boolean): Promise<void> {
         this.viewLoaded = false;
         this.viewRenderDelay = 0;
         if (this.loadOk || !view) {
@@ -214,23 +214,44 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
             return;
         }
         if (this.projectService.isViewLazy(view)) {
-            this.resolveView(view).then(resolvedView => {
-                this.loadResolvedHmi(resolvedView, legacyProfile);
-            });
+            const resolvedView = await this.resolveView(view);
+            await this.loadResolvedHmi(resolvedView, legacyProfile);
             return;
         }
-        this.loadResolvedHmi(this.normalizeView(view), legacyProfile);
+        await this.loadResolvedHmi(this.normalizeView(view), legacyProfile);
     }
 
-    private loadResolvedHmi(view: View, legacyProfile?: boolean) {
+    private static hasVisibilityBindings(view: View): boolean {
+        return Object.values(view?.items || {}).some((item: any) => !!item?.visibility?.fn);
+    }
+
+    /** Server-evaluated visibility decisions of the view (spec 008); a failed fetch stays fail-closed */
+    private async fetchElementVisibility(viewId: string, prefix?: string): Promise<ElementVisibilityContext> {
+        try {
+            const result = await this.projectService.getViewVisibility(viewId);
+            return { evaluated: !!result?.evaluated, visibility: result?.visibility || {}, prefix: prefix };
+        } catch (err) {
+            console.warn(`Unable to load element visibility of view '${viewId}'.`, err);
+            return { evaluated: true, visibility: {}, prefix: prefix };
+        }
+    }
+
+    private async loadResolvedHmi(view: View, legacyProfile?: boolean) {
         if (!view) {
             this.viewLoaded = true;
             return;
         }
         // prefix the gauge ids only for views bound with context variables (Panel, card, dialog),
         // so instances of the same view bound to different tags don't conflict; views without mapping keep the project ids
-        if (this.viewIdPrefix && this.hasVariablesMapping()) {
+        const originalViewId = view.id;
+        const usePrefix = this.viewIdPrefix && this.hasVariablesMapping();
+        if (usePrefix) {
             view = FuxaViewComponent.scopeView(view, this.viewIdPrefix);
+        }
+        // bound elements are decided by the server before anything is created (spec 008, fail closed)
+        let visibility: ElementVisibilityContext = null;
+        if (FuxaViewComponent.hasVisibilityBindings(view)) {
+            visibility = await this.fetchElementVisibility(originalViewId, usePrefix ? this.viewIdPrefix : '');
         }
         try {
             if (!this.hmi) {
@@ -268,7 +289,7 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
                 }
             }
             this.changeDetector.detectChanges();
-            this.loadWatch(this.view);
+            this.loadWatch(this.view, visibility);
             this.onResize();
 
             if (view) {
@@ -305,7 +326,7 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
      * load all gauge settings, bind gauge with signals, bind gauge event
      * @param view
      */
-    private loadWatch(view: View) {
+    private loadWatch(view: View, visibility?: ElementVisibilityContext) {
         if (view && view.items) {
             this.mapControls = {};
             const device = this.projectService.getDeviceFromId(this.sourceDeviceId);
@@ -334,7 +355,7 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
                     // check language translation
                     const textTranslated = this.languageService.getTranslation(items[key].property?.text);
                     // init gauge and TagId
-                    let gauge = this.gaugesManager.initElementAdded(items[key], this.resolver, this.viewContainerRef, true, this, textTranslated, sourceTags);
+                    let gauge = this.gaugesManager.initElementAdded(items[key], this.resolver, this.viewContainerRef, true, this, textTranslated, sourceTags, visibility);
                     if (gauge) {
                         this.mapControls[key] = gauge;
                     }
@@ -1004,7 +1025,7 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
             }
             this.placeholderValues = options?.placeholderValues ?? null;
             this.sourceDeviceId = options.sourceDeviceId;
-            this.loadHmi(view, true);
+            await this.loadHmi(view, true);
             if (param?.scaleMode) {
                 Utils.resizeViewRev(this.dataContainer.nativeElement, this.dataContainer.nativeElement.parentElement?.parentElement, param.scaleMode);
             }

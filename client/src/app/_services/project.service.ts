@@ -524,6 +524,11 @@ export class ProjectService {
         return loadingView;
     }
 
+    /** Element visibility decisions of a view (spec 008), evaluated on the server per signed-in user */
+    async getViewVisibility(id: string): Promise<any> {
+        return firstValueFrom(this.storage.getStorageViewVisibility(id));
+    }
+
     async ensureViewLoadedByName(name: string): Promise<View | null> {
         const id = this.getViewId(name);
         return id ? this.ensureViewLoaded(id) : null;

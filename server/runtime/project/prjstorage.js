@@ -513,4 +513,8 @@ module.exports = {
     importAlarmTables: (data) => _alarmForward('importAlarmTables', [data]),
     exportAlarmProject: (pid, options) => _alarmForward('exportAlarmProject', [pid, options]),
     importAlarmProject: (data, pid) => _alarmForward('importAlarmProject', [data, pid]),
+    // element visibility by database function (spec 008): PostgreSQL only, resolves not-evaluated elsewhere
+    evalElementVisibility: (bindings, identity, projectName, viewId) =>
+        backend.evalElementVisibility ? backend.evalElementVisibility(bindings, identity, projectName, viewId)
+            : Promise.resolve({ evaluated: false, visibility: {} }),
 };

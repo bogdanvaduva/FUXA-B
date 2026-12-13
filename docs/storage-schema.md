@@ -135,3 +135,13 @@ plus a `seq` column that reproduces the SQLite insertion order on the key/value 
 | `projects` table | `id SERIAL PRIMARY KEY, name TEXT UNIQUE NOT NULL, title TEXT` |
 | `value TEXT` | `value JSON` | `json` keeps the text exactly as written (key order, spacing) and checks that it is valid JSON. `jsonb` is not used because it reorders the object keys, which would change the order of the loaded objects. |
 | `devicesSecurity`, `arMarkers` | `devicessecurity`, `armarkers` | unquoted PostgreSQL identifiers are lower case; the backend uses them unquoted, so the names are the same in the code |
+
+## Element visibility function
+
+A view element can bind its visibility to a user-defined PostgreSQL function stored in this
+database/schema (see [Settings](Settings.md#element-visibility-by-database-function)). The function
+is an external object: FUXA-B never creates, alters or migrates it. At view load the server calls it
+read-only, with the signed-in user's identity, and applies the returned booleans. No FUXA table is
+involved beyond the binding stored in the view items JSON (`visibility.fn`). [Settings](Settings.md#element-visibility-by-database-function)
+includes a ready-to-install, table-driven default function (`fuxa_element_visible` backed by a
+`fuxa_element_visibility` grant table) for integrators who do not want to encode the rules in SQL.

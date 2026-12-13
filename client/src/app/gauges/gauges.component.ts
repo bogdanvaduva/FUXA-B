@@ -41,6 +41,16 @@ import { AuthService } from '../_services/auth.service';
 import { DevicesUtils, Tag } from '../_models/device';
 import { HtmlVideoComponent } from './controls/html-video/html-video.component';
 
+/** Element visibility decisions of a view (spec 008), from the server-evaluated database function */
+export interface ElementVisibilityContext {
+    evaluated: boolean;
+    visibility: { [id: string]: boolean };
+    /** panel/card/dialog id prefix of scoped view items, stripped for the lookup */
+    prefix?: string;
+    /** Repeater template element id, for clones created from it */
+    templateId?: string;
+}
+
 @Injectable()
 export class GaugesManager {
 
@@ -870,8 +880,8 @@ export class GaugesManager {
      * already in the DOM) and bind it to its tags as in a view (values with processValue, user input as events)
      * Return the component and the tag ids it shows
      */
-    initRepeaterGauge(ga: GaugeSettings, res: any, ref: any, isview: boolean, parent?: FuxaViewComponent): { gauge: any, tags: string[] } {
-        const gauge = this.initElementAdded(ga, res, ref, isview, parent);
+    initRepeaterGauge(ga: GaugeSettings, res: any, ref: any, isview: boolean, parent?: FuxaViewComponent, visibility?: ElementVisibilityContext): { gauge: any, tags: string[] } {
+        const gauge = this.initElementAdded(ga, res, ref, isview, parent, undefined, undefined, visibility);
         const tags = (this.getBindSignals(ga) || []).filter(id => typeof id === 'string' && id && !id.startsWith('@'));
         if (gauge) {
             tags.forEach(tag => {
@@ -893,7 +903,33 @@ export class GaugesManager {
         Object.values(this.memorySigGauges).forEach(gauges => delete gauges[id]);
     }
 
-    initElementAdded(ga: GaugeSettings, res: any, ref: any, isview: boolean, parent?: FuxaViewComponent, textTranslation?: string, sourceDeviceTags?: Tag[]) {
+    /**
+     * Whether an element starts hidden (spec 008): a bound element with an evaluated decision
+     * follows the map (missing/false hidden, fail closed), a bound element without evaluation
+     * (SQLite) and unbound elements follow the static Hide flag.
+     */
+    static isElementHidden(ga: GaugeSettings, visibility?: ElementVisibilityContext): boolean {
+        if (ga?.visibility?.fn && visibility?.evaluated) {
+            const ids: string[] = [];
+            if (visibility.templateId) {
+                ids.push(visibility.templateId);
+            } else {
+                if (visibility.prefix && ga.id && ga.id.startsWith(visibility.prefix)) {
+                    ids.push(ga.id.slice(visibility.prefix.length));
+                }
+                ids.push(ga.id);
+            }
+            for (const id of ids) {
+                if (id && Object.prototype.hasOwnProperty.call(visibility.visibility || {}, id)) {
+                    return visibility.visibility[id] !== true;
+                }
+            }
+            return true;
+        }
+        return !!ga?.hide;
+    }
+
+    initElementAdded(ga: GaugeSettings, res: any, ref: any, isview: boolean, parent?: FuxaViewComponent, textTranslation?: string, sourceDeviceTags?: Tag[], visibility?: ElementVisibilityContext) {
         if (!ga || !ga.type) {
             console.error('!TOFIX', ga);
             return null;
@@ -912,10 +948,10 @@ export class GaugesManager {
                 }
             });
         }
-        if (isview && ga.hide) {
+        if (isview && (ga.hide || ga.visibility?.fn)) {
             let ele = document.getElementById(ga.id);
             if (ele) {
-                ele.style.display = 'none';
+                ele.style.display = GaugesManager.isElementHidden(ga, visibility) ? 'none' : '';
             }
         }
         if (ga.type.startsWith(HtmlChartComponent.TypeTag)) {

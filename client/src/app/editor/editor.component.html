@@ -502,6 +502,11 @@
                                         </div>
                                     </div>
                                 </div>
+                                <div class="svg-property" matTooltip="{{'editor.transform-visibility-title' | translate}}">
+                                    <span>{{'editor.transform-visibility' | translate}}</span>
+                                    <input [(ngModel)]="gaugeSettingsVisibility" type="checkbox" style="margin-top: 2px;" (change)="onVisibilityToggle(gaugeSettingsVisibility)"/>
+                                    <input [(ngModel)]="gaugeSettingsVisibilityFn" (change)="onVisibilityFnChange(gaugeSettingsVisibilityFn)" placeholder="schema.function" class="rightbar-input" size="20" [disabled]="!gaugeSettingsVisibility"/>
+                                </div>
                             </div>
                         </div>
                     </mat-expansion-panel>

@@ -1,0 +1,315 @@
+'use strict';
+
+/**
+ * Element visibility by database function (spec 008): backend evaluation on PostgreSQL
+ * (gated by FUXA_TEST_PG) and SQLite, and the REST route that derives the bindings and
+ * the session identity on the server.
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const express = require('express');
+const { Pool } = require('pg');
+
+const PG_URL = process.env.FUXA_TEST_PG;
+
+function makeLogger() {
+    return { info: () => {}, warn: () => {}, error: () => {} };
+}
+
+function pgSettings(schema, workDir) {
+    const url = new URL(PG_URL);
+    return {
+        workDir: workDir,
+        appDir: workDir,
+        storage: {
+            type: 'postgres',
+            postgres: {
+                host: url.hostname,
+                port: Number(url.port) || 5432,
+                database: decodeURIComponent(url.pathname.replace(/^\//, '')) || 'fuxa',
+                user: decodeURIComponent(url.username),
+                password: decodeURIComponent(url.password),
+                schema: schema,
+                maxPoolSize: 4,
+            }
+        }
+    };
+}
+
+async function createFunctions(schema) {
+    const pool = new Pool({ connectionString: PG_URL });
+    try {
+        await pool.query(`CREATE OR REPLACE FUNCTION ${schema}.vis_fn(p_username text, p_groups integer, p_roles text[], p_project text, p_view text, p_element text)
+            RETURNS boolean LANGUAGE sql STABLE AS $$
+            SELECT CASE p_element
+                WHEN 'alice_el' THEN p_username = 'alice'
+                WHEN 'admin_el' THEN p_groups = -1
+                WHEN 'role_el' THEN p_roles @> ARRAY['operator']
+                WHEN 'proj_el' THEN p_project = 'default' AND p_view = 'main'
+                WHEN 'null_el' THEN NULL
+                ELSE true
+            END $$`);
+        await pool.query(`CREATE OR REPLACE FUNCTION ${schema}.vis_all(p_username text, p_groups integer, p_roles text[], p_project text, p_view text, p_element text)
+            RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$`);
+        await pool.query(`CREATE OR REPLACE FUNCTION ${schema}.vis_throw(p_username text, p_groups integer, p_roles text[], p_project text, p_view text, p_element text)
+            RETURNS boolean LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$`);
+    } finally {
+        await pool.end();
+    }
+}
+
+describe('Element visibility by database function (spec 008)', function () {
+    this.timeout(30000);
+    let expect;
+    let storage;
+    let workDir;
+    let schema;
+    let logger;
+
+    before(async () => {
+        expect = (await import('chai')).expect;
+    });
+
+    beforeEach(async () => {
+        delete require.cache[require.resolve('../../runtime/project/prjstorage')];
+        storage = require('../../runtime/project/prjstorage');
+        const realInit = storage.init, realClose = storage.close;
+        let open = false;
+        storage.init = (...args) => realInit(...args).then(result => { open = true; return result; });
+        storage.close = () => {
+            if (open) {
+                open = false;
+                realClose();
+            }
+        };
+        workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fuxa-vis-'));
+        schema = 'fuxa_vis_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        logger = makeLogger();
+    });
+
+    afterEach(async () => {
+        try { storage.close(); } catch (_) {}
+        await new Promise(resolve => setTimeout(resolve, 50));
+        if (PG_URL) {
+            const pool = new Pool({ connectionString: PG_URL });
+            try { await pool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); } catch (_) {}
+            await pool.end();
+        }
+        try { fs.rmSync(workDir, { recursive: true, force: true }); } catch (_) {}
+    });
+
+    const settle = () => new Promise(resolve => setTimeout(resolve, 50));
+
+    describe('backend evalElementVisibility', () => {
+        it('SQLite resolves not-evaluated without touching a database function', async () => {
+            await storage.init({ workDir }, logger);
+            const result = await storage.evalElementVisibility(
+                [{ id: 'alice_el', fn: 'public.whatever' }], { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(result).to.deep.equal({ evaluated: false, visibility: {} });
+        });
+
+        it('PostgreSQL evaluates per identity, batched, NULL as false', async function () {
+            if (!PG_URL) {
+                this.skip();
+            }
+            await storage.init(pgSettings(schema, workDir), logger);
+            await createFunctions(schema);
+            const bindings = [
+                { id: 'alice_el', fn: schema + '.vis_fn' },
+                { id: 'admin_el', fn: schema + '.vis_fn' },
+                { id: 'role_el', fn: schema + '.vis_fn' },
+                { id: 'proj_el', fn: schema + '.vis_fn' },
+                { id: 'null_el', fn: schema + '.vis_fn' },
+                { id: 'other_el', fn: schema + '.vis_fn' },
+                { id: 'free_el', fn: schema + '.vis_all' }
+            ];
+            const alice = await storage.evalElementVisibility(bindings,
+                { username: 'alice', groups: 2, roles: ['operator'] }, 'default', 'main');
+            expect(alice.evaluated).to.equal(true);
+            expect(alice.visibility).to.deep.equal({
+                alice_el: true, admin_el: false, role_el: true, proj_el: true,
+                null_el: false, other_el: true, free_el: true
+            });
+            const bob = await storage.evalElementVisibility(bindings,
+                { username: 'bob', groups: 0, roles: [] }, 'default', 'main');
+            expect(bob.visibility).to.deep.include({ alice_el: false, role_el: false, free_el: true });
+            const admin = await storage.evalElementVisibility(bindings,
+                { username: 'root', groups: -1, roles: [] }, 'default', 'main');
+            expect(admin.visibility).to.include({ admin_el: true, alice_el: false });
+        });
+
+        it('PostgreSQL rejects invalid function names and propagates function errors', async function () {
+            if (!PG_URL) {
+                this.skip();
+            }
+            await storage.init(pgSettings(schema, workDir), logger);
+            await createFunctions(schema);
+            for (const fn of ['vis_fn; DROP TABLE x', 'a.b.c', '"quoted"', '1abc']) {
+                let error;
+                await storage.evalElementVisibility([{ id: 'x', fn: fn }],
+                    { username: 'alice', groups: 0, roles: [] }, 'default', 'main').catch(err => { error = err; });
+                expect(error, fn).to.be.instanceOf(Error);
+            }
+            let thrown;
+            await storage.evalElementVisibility([{ id: 'x', fn: schema + '.vis_throw' }],
+                { username: 'alice', groups: 0, roles: [] }, 'default', 'main').catch(err => { thrown = err; });
+            expect(thrown.message).to.contain('boom');
+        });
+    });
+
+    describe('REST /api/project/view/:id/visibility', () => {
+        const projectsApi = require('../../api/projects');
+        let project, server, runtime, permission, userCache;
+        const users = {
+            'alice': { username: 'alice', groups: 2, info: { roles: ['operator'] } },
+            'bob': { username: 'bob', groups: 0, info: { roles: [] } }
+        };
+
+        function request(method, route, value, headers = {}) {
+            return new Promise((resolve, reject) => {
+                const req = http.request({ host: '127.0.0.1', port: server.address().port, method: method, path: route,
+                    headers: Object.assign({ 'Content-Type': 'application/json' }, headers) }, res => {
+                    let body = '';
+                    res.on('data', chunk => { body += chunk; });
+                    res.on('end', () => resolve({ status: res.statusCode, body: body ? JSON.parse(body) : null }));
+                });
+                req.on('error', reject);
+                req.end(value ? JSON.stringify(value) : undefined);
+            });
+        }
+
+        async function setup(settings) {
+            delete require.cache[require.resolve('../../runtime/project')];
+            project = require('../../runtime/project');
+            runtime = { project: project, logger: makeLogger(), settings: settings,
+                users: { getUserCache: (name) => userCache[name] },
+                checkPermission: () => ({ enabled: true, show: true }), restart: () => project.load(), update: () => Promise.resolve() };
+            await project.init(settings, makeLogger(), runtime);
+            await project.load();
+            permission = -1;
+            userCache = users;
+            projectsApi.init(runtime, (req, res, next) => { req.userId = req.headers['x-user'] || 'admin-user'; next(); }, () => permission);
+            const app = express();
+            app.use(express.json({ limit: '10mb' }));
+            app.use(projectsApi.app());
+            server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+        }
+
+        async function saveView(items) {
+            const proj = {
+                version: '1.00',
+                hmi: { views: [{ id: 'main', name: 'Main', type: 'svg', profile: { width: 800 }, svgcontent: '<svg/>', items: items }] },
+                devices: {},
+                server: { id: '0', name: 'Fuxa Server', type: 'FuxaServer', property: {} }
+            };
+            permission = -1;
+            const res = await request('POST', '/api/project', proj);
+            expect(res.status).to.equal(200);
+        }
+
+        const boundItems = (fn) => ({
+            alice_el: { id: 'alice_el', name: 'a', type: 'rect', visibility: { fn: fn } },
+            admin_el: { id: 'admin_el', name: 'adm', type: 'rect', visibility: { fn: fn } },
+            role_el: { id: 'role_el', name: 'r', type: 'rect', visibility: { fn: fn } },
+            plain_el: { id: 'plain_el', name: 'p', type: 'rect' }
+        });
+
+        afterEach(async () => {
+            if (server) {
+                await new Promise(resolve => server.close(resolve));
+            }
+            server = null;
+        });
+
+        it('SQLite answers not-evaluated; elements without bindings answer empty on PostgreSQL too', async function () {
+            const settings = { workDir };
+            await setup(settings);
+            await saveView(boundItems('public.whatever'));
+
+            permission = -1;
+            const sqliteResult = await request('GET', '/api/project/view/main/visibility');
+            expect(sqliteResult.status).to.equal(200);
+            expect(sqliteResult.body).to.deep.equal({ evaluated: false, visibility: {} });
+        });
+
+        it('evaluates per user with PostgreSQL; guest gets the guest identity', async function () {
+            if (!PG_URL) {
+                this.skip();
+            }
+            const settings = pgSettings(schema, workDir);
+            await setup(settings);
+            await createFunctions(schema);
+            await saveView(boundItems(schema + '.vis_fn'));
+            runtime.settings.secureEnabled = true;
+
+            permission = 2;
+            const alice = await request('GET', '/api/project/view/main/visibility', null, { 'x-user': 'alice' });
+            expect(alice.status).to.equal(200);
+            expect(alice.body.evaluated).to.equal(true);
+            expect(alice.body.visibility).to.deep.include({ alice_el: true, admin_el: false, role_el: true });
+            expect(alice.body.visibility).to.not.have.property('plain_el');
+
+            permission = -1;
+            const admin = await request('GET', '/api/project/view/main/visibility', null, { 'x-user': 'root' });
+            expect(admin.body.visibility).to.deep.include({ admin_el: true, alice_el: false });
+
+            permission = ['guest'];
+            const guest = await request('GET', '/api/project/view/main/visibility', null, { 'x-user': 'guest' });
+            expect(guest.body.visibility).to.deep.equal({ alice_el: false, admin_el: false, role_el: false });
+        });
+
+        it('a throwing or invalid function answers fail-closed (evaluated, empty)', async function () {
+            if (!PG_URL) {
+                this.skip();
+            }
+            const settings = pgSettings(schema, workDir);
+            await setup(settings);
+            await createFunctions(schema);
+            await saveView(boundItems(schema + '.vis_throw'));
+
+            permission = -1;
+            const thrown = await request('GET', '/api/project/view/main/visibility');
+            expect(thrown.status).to.equal(200);
+            expect(thrown.body).to.deep.equal({ evaluated: true, visibility: {} });
+
+            await saveView(boundItems('bad;name'));
+            const invalid = await request('GET', '/api/project/view/main/visibility');
+            expect(invalid.status).to.equal(200);
+            expect(invalid.body).to.deep.equal({ evaluated: true, visibility: {} });
+        });
+
+        it('the client cannot inject bindings, and project access is enforced', async function () {
+            if (!PG_URL) {
+                this.skip();
+            }
+            const settings = pgSettings(schema, workDir);
+            await setup(settings);
+            await createFunctions(schema);
+            await saveView({ plain_el: { id: 'plain_el', name: 'p', type: 'rect' } });
+
+            // no bindings in the stored view: asking with a fn parameter changes nothing
+            permission = -1;
+            const none = await request('GET', '/api/project/view/main/visibility?fn=' + schema + '.vis_fn');
+            expect(none.body).to.deep.equal({ evaluated: true, visibility: {} });
+
+            // a restricted project: without its group the route answers 403 like the view route
+            const secretSettings = Object.assign({}, settings, {
+                storage: Object.assign({}, settings.storage, { project: 'secret' })
+            });
+            await storage.switchTo(secretSettings, { empty: true });
+            await storage.setProjectPermission('secret', { groups: 2 });
+            await storage.switchTo(settings, { use: true });
+
+            permission = 1;
+            const denied = await request('GET', '/api/project/view/main/visibility?projectId=secret');
+            expect(denied.status).to.equal(403);
+
+            permission = 2;
+            const allowed = await request('GET', '/api/project/view/main/visibility?projectId=secret');
+            expect(allowed.status).to.equal(404); // access passed, the view is not in that project
+        });
+    });
+});

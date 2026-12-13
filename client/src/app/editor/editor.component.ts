@@ -119,6 +119,8 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     panelHyperlinkOpenState: boolean;
     gaugeSettingsHide: boolean = false;
     gaugeSettingsLock: boolean = false;
+    gaugeSettingsVisibility: boolean = false;
+    gaugeSettingsVisibilityFn: string = '';
 
     dashboard: Array<GridsterItem>;
     cardViewType = ViewType.cards;
@@ -779,6 +781,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
                                     gaDest.name = Utils.getNextName(GaugesManager.getPrefixGaugeName(pastedIdsAndTypes[j].type), names);
                                     gaDest.property = JSON.parse(JSON.stringify(gaSrc.property));
                                     gaDest.hide = gaSrc.hide;
+                                    gaDest.visibility = gaSrc.visibility ? { fn: gaSrc.visibility.fn } : undefined;
                                     this.setGaugeSettings(gaDest);
                                     this.checkGaugeAdded(gaDest);
                                 }
@@ -795,6 +798,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
                             gaugeSettingsDest.property = Utils.replaceStringInObject(copyGaugeSettings.property,
                                                                                      copyGaugeSettings.property.svgGuid,
                                                                                      svgGuid);
+                            gaugeSettingsDest.visibility = copyGaugeSettings.visibility ? { fn: copyGaugeSettings.visibility.fn } : undefined;
                             this.setGaugeSettings(gaugeSettingsDest);
                             this.checkGaugeAdded(gaugeSettingsDest);
                         } else {
@@ -1763,6 +1767,33 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
         }
     }
 
+    onVisibilityToggle(checked: boolean) {
+        this.gaugeSettingsVisibility = checked;
+        if (!checked) {
+            this.gaugeSettingsVisibilityFn = '';
+        }
+        this._saveVisibilityBinding();
+    }
+
+    onVisibilityFnChange(fn: string) {
+        this.gaugeSettingsVisibilityFn = fn || '';
+        this.gaugeSettingsVisibility = !!this.gaugeSettingsVisibilityFn;
+        this._saveVisibilityBinding();
+    }
+
+    private _saveVisibilityBinding() {
+        let gaugeSettings = this.getGaugeSettings(this.selectedElement);
+        if (gaugeSettings) {
+            const fn = (this.gaugeSettingsVisibilityFn || '').trim();
+            if (this.gaugeSettingsVisibility && fn) {
+                gaugeSettings.visibility = { fn: fn };
+            } else {
+                delete gaugeSettings.visibility;
+            }
+            this.setGaugeSettings(gaugeSettings);
+        }
+    }
+
     onLockSelectionToggle(checked: boolean) {
         let gaugeSettings = this.getGaugeSettings(this.selectedElement);
         if (gaugeSettings) {
@@ -1776,6 +1807,8 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
         let gaugeSettings = this.getGaugeSettings(this.selectedElement);
         this.gaugeSettingsHide = gaugeSettings?.hide ?? false;
         this.gaugeSettingsLock = gaugeSettings?.lock ?? false;
+        this.gaugeSettingsVisibility = !!gaugeSettings?.visibility?.fn;
+        this.gaugeSettingsVisibilityFn = gaugeSettings?.visibility?.fn || '';
         this.winRef.nativeWindow.svgEditor.lockSelection(gaugeSettings?.lock);
     }
 

@@ -212,6 +212,8 @@ export class GaugeSettings {
     label = '';             // Gauge type label
     hide = false;
     lock = false;
+    /** spec 008: database function (PostgreSQL) that decides this element's visibility for the signed-in user */
+    visibility?: { fn: string };
     constructor(public id: string, public type: string) {
     }
 }

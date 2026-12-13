@@ -45,6 +45,10 @@ export class ResDemoService implements ResourceStorageService {
         });
     }
 
+    getStorageViewVisibility(id: string): Observable<any> {
+        return of({ evaluated: false, visibility: {} });
+    }
+
     getStorageView(id: string): Observable<View> {
         return new Observable((observer) => {
             this.getStorageProject().subscribe(prj => {
