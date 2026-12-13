@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Merged with upstream FUXA (2026-12-13): **read/write permission on tags and devices** — a device and/or
+its tags can carry a group bitmask (`permission`, bits 0-7 write / 8-15 read) or role lists
+(`permissionRoles`, show = read / enabled = write); the server enforces them on realtime values,
+DAQ queries, the command/script/recipe APIs and device enable, and the client notifies the user
+about denied tags. Integrated with this fork's live channel and DAQ scoping (the read filter is
+computed at subscription and applied inside the project rooms; denied DAQ sids return empty with
+the unauthorized header/field as upstream). Note: the tag-permission index is a single one for the
+open project — additional project runtimes share it (rebuilds come from the open project's devices).
+
 Merged with upstream FUXA (2026-12-12): **Panel context variables** (a Panel, card or dialog maps the variables of
 its view to other tags; the Panel settings open as a dialog), IoTHTTP driver review fixes, the permission icon in the
 script list, and the runtime header shadow fix.

@@ -48,6 +48,7 @@ function createRuntime(getNodeValues) {
         './ha/pg-lease': require('../../runtime/ha/pg-lease'),
         './project/external-change': { applyExternalChange: async () => ({ devices: { updated: [], removed: [] }, reset: [] }) },
         './gateway/hub': { create: () => ({ init() {}, notifyChanged() {}, close() {} }) },
+        './devices/tag-permission': require('../../runtime/devices/tag-permission'),
         './storage/daqstorage': {
             init() {},
             getNodeValues(...args) {
