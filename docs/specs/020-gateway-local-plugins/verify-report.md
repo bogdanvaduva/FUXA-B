@@ -1,6 +1,6 @@
 # Verify report 020: Plugins installed locally on a gateway
 
-Date: 2026-12-14. Result: **green**, awaiting the verification gate.
+Date: 2026-12-14. Result: **green**, verification gate approved 2026-12-14.
 
 Commits: `5a997a9c` (spec), `7fea513d` (feature and tests), `d7893b97` (Build), docs commit.
 
