@@ -99,6 +99,23 @@ describe('Alarm legacy copy (alarms.fuxap.db)', () => {
         expect(await prjstorage.getAlarmMarker()).to.be.a('string');
     });
 
+    it('a restart after a storage switch does not close the project store under the runtime', async () => {
+        const settings = { workDir, storage: { type: 'sqlite' } };
+        await alarmstorage.init(settings, makeLogger());
+        // a switch or a rename replaces settings.storage, then the runtime restarts the alarms
+        settings.storage = { type: 'sqlite', project: '' };
+        const realClose = prjstorage.close;
+        let closed = 0;
+        prjstorage.close = () => { closed++; return realClose(); };
+        try {
+            await alarmstorage.init(settings, makeLogger());
+        } finally {
+            prjstorage.close = realClose;
+        }
+        expect(closed).to.equal(0);
+        expect(await alarmstorage.getAlarms()).to.deep.equal([]);
+    });
+
     it('does not copy again after the history is cleared (AC-5)', async () => {
         await writeLegacy(legacyState, legacyChronicle);
         await alarmstorage.init({ workDir }, makeLogger());

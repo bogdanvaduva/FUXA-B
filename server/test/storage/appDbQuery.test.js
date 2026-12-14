@@ -73,6 +73,22 @@ describe('FUXA App DB SQL node (spec 007)', () => {
         expect(devices).to.deep.equal([{ id: 'dev1', name: 'PLC' }]);
     });
 
+    it('reads the alarm history only for a query that names the chronicle table', async () => {
+        const prjstorage = require('../../runtime/project/prjstorage');
+        const original = prjstorage.getAlarmHistory;
+        let reads = 0;
+        prjstorage.getAlarmHistory = function () { reads++; return original.apply(this, arguments); };
+        try {
+            await storage.querySql('@app', 'SELECT id FROM devices');
+            await storage.querySql('@app', 'SELECT nametype FROM alarms');
+            expect(reads).to.equal(0);
+            expect(await storage.querySql('@app', 'SELECT COUNT(*) AS n FROM Chronicle')).to.deep.equal([{ n: 1 }]);
+            expect(reads).to.equal(1);
+        } finally {
+            prjstorage.getAlarmHistory = original;
+        }
+    });
+
     it('is read-only', async () => {
         let rejected = false;
         await storage.querySql('@app', "UPDATE alarms SET status = 'X'").catch(() => { rejected = true; });

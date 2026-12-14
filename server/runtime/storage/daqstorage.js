@@ -216,14 +216,23 @@ function getSqlNodes() {
  * id, name, type, enabled, polling, address, port, slaveid, tags (count), status, tagList (JSON object of the tags by name).
  * users, apikeys and project are not exposed (passwords, credentials), other ATTACH are blocked
  */
+/**
+ * The SQL names the table (any mention counts: a false positive only loads rows not needed)
+ */
+function _namesTable(sql, table) {
+    return new RegExp('\\b' + table + '\\b', 'i').test(String(sql || ''));
+}
+
 async function _queryAppDb(sql) {
     const sqlite3 = require('sqlite3').verbose();
     const prjstorage = require('../project/prjstorage');
     const attach = [['notifications', 'notifications.fuxap.db'], ['recipes', 'recipes.db'], ['scheduler', 'scheduler.db']]
         .map(([name, file]) => [name, path.join(settings.workDir, file)])
         .filter(([, file]) => fs.existsSync(file));
-    const stateRows = await prjstorage.getAlarmState();
-    const chronicleRows = await prjstorage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER);
+    // the alarm tables are copied only when the query names them: the whole alarm history of
+    // the project would otherwise be read for every query of devices, recipes or scheduler
+    const stateRows = _namesTable(sql, 'alarms') ? await prjstorage.getAlarmState() : [];
+    const chronicleRows = _namesTable(sql, 'chronicle') ? await prjstorage.getAlarmHistory(0, Number.MAX_SAFE_INTEGER) : [];
     const db = new sqlite3.Database(':memory:');
     const run = (statement, params = []) => new Promise((resolve, reject) =>
         db.run(statement, params, err => err ? reject(err) : resolve()));

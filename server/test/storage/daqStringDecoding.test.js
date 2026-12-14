@@ -44,8 +44,9 @@ async function readValues(source, values) {
         assert.deepEqual(errors, []);
         return {rows, timestamp};
     } finally {
-        if (node) node.close();
-        fs.rmSync(directory, {recursive: true, force: true});
+        if (node) await node.close();
+        // async with retries: on Windows a just-closed SQLite file can stay locked for a moment
+        await fs.promises.rm(directory, {recursive: true, force: true, maxRetries: 10, retryDelay: 50});
     }
 }
 

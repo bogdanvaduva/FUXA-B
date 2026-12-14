@@ -35,6 +35,29 @@ function _run(sql, params = []) {
     });
 }
 
+/**
+ * Run work() in one transaction on the shared connection. SQLite has one transaction per
+ * connection, and the alarm writes (periodic, spec 007) share db_prj with the project saves:
+ * transactions run one after the other. Without the queue a second BEGIN fails and its
+ * ROLLBACK undoes the transaction that is already open.
+ */
+var txQueue = Promise.resolve();
+function _transaction(work) {
+    const task = txQueue.then(async () => {
+        await _run('BEGIN TRANSACTION');
+        try {
+            const result = await work();
+            await _run('COMMIT');
+            return result;
+        } catch (err) {
+            try { await _run('ROLLBACK'); } catch (_) {}
+            throw err;
+        }
+    });
+    txQueue = task.then(() => undefined, () => undefined);
+    return task;
+}
+
 function _all(sql, params = []) {
     return new Promise((resolve, reject) => {
         db_prj.all(sql, params, function (err, rows) {
@@ -260,24 +283,16 @@ async function clearProject(pid) {
  */
 function setSections(sections, pid) {
     const targetPid = (pid === undefined || pid === null) ? projectId : pid;
-    return new Promise(async function (resolve, reject) {
-        try {
-            await _run('BEGIN TRANSACTION');
-            for (var i = 0; i < sections.length; i++) {
-                var table = _ensureValidTable(sections[i].table);
-                var value = JSON.stringify(sections[i].value);
-                await _run(`INSERT OR REPLACE INTO ${table} (name, project_id, value) VALUES(?, ?, ?)`,
-                    [sections[i].name, targetPid, value]);
-            }
-            await _run('COMMIT');
-            resolve();
-        } catch (err) {
-            try {
-                await _run('ROLLBACK');
-            } catch (_) {}
-            logger.error(`prjstorage.set failed! ${err}`);
-            reject();
+    return _transaction(async () => {
+        for (var i = 0; i < sections.length; i++) {
+            var table = _ensureValidTable(sections[i].table);
+            var value = JSON.stringify(sections[i].value);
+            await _run(`INSERT OR REPLACE INTO ${table} (name, project_id, value) VALUES(?, ?, ?)`,
+                [sections[i].name, targetPid, value]);
         }
+    }).catch(err => {
+        logger.error(`prjstorage.set failed! ${err}`);
+        throw undefined;
     });
 }
 
@@ -389,8 +404,7 @@ async function importTables(data, options = {}) {
         await _run('VACUUM INTO ?', [backup]);
     }
     let rows = 0;
-    try {
-        await _run('BEGIN TRANSACTION');
+    await _transaction(async () => {
         for (const table of Object.values(TableType)) {
             await _run(`DELETE FROM ${table}`);
             for (const row of (data[table] || [])) {
@@ -399,13 +413,7 @@ async function importTables(data, options = {}) {
                 rows++;
             }
         }
-        await _run('COMMIT');
-    } catch (err) {
-        try {
-            await _run('ROLLBACK');
-        } catch (_) {}
-        throw err;
-    }
+    });
     return { backup: backup, rows: rows };
 }
 
@@ -427,8 +435,7 @@ async function exportProject() {
  * @param {*} data exportProject() result
  */
 async function importProject(data) {
-    await _run('BEGIN TRANSACTION');
-    try {
+    await _transaction(async () => {
         for (const table of Object.values(TableType)) {
             await _run(`DELETE FROM ${table} WHERE project_id = ?`, [projectId]);
             for (const row of (data[table] || [])) {
@@ -436,13 +443,7 @@ async function importProject(data) {
                     [row.name, projectId, row.value]);
             }
         }
-        await _run('COMMIT');
-    } catch (err) {
-        try {
-            await _run('ROLLBACK');
-        } catch (_) {}
-        throw err;
-    }
+    });
 }
 
 function _timestamp() {
@@ -572,8 +573,7 @@ async function deleteProject(name, options = {}) {
         await _run('VACUUM INTO ?', [backup]);
     }
     let removed = 0;
-    try {
-        await _run('BEGIN TRANSACTION');
+    await _transaction(async () => {
         for (const table of ScopedTables) {
             const count = (await _all(`SELECT count(*) AS count FROM ${table} WHERE project_id = ?`, [pid]))[0].count;
             removed += count;
@@ -583,11 +583,7 @@ async function deleteProject(name, options = {}) {
         await _run('DELETE FROM alarmstate WHERE project_id = ?', [pid]);
         await _run('DELETE FROM alarmchronicle WHERE project_id = ?', [pid]);
         await _run('DELETE FROM projects WHERE id = ?', [pid]);
-        await _run('COMMIT');
-    } catch (err) {
-        try { await _run('ROLLBACK'); } catch (_) {}
-        throw err;
-    }
+    });
     return { backup: backup, rows: removed };
 }
 
@@ -604,17 +600,7 @@ function _alarmVal(value) {
     return value === undefined ? null : value;
 }
 
-async function _alarmTx(work) {
-    await _run('BEGIN TRANSACTION');
-    try {
-        const result = await work();
-        await _run('COMMIT');
-        return result;
-    } catch (err) {
-        try { await _run('ROLLBACK'); } catch (_) {}
-        throw err;
-    }
-}
+const _alarmTx = _transaction;
 
 const ALARM_STATE_COLUMNS = 'nametype, type, status, ontime, offtime, acktime';
 const ALARM_CHRONICLE_COLUMNS = 'sn, nametype, type, status, text, grp, ontime, offtime, acktime, userack, value';

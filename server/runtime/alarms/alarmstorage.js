@@ -17,10 +17,14 @@ var settings;         // Application settings
 var logger;           // Application logger
 var ready = false;    // init completed since the last close
 var closed = false;   // close() called: the next init must re-init the facade
-var initSettings;     // settings snapshot of the successful init (workDir + storage)
+var initSettings;     // settings snapshot of the successful init (workDir)
 
+// Only another workDir (another application data folder) re-initialises the facade.
+// A change of settings.storage (storage switch, project rename) is applied to the facade by
+// the project module (prjstorage.switchTo) before the runtime restarts: closing and
+// re-opening it here would drop the connection under the restarting runtime.
 function _sameSettings(a, b) {
-    return !!a && !!b && a.workDir === b.workDir && JSON.stringify(a.storage || null) === JSON.stringify(b.storage || null);
+    return !!a && !!b && a.workDir === b.workDir;
 }
 
 function _describeCurrent() {
@@ -145,7 +149,7 @@ async function init(_settings, _log) {
         logger.info('alarmsstorage.connected-to projects database (' + _describeCurrent() + ').', true);
         ready = true;
         closed = false;
-        initSettings = { workDir: settings.workDir, storage: settings.storage };
+        initSettings = { workDir: settings.workDir };
         return legacyExists;
     } catch (err) {
         logger.error('alarmsstorage.failed-to-bind: ' + err);

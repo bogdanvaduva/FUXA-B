@@ -281,7 +281,13 @@ function init(_settings, _log) {
     logger = _log;
     backendType = null;
     pgUsersReady = false;
-    db_usr = null;
+    if (db_usr) {
+        // bound again (users reload): close the previous SQLite handle, it would stay open
+        // (file descriptor leak, and on Windows users.fuxap.db stays locked)
+        const _db = db_usr;
+        db_usr = null;
+        _db.close(() => { });
+    }
     if (pgPool) {
         // bound again: the PostgreSQL connection may be another one (other database or schema)
         const _pool = pgPool;

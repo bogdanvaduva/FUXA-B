@@ -93,14 +93,13 @@ function DaqNode(_settings, _log, _id, _currentStorate, _tableName) {
     /**
      * Close data and map database
      */
+    /**
+     * Close the map and data databases; the returned promise resolves when both files are released
+     */
     this.close = function () {
-        if (db_daqmap) {
-            db_daqmap.close();
-        }
-        if (db_daqdata) {
-            db_daqdata.close();
-        }
+        const closing = [db_daqmap, db_daqdata].filter(db => db).map(db => new Promise(resolve => db.close(() => resolve())));
         logger.info(`daqstorage.closed successful! '${id}'`, true);
+        return Promise.all(closing).then(() => undefined);
     }
 
     /**
