@@ -129,7 +129,7 @@ function createRuntimeService(options) {
     const packageDir = path.resolve(options.packageDir);
     const runtimeDir = path.join(packageDir, 'runtime');
     const runtimePackageJson = path.join(runtimeDir, 'package.json');
-    const runNpmCommand = options.runNpmCommand || ((args) => _runNpmCommand(runtimeDir, args));
+    const runNpmCommand = options.runNpmCommand || ((args, commandOptions) => _runNpmCommand(runtimeDir, args, commandOptions));
     let runtimeRequire = null;
     let npmQueue = Promise.resolve();
 
@@ -155,6 +155,27 @@ function createRuntimeService(options) {
         );
     }
 
+    /**
+     * The packages installed on purpose in the runtime (the dependencies of its package.json,
+     * not their own dependencies), name → installed version (spec 018)
+     */
+    function getDirectPackages() {
+        let dependencies = {};
+        try {
+            dependencies = JSON.parse(fs.readFileSync(runtimePackageJson, 'utf8')).dependencies || {};
+        } catch {
+            dependencies = {};
+        }
+        const installed = listInstalledPackages(runtimeDir);
+        const result = {};
+        Object.keys(dependencies).forEach((name) => {
+            if (installed[name]) {
+                result[name] = installed[name];
+            }
+        });
+        return result;
+    }
+
     function isRuntimeManaged(name) {
         return !!listInstalledPackages(runtimeDir)[name];
     }
@@ -168,11 +189,11 @@ function createRuntimeService(options) {
         return task;
     }
 
-    async function _runNpmWithRecovery(args) {
+    async function _runNpmWithRecovery(args, commandOptions) {
         const maxAttempts = 3;
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
-                return await runNpmCommand(args);
+                return await runNpmCommand(args, commandOptions || {});
             } catch (err) {
                 if (attempt === maxAttempts || !isRetryableFsError(err)) {
                     if (logger) {
@@ -205,11 +226,15 @@ function createRuntimeService(options) {
         }
     }
 
-    async function installPackage(name, version) {
+    /**
+     * @param {object} [installOptions] { timeoutMs }: npm is stopped at the limit (spec 018)
+     */
+    async function installPackage(name, version, installOptions) {
         return _enqueueNpmOperation(async () => {
             init();
             const spec = version && version !== 'latest' ? `${name}@${version}` : name;
-            await _runNpmWithRecovery(['install', '--no-audit', '--no-fund', '--save-exact', spec]);
+            const timeoutMs = installOptions && installOptions.timeoutMs > 0 ? installOptions.timeoutMs : 0;
+            await _runNpmWithRecovery(['install', '--no-audit', '--no-fund', '--save-exact', spec], { timeoutMs: timeoutMs });
             const installed = getInstalledPackages();
             return installed[name] || version || 'latest';
         });
@@ -270,6 +295,7 @@ function createRuntimeService(options) {
     return {
         init,
         getInstalledPackages,
+        getDirectPackages,
         installPackage,
         uninstallPackage,
         require: requirePackage,
@@ -305,10 +331,19 @@ function _resolveLegacyPackageJson(packageDir, packageName) {
     return fs.existsSync(packageJson) ? packageJson : null;
 }
 
-function _runNpmCommand(cwd, args) {
+function _runNpmCommand(cwd, args, options) {
     const isWindows = process.platform === 'win32';
     const command = isWindows ? (process.env.ComSpec || 'cmd.exe') : 'npm';
     const commandArgs = isWindows ? ['/d', '/s', '/c', 'npm.cmd', ...args] : args;
+    return _runCommand(command, commandArgs, cwd, options);
+}
+
+/**
+ * Run a command; with options.timeoutMs the process tree is killed at the limit and the promise
+ * rejects with code 'npm_runtime_timeout' (spec 018)
+ */
+function _runCommand(command, commandArgs, cwd, options) {
+    const timeoutMs = options && options.timeoutMs > 0 ? options.timeoutMs : 0;
     return new Promise((resolve, reject) => {
         const child = spawn(command, commandArgs, {
             cwd,
@@ -317,6 +352,26 @@ function _runNpmCommand(cwd, args) {
         });
         let stderr = '';
         let stdout = '';
+        let settled = false;
+        let timer = null;
+        const settle = (fn, value) => {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            if (timer) {
+                clearTimeout(timer);
+            }
+            fn(value);
+        };
+        if (timeoutMs) {
+            timer = setTimeout(() => {
+                _killTree(child);
+                const error = new Error(`npm ${commandArgs.includes('install') ? 'install ' : ''}timed out after ${Math.round(timeoutMs / 1000)} s`);
+                error.code = 'npm_runtime_timeout';
+                settle(reject, error);
+            }, timeoutMs);
+        }
 
         child.stdout.on('data', (data) => {
             stdout += data.toString();
@@ -324,17 +379,30 @@ function _runNpmCommand(cwd, args) {
         child.stderr.on('data', (data) => {
             stderr += data.toString();
         });
-        child.on('error', reject);
+        child.on('error', (err) => settle(reject, err));
         child.on('close', (code) => {
             if (code === 0) {
-                resolve(stdout);
+                settle(resolve, stdout);
                 return;
             }
             const error = new Error((stderr || stdout || `npm exited with code ${code}`).trim());
             error.code = 'npm_runtime_error';
-            reject(error);
+            settle(reject, error);
         });
     });
+}
+
+function _killTree(child) {
+    try {
+        if (process.platform === 'win32') {
+            // cmd.exe runs npm: kill the whole tree, not only the shell
+            spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {});
+        } else {
+            child.kill('SIGKILL');
+        }
+    } catch {
+        // the process is already gone
+    }
 }
 
 module.exports = {
@@ -343,4 +411,5 @@ module.exports = {
     listLegacyPackages,
     isRetryableFsError,
     findPackageRootInError,
+    _runCommand,
 };

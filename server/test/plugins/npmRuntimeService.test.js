@@ -8,6 +8,7 @@ const {
     listLegacyPackages,
     isRetryableFsError,
     findPackageRootInError,
+    _runCommand,
 } = require('../../runtime/plugins/npm-runtime-service');
 
 describe('npm runtime service', () => {
@@ -206,5 +207,51 @@ describe('npm runtime service', () => {
 
         expect(maxActive).to.equal(1);
         expect(order).to.deep.equal(['first@1.0.0', 'second@2.0.0', 'third']);
+    });
+
+    // spec 018: time limit of an install, direct packages of the runtime
+    it('passes the install time limit to the npm command and does not retry a timeout', async () => {
+        const calls = [];
+        const service = createRuntimeService({
+            packageDir: tempDir,
+            runNpmCommand: async (args, options) => {
+                calls.push(options);
+                const error = new Error('npm install timed out after 1 s');
+                error.code = 'npm_runtime_timeout';
+                throw error;
+            },
+        });
+        let error;
+        await service.installPackage('slow', '1.0.0', { timeoutMs: 1000 }).catch(err => { error = err; });
+        expect(error.code).to.equal('npm_runtime_timeout');
+        expect(calls).to.deep.equal([{ timeoutMs: 1000 }]);
+        await service.installPackage('fast', '1.0.0').catch(() => {});
+        expect(calls[1]).to.deep.equal({ timeoutMs: 0 });
+    });
+
+    it('kills a command that runs past its time limit', async function () {
+        this.timeout(10000);
+        const started = Date.now();
+        let error;
+        await _runCommand(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], os.tmpdir(), { timeoutMs: 300 })
+            .catch(err => { error = err; });
+        expect(error.code).to.equal('npm_runtime_timeout');
+        expect(Date.now() - started).to.be.below(5000);
+        const ok = await _runCommand(process.execPath, ['-e', 'process.stdout.write("ok")'], os.tmpdir(), { timeoutMs: 5000 });
+        expect(ok).to.equal('ok');
+    });
+
+    it('lists the direct packages of the runtime, not their dependencies', () => {
+        const service = createRuntimeService({ packageDir: tempDir, runNpmCommand: async () => '' });
+        const runtimeDir = path.join(tempDir, 'runtime');
+        fs.writeFileSync(path.join(runtimeDir, 'package.json'), JSON.stringify({
+            name: 'fuxa-plugin-runtime', dependencies: { 'node-opcua': '2.149.0', 'gone': '1.0.0' },
+        }));
+        for (const [name, version] of [['node-opcua', '2.149.0'], ['transitive-dep', '0.1.0']]) {
+            const dir = path.join(runtimeDir, 'node_modules', name);
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version }));
+        }
+        expect(service.getDirectPackages()).to.deep.equal({ 'node-opcua': '2.149.0' });
     });
 });
