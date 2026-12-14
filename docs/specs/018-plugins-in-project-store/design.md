@@ -73,7 +73,9 @@ var recorded = {};           // name → PluginEntry of the store list (last rea
 
 `manager` is created as today, then `return syncWithStore(pluginStore)`. The existing body (load
 every installed plugin through `addPlugin(... refreshInstalled: false)`, wait for all) becomes
-`_loadInstalled()`, unchanged.
+`_loadInstalled()`. One change (found during TASK-003): a plugin whose load fails now counts as
+done. Before, the wait never ended, so `init-plugins-ok` was never emitted and the server never
+started (FR-4).
 
 ### 2.3 `syncWithStore(pluginStore)`
 

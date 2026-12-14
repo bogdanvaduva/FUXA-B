@@ -7,7 +7,7 @@ implementation approved 2026-12-14 by the project owner together with the plan. 
 |---|---|---|---|
 | TASK-001 | Store tables and backend functions, facade, merge on copy | WP-1 | Done |
 | TASK-002 | npm runtime service: time limit, direct packages | WP-2 | Done |
-| TASK-003 | Plugins module: sync, seed, install missing, recording, status | WP-2 | Todo |
+| TASK-003 | Plugins module: sync, seed, install missing, recording, status | WP-2 | Done |
 | TASK-004 | Runtime order, restart sync, settings | WP-3 | Todo |
 | TASK-005 | Client Plugins dialog; Build commit | WP-4 | Todo |
 | TASK-006 | Docs | WP-5 | Todo |

@@ -66,7 +66,7 @@ module.exports = {
                 res.status(401).json({ error: "unauthorized_error", message: "Unauthorized!" });
                 runtime.logger.error("api post plugins: Unauthorized");
             } else {
-                runtime.plugins.addPlugin(req.body.params, true).then(function (data) {
+                runtime.plugins.addPlugin(req.body.params, { record: true }).then(function (data) {
                     runtime.devices.update();
                     res.end();
                 }).catch(function (err) {
@@ -92,7 +92,7 @@ module.exports = {
                 res.status(401).json({ error: "unauthorized_error", message: "Unauthorized!" });
                 runtime.logger.error("api delete plugins: Unauthorized");
             } else {
-                runtime.plugins.removePlugin(req.query.param).then(function (data) {
+                runtime.plugins.removePlugin(req.query.param, { record: true }).then(function (data) {
                     res.end();
                 }).catch(function (err) {
                     if (err.code) {

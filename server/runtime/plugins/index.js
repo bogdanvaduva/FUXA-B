@@ -6,12 +6,16 @@
 var fs = require('fs');
 const path = require('path');
 var device = require('../devices/device');
-const { createRuntimeService, listInstalledPackages } = require('./npm-runtime-service');
+const { createRuntimeService, listInstalledPackages, listLegacyPackages } = require('./npm-runtime-service');
 var events = require("../events").create();
 
 var settings;                   // Application settings
 var logger;                     // Application logger
 var manager;
+var store = null;               // plugin list of the open project store (spec 018), or null
+var recorded = {};              // name → entry of the store list (last read)
+var installErrors = {};         // name → { message, time } of the last failed install from the list
+const DEFAULT_INSTALL_TIMEOUT_S = 300;
 
 /**
  * Plugins supported
@@ -28,15 +32,159 @@ var plugins = createDefaultPlugins();
 
 /**
  * Init plugin resource
+ * With the plugin store of the open project store (spec 018), the recorded plugins this server
+ * is missing are installed first; then every installed plugin is loaded. Always resolves.
  * @param {*} _settings
  * @param {*} log
+ * @param {*} pluginStore { getPluginList, setPluginEntry, removePluginEntry, seedPluginList } or null
  */
-function init(_settings, log) {
+function init(_settings, log, pluginStore) {
     settings = _settings;
     logger = log;
     manager = createRuntimeService({ packageDir: settings.packageDir, logger });
+    return syncWithStore(pluginStore);
+}
 
-    // Init Plugins
+/**
+ * Bring the installed plugins in line with the plugin list of the project store (spec 018):
+ * seed the list once, install the recorded plugins missing here (settings.plugins.autoInstall,
+ * time limit settings.plugins.installTimeout), then load the installed plugins. Never rejects:
+ * a store or install failure is logged and the plugins start from what is installed.
+ * Also called by the runtime after a switch to another project store (ADR-004).
+ */
+async function syncWithStore(pluginStore) {
+    store = pluginStore || null;
+    recorded = {};
+    if (store) {
+        try {
+            let list = await store.getPluginList();
+            if (!list.recorded) {
+                const entries = _localEntries();
+                if (await store.seedPluginList(entries)) {
+                    logger.info(`plugins: ${entries.length} installed plugin(s) recorded in the project store`, true);
+                }
+                list = await store.getPluginList();
+            }
+            (list.entries || []).forEach((entry) => { recorded[entry.name] = entry; });
+            await _installMissing(list.entries || []);
+        } catch (err) {
+            logger.error(`plugins: the plugin list of the project store is not available, the installed plugins are used: ${err && err.message ? err.message : err}`);
+        }
+    }
+    plugins = _checkPluginsSupported();
+    try {
+        await _loadInstalled();
+    } catch (err) {
+        logger.error(`plugins: loading the installed plugins failed: ${err && err.message ? err.message : err}`);
+    }
+}
+
+function _pluginsSettings() {
+    const value = (settings && settings.plugins) || {};
+    const timeout = Number(value.installTimeout);
+    return {
+        autoInstall: value.autoInstall !== false,
+        timeoutMs: (Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_INSTALL_TIMEOUT_S) * 1000
+    };
+}
+
+/** The recorded plugins missing on this server, installed at their recorded version (FR-3, FR-4) */
+async function _installMissing(entries) {
+    const options = _pluginsSettings();
+    const local = _scanInstalledPlugins();
+    const installed = Object.assign({}, local.rootPackages, local.runtimePackages);
+    const sorted = entries.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    for (const entry of sorted) {
+        if (!_validEntry(entry)) {
+            installErrors[entry && entry.name ? entry.name : '?'] = { message: 'invalid name or version in the project store', time: new Date().toISOString() };
+            logger.error(`plugins: '${entry && entry.name}@${entry && entry.version}' of the project store is not a valid npm package name and version, not installed`);
+            continue;
+        }
+        const current = installed[entry.name];
+        if (current) {
+            if (entry.version && entry.version !== 'latest' && current !== entry.version) {
+                logger.warn(`plugins: '${entry.name}' is recorded at ${entry.version} in the project store, ${current} is installed here (kept)`);
+            }
+            continue;
+        }
+        if (!options.autoInstall) {
+            logger.warn(`plugins: '${entry.name}@${entry.version}' is recorded in the project store but not installed here (automatic installation is off)`);
+            continue;
+        }
+        logger.info(`plugins: installing '${entry.name}@${entry.version}' recorded in the project store`, true);
+        try {
+            const version = await manager.installPackage(entry.name, entry.version, { timeoutMs: options.timeoutMs });
+            delete installErrors[entry.name];
+            logger.info(`plugins: '${entry.name}' ${version} installed from the project store`, true);
+        } catch (err) {
+            const message = err && err.message ? err.message : String(err);
+            installErrors[entry.name] = { message: message, time: new Date().toISOString() };
+            logger.error(`plugins: installing '${entry.name}@${entry.version}' from the project store failed: ${message}`);
+        }
+    }
+}
+
+/** The plugins installed on purpose in this server's plugin runtime, as list entries (seed, ADR-003) */
+function _localEntries() {
+    const registry = createDefaultPlugins();
+    const entries = {};
+    const direct = manager && manager.getDirectPackages ? manager.getDirectPackages() : {};
+    Object.entries(direct).forEach(([name, version]) => {
+        entries[name] = _entryOf(registry, name, version);
+    });
+    const legacy = manager && manager.getPaths ? listLegacyPackages(manager.getPaths().packageDir) : {};
+    Object.entries(legacy).forEach(([name, version]) => {
+        if (registry[name] && !entries[name]) {
+            entries[name] = _entryOf(registry, name, version);
+        }
+    });
+    return Object.values(entries).filter(_validEntry);
+}
+
+function _entryOf(registry, name, version) {
+    const known = registry[name];
+    return known
+        ? { name: name, version: version, group: known.group, type: known.type, module: known.module, custom: false }
+        : { name: name, version: version, group: PluginGroupType.service, type: name, module: '', custom: true };
+}
+
+/** npm package name and an exact version or dist-tag (no ranges: npm runs through cmd.exe on Windows) */
+function _validEntry(entry) {
+    return !!entry && typeof entry.name === 'string' && entry.name.length <= 214
+        && /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/.test(entry.name)
+        && typeof entry.version === 'string' && /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/.test(entry.version);
+}
+
+async function _recordAdded(normalized) {
+    if (!store) {
+        return;
+    }
+    const entry = {
+        name: normalized.name, version: normalized.current || normalized.version || '', group: normalized.group,
+        type: normalized.type, module: normalized.module || '', custom: !!normalized.custom
+    };
+    try {
+        await store.setPluginEntry(entry);
+        recorded[entry.name] = entry;
+    } catch (err) {
+        logger.error(`plugins: '${entry.name}' not recorded in the project store: ${err && err.message ? err.message : err}`);
+    }
+}
+
+async function _recordRemoved(name) {
+    if (!store) {
+        return;
+    }
+    try {
+        await store.removePluginEntry(name);
+        delete recorded[name];
+    } catch (err) {
+        logger.error(`plugins: '${name}' not removed from the project store list: ${err && err.message ? err.message : err}`);
+    }
+}
+
+/** Load every installed plugin (device drivers register their module), as before spec 018 */
+function _loadInstalled() {
     return new Promise(function (resolve, reject) {
         plugins = _checkPluginsSupported();
         // define the event listener to check if ready
@@ -70,41 +218,10 @@ function init(_settings, log) {
                     events.emit(pg.name);
                 }).catch(function (err) {
                     logger.error(`plugins.add-plugin error! ${err}`);
+                    events.emit(pg.name);
                 });
-                // addfnc.push(addPlugin(pg));
             }
         });
-
-        // var plgs = Object.values(plugins);
-        // for (var i in plgs) {
-        //     if (plgs[i].current) {
-        //         await addPlugin(plgs[i]).then(result => {
-        //             logger.info('plugin-installed: ' + plgs[i].name + ' ' + plgs[i].current);
-        //         }).catch(function (err) {
-        //             logger.error('plugins.addPlugin error: ' + err);
-        //             // logger.error("runtime.failed-to-init users");
-        //         });
-        //         // addfnc.push(addPlugin(pg));
-        //     }
-        // }
-
-        // if (addfnc.length > 0) {
-        //     Promise.all(addfnc).then(result => {
-        //         logger.info('plugins-init-successful!');
-        //         resolve();
-        //     }, reason => {
-        //         if (reason && reason.stack) {
-        //             logger.error('plugins.addPlugin: ' + reason.stack);
-        //         } else {
-        //             logger.error('plugins.addPlugin error: ' + reason);
-        //         }
-        //         _checkWorking(false);
-        //         reject();
-        //     });
-        // } else {
-        //     logger.info('plugins-init-successful!');
-        //     resolve();
-        // }
     });
 }
 
@@ -127,12 +244,35 @@ function getPlugin(type) {
 function getPlugins() {
     return new Promise(function (resolve, reject) {
         var plg = _checkPluginsSupported();
-        if (Object.values(plg).length > 0) {
-            resolve(Object.values(plg));
+        const list = Object.values(plg).map((pg) => _withStatus(pg));
+        // recorded plugins the registry doesn't know (custom packages), spec 018
+        const runtimePackages = manager ? manager.getInstalledPackages() : {};
+        Object.values(recorded).forEach((entry) => {
+            if (!plg[entry.name]) {
+                const custom = new Plugin(entry.name, entry.module || '', entry.type || entry.name, entry.version,
+                    entry.group || PluginGroupType.service, true);
+                custom.custom = true;
+                custom.dynamicPackage = true;
+                custom.current = runtimePackages[entry.name] || '';
+                custom.canRemove = !!(custom.current && manager && manager.isRuntimeManaged(entry.name));
+                list.push(_withStatus(custom));
+            }
+        });
+        if (list.length > 0) {
+            resolve(list);
         } else {
             resolve();
         }
 
+    });
+}
+
+function _withStatus(pg) {
+    const entry = recorded[pg.name];
+    const error = installErrors[pg.name];
+    return Object.assign(pg, {
+        recorded: entry ? (entry.version || '') : '',
+        installError: error ? error.message : ''
     });
 }
 
@@ -165,13 +305,17 @@ async function addPlugin(plugin, options) {
     if (addOptions.refreshInstalled !== false) {
         plugins = _checkPluginsSupported();
     }
+    if (addOptions.record) {
+        delete installErrors[normalized.name];
+        await _recordAdded(normalized);
+    }
     return normalized;
 }
 
 /**
  * Remove plugin, uninstall
  */
-function removePlugin(plugin) {
+function removePlugin(plugin, options) {
     return new Promise(async function (resolve, reject) {
         try {
             const normalized = _normalizePlugin(plugin);
@@ -185,6 +329,9 @@ function removePlugin(plugin) {
             }
             await manager.uninstallPackage(normalized.name);
             plugins = _checkPluginsSupported();
+            if (options && options.record) {
+                await _recordRemoved(normalized.name);
+            }
             resolve();
         } catch (err) {
             reject(err);
@@ -316,6 +463,7 @@ module.exports = {
     getPlugins: getPlugins,
     addPlugin: addPlugin,
     removePlugin: removePlugin,
+    syncWithStore: syncWithStore,
 
     get manager() { return manager },
 };
