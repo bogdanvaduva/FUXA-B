@@ -171,6 +171,11 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- **The server starts again after a settings version change** — when `settings.default.js` has a
+  newer `version` than `_appdata/settings.js` (1.7 in this release), the defaults are merged in at
+  start; the merge called itself by a name that doesn't exist, so the server stopped with
+  "Error loading settings file … {}". The merge works again, and a settings error now logs its
+  message instead of `{}`.
 - **Gateway backfill: a chunk sent again is no longer stored twice (spec 016)** — when the
   confirmation of a backfill chunk is lost with the link, the gateway sends the chunk again; the
   main server now remembers the last 50000 backfill samples of each gateway (device, tag,

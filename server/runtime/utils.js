@@ -464,7 +464,7 @@ var utils = module.exports = {
                     targetVal !== null &&
                     !Array.isArray(targetVal)
                 ) {
-                    deepMerge(sourceVal, targetVal);
+                    utils.deepMerge(sourceVal, targetVal);
                 }
             }
         }

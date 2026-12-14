@@ -124,7 +124,8 @@ try {
             logger.error(err.toString());
         }
     } else {
-        logger.error(err);
+        // an Error object prints as {} through the logger: log its stack or message
+        logger.error(err && (err.stack || err.message) ? (err.stack || err.message) : err);
     }
     process.exit();
 }
