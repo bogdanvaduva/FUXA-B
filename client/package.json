@@ -14,6 +14,7 @@
     "start:lan": "ng serve --host 0.0.0.0 --disable-host-check",
     "demo": "ng serve -c demo",
     "client": "ng serve -c client",
+    "prebuild": "node scripts/stamp-version.js",
     "build": "ng build",
     "lint": "ng lint",
     "test:scripts": "node --test test/home-scheduled-scripts.test.cjs",

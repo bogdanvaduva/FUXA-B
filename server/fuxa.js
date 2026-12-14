@@ -11,7 +11,8 @@ var settings;
 
 function getVersion() {
     if (!version) {
-        version = require(path.join(__dirname, 'package.json')).version;
+        // <base>-<commit count> in a git checkout, the package.json version otherwise
+        version = require(path.join(__dirname, 'version')).current();
     }
     return version;
 }

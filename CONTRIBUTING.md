@@ -39,6 +39,17 @@ Please ensure you follow the coding standards used through-out the existing code
 - Indent with 4-spaces, no tabs.
 - Opening brace on same line as if/for/function and so on, closing brace on its own line.
 
+### Version number
+The version is `<major.minor.patch>-<commit number>`, where the commit number is the commit count of the
+git checkout (`git rev-list --count HEAD`). Do not edit the number by hand:
+- run from a git checkout, the server reports the version of the current commit;
+- `npm run build` in `client` writes the version into `server/` and `client/package.json` (and
+  `server/package-lock.json`) with the number of the next commit, the one the build is committed in;
+- `node tools/version.js` prints the version, `--next` the version of the next commit, and `--write` writes it.
+
+Without a full checkout (a Docker build, a shallow clone) the version already in `package.json` is used.
+To change `major.minor.patch`, edit `server/package.json`; the number is added on the next build.
+
 ## 🚫 Do NOT Commit Build Artifacts
 
 Please do NOT include generated or compiled files in Pull Requests.
