@@ -67,6 +67,7 @@ async function createLiveRuntime(options = {}) {
         calls: [],                  // [name, ...args] of the stubbed runtime calls
         heartbeat: null,            // the heartbeat callback (setInterval)
         externalChange: null,       // prjstorage.onExternalChange callback
+        presence: [],               // prjstorage.notifyPresence messages (to the other servers)
         errors: [],
         warnings: [],
         definitions: {},            // project.readProject(pid) of the project runtimes
@@ -108,6 +109,7 @@ async function createLiveRuntime(options = {}) {
         path, jsonwebtoken: jwt, './localization': { init },
         './project/prjstorage': {
             onExternalChange(fn) { env.externalChange = fn; },
+            notifyPresence: async (message) => { env.presence.push(JSON.parse(JSON.stringify(message))); return true; },
             getCurrent: () => ({ project: env.current }),
             getProjectId: async (name) => (env.projects[name] ? env.projects[name].id : null),
             getProjectPermission: async (name) => (env.projects[name] ? env.projects[name].permission : null),

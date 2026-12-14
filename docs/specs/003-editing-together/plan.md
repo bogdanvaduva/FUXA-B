@@ -11,13 +11,14 @@
 * **Check on save** (`POST /api/projectData`): with `rev` in the body, the server reads the stored row, compares and refuses with 409 before writing. Saves of the same item in one process are serialized, so two saves can't both pass the check. The answer of a save is `{ key, rev }`.
 * **Revisions of a project**: `GET /api/project/revisions` returns `{ "<table>:<name>": rev }` for every row of the project.
 * **Editor**: the web API service of the client keeps the revision map, adds `rev` to every save and delete it knows the item of, updates the map from the answers, and shows the conflict message (ADR-002: in the transport layer, so the 25 save call sites don't change).
-* **Presence** (`server/runtime/live/presence.js`): the editor sends `editor-presence { viewId }`; the server keeps the view on the socket and sends `editor-presence { editors: [{ id, user, viewId }] }` to the project room when it changes or a socket leaves (ADR-003).
+* **Presence** (`server/runtime/live/presence.js`): the editor sends `editor-presence { viewId }`; the server keeps the view on the socket and sends `editor-presence { editors: [{ id, user, viewId }] }` to the project room when it changes or a socket leaves (ADR-003). With a PostgreSQL store the servers exchange their editors over NOTIFY, so the list covers every server of the store (ADR-004, amended 2026-12-14).
 
 ## ADRs
 
 * [ADR-001 Revision = hash of the stored row](adr/ADR-001-revision-is-hash-of-stored-row.md)
 * [ADR-002 Revisions handled in the client transport layer](adr/ADR-002-client-transport-layer.md)
-* [ADR-003 Presence over the live channel, per server](adr/ADR-003-presence-per-server.md)
+* [ADR-003 Presence over the live channel, per server](adr/ADR-003-presence-per-server.md) (superseded by ADR-004)
+* [ADR-004 Presence shared between servers over PostgreSQL NOTIFY](adr/ADR-004-presence-across-servers.md)
 
 ## Risks
 

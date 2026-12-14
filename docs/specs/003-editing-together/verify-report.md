@@ -40,6 +40,13 @@
 ## 5. Risks and limits
 
 * Two servers saving the same item within a few milliseconds can both pass the check (the lock is per process). Documented.
-* Presence is per server (ADR-003).
+* Presence was per server (ADR-003); since 2026-12-14 it is shared between the servers of a PostgreSQL store (ADR-004, §6).
 * An editor that keeps an outdated view open and switches views saves that view (existing editor behaviour) and now gets the conflict message instead of silently overwriting the newer version.
 * Pre-existing, not changed: deleting an item that isn't in the open project's memory writes it instead of deleting it (`setProjectData` `Del*` with `removeX` returning false). Out of scope.
+
+## 6. Amendment 2026-12-14: presence across servers (TASK-007, FR-9)
+
+| AC | Evidence |
+|---|---|
+| AC-10 | `server/test/runtime/presenceAcrossServers.test.js` (two servers on a fake NOTIFY bus: seen, left, both lists, expiry without heartbeat, `bye`, `ready` → `request`, malformed and capped messages, SQLite unchanged); `server/test/integration/editorPresence.test.js` AC-10 (runtime publishes its editors, remote editors reach the room, no project reload); `server/test/storage/pgPresenceChannel.test.js` (real NOTIFY channel, needs `FUXA_TEST_PG`, not run here: no PostgreSQL on this machine). The backend was also run against a stub `pg` module: `ready` after LISTEN, the other instance receives the message with its origin, the sender ignores its own, a message above 7900 bytes is refused. |
+| AC-9 | Server suite: 1720 passing, 87 pending, 0 failing. The client is unchanged. |

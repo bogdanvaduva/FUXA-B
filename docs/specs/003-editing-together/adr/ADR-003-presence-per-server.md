@@ -1,6 +1,6 @@
 # ADR-003: Presence over the live channel, per server
 
-Status: Accepted 2026-12-12
+Status: Superseded by ADR-004 (2026-12-14)
 
 ## Context
 Editors already hold a socket attached to the project room (phase 2).

@@ -45,7 +45,12 @@ var jobsMgr;
 var gatewayHub = null;           // gateways (settings.role 'gateway') connected to this server
 var live = liveModule.create();  // project rooms: the only path of live data to the clients
 var projectRuntimes = null;      // projects running in addition to the open one (settings.runtimeProjects)
-var presence = presenceModule.create({ live: live });   // the views the editors are editing
+// the views the editors are editing, shared with the other servers of a PostgreSQL store (ADR-004)
+var presence = presenceModule.create({
+    live: live,
+    logger: { warn: (message) => logger && logger.warn(message) },
+    publish: (message) => (prjstorage.notifyPresence ? prjstorage.notifyPresence(message) : false)
+});
 var ha = null;                   // high availability: is this server the active one (lease)
 var processing = false;          // the open project is processed here (devices, alarms, scripts, ...)
 var processingReady = null;
@@ -839,7 +844,8 @@ function stop() {
  * Process end: give up the high availability lease, so a standby server takes over at once
  */
 function shutdown() {
-    return ha.stop();
+    // the other servers drop the editors of this one at once
+    return Promise.resolve(presence.stop()).catch(() => {}).then(() => ha.stop());
 }
 
 function update(cmd, data) {
@@ -1021,6 +1027,11 @@ function restart(clear) {
  * @param {*} change { tables, reconnected }
  */
 function onProjectStorageChange(change) {
+    if (change && change.presence) {
+        // editors of the other servers: not a project change
+        presence.onRemote(change.presence, change.origin);
+        return;
+    }
     if (change && change.security) {
         // security settings changed by another FUXA on the same users store: not the project
         _syncSecurity('changed by another FUXA');

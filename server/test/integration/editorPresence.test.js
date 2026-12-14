@@ -92,4 +92,28 @@ describe('Editor presence (003 TASK-003)', () => {
         await fixture.settle(e1, e2);
         assert.deepEqual(presenceOf(e2), []);
     });
+
+    it('AC-10: the editors are published to the other servers, theirs reach the room without a project reload', async () => {
+        const e1 = await fixture.attached(token('e1', -1));
+        const e2 = await fixture.attached(token('e2', -1));
+        e1.emit('editor-presence', { viewId: 'v1' });
+        await fixture.waitFor(e2, 'editor-presence', message => message.editors.length === 1);
+        await fixture.settle(e1, e2);
+        assert.deepEqual(fixture.env.presence.pop(), { type: 'editors', project: 3, editors: [{ id: e1.id, user: 'e1', viewId: 'v1' }] });
+
+        const loads = fixture.called('project.load').length;
+        fixture.env.externalChange({ presence: { type: 'editors', project: 3, editors: [{ id: 'remote1', user: 'ionut', viewId: 'v2' }] }, origin: 'S2', tables: [] });
+        const both = await fixture.waitFor(e2, 'editor-presence', message => message.editors.length === 2);
+        assert.deepEqual(both.editors.map(editor => editor.user).sort(), ['e1', 'ionut']);
+
+        fixture.env.externalChange({ presence: { type: 'bye' }, origin: 'S2', tables: [] });
+        await fixture.waitFor(e2, 'editor-presence', message => message.editors.length === 1);
+        await new Promise(resolve => setTimeout(resolve, 1100));    // past the external change delay (1 s)
+        assert.equal(fixture.called('project.load').length, loads);
+
+        e1.close();
+        await fixture.waitFor(e2, 'editor-presence', message => message.editors.length === 0);
+        await fixture.settle(e2);
+        assert.deepEqual(fixture.env.presence.pop(), { type: 'editors', project: 3, editors: [] });
+    });
 });

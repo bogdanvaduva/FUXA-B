@@ -33,6 +33,15 @@ Admin (like `POST /api/projectData`), `?projectId=` honoured. `{ revisions: { ke
 * Runtime: `socket.on('editor-presence', { viewId })` → only for an attached socket of the open project with admin permission; `socket.editingView = viewId || null`; send `editor-presence { editors }` to the room. On `disconnect`, send the list again if the socket was editing.
 * `editors`: `[{ id: socket.id, user: socket.userId || 'guest', viewId }]`.
 
+### 1.5 Presence across servers (amended 2026-12-14, ADR-004)
+
+* `presence.create({ live, logger, publish, heartbeatMs = 10000, ttlMs = 30000 })`. `publish(message)` is `prjstorage.notifyPresence`, a no-op without PostgreSQL.
+* PostgreSQL backend: `notifyPresence(message)` sends `pg_notify('fuxa_presence', { origin, schema, ...message })`. The change listener also runs `LISTEN fuxa_presence` and passes `{ presence: message, origin }` (other origin, same schema) to the change callback, and `{ presence: { type: 'ready' } }` after every (re)connection. The project channel `fuxa_project` is unchanged, so older servers ignore presence.
+* Messages: `editors { project, editors }` (the editors of this server on the project, at most 50, empty when the last one left); `request` (send your editors now); `bye` (this server stops).
+* On `set`/`leave` the server publishes the project's editors. Every `heartbeatMs` it publishes again each project it has editors on, and drops the remote entries older than `ttlMs`. On `ready` it publishes its editors and sends `request`. On `request` it publishes its editors.
+* `list(projectId)` = the local editors + the unexpired remote ones of that project; every remote change sends the list to the local project room.
+* Runtime: `onProjectStorageChange` hands `change.presence` to `presence.onRemote(message, origin)` before anything else; `stop` calls `presence.stop()` (sends `bye`).
+
 ## 2. Client
 
 * `_helpers/project-revisions.ts`: `revisionKey(cmd, data)` with the server's rule.

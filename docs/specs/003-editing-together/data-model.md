@@ -9,4 +9,6 @@ POST /api/projectData        { "cmd": "set-view", "data": { "id": "v1", ... }, "
 GET /api/project/revisions   { "revisions": { "views:v1": "9b0e11c2a4f07d3e", "general:layout": "..." } }
 socket editor-presence       { "viewId": "v1" }                      (client -> server)
 socket editor-presence       { "editors": [{ "id": "socket id", "user": "bob", "viewId": "v1" }] }   (server -> room)
+NOTIFY fuxa_presence         { "origin": "instance uuid", "schema": "", "type": "editors", "project": 3, "editors": [{ "id": "socket id", "user": "bob", "viewId": "v1" }] }
+NOTIFY fuxa_presence         { "origin": "instance uuid", "schema": "", "type": "request" }      ("bye" the same)
 ```

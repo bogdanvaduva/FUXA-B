@@ -495,6 +495,8 @@ module.exports = {
     testConnection: testConnection,
     getCurrent: getCurrent,
     onExternalChange: onExternalChange,
+    // presence of the editors to the other servers of the store (PostgreSQL only, docs/specs/003-editing-together ADR-004)
+    notifyPresence: (message) => backend && backend.notifyPresence ? backend.notifyPresence(message) : Promise.resolve(false),
     // Repeater 'FUXA Project DB (PostgreSQL)': read-only query with the reader login (PostgreSQL storage only)
     queryAsReader: (sql, tables) => backend && backend.queryAsReader ? backend.queryAsReader(sql, tables)
         : Promise.reject(new Error('the project storage is not PostgreSQL')),

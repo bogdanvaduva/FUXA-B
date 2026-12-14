@@ -12,6 +12,7 @@
 | TASK-004 | Client: revisions and conflict message | FR-2, FR-5, FR-6, AC-6 |
 | TASK-005 | Client: presence in the editor views list | FR-8 |
 | TASK-006 | Docs and changelog | — |
+| TASK-007 | (Amended 2026-12-14) Presence across servers over PostgreSQL NOTIFY | FR-9, AC-10 |
 
 ## TASK-001
 1. **Given** every `Set*`/`Del*` command and the general commands. **When** `sectionOf`. **Then** table and name match `setProjectData` (existing project tests stay green).
@@ -34,3 +35,9 @@ The views list shows the other editors of a view; the editor reports the selecte
 
 ## TASK-006
 `docs/HowTo-Editing-Together.md` (mkdocs nav), `docs/Architecture.md` (phase 4 Done), `CHANGELOG.md`.
+
+## TASK-007
+1. **Given** two presence modules joined by a fake bus. **When** an editor of server A opens V. **Then** the room of P on server B gets A's editor on V; when it leaves, an empty list.
+2. **Given** a remote entry. **When** `ttlMs` passes without a heartbeat. **Then** it is dropped and the room is told.
+3. **Given** `bye` or `request`. **Then** the remote entries are dropped, or the local editors are published.
+4. **Given** the PostgreSQL store (`FUXA_TEST_PG`). **When** two backends of the same schema publish. **Then** each receives the other's message and not its own.

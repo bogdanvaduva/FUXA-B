@@ -32,6 +32,8 @@ var listenerTimer = null;   // reconnect timer of the listener
 
 // several FUXA on the same database/schema: each write sends a NOTIFY, the other instances reload the project
 const NOTIFY_CHANNEL = 'fuxa_project';
+const PRESENCE_CHANNEL = 'fuxa_presence';   // editors of the servers (docs/specs/003-editing-together ADR-004)
+const PRESENCE_MAX_PAYLOAD = 7900;          // NOTIFY payload limit is 8000 bytes
 const INSTANCE_ID = crypto.randomUUID();
 const LISTENER_RETRY_MS = 5000;
 
@@ -789,6 +791,26 @@ function notifySecurity(executor, schema) {
 }
 
 /**
+ * Send a presence message to the other FUXA instances of the schema (channel fuxa_presence, ADR-004);
+ * resolves false without a store or when the message is too large
+ * @param {*} message { type, project?, editors? }
+ */
+function notifyPresence(message) {
+    if (!pool) {
+        return Promise.resolve(false);
+    }
+    const payload = JSON.stringify(Object.assign({}, message, { origin: INSTANCE_ID, schema: schemaName }));
+    if (Buffer.byteLength(payload, 'utf8') > PRESENCE_MAX_PAYLOAD) {
+        logger && logger.warn('prjstorage.postgres presence message too large, not sent');
+        return Promise.resolve(false);
+    }
+    return Promise.resolve().then(() => pool.query('SELECT pg_notify($1, $2)', [PRESENCE_CHANNEL, payload])).then(() => true).catch(err => {
+        logger && logger.warn(`prjstorage.postgres notify presence failed: ${err.message || err}`);
+        return false;
+    });
+}
+
+/**
  * True if a change notification concerns the project with id pid: the change lists that project,
  * or it lists no projects (not project-scoped, or sent by a version without project ids)
  * @param {*} change parsed NOTIFY payload
@@ -807,6 +829,8 @@ function isChangeForProject(change, pid) {
  * reconnected: the listener connection was lost, changes in the meantime are unknown (tables: all)
  * otherProjects: ids of the changed projects when none is the project in use
  * scoped: the change lists its projects (and the project in use is one of them)
+ * Presence of the editors of the other instances (channel fuxa_presence): callback({ presence: message, origin, tables: [] }),
+ * and { presence: { type: 'ready' } } after every (re)connection of the listener
  * @param {*} callback
  */
 function listen(callback) {
@@ -843,6 +867,10 @@ function _startListener(reconnected) {
     client.on('error', retry);
     client.on('end', () => retry('connection closed'));
     client.on('notification', (message) => {
+        if (message.channel === PRESENCE_CHANNEL && changeCallback) {
+            _onPresence(message.payload);
+            return;
+        }
         if (message.channel !== NOTIFY_CHANNEL || !changeCallback) {
             return;
         }
@@ -870,7 +898,7 @@ function _startListener(reconnected) {
         }
         changeCallback({ tables: tables, reconnected: false, scoped: Array.isArray(change.projects) });
     });
-    client.connect().then(() => client.query(`LISTEN ${NOTIFY_CHANNEL}`)).then(() => {
+    client.connect().then(() => client.query(`LISTEN ${NOTIFY_CHANNEL}; LISTEN ${PRESENCE_CHANNEL}`)).then(() => {
         if (listener !== client) {
             return;
         }
@@ -878,7 +906,26 @@ function _startListener(reconnected) {
         if (reconnected && changeCallback) {
             changeCallback({ tables: Object.values(TableType), reconnected: true });
         }
+        if (changeCallback) {
+            changeCallback({ presence: { type: 'ready' }, tables: [] });
+        }
     }).catch(retry);
+}
+
+function _onPresence(payload) {
+    let message;
+    try {
+        message = JSON.parse(payload);
+    } catch (err) {
+        return;
+    }
+    if (!message || typeof message !== 'object' || message.origin === INSTANCE_ID || (message.schema || '') !== schemaName) {
+        return;
+    }
+    const origin = message.origin;
+    delete message.origin;
+    delete message.schema;
+    changeCallback({ presence: message, origin: origin, tables: [] });
 }
 
 function _stopListener() {
@@ -1345,6 +1392,7 @@ module.exports = {
     // for the migration tool
     getConnectionOptions: getConnectionOptions,
     notifySecurity: notifySecurity,
+    notifyPresence: notifyPresence,
     SCHEMA_FILE: SCHEMA_FILE,
     AlarmTableType: AlarmTableType,
     getAlarmState: getAlarmState,
