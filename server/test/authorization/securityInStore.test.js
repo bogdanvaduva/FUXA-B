@@ -80,7 +80,9 @@ describe('Security settings stored with the users (spec 006)', () => {
                 expect(local).to.include({ secureEnabled: true, secretCode: 'local' });
             } finally {
                 usrstorage.close();
-                fs.rmSync(workDir, { recursive: true, force: true });
+                // close() does not wait for SQLite to release the file (EBUSY on Windows): retry
+                // asynchronously, a synchronous retry blocks the event loop the close needs
+                await fs.promises.rm(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
             }
         });
 

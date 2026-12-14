@@ -279,7 +279,10 @@ describe('Gateway', function () {
         assert.strictEqual(proxy.getValue('t1').value, null);
         assert.strictEqual(proxy.isConnected(), false);
         assert.ok(fs.existsSync(cacheFile));
-        assert.strictEqual(fs.statSync(cacheFile).mode & 0o077, 0);
+        if (process.platform !== 'win32') {
+            // POSIX permission bits (Windows reports 0o666 for any file)
+            assert.strictEqual(fs.statSync(cacheFile).mode & 0o077, 0);
+        }
 
         // main server down: the gateway starts its devices from the cached config
         hub.close();
