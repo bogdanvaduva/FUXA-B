@@ -27,6 +27,8 @@ function GatewayProxy(_data, _logger, _events, _runtime) {
     var projectId = null;
     var unsubscribe = null;
     var backfillLastSaved = {};         // tagId -> lastDaqSaved while applying a backfill (spec 011)
+    var backfillQueue = [];             // backfill events waiting for the DAQ check (spec 019)
+    var backfillDraining = false;
 
     this.init = function () { };
 
@@ -234,12 +236,66 @@ function GatewayProxy(_data, _logger, _events, _runtime) {
      * their original timestamps; the live variables are never touched, so a backfill that
      * arrives after newer live values cannot regress what the views show. The per-tag DAQ
      * settings are honored over the buffered sequence with a running lastDaqSaved.
+     * The events are queued and applied in order, a batch at a time: a sample whose timestamp
+     * is already stored in DAQ for the tag is dropped. That covers a chunk sent again after the
+     * main server restarted or failed over before it confirmed the chunk (spec 019).
      * @param {*} values { tagId: { value, ts } }
      */
     var _applyBackfill = function (values) {
         if (!self.addDaq || !values) {
             return;
         }
+        backfillQueue.push(values);
+        if (!backfillDraining) {
+            backfillDraining = true;
+            _drainBackfill().catch((err) => {
+                logger.error(`'${data.name}' backfill failed: ${err && err.message ? err.message : err}`);
+            }).then(() => {
+                backfillDraining = false;
+            });
+        }
+    };
+
+    var _drainBackfill = async function () {
+        await Promise.resolve();        // the events of one chunk arrive synchronously: one batch
+        while (backfillQueue.length) {
+            const batch = backfillQueue.splice(0, backfillQueue.length);
+            const stored = await _storedTimestamps(batch);
+            batch.forEach(values => _saveBackfill(values, stored));
+        }
+    };
+
+    /** tagId -> Set of the timestamps DAQ already has in the time span of the batch */
+    var _storedTimestamps = async function (batch) {
+        const daqStorage = runtime && runtime.daqStorage;
+        const stored = {};
+        if (!daqStorage || typeof daqStorage.getNodeValues !== 'function') {
+            return stored;
+        }
+        const spans = {};
+        batch.forEach(values => Object.keys(values).forEach(tagId => {
+            const tag = data.tags ? data.tags[tagId] : null;
+            const ts = values[tagId] ? Number(values[tagId].ts) : NaN;
+            if (!tag || !tag.daq || !(tag.daq.enabled || tag.daq.restored) || !Number.isFinite(ts)) {
+                return;
+            }
+            const span = spans[tagId] || (spans[tagId] = { from: ts, to: ts });
+            span.from = Math.min(span.from, ts);
+            span.to = Math.max(span.to, ts);
+        }));
+        for (const tagId of Object.keys(spans)) {
+            try {
+                const rows = await daqStorage.getNodeValues(tagId, spans[tagId].from, spans[tagId].to);
+                stored[tagId] = new Set((rows || []).map(row => Number(row && row.dt)));
+            } catch (err) {
+                // DAQ not readable: the samples are saved (at least once)
+                logger.warn(`'${data.name}' backfill: the stored samples of '${tagId}' are not readable, the samples are saved: ${err && err.message ? err.message : err}`);
+            }
+        }
+        return stored;
+    };
+
+    var _saveBackfill = function (values, stored) {
         const changed = {};
         Object.keys(values).forEach(tagId => {
             const tag = data.tags ? data.tags[tagId] : null;
@@ -247,6 +303,9 @@ function GatewayProxy(_data, _logger, _events, _runtime) {
             if (!tag || !tag.daq || !(tag.daq.enabled || tag.daq.restored) || !sample
                 || utils.isNullOrUndefined(sample.value)) {
                 return;
+            }
+            if (stored[tagId] && stored[tagId].has(Number(sample.ts))) {
+                return;                 // already in DAQ
             }
             const lastSaved = backfillLastSaved[tagId] !== undefined
                 ? backfillLastSaved[tagId] : (tag.daq.lastDaqSaved || 0);

@@ -350,6 +350,71 @@ describe('Gateway completion (011)', function () {
         }
     });
 
+    it('spec 019: after a main server restart, the samples of a chunk sent again that DAQ has already stored are dropped', async function () {
+        projects[0].devices[0].tags.t1.daq = { enabled: true, changed: true };
+        await startHub();               // a new hub: it remembers nothing of the samples received before
+        const now = Date.now();
+        const storedDaq = [{ dt: now - 60000, value: 1 }, { dt: now - 50000, value: 2 }];
+        const events = new EventEmitter();
+        const queries = [];
+        const runtime = {
+            gatewayHub: hub, settings: { role: 'server' }, logger: silentLogger(),
+            daqStorage: {
+                getNodeValues: async (tagId, from, to) => {
+                    queries.push({ tagId, from, to });
+                    return storedDaq.filter(row => row.dt >= from && row.dt <= to);
+                }
+            }
+        };
+        const data = projects[0].devices[0];
+        const proxy = GatewayProxy.create(data, runtime.logger, events, null, runtime);
+        proxy.load(data);
+        const daq = [];
+        proxy.bindAddDaq(changed => daq.push(JSON.parse(JSON.stringify(changed))));
+        const WebSocket = require('ws');
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/fuxa/gateway`, { headers: { 'x-gateway-id': 'gw1', 'x-api-key': 'key-123' } });
+        await new Promise(resolve => ws.once('message', resolve));      // config
+        try {
+            await proxy.connect();
+            ws.send(JSON.stringify({ t: 'backfill', seq: 7, items: [
+                { p: 1, d: 'd1', v: { t1: [1, now - 60000] } },
+                { p: 1, d: 'd1', v: { t1: [2, now - 50000] } },
+                { p: 1, d: 'd1', v: { t1: [3, now - 40000] } }] }));
+            await waitFor(() => daq.some(entry => entry.t1 && entry.t1.value === 3));
+            await new Promise(resolve => setTimeout(resolve, 30));
+            assert.deepStrictEqual(daq.filter(entry => entry.t1).map(entry => entry.t1.value), [3]);
+            assert.strictEqual(queries.length, 1, 'one DAQ lookup per tag for the chunk');
+            assert.deepStrictEqual(queries[0], { tagId: 't1', from: now - 60000, to: now - 40000 });
+        } finally {
+            ws.close();
+        }
+    });
+
+    it('spec 019: a backfill is saved when DAQ cannot be read', async function () {
+        projects[0].devices[0].tags.t1.daq = { enabled: true, changed: true };
+        await startHub();
+        const now = Date.now();
+        const runtime = {
+            gatewayHub: hub, settings: { role: 'server' }, logger: silentLogger(),
+            daqStorage: { getNodeValues: async () => { throw new Error('DAQ down'); } }
+        };
+        const data = projects[0].devices[0];
+        const proxy = GatewayProxy.create(data, runtime.logger, new EventEmitter(), null, runtime);
+        proxy.load(data);
+        const daq = [];
+        proxy.bindAddDaq(changed => daq.push(JSON.parse(JSON.stringify(changed))));
+        const WebSocket = require('ws');
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/fuxa/gateway`, { headers: { 'x-gateway-id': 'gw1', 'x-api-key': 'key-123' } });
+        await new Promise(resolve => ws.once('message', resolve));
+        try {
+            await proxy.connect();
+            ws.send(JSON.stringify({ t: 'backfill', seq: 1, items: [{ p: 1, d: 'd1', v: { t1: [5, now - 30000] } }] }));
+            await waitFor(() => daq.some(entry => entry.t1 && entry.t1.value === 5));
+        } finally {
+            ws.close();
+        }
+    });
+
     it('AC-2: backfill overflow drops the oldest samples and warns', async function () {
         projects[0].devices[0].tags.t1.daq = { enabled: true, changed: true };
         await startHub({ accepts: false });
