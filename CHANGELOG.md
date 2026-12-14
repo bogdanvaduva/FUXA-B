@@ -152,6 +152,10 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- **Editing together: saves of the same item on two servers at the same moment** — on a
+  PostgreSQL store the revision check and the write of an item now hold an advisory lock shared
+  by every server of the store (ADR-005 of spec 003), so the second save gets the 409 conflict
+  instead of overwriting the first. Servers of an older version don't take the lock.
 - FUXA App DB SQL node: the whole alarm history of the project was read into memory for every query, also for
   queries of devices, recipes or scheduler. The `alarms` and `chronicle` tables are now filled only when the
   query names them.

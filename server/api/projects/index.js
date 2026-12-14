@@ -14,7 +14,8 @@ const revisionsModule = require('../../runtime/project/revisions');
 // revisions of the project items: a save based on an outdated copy is refused (docs/specs/003-editing-together)
 // (the project storage module is resolved at each call, the one the runtime uses)
 const revisions = revisionsModule.create({
-    getSection: (table, name, pid) => require('../../runtime/project/prjstorage').getSection(table, name, pid)
+    getSection: (table, name, pid) => require('../../runtime/project/prjstorage').getSection(table, name, pid),
+    withItemLock: (pid, key, fn) => require('../../runtime/project/prjstorage').withItemLock(pid, key, fn)
 });
 
 var runtime;
@@ -338,7 +339,7 @@ module.exports = {
                         return section ? revisions.revisionOf(section.table, section.name, pid) : '';
                     };
                     // the check and the write of one item, one save after the other
-                    return section ? revisions.withLock(`${pid === undefined ? '' : pid}:${key}`, save) : save();
+                    return section ? revisions.withLock(`${pid === undefined ? '' : pid}:${key}`, save, { pid: pid, key: key }) : save();
                 }).then(newRev => {
                     const answer = section ? { key: key, rev: newRev } : {};
                     if (pid !== undefined) {

@@ -39,7 +39,7 @@
 
 ## 5. Risks and limits
 
-* Two servers saving the same item within a few milliseconds can both pass the check (the lock is per process). Documented.
+* Two servers saving the same item within a few milliseconds could both pass the check (the lock was per process). Fixed 2026-12-14 (ADR-005, §7).
 * Presence was per server (ADR-003); since 2026-12-14 it is shared between the servers of a PostgreSQL store (ADR-004, §6).
 * An editor that keeps an outdated view open and switches views saves that view (existing editor behaviour) and now gets the conflict message instead of silently overwriting the newer version.
 * Pre-existing, not changed: deleting an item that isn't in the open project's memory writes it instead of deleting it (`setProjectData` `Del*` with `removeX` returning false). Out of scope.
@@ -50,3 +50,10 @@
 |---|---|
 | AC-10 | `server/test/runtime/presenceAcrossServers.test.js` (two servers on a fake NOTIFY bus: seen, left, both lists, expiry without heartbeat, `bye`, `ready` → `request`, malformed and capped messages, SQLite unchanged); `server/test/integration/editorPresence.test.js` AC-10 (runtime publishes its editors, remote editors reach the room, no project reload); `server/test/storage/pgPresenceChannel.test.js` (real NOTIFY channel; presence never reaches the project change listener, and keeps running after `listen(null)`; needs `FUXA_TEST_PG`, not run here: no PostgreSQL on this machine). The first version passed presence through the project change callback and broke the `projectStorageSync` PostgreSQL tests in CI (a `ready` message where a project change was expected); presence now has its own callback (`listenPresence`). The backend was also run against a stub `pg` module: `ready` after LISTEN, the other instance receives the message with its origin, the sender ignores its own, a message above 7900 bytes is refused. |
 | AC-9 | Server suite: 1720 passing, 87 pending, 0 failing. The client is unchanged. |
+
+## 7. Amendment 2026-12-14: save lock across servers (TASK-008, ADR-005)
+
+| AC | Evidence |
+|---|---|
+| AC-2 (across servers) | `server/test/runtime/projectRevisions.test.js` "holds the item lock of the store for an item save" (the save runs inside `withItemLock(pid, key)`; without it, as before); `server/test/storage/pgItemLock.test.js` (two backends of one schema: the saves of one item run one after the other and the second reads the first write; different items don't wait; a failing save releases the lock; needs `FUXA_TEST_PG`, not run here: no PostgreSQL on this machine). The existing `projectRevisionsApi.test.js` cases pass unchanged. |
+| AC-9 | Server suite: see the spec 015 verify report (same run). |

@@ -23,6 +23,8 @@ var settings;       // Application settings
 var logger;         // Application logger
 var pool;           // Connection pool
 var readerPool;     // Connection pool of the Repeater reader login (settings.storage.postgres.reader)
+var lockPool;       // Connections that hold the item locks of the saves (withItemLock), apart from pool
+var poolOptions;    // connection options of pool
 var readerKey;      // Connection of readerPool, to recreate it when the settings change
 var projectId = 0;  // active project id (0 = none / not initialized)
 var schemaName = '';        // schema of the project tables ('' = search_path default)
@@ -34,6 +36,7 @@ var listenerTimer = null;   // reconnect timer of the listener
 
 // several FUXA on the same database/schema: each write sends a NOTIFY, the other instances reload the project
 const NOTIFY_CHANNEL = 'fuxa_project';
+const ITEM_LOCK_POOL_SIZE = 4;              // connections holding the item locks of the saves at the same time
 const PRESENCE_CHANNEL = 'fuxa_presence';   // editors of the servers (docs/specs/003-editing-together ADR-004)
 const PRESENCE_MAX_PAYLOAD = 7900;          // NOTIFY payload limit is 8000 bytes
 const INSTANCE_ID = crypto.randomUUID();
@@ -161,6 +164,7 @@ async function _bind() {
     }
     schemaName = connection.schema;
     pool = new Pool(options);
+    poolOptions = options;
     pool.on('error', (err) => logger.error(`prjstorage.postgres pool error: ${err}`));
     try {
         await pool.query('SELECT 1');
@@ -276,6 +280,43 @@ async function withInitLock(pool, key, fn) {
         }
     } finally {
         client.release();
+    }
+}
+
+/**
+ * Run fn holding the item lock of a project item (docs/specs/003-editing-together, ADR-005): the check of the
+ * revision and the write of one item, one save after the other on every server of the store.
+ * The lock is a session advisory lock held on a connection of its own pool, so fn runs its queries on the
+ * main pool and a save never waits for a connection the saves holding the locks have taken; the other
+ * servers read the row after it is committed. A server that dies releases its locks with its connection.
+ * @param {*} pid project id, undefined for the active project
+ * @param {string} key '<table>:<name>' of the item
+ * @param {*} fn async function() that checks and writes the item
+ */
+async function withItemLock(pid, key, fn) {
+    if (!pool || !poolOptions) {
+        return fn();
+    }
+    if (!lockPool) {
+        lockPool = new Pool(Object.assign({}, poolOptions, { max: ITEM_LOCK_POOL_SIZE }));
+        lockPool.on('error', (err) => logger.error(`prjstorage.postgres lock pool error: ${err}`));
+    }
+    const targetPid = (pid === undefined || pid === null) ? projectId : pid;
+    const lockKey = `fuxa_item:${schemaName}:${targetPid}:${key}`;
+    const client = await lockPool.connect();
+    let release = true;
+    try {
+        await client.query('SELECT pg_advisory_lock(hashtext($1))', [lockKey]);
+        try {
+            return await fn();
+        } finally {
+            await client.query('SELECT pg_advisory_unlock(hashtext($1))', [lockKey]).catch(err => {
+                // a connection that cannot unlock is closed: the lock goes with it
+                release = err;
+            });
+        }
+    } finally {
+        client.release(release === true ? undefined : release);
     }
 }
 
@@ -453,6 +494,11 @@ function deleteSection(section, pid) {
 function close() {
     _stopListener();
     _closeReader();
+    if (lockPool) {
+        const _lockPool = lockPool;
+        lockPool = null;
+        _lockPool.end().catch(() => {});
+    }
     if (pool) {
         const _pool = pool;
         pool = null;
@@ -1411,6 +1457,7 @@ module.exports = {
     isChangeForProject: isChangeForProject,
     isUnsafeReader: isUnsafeReader,
     withInitLock: withInitLock,
+    withItemLock: withItemLock,
     INSTANCE_ID: INSTANCE_ID,
     // for the migration tool
     getConnectionOptions: getConnectionOptions,

@@ -12,7 +12,7 @@
 * `hash(text)` → 16 hex characters of `sha1`, `''` for `null`/`undefined`.
 * `revisionOf(table, name, pid)` → hash of the stored row, `''` if none.
 * `allRevisions(pid)` → `{ "<table>:<name>": rev }` for all tables except `devicesSecurity`.
-* `withLock(key, fn)`: runs `fn` after the previous call with the same key (in-process).
+* `withLock(key, fn, item)`: runs `fn` after the previous call with the same key (in-process); with `item = { pid, key }` and a store that has `withItemLock`, inside `withItemLock(item.pid, item.key, fn)` (ADR-005).
 
 ### 1.2 `POST /api/projectData`
 
@@ -41,6 +41,12 @@ Admin (like `POST /api/projectData`), `?projectId=` honoured. `{ revisions: { ke
 * On `set`/`leave` the server publishes the project's editors. Every `heartbeatMs` it publishes again each project it has editors on, and drops the remote entries older than `ttlMs`. On `ready` it publishes its editors and sends `request`. On `request` it publishes its editors.
 * `list(projectId)` = the local editors + the unexpired remote ones of that project; every remote change sends the list to the local project room.
 * `prjstorage.onPresence(callback)` forwards `listenPresence` of the backend in use. Runtime: `prjstorage.onPresence((message, origin) => presence.onRemote(message, origin))`; `shutdown` calls `presence.stop()` (sends `bye`).
+
+### 1.6 Save lock across servers (amended 2026-12-14, ADR-005)
+
+* PostgreSQL backend: `withItemLock(pid, key, fn)` takes `pg_advisory_lock(hashtext('fuxa_item:<schema>:<pid>:<key>'))` (pid resolved to the active project when undefined) on a connection of `lockPool` (same options as the main pool, `max` 4, created on first use, closed by `close()`), runs `fn` (its queries go to the main pool), then unlocks; a connection that fails to unlock is destroyed.
+* `prjstorage.withItemLock(pid, key, fn)` forwards to the backend, or runs `fn` (SQLite).
+* `POST /api/projectData`: `revisions.withLock(..., save, { pid, key })`.
 
 ## 2. Client
 

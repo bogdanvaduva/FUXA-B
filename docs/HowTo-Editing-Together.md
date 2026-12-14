@@ -42,7 +42,7 @@ The key is `<table>:<name>`, where the name is the item's `id` (alarms: `name`, 
 
 Use `"rev": ""` to create an item that must not exist yet. Deleting an item that is already deleted is not a conflict.
 
-The revision is a hash of the stored item, so every server of a store computes the same one.
+The revision is a hash of the stored item, so every server of a store computes the same one. On a PostgreSQL store the check and the write of an item hold a lock shared by all the servers, so two servers saving the same item at the same moment can't both be accepted.
 
 The design is in `docs/specs/003-editing-together`.
 
@@ -50,4 +50,3 @@ The design is in `docs/specs/003-editing-together`.
 
 * With several servers, all of them need this version to see each other. A server of an older version neither shows the others' editors nor reports its own.
 * The editors of a server that crashes or loses its connection to the store stay visible for up to 30 seconds.
-* Two servers saving the same item within a few milliseconds can both be accepted. Within one server the check is exact.

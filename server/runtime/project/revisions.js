@@ -108,11 +108,14 @@ function create(prjstorage) {
     }
 
     /**
-     * Run fn after the previous call with the same key has ended (check and write of one item)
+     * Run fn after the previous call with the same key has ended (check and write of one item); with item,
+     * also holding the item lock of the store, when it has one (the other servers of a PostgreSQL store, ADR-005)
+     * @param {*} item { pid, key } of the item
      */
-    function withLock(key, fn) {
+    function withLock(key, fn, item) {
         const previous = locks.get(key) || Promise.resolve();
-        const run = previous.catch(() => {}).then(fn);
+        const locked = (item && prjstorage.withItemLock) ? () => prjstorage.withItemLock(item.pid, item.key, fn) : fn;
+        const run = previous.catch(() => {}).then(locked);
         const tail = run.catch(() => {});
         locks.set(key, tail);
         tail.then(() => {

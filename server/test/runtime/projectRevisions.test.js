@@ -96,4 +96,18 @@ describe('Project revisions (003 TASK-001)', function () {
         await assert.rejects(rev.withLock('k', async () => { throw new Error('x'); }));
         assert.strictEqual(await rev.withLock('k', async () => 5), 5);
     });
+
+    it('holds the item lock of the store for an item save (ADR-005)', async function () {
+        const held = [];
+        const rev = revisions.create({
+            getSection: async () => [],
+            withItemLock: async (pid, key, fn) => { held.push([pid, key]); return fn(); }
+        });
+        assert.strictEqual(await rev.withLock('3:views:v1', async () => 7, { pid: 3, key: 'views:v1' }), 7);
+        assert.strictEqual(await rev.withLock('k', async () => 8), 8);
+        assert.deepStrictEqual(held, [[3, 'views:v1']]);
+        // a store without item lock (SQLite): the call runs as before
+        const plain = revisions.create({ getSection: async () => [] });
+        assert.strictEqual(await plain.withLock('k', async () => 9, { pid: 1, key: 'views:v1' }), 9);
+    });
 });

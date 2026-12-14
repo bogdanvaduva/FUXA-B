@@ -513,6 +513,8 @@ module.exports = {
     onExternalChange: onExternalChange,
     onPresence: onPresence,
     // presence of the editors to the other servers of the store (PostgreSQL only, docs/specs/003-editing-together ADR-004)
+    // the check and the write of one item across the servers of the store (PostgreSQL only, ADR-005)
+    withItemLock: (pid, key, fn) => backend && backend.withItemLock ? backend.withItemLock(pid, key, fn) : fn(),
     notifyPresence: (message) => backend && backend.notifyPresence ? backend.notifyPresence(message) : Promise.resolve(false),
     // Repeater 'FUXA Project DB (PostgreSQL)': read-only query with the reader login (PostgreSQL storage only)
     queryAsReader: (sql, tables) => backend && backend.queryAsReader ? backend.queryAsReader(sql, tables)

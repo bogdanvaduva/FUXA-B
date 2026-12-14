@@ -19,10 +19,11 @@
 * [ADR-002 Revisions handled in the client transport layer](adr/ADR-002-client-transport-layer.md)
 * [ADR-003 Presence over the live channel, per server](adr/ADR-003-presence-per-server.md) (superseded by ADR-004)
 * [ADR-004 Presence shared between servers over PostgreSQL NOTIFY](adr/ADR-004-presence-across-servers.md)
+* [ADR-005 The save check of an item holds a lock shared by the servers of a PostgreSQL store](adr/ADR-005-item-lock-across-servers.md)
 
 ## Risks
 
 | Risk | Mitigation |
 |---|---|
-| Two servers save the same item at the same moment | The check and the write are not one transaction across servers; the window is a few milliseconds. Accepted, documented. |
+| Two servers save the same item at the same moment | Since 2026-12-14 the check and the write hold an advisory lock shared by the servers of the PostgreSQL store (ADR-005). |
 | The editor saves a view often (each change) | One extra read of one row per save. |

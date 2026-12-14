@@ -41,3 +41,7 @@ The views list shows the other editors of a view; the editor reports the selecte
 2. **Given** a remote entry. **When** `ttlMs` passes without a heartbeat. **Then** it is dropped and the room is told.
 3. **Given** `bye` or `request`. **Then** the remote entries are dropped, or the local editors are published.
 4. **Given** the PostgreSQL store (`FUXA_TEST_PG`). **When** two backends of the same schema publish. **Then** each receives the other's message and not its own.
+
+## TASK-008 (amendment 2026-12-14, ADR-005)
+1. **Given** a store with an item lock. **When** an item is saved through `withLock` with its `{ pid, key }`. **Then** the save runs inside `withItemLock(pid, key)`; a store without it (SQLite) runs the save as before.
+2. **Given** the PostgreSQL store (`FUXA_TEST_PG`). **When** two backends of the same schema save the same item at the same time. **Then** the saves run one after the other and the second reads the first write; different items don't wait for each other; a failing save releases the lock.
