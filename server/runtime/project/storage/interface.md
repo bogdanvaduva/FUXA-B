@@ -128,6 +128,24 @@ signed-in user and resolves `{ evaluated, visibility, notEvaluated? }`:
   When no name could be evaluated at all the answer is `{ evaluated: false, visibility: {} }`.
   Per-name failures never reject on SQLite.
 
+### Plugin list (spec 018)
+
+Store-wide tables `plugins` (`name` PK, `version`, `value` JSON `{ group, type, module, custom }`,
+`updated`) and `storemeta` (`name` PK, `value`), without `project_id` and outside `TableType`:
+project save, clear, export and import never touch them. Both backends:
+
+- `getPluginList()` → `{ recorded, entries }`: `recorded` is true once `storemeta` has
+  `plugins.recorded`; entries sorted by name (`storage/plugin-entries.js` maps rows).
+- `setPluginEntry(entry)` upserts; `removePluginEntry(name)` deletes (missing name is fine).
+- `seedPluginList(entries)`: in one transaction, the marker and the entries not yet listed;
+  resolves `false` without writing when the marker exists (PostgreSQL: `INSERT … ON CONFLICT DO
+  NOTHING RETURNING` on the marker, so concurrent servers seed once).
+
+The facade adds `pluginStore()` (the four functions for `runtime/plugins`) and `storeKey()`
+(type and connection of the open store, without the project). A copy of the project to another
+store (`switchTo` with copy, the copy at start, the first copy of `project.fuxap.db`) adds the
+source's entries the target lacks (ADR-004 of spec 018).
+
 ### Per-user project permissions
 
 The `projects` table has a `permission` column: `null` means everyone, otherwise

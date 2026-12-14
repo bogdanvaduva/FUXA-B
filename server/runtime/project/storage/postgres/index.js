@@ -16,6 +16,7 @@ const { Pool, Client } = require('pg');
 const { TableType, ScopedTables, ClearableTables, AlarmTableType } = require('../tables');
 const projectName = require('../project-name');
 const visibilityRules = require('../../visibility-rules');
+const pluginEntries = require('../plugin-entries');
 
 const SCHEMA_FILE = path.join(__dirname, 'schema.sql');
 const MIGRATION_FILE = path.join(__dirname, 'migrate-to-single-store.sql');
@@ -53,6 +54,8 @@ const ALARM_DDL = `
 CREATE TABLE IF NOT EXISTS alarmstate (nametype TEXT NOT NULL, project_id INTEGER NOT NULL REFERENCES projects(id), type TEXT, status TEXT, ontime BIGINT, offtime BIGINT, acktime BIGINT, PRIMARY KEY (nametype, project_id));
 CREATE TABLE IF NOT EXISTS alarmchronicle (sn BIGSERIAL PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), nametype TEXT, type TEXT, status TEXT, text TEXT, grp TEXT, ontime BIGINT, offtime BIGINT, acktime BIGINT, userack TEXT, value TEXT);
 CREATE TABLE IF NOT EXISTS alarmmeta (name TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS plugins (name TEXT PRIMARY KEY, version TEXT NOT NULL, value TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS storemeta (name TEXT PRIMARY KEY, value TEXT);
 CREATE INDEX IF NOT EXISTS idx_alarmstate_project_id ON alarmstate(project_id);
 CREATE INDEX IF NOT EXISTS idx_alarmchronicle_project_ontime ON alarmchronicle(project_id, ontime);
 CREATE INDEX IF NOT EXISTS idx_alarmchronicle_project_nametype_ontime ON alarmchronicle(project_id, nametype, ontime);
@@ -1496,6 +1499,52 @@ async function evalElementVisibility(bindings, identity, projectName, viewId) {
     return { evaluated: true, visibility: visibility };
 }
 
+/**
+ * Plugin list of the project store (spec 018): store-wide tables plugins / storemeta
+ */
+async function getPluginList() {
+    const marker = await pool.query('SELECT value FROM storemeta WHERE name = $1', [pluginEntries.RECORDED_MARKER]);
+    const rows = await pool.query('SELECT name, version, value, updated FROM plugins ORDER BY name');
+    return { recorded: marker.rows.length > 0, entries: rows.rows.map(pluginEntries.fromRow) };
+}
+
+async function setPluginEntry(entry) {
+    if (!pluginEntries.isValidEntry(entry)) {
+        throw new Error('invalid plugin entry');
+    }
+    await pool.query(`INSERT INTO plugins (name, version, value, updated) VALUES ($1, $2, $3, $4)
+        ON CONFLICT (name) DO UPDATE SET version = EXCLUDED.version, value = EXCLUDED.value, updated = EXCLUDED.updated`,
+        pluginEntries.toRow(entry));
+}
+
+async function removePluginEntry(name) {
+    await pool.query('DELETE FROM plugins WHERE name = $1', [String(name)]);
+}
+
+async function seedPluginList(entries) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const marker = await client.query(`INSERT INTO storemeta (name, value) VALUES ($1, $2)
+            ON CONFLICT (name) DO NOTHING RETURNING name`, [pluginEntries.RECORDED_MARKER, new Date().toISOString()]);
+        if (!marker.rows.length) {
+            await client.query('ROLLBACK');
+            return false;
+        }
+        for (const entry of (entries || []).filter(pluginEntries.isValidEntry)) {
+            await client.query(`INSERT INTO plugins (name, version, value, updated) VALUES ($1, $2, $3, $4)
+                ON CONFLICT (name) DO NOTHING`, pluginEntries.toRow(entry));
+        }
+        await client.query('COMMIT');
+        return true;
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
 module.exports = {
     init: init,
     close: close,
@@ -1546,4 +1595,8 @@ module.exports = {
     exportAlarmProject: exportAlarmProject,
     importAlarmProject: importAlarmProject,
     evalElementVisibility: evalElementVisibility,
+    getPluginList: getPluginList,
+    setPluginEntry: setPluginEntry,
+    removePluginEntry: removePluginEntry,
+    seedPluginList: seedPluginList,
 };

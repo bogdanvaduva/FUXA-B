@@ -32,6 +32,10 @@ CREATE TABLE IF NOT EXISTS alarmstate (nametype TEXT NOT NULL, project_id INTEGE
 CREATE TABLE IF NOT EXISTS alarmchronicle (sn BIGSERIAL PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), nametype TEXT, type TEXT, status TEXT, text TEXT, grp TEXT, ontime BIGINT, offtime BIGINT, acktime BIGINT, userack TEXT, value TEXT);
 CREATE TABLE IF NOT EXISTS alarmmeta (name TEXT PRIMARY KEY, value TEXT);
 
+-- plugin list of the store (spec 018): store-wide, not per project
+CREATE TABLE IF NOT EXISTS plugins (name TEXT PRIMARY KEY, version TEXT NOT NULL, value TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS storemeta (name TEXT PRIMARY KEY, value TEXT);
+
 -- index on project_id for lookups (primary key already covers (name, project_id))
 CREATE INDEX IF NOT EXISTS idx_general_project_id ON general(project_id);
 CREATE INDEX IF NOT EXISTS idx_views_project_id ON views(project_id);

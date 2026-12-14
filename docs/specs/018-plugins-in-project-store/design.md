@@ -10,9 +10,11 @@ Approved plan: [plan.md](plan.md), with ADR-001 to ADR-004. Data shapes: [data-m
 ### 1.1 Tables (both backends, created on every bind)
 
 See [data-model.md](data-model.md) § 1. SQLite: added to the `_bind` script. PostgreSQL: a
-`PLUGINS_DDL` string executed on every init (like `ALARM_DDL`), and added to `schema.sql`.
-PostgreSQL's `PROJECT_TABLE_NAMES` (the tables a Repeater reader login must not read) gains
-`plugins` and `storemeta`.
+the two statements appended to `ALARM_DDL`, which runs on every init, and added to `schema.sql`.
+PostgreSQL's `PROJECT_TABLE_NAMES` (the tables a Repeater reader login must not read) is **not**
+extended. That check refuses a login that can read a table of that name in *any* schema of the
+database, and the generic names `plugins` and `storemeta` would refuse logins because of other
+applications' tables. The list holds nothing confidential (amended during TASK-001).
 
 ### 1.2 Backend functions (`storage/sqlite/index.js`, `storage/postgres/index.js`)
 

@@ -141,11 +141,56 @@ function _previousSettings(settings, marker) {
 async function _copy(from, to) {
     const data = await from.exportTables();
     const alarmData = from.exportAlarmTables ? await from.exportAlarmTables() : null;
+    const pluginEntries = await _readPluginEntries(from);
     const result = await to.importTables(data, { backup: true });
     if (alarmData && to.importAlarmTables) {
         await to.importAlarmTables(alarmData);
     }
+    await _mergePluginEntries(to, pluginEntries);
     return { rows: _countRows(data), backup: result.backup };
+}
+
+/**
+ * Plugin list of the store (spec 018, ADR-004): the entries of a backend, or null when it has no
+ * list or it can't be read (logged)
+ */
+async function _readPluginEntries(source) {
+    if (!source || !source.getPluginList) {
+        return null;
+    }
+    try {
+        return (await source.getPluginList()).entries;
+    } catch (err) {
+        logger && logger.error(`prjstorage: plugin list of the previous storage not read: ${err && err.message ? err.message : err}`);
+        return null;
+    }
+}
+
+/**
+ * Copy of the project to another store (ADR-004): add the source's recorded plugins the target
+ * doesn't list; the target's own entries keep their version. Errors are logged, never thrown.
+ */
+async function _mergePluginEntries(target, entries) {
+    if (!entries || !entries.length || !target || !target.getPluginList || !target.setPluginEntry) {
+        return 0;
+    }
+    try {
+        const existing = new Set((await target.getPluginList()).entries.map(entry => entry.name));
+        let added = 0;
+        for (const entry of entries) {
+            if (!existing.has(entry.name)) {
+                await target.setPluginEntry(entry);
+                added++;
+            }
+        }
+        if (added && logger) {
+            logger.info(`prjstorage: ${added} recorded plugin(s) of the previous storage added to the plugin list`, true);
+        }
+        return added;
+    } catch (err) {
+        logger && logger.error(`prjstorage: plugin list not copied: ${err && err.message ? err.message : err}`);
+        return 0;
+    }
 }
 
 /**
@@ -339,6 +384,8 @@ async function switchTo(_settings, options = {}) {
     const sameBackend = target === backend;
     const data = (options.use || options.empty) ? null : await backend.exportTables();
     const alarmData = (options.use || options.empty || !backend.exportAlarmTables) ? null : await backend.exportAlarmTables();
+    // the plugin list is copied with the project, read before the current store may be closed (spec 018)
+    const pluginEntries = (options.use || options.empty) ? null : await _readPluginEntries(backend);
     const reopen = async () => {
         if (sameBackend) {
             try { target.close(); } catch (_) {}
@@ -380,6 +427,7 @@ async function switchTo(_settings, options = {}) {
             if (alarmData && target.importAlarmTables) {
                 await target.importAlarmTables(alarmData);
             }
+            await _mergePluginEntries(target, pluginEntries);
             result = { rows: _countRows(data), backup: imported.backup };
         }
     } catch (err) {
@@ -455,6 +503,32 @@ async function testConnection(_settings) {
 /**
  * Description (without password) of the storage in use
  */
+function getPluginList() {
+    return backend && backend.getPluginList ? backend.getPluginList() : Promise.resolve({ recorded: true, entries: [] });
+}
+
+/** The plugin list functions of the open store, for the plugins module (spec 018) */
+function pluginStore() {
+    const facade = module.exports;
+    return {
+        getPluginList: () => facade.getPluginList(),
+        setPluginEntry: (entry) => facade.setPluginEntry(entry),
+        removePluginEntry: (name) => facade.removePluginEntry(name),
+        seedPluginList: (entries) => facade.seedPluginList(entries)
+    };
+}
+
+/** Identity of the open store (type and connection, not the project): plugins sync again when it changes */
+function storeKey() {
+    const current = getCurrent();
+    if (!current) {
+        return null;
+    }
+    const key = Object.assign({}, current);
+    delete key.project;
+    return JSON.stringify(key);
+}
+
 function getCurrent() {
     return currentSettings ? Object.assign(backend.describe(currentSettings), { project: projectName.getProjectName(currentSettings) }) : null;
 }
@@ -534,6 +608,13 @@ module.exports = {
     importAlarmTables: (data) => _alarmForward('importAlarmTables', [data]),
     exportAlarmProject: (pid, options) => _alarmForward('exportAlarmProject', [pid, options]),
     importAlarmProject: (data, pid) => _alarmForward('importAlarmProject', [data, pid]),
+    // plugin list of the store (spec 018): store-wide, not per project
+    getPluginList: getPluginList,
+    setPluginEntry: (entry) => backend && backend.setPluginEntry ? backend.setPluginEntry(entry) : Promise.resolve(),
+    removePluginEntry: (name) => backend && backend.removePluginEntry ? backend.removePluginEntry(name) : Promise.resolve(),
+    seedPluginList: (entries) => backend && backend.seedPluginList ? backend.seedPluginList(entries) : Promise.resolve(false),
+    pluginStore: pluginStore,
+    storeKey: storeKey,
     // element visibility by database function (spec 008; default contract also on SQLite, spec 013)
     evalElementVisibility: (bindings, identity, projectName, viewId) =>
         backend.evalElementVisibility ? backend.evalElementVisibility(bindings, identity, projectName, viewId)

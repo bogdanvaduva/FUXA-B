@@ -17,6 +17,7 @@ var sqlite3 = require('sqlite3').verbose();
 const { TableType, ScopedTables, ClearableTables, AlarmTableType } = require('../tables');
 const projectName = require('../project-name');
 const visibilityRules = require('../../visibility-rules');
+const pluginEntries = require('../plugin-entries');
 
 const MIGRATION_FILE = path.join(__dirname, 'migrate-to-single-store.sql');
 
@@ -174,6 +175,9 @@ function _bind() {
                 sql += "CREATE TABLE if not exists alarmstate (nametype TEXT NOT NULL, project_id INTEGER NOT NULL REFERENCES projects(id), type TEXT, status TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER, PRIMARY KEY (nametype, project_id));\n";
                 sql += "CREATE TABLE if not exists alarmchronicle (sn INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id), nametype TEXT, type TEXT, status TEXT, text TEXT, grp TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER, userack TEXT, value TEXT);\n";
                 sql += "CREATE TABLE if not exists alarmmeta (name TEXT PRIMARY KEY, value TEXT);\n";
+                // plugin list of the store (spec 018): store-wide, outside TableType
+                sql += "CREATE TABLE if not exists plugins (name TEXT PRIMARY KEY, version TEXT NOT NULL, value TEXT, updated TEXT);\n";
+                sql += "CREATE TABLE if not exists storemeta (name TEXT PRIMARY KEY, value TEXT);\n";
                 sql += "CREATE INDEX if not exists idx_alarmstate_project_id ON alarmstate(project_id);\n";
                 sql += "CREATE INDEX if not exists idx_alarmchronicle_project_ontime ON alarmchronicle(project_id, ontime);\n";
                 sql += "CREATE INDEX if not exists idx_alarmchronicle_project_nametype_ontime ON alarmchronicle(project_id, nametype, ontime);\n";
@@ -942,6 +946,42 @@ async function evalElementVisibility(bindings, identity, projectName, viewId) {
     return result;
 }
 
+/**
+ * Plugin list of the project store (spec 018): store-wide tables plugins / storemeta
+ */
+async function getPluginList() {
+    const marker = await _get('SELECT value FROM storemeta WHERE name = ?', [pluginEntries.RECORDED_MARKER]);
+    const rows = await _all('SELECT name, version, value, updated FROM plugins ORDER BY name');
+    return { recorded: !!marker, entries: rows.map(pluginEntries.fromRow) };
+}
+
+async function setPluginEntry(entry) {
+    if (!pluginEntries.isValidEntry(entry)) {
+        throw new Error('invalid plugin entry');
+    }
+    await _run(`INSERT INTO plugins (name, version, value, updated) VALUES (?, ?, ?, ?)
+        ON CONFLICT (name) DO UPDATE SET version = excluded.version, value = excluded.value, updated = excluded.updated`,
+        pluginEntries.toRow(entry));
+}
+
+async function removePluginEntry(name) {
+    await _run('DELETE FROM plugins WHERE name = ?', [String(name)]);
+}
+
+async function seedPluginList(entries) {
+    return _transaction(async () => {
+        const marker = await _get('SELECT value FROM storemeta WHERE name = ?', [pluginEntries.RECORDED_MARKER]);
+        if (marker) {
+            return false;
+        }
+        for (const entry of (entries || []).filter(pluginEntries.isValidEntry)) {
+            await _run('INSERT OR IGNORE INTO plugins (name, version, value, updated) VALUES (?, ?, ?, ?)', pluginEntries.toRow(entry));
+        }
+        await _run('INSERT INTO storemeta (name, value) VALUES (?, ?)', [pluginEntries.RECORDED_MARKER, new Date().toISOString()]);
+        return true;
+    });
+}
+
 module.exports = {
     init: init,
     close: close,
@@ -978,4 +1018,8 @@ module.exports = {
     exportAlarmProject: exportAlarmProject,
     importAlarmProject: importAlarmProject,
     evalElementVisibility: evalElementVisibility,
+    getPluginList: getPluginList,
+    setPluginEntry: setPluginEntry,
+    removePluginEntry: removePluginEntry,
+    seedPluginList: seedPluginList,
 };
