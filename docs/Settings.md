@@ -135,6 +135,10 @@ the project name (`default` for the default project), the view id and the elemen
 in the view; returning `NULL` counts as not visible. When a binding is present it replaces the
 static Hide flag for that element.
 
+An element that is not visible to the user is removed from the view when it opens: it is not
+created, not bound to its tags and its content is not in the page. This is a display rule: to keep
+the tag values themselves away from a user, use tag permissions.
+
 **SQLite projects** cannot define SQL functions, so there the default table-driven contract below
 is evaluated by FUXA-B itself (binding the function name `fuxa_element_visible`): create the same
 `fuxa_element_visibility` table in the SQLite project file (`project.fuxap.db`, `visible` as

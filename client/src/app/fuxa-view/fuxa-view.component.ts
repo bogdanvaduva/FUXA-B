@@ -352,6 +352,11 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
                     continue;
                 }
                 try {
+                    // not shown to this user by the visibility function (spec 008): removed, never bound
+                    if (GaugesManager.isRemovedByVisibility(items[key], visibility)) {
+                        document.getElementById(items[key].id)?.remove();
+                        continue;
+                    }
                     // check language translation
                     const textTranslated = this.languageService.getTranslation(items[key].property?.text);
                     // init gauge and TagId

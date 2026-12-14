@@ -929,9 +929,22 @@ export class GaugesManager {
         return !!ga?.hide;
     }
 
+    /**
+     * Whether the visibility function decided that the element is not shown to this user (spec 008):
+     * such an element is removed from the view and never bound to its tags, so its content and live
+     * values are not in the page at all. The static Hide flag only hides (tag actions can show it).
+     */
+    static isRemovedByVisibility(ga: GaugeSettings, visibility?: ElementVisibilityContext): boolean {
+        return !!ga?.visibility?.fn && !!visibility?.evaluated && GaugesManager.isElementHidden(ga, visibility);
+    }
+
     initElementAdded(ga: GaugeSettings, res: any, ref: any, isview: boolean, parent?: FuxaViewComponent, textTranslation?: string, sourceDeviceTags?: Tag[], visibility?: ElementVisibilityContext) {
         if (!ga || !ga.type) {
             console.error('!TOFIX', ga);
+            return null;
+        }
+        if (isview && GaugesManager.isRemovedByVisibility(ga, visibility)) {
+            document.getElementById(ga.id)?.remove();
             return null;
         }
         var targetSignalsId: Record<string, string> = {};

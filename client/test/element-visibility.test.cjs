@@ -64,3 +64,14 @@ test('repeater clones resolve through their template element id', () => {
     assert.equal(hidden(ga, { evaluated: true, visibility: { tpl: false }, templateId: 'tpl' }), true);
     assert.equal(hidden(ga, { evaluated: true, visibility: {}, templateId: 'tpl' }), true);
 });
+
+test('only an element the function decided to hide is removed (static Hide only hides)', () => {
+    const removed = (ga, ctx) => GaugesManager.isRemovedByVisibility(ga, ctx);
+    const bound = { id: 'el1', visibility: { fn: 'f' } };
+    assert.equal(removed(bound, { evaluated: true, visibility: { el1: false } }), true);
+    assert.equal(removed(bound, { evaluated: true, visibility: {} }), true, 'fail closed');
+    assert.equal(removed(bound, { evaluated: true, visibility: { el1: true } }), false);
+    assert.equal(removed({ id: 'el1', hide: true, visibility: { fn: 'f' } }, { evaluated: false, visibility: {} }), false, 'SQLite without evaluator: static Hide');
+    assert.equal(removed({ id: 'el1', hide: true }, { evaluated: true, visibility: {} }), false, 'unbound static Hide');
+    assert.equal(removed(bound, undefined), false);
+});

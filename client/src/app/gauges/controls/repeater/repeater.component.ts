@@ -286,7 +286,10 @@ export class RepeaterComponent extends GaugeBaseComponent {
      * would be inherited by the item elements without their own colors: reset them to the SVG defaults,
      * as in the standalone view, and use the view background color (not part of the view SVG content).
      */
-    /** Apply the template elements' visibility decisions to a cloned item SVG (spec 008) */
+    /**
+     * Apply the template elements' visibility decisions to a cloned item SVG (spec 008): an element the
+     * function does not show is removed from the clone, so its controls are never created nor bound
+     */
     static applyVisibility(itemSvg: Element, view: View, itemKey: string, visibility: any) {
         if (!visibility?.evaluated || !itemSvg) {
             return;
@@ -296,8 +299,10 @@ export class RepeaterComponent extends GaugeBaseComponent {
                 return;
             }
             const clone = itemSvg.querySelector(`[id="${CSS.escape(item.id + '_' + itemKey)}"]`) || itemSvg.querySelector(`[id="${CSS.escape(item.id)}"]`);
-            if (clone) {
-                (<HTMLElement>clone).style.display = visibility.visibility?.[item.id] === true ? '' : 'none';
+            if (clone && visibility.visibility?.[item.id] !== true) {
+                clone.remove();
+            } else if (clone) {
+                (<HTMLElement>clone).style.display = '';
             }
         });
     }
