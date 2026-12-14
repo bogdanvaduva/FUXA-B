@@ -1,6 +1,6 @@
 {
   "name": "fuxa-server",
-  "version": "1.3.7-3475",
+  "version": "1.3.7-3479",
   "description": "Web-based Process Visualization (SCADA/HMI/Dashboard) software",
   "main": "main.js",
   "scripts": {
