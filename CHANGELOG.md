@@ -124,6 +124,13 @@ script list, and the runtime header shadow fix.
   See docs/HowTo-High-Availability.md.
 
 ### Changed
+- The editor shows who is editing each view on every server of a PostgreSQL project store, not only on your own
+  server. The servers exchange their editors over the store (PostgreSQL NOTIFY), and the editors of a server that
+  stops disappear within 30 seconds. See [Editing together](docs/HowTo-Editing-Together.md).
+- The version number comes from the commit: `<major.minor.patch>-<commit count>`. A server run from a git
+  checkout reports the version of its commit; a client build writes the version of the commit it is committed in
+  to `server/` and `client/package.json` (`tools/version.js`). Docker builds and shallow clones keep the
+  version written in `package.json`.
 - An API key bound to a gateway (Setup → API Keys → Bound gateway) is now refused on the REST API and the
   Node-RED editor (HTTP 403): it is the gateway's connection credential, so a key stored on an edge device no
   longer gives admin access to the main server. Unbound keys are unchanged. Use a separate, unbound key for REST
