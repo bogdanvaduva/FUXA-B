@@ -251,6 +251,32 @@ describe('Element visibility by database function (spec 008)', function () {
             expect(log.error.join('\n')).to.contain("'no_visible' failed");
         });
 
+        it('spec 019: SQLite cancels a view slower than the time limit and hides its elements; the others are decided', async () => {
+            const backend = require('../../runtime/project/storage/sqlite');
+            const { log, logger: capture } = captureLogger();
+            await storage.init({ workDir }, capture);
+            await execSqlite(SITE_VIEW + `
+                CREATE VIEW endless AS
+                    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n)
+                    SELECT 'default' AS project, 'main' AS view_id, 'slow_el' AS element_id, '' AS username,
+                           '' AS role, 1 AS visible FROM n WHERE i < 0;`);
+            backend.visibilityTimeoutMs = 300;
+            try {
+                const started = Date.now();
+                const result = await storage.evalElementVisibility(
+                    [{ id: 'slow_el', fn: 'endless' }, { id: 'line_a', fn: 'site_visibility' }],
+                    { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+                expect(Date.now() - started).to.be.below(5000);
+                expect(result).to.deep.equal({ evaluated: true, visibility: { slow_el: false, line_a: true } });
+                expect(log.error.join('\n')).to.contain("'endless' failed").and.to.contain('canceled after 300 ms');
+                // the project store itself still answers
+                const again = await storage.evalElementVisibility(lines, { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+                expect(again.visibility.line_a).to.equal(true);
+            } finally {
+                delete backend.visibilityTimeoutMs;
+            }
+        });
+
         it('spec 017: SQLite refuses a name that is not a plain identifier, without a query (AC-5)', async () => {
             const { log, logger: capture } = captureLogger();
             await storage.init({ workDir }, capture);

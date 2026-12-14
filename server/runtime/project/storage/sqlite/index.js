@@ -840,7 +840,60 @@ async function importAlarmProject(data, pid) {
  * could be evaluated, the answer is today's { evaluated: false, visibility: {} }.
  */
 const VISIBILITY_IN_CHUNK = 500;
+const VISIBILITY_TIMEOUT_MS = 5000;     // as the PostgreSQL statement_timeout of a visibility function
 const visibilityWarned = new Set();
+
+/**
+ * Read connection of one visibility evaluation (spec 019): the rule rows of views are read on a
+ * read-only connection of their own, interrupted after VISIBILITY_TIMEOUT_MS, so a slow view
+ * fails closed like on PostgreSQL and never holds up the other queries of the project store.
+ * Falls back to the store connection when the store file can't be opened again.
+ */
+function _openVisibilityReader() {
+    return new Promise((resolve) => {
+        let file;
+        try {
+            file = _dbFile();
+        } catch (err) {
+            resolve(null);
+            return;
+        }
+        if (!file || file === ':memory:' || !fs.existsSync(file)) {
+            resolve(null);
+            return;
+        }
+        const reader = new sqlite3.Database(file, sqlite3.OPEN_READONLY, (err) => {
+            resolve(err ? null : reader);
+        });
+    });
+}
+
+function _closeVisibilityReader(reader) {
+    if (reader) {
+        reader.close(() => { });
+    }
+}
+
+function _visibilityAll(reader, sql, params) {
+    if (!reader) {
+        return _all(sql, params);
+    }
+    return new Promise((resolve, reject) => {
+        let timedOut = false;
+        const timer = setTimeout(() => {
+            timedOut = true;
+            reader.interrupt();
+        }, module.exports.visibilityTimeoutMs || VISIBILITY_TIMEOUT_MS);
+        reader.all(sql, params, (err, rows) => {
+            clearTimeout(timer);
+            if (err) {
+                reject(timedOut ? new Error(`canceled after ${module.exports.visibilityTimeoutMs || VISIBILITY_TIMEOUT_MS} ms`) : err);
+            } else {
+                resolve(rows);
+            }
+        });
+    });
+}
 
 function _quoteSqliteIdentifier(name) {
     return '"' + String(name).replace(/"/g, '""') + '"';
@@ -859,7 +912,7 @@ async function _visibilityRelation(name) {
     return found.length ? found[0].name : null;
 }
 
-async function _readVisibilityRows(relation, projectName, viewId, ids) {
+async function _readVisibilityRows(reader, relation, projectName, viewId, ids) {
     const columns = await _all('SELECT name FROM pragma_table_info(?)', [relation]);
     const hasGroups = columns.some(column => String(column.name).toLowerCase() === 'groups');
     const select = 'SELECT element_id, username, role, visible' + (hasGroups ? ', "groups"' : '')
@@ -867,7 +920,7 @@ async function _readVisibilityRows(relation, projectName, viewId, ids) {
     let rows = [];
     for (let i = 0; i < ids.length; i += VISIBILITY_IN_CHUNK) {
         const chunk = ids.slice(i, i + VISIBILITY_IN_CHUNK);
-        rows = rows.concat(await _all(
+        rows = rows.concat(await _visibilityAll(reader,
             `${select} WHERE project = ? AND view_id = ? AND element_id IN (${chunk.map(() => '?').join(', ')})`,
             [projectName || '', viewId || ''].concat(chunk)));
     }
@@ -893,6 +946,23 @@ async function evalElementVisibility(bindings, identity, projectName, viewId) {
         return { evaluated: true, visibility: visibility };
     }
     const hide = (ids) => ids.forEach(id => { visibility[id] = false; });
+    const reader = await _openVisibilityReader();
+    try {
+        await _evalVisibilityGroups(reader, groups, DEFAULT_KEY, identity, projectName, viewId, visibility, notEvaluated, hide);
+    } finally {
+        _closeVisibilityReader(reader);
+    }
+    if (!Object.keys(visibility).length && notEvaluated.length) {
+        return { evaluated: false, visibility: {} };
+    }
+    const result = { evaluated: true, visibility: visibility };
+    if (notEvaluated.length) {
+        result.notEvaluated = notEvaluated;
+    }
+    return result;
+}
+
+async function _evalVisibilityGroups(reader, groups, DEFAULT_KEY, identity, projectName, viewId, visibility, notEvaluated, hide) {
     for (const [fn, ids] of groups) {
         let relation = null;
         if (fn === DEFAULT_KEY) {
@@ -927,7 +997,7 @@ async function evalElementVisibility(bindings, identity, projectName, viewId) {
             }
         }
         try {
-            const rows = await _readVisibilityRows(relation, projectName, viewId, ids);
+            const rows = await _readVisibilityRows(reader, relation, projectName, viewId, ids);
             Object.assign(visibility, visibilityRules.decide(rows, identity, ids));
         } catch (err) {
             if (logger) {
@@ -936,14 +1006,6 @@ async function evalElementVisibility(bindings, identity, projectName, viewId) {
             hide(ids);
         }
     }
-    if (!Object.keys(visibility).length && notEvaluated.length) {
-        return { evaluated: false, visibility: {} };
-    }
-    const result = { evaluated: true, visibility: visibility };
-    if (notEvaluated.length) {
-        result.notEvaluated = notEvaluated;
-    }
-    return result;
 }
 
 /**
