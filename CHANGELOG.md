@@ -16,6 +16,14 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Element visibility decided by a database view (spec 017)**: the **Visibility by function or
+  view** binding can name a view or table of rule rows (`project`, `view_id`, `element_id`,
+  `username`, `role`, `visible`, optional `groups` bitmask) on SQLite and PostgreSQL alike; FUXA-B
+  reads the rows of the opened view and applies the default contract (admin sees, grant needed, deny
+  wins). On PostgreSQL a function with the name still wins. The default table may carry `groups`
+  too (Settings gives the updated PostgreSQL function). Each bound name is now decided on its own: a
+  failing name hides only its own elements, and on SQLite a name that exists nowhere follows the
+  static Hide flag (the answer lists it in `notEvaluated`) instead of the whole view being ignored.
 - **The server filters the rows of the DB-fed navigation (spec 015)**: the DB data line that feeds
   the layout side menu answers each user only the rows of the menu items that user may open (same
   `permission`/`permissionRoles` columns and aliases as the client; descendants of a dropped row

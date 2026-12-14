@@ -10,7 +10,7 @@ design gate). One commit per task.
 | TASK-002 | SQLite backend: per-name evaluation, views, `notEvaluated` | WP-2 | Done |
 | TASK-003 | PostgreSQL backend: name resolution, views, savepoint per name; storage contract | WP-3 | Done |
 | TASK-004 | Client: `notEvaluated`, editor label and hint; Build commit | WP-4 | Done |
-| TASK-005 | Docs: Settings, storage schema, Known limitations, CHANGELOG, AGENTS | WP-5 | Todo |
+| TASK-005 | Docs: Settings, storage schema, Known limitations, CHANGELOG, AGENTS | WP-5 | Done |
 
 ---
 

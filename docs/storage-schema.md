@@ -138,14 +138,18 @@ plus a `seq` column that reproduces the SQLite insertion order on the key/value 
 | `value TEXT` | `value JSON` | `json` keeps the text exactly as written (key order, spacing) and checks that it is valid JSON. `jsonb` is not used because it reorders the object keys, which would change the order of the loaded objects. |
 | `devicesSecurity`, `arMarkers` | `devicessecurity`, `armarkers` | unquoted PostgreSQL identifiers are lower case; the backend uses them unquoted, so the names are the same in the code |
 
-## Element visibility function
+## Element visibility function or view
 
 A view element can bind its visibility to a user-defined PostgreSQL function stored in this
-database/schema (see [Settings](Settings.md#element-visibility-by-database-function)). The function
+database/schema, or to a view or table of rule rows on either store (see
+[Settings](Settings.md#element-visibility-by-database-function-or-view)). The function or view
 is an external object: FUXA-B never creates, alters or migrates it. At view load the server calls it
 read-only, with the signed-in user's identity, and applies the returned booleans. No FUXA table is
-involved beyond the binding stored in the view items JSON (`visibility.fn`). [Settings](Settings.md#element-visibility-by-database-function)
+involved beyond the binding stored in the view items JSON (`visibility.fn`). [Settings](Settings.md#element-visibility-by-database-function-or-view)
 includes a ready-to-install, table-driven default function (`fuxa_element_visible` backed by a
 `fuxa_element_visibility` grant table) for integrators who do not want to encode the rules in SQL.
 On SQLite the same default contract is evaluated by the backend from the same-named table
-(spec 013); custom functions remain PostgreSQL-only.
+(spec 013); custom functions remain PostgreSQL-only. A view or table bound by name (spec 017) is
+read only, filtered by project, view and element ids, and must provide the columns `project`,
+`view_id`, `element_id`, `username`, `role`, `visible` and optionally `groups` (bitmask); the default
+table `fuxa_element_visibility` may carry the same optional `groups` column.

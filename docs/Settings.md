@@ -105,13 +105,13 @@ PostgreSQL: a storage switch carries them with the project, and no separate alar
 On the first start after an update, an existing `_appdata/alarms.fuxap.db` is copied once into the project
 storage under the running project and then left untouched. See [Project storage schema](storage-schema.md).
 
-### Element visibility by database function
+### Element visibility by database function or view
 
 Any element in a view can have its visibility decided by a **user-defined function in the project
-database**, evaluated per signed-in user (custom functions on PostgreSQL; on SQLite the default
-table-driven contract below is evaluated by FUXA-B itself). In the editor, select the element and, in the
-transform panel next to **Hide**, tick **Visibility by function** and enter the function name
-(optionally schema-qualified, e.g. `public.fuxa_element_visible`). When a view is opened, the server
+database**, or by a **view or table of rule rows** (see below), evaluated per signed-in user (custom
+functions on PostgreSQL; views and tables, and the default table-driven contract below, on both stores).
+In the editor, select the element and, in the transform panel next to **Hide**, tick **Visibility by
+function or view** and enter the name (optionally schema-qualified, e.g. `public.fuxa_element_visible`). When a view is opened, the server
 calls the function with the signed-in user's identity and shows each bound element only if it returns
 true. A bound element is never shown before its decision is known; if the function is missing or
 fails, bound elements stay hidden and the failure is logged.
@@ -143,9 +143,10 @@ the tag values themselves away from a user, use tag permissions.
 is evaluated by FUXA-B itself (binding the function name `fuxa_element_visible`): create the same
 `fuxa_element_visibility` table in the SQLite project file (`project.fuxap.db`, `visible` as
 integer `1`/`0`) and the same grant/deny rules apply, including administrators always seeing. A
-binding to any *other* function name is ignored on SQLite (the static Hide flag applies), and with
-the default name bound but no table, bound elements stay hidden. Custom functions need the
-**PostgreSQL** project storage. See [Project storage schema](storage-schema.md).
+binding to a name that is neither this default nor a table or view of the SQLite file is ignored on
+SQLite (the static Hide flag applies), and with the default name bound but no table, bound elements
+stay hidden. Custom *functions* need the **PostgreSQL** project storage; views and tables (below)
+work on both. See [Project storage schema](storage-schema.md).
 
 **Default table-driven function.** Instead of encoding the rules in the function body, install this
 default: visibility is granted by rows of `fuxa_element_visibility` (project, view, element, plus an
@@ -195,6 +196,80 @@ INSERT INTO public.fuxa_element_visibility VALUES ('default', 'main', 'pump_symb
 INSERT INTO public.fuxa_element_visibility VALUES ('default', 'main', 'secret_gauge', 'alice', '', true);
 -- ... except bob: the deny wins over his operator grant above
 INSERT INTO public.fuxa_element_visibility VALUES ('default', 'main', 'pump_symbol', 'bob', '', false);
+```
+
+**Views and tables instead of a function (both stores).** The binding can also name a **view** (or a
+table) of the project database, on SQLite and on PostgreSQL alike. The view returns *rule rows*;
+FUXA-B reads the rows of the project, view and elements being opened and applies the rules of the
+default contract above (administrators always see; otherwise a matching grant and no matching deny).
+The rule can then be written once in SQL over any data in the project database, and the same project
+works on both stores. The view must provide these columns (other columns are ignored):
+
+| Column | Meaning |
+|---|---|
+| `project` | project name (`default` for the default project) |
+| `view_id` | view id |
+| `element_id` | element id as designed in the view |
+| `username` | user name (exact case); `''` or `NULL` = any user |
+| `role` | role name (role mode); `''` or `NULL` = any role |
+| `visible` | `true` grants, `false` denies (deny wins); on SQLite `1`/`0` |
+| `groups` (optional) | group bitmask: `0`, `''` or `NULL` = any; otherwise the row applies only to a user who has at least one of these groups (a user without groups, e.g. in role mode, never matches it) |
+
+For example, a table of the integrator decides which users see the elements of each production line:
+
+```sql
+CREATE TABLE site_access (username text, line text, can_see integer);   -- boolean on PostgreSQL
+
+CREATE VIEW site_visibility AS
+  SELECT 'default' AS project, 'main' AS view_id, 'line_' || line AS element_id,
+         username, '' AS role, can_see AS visible
+    FROM site_access;
+```
+
+Bind the elements `line_a`, `line_b`, … to `site_visibility`. The same view works in the SQLite
+project file and in the PostgreSQL schema. A changed row or view applies from the next view load.
+
+How the name is resolved:
+
+- **PostgreSQL**: a function with the name wins (exact case, as before); otherwise a table or view
+  (also a materialized view) with the name, matched as PostgreSQL matches unquoted names (lower
+  case), in the store's schema unless qualified. A name that is neither hides its elements.
+- **SQLite**: `fuxa_element_visible` reads the table `fuxa_element_visibility` (above). Any other
+  `name` or `main.name` is looked up as a table or view, ignoring case. A name that is neither (for
+  example a PostgreSQL function name brought with the project, such as `public.my_fn`) is not
+  evaluated: its elements follow the static Hide flag, and the server logs a warning once.
+- A name must be a plain identifier, optionally schema-qualified. Anything else (quotes, spaces,
+  `;`) is refused: its elements stay hidden and the refusal is logged.
+- A view that exists but fails (a missing column, an error, on PostgreSQL the 5 s timeout) hides
+  only the elements bound to it; the other bindings of the view are still decided. SQLite has no
+  time limit on a query, so a slow view slows down opening the view.
+
+**Groups on the default table.** The table `fuxa_element_visibility` may also carry the optional
+`groups` column. On SQLite FUXA-B reads it. On PostgreSQL the default contract is your function:
+update it to the body below to honour the column (or bind the table name itself, and FUXA-B applies
+the same rules):
+
+```sql
+ALTER TABLE public.fuxa_element_visibility ADD COLUMN IF NOT EXISTS "groups" integer NOT NULL DEFAULT 0;
+
+CREATE OR REPLACE FUNCTION public.fuxa_element_visible(
+    p_username text, p_groups integer, p_roles text[],
+    p_project text, p_view text, p_element text)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT COALESCE(p_groups = -1, false)
+      OR (EXISTS (SELECT 1 FROM public.fuxa_element_visibility g
+                  WHERE g.project = p_project AND g.view_id = p_view
+                    AND g.element_id = p_element AND g.visible
+                    AND (g.username = '' OR g.username = p_username)
+                    AND (g.role = '' OR g.role = ANY (COALESCE(p_roles, '{}')))
+                    AND (g."groups" = 0 OR (p_groups > 0 AND (g."groups" & p_groups) <> 0)))
+          AND NOT EXISTS (SELECT 1 FROM public.fuxa_element_visibility d
+                  WHERE d.project = p_project AND d.view_id = p_view
+                    AND d.element_id = p_element AND NOT d.visible
+                    AND (d.username = '' OR d.username = p_username)
+                    AND (d.role = '' OR d.role = ANY (COALESCE(p_roles, '{}')))
+                    AND (d."groups" = 0 OR (p_groups > 0 AND (d."groups" & p_groups) <> 0))));
+$$;
 ```
 
 ### DAQ storage on the project's connection
