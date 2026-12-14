@@ -77,6 +77,42 @@ describe('npm runtime service', () => {
 
         expect(findPackageRootInError("rmdir '/elsewhere/node_modules/moment/locale'", runtimeDir)).to.equal(null);
         expect(findPackageRootInError('npm error code ENOTEMPTY', runtimeDir)).to.equal(null);
+        // never node_modules itself or a whole scope
+        expect(findPackageRootInError(`rmdir '${path.join(runtimeDir, 'node_modules')}'`, runtimeDir)).to.equal(null);
+        expect(findPackageRootInError(`rmdir '${path.join(runtimeDir, 'node_modules', '@scope')}'`, runtimeDir)).to.equal(null);
+    });
+
+    it('finds the package root in Windows paths', () => {
+        const message = "rmdir 'C:\\data\\_pkg\\runtime\\node_modules\\moment\\locale'";
+        if (path.sep === '\\') {
+            expect(findPackageRootInError(message, 'C:\\data\\_pkg\\runtime')).to.equal('C:\\data\\_pkg\\runtime\\node_modules\\moment');
+        } else {
+            // a Windows path is never inside a POSIX runtime folder
+            expect(findPackageRootInError(message, '/data/_pkg/runtime')).to.equal(null);
+        }
+    });
+
+    it('keeps the installed packages when the error names no package of the runtime', async () => {
+        const otherDir = path.join(tempDir, 'runtime', 'node_modules', 'other-plugin');
+        fs.mkdirSync(otherDir, { recursive: true });
+        let calls = 0;
+        const service = createRuntimeService({
+            packageDir: tempDir,
+            runNpmCommand: async () => {
+                calls++;
+                throw new Error("npm error code EACCES\nnpm error EACCES: permission denied, mkdir '/root/.npm/_cacache'");
+            },
+        });
+
+        let error = null;
+        try {
+            await service.installPackage('some-plugin', '1.0.0');
+        } catch (err) {
+            error = err;
+        }
+        expect(calls).to.equal(3);
+        expect(error && error.message).to.contain('EACCES');
+        expect(fs.existsSync(otherDir)).to.equal(true);
     });
 
     it('removes the incomplete package and retries an install that fails with ENOTEMPTY', async () => {

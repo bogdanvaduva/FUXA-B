@@ -101,16 +101,21 @@ function findPackageRootInError(message, runtimeDir) {
     if (index < 0) {
         return null;
     }
-    let end = index + 1;
-    if (parts[end] && parts[end].startsWith('@') && parts[end + 1]) {
-        end += 2;
-    } else if (parts[end]) {
-        end += 1;
+    // a package folder (node_modules/<name> or node_modules/@scope/<name>), never
+    // node_modules itself or a whole scope
+    const name = parts[index + 1];
+    if (!name || (name.startsWith('@') && !parts[index + 2])) {
+        return null;
     }
-    const rootParts = parts.slice(0, end);
-    const rootPath = path.isAbsolute(token) || /^[a-zA-Z]:[\\/]/.test(token)
-        ? path.join(path.parse(token).root, ...rootParts)
-        : path.join(...rootParts);
+    const end = index + (name.startsWith('@') ? 3 : 2);
+    // rebuild from the segments: a Windows drive ('C:') is the first segment, a POSIX
+    // absolute path lost its leading separator in the split
+    let rootPath = parts.slice(0, end).join(path.sep);
+    if (/^[a-zA-Z]:$/.test(parts[0])) {
+        rootPath = parts[0] + path.sep + parts.slice(1, end).join(path.sep);
+    } else if (/^[\\/]/.test(token)) {
+        rootPath = path.sep + rootPath;
+    }
     const resolvedRoot = path.resolve(rootPath);
     const resolvedRuntime = path.resolve(runtimeDir);
     if (resolvedRoot !== resolvedRuntime && !resolvedRoot.startsWith(resolvedRuntime + path.sep)) {
@@ -184,9 +189,14 @@ function createRuntimeService(options) {
         }
     }
 
+    // Remove only the package npm names in the error, inside the runtime tree. Without one
+    // (e.g. EACCES on the npm cache) the command is retried as is: removing the whole
+    // node_modules would delete every installed plugin if the retries fail too.
     function _removeIncompletePackage(err) {
-        const target = findPackageRootInError(err && err.message, runtimeDir)
-            || path.join(runtimeDir, 'node_modules');
+        const target = findPackageRootInError(err && err.message, runtimeDir);
+        if (!target) {
+            return null;
+        }
         try {
             fs.rmSync(target, { recursive: true, force: true });
             return target;
