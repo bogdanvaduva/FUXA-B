@@ -320,6 +320,36 @@ describe('Gateway completion (011)', function () {
         }
     });
 
+    it('spec 016: a backfill chunk sent again (confirmation lost) is not stored twice, also after a reconnection', async function () {
+        projects[0].devices[0].tags.t1.daq = { enabled: true, changed: true };
+        await startHub();
+        const { proxy, daq } = proxyFor(projects[0].devices[0]);
+        const WebSocket = require('ws');
+        const open = async () => {
+            const ws = new WebSocket(`ws://127.0.0.1:${port}/fuxa/gateway`, { headers: { 'x-gateway-id': 'gw1', 'x-api-key': 'key-123' } });
+            await new Promise(resolve => ws.once('message', resolve));      // config
+            return ws;
+        };
+        const now = Date.now();
+        const chunk = { t: 'backfill', seq: 1, items: [{ p: 1, d: 'd1', v: { t1: [1, now - 60000] } }, { p: 1, d: 'd1', v: { t1: [2, now - 50000] } }] };
+        let ws = await open();
+        try {
+            await proxy.connect();
+            ws.send(JSON.stringify(chunk));
+            await waitFor(() => daq.some(entry => entry.t1 && entry.t1.value === 2));
+            await new Promise(resolve => { ws.once('close', resolve); ws.close(); });
+            await new Promise(resolve => setTimeout(resolve, 50));
+            // the gateway did not get the confirmation: it reconnects and sends the samples again, with a new one
+            ws = await open();
+            ws.send(JSON.stringify(Object.assign({}, chunk, { seq: 1, items: chunk.items.concat([{ p: 1, d: 'd1', v: { t1: [3, now - 40000] } }]) })));
+            await waitFor(() => daq.some(entry => entry.t1 && entry.t1.value === 3));
+            const values = daq.filter(entry => entry.t1).map(entry => entry.t1.value);
+            assert.deepStrictEqual(values, [1, 2, 3]);
+        } finally {
+            ws.close();
+        }
+    });
+
     it('AC-2: backfill overflow drops the oldest samples and warns', async function () {
         projects[0].devices[0].tags.t1.daq = { enabled: true, changed: true };
         await startHub({ accepts: false });

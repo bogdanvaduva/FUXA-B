@@ -23,6 +23,7 @@ const CONFIG_REFRESH_INTERVAL = 15000;  // ms, safety net for the edits the hub 
 const NOTIFY_DEBOUNCE = 500;            // ms
 const PING_INTERVAL = 30000;            // ms, terminate a gateway that does not answer the ping
 const MAX_PAYLOAD = 16 * 1024 * 1024;
+const BACKFILL_SEEN_MAX = 50000;        // backfill samples remembered per gateway to drop the ones sent again
 
 const CloseCode = {
     UNAUTHORIZED: 4401,
@@ -49,6 +50,7 @@ function GatewayHub() {
     const gateways = new Map();         // gateway id -> connection
     const entries = new Map();          // deviceKey -> { gateway, values: { tagId: { value, ts } }, status, lastRead, receivedAt }
     const listeners = new Map();        // deviceKey -> Set<fnc(event)>
+    const backfillSeen = new Map();     // gateway id -> Set<sample key>, in arrival order (spec 016)
 
     /**
      * @param {*} _runtime { logger, settings, apiKeys }
@@ -109,6 +111,7 @@ function GatewayHub() {
             wss.close();
             wss = null;
         }
+        backfillSeen.clear();
     };
 
     /**
@@ -411,6 +414,10 @@ function GatewayHub() {
             Object.keys(item.v).forEach(tagId => {
                 const sample = item.v[tagId];
                 if (Array.isArray(sample)) {
+                    // a backfill chunk whose confirmation was lost is sent again: its samples are not stored twice
+                    if (eventType === 'backfill' && _backfillSeenBefore(conn.id, owned.key, tagId, sample[1])) {
+                        return;
+                    }
                     changed[tagId] = { value: sample[0], ts: sample[1] };
                     // backfill samples are history (DAQ only): they never replace the current
                     // values a proxy starts from when it connects
@@ -419,11 +426,38 @@ function GatewayHub() {
                     }
                 }
             });
+            if (eventType === 'backfill' && !Object.keys(changed).length) {
+                return;
+            }
             _emit(owned.key, { type: eventType, values: changed, snapshot: eventType === 'values' && !!message.snapshot });
         });
         if (dropped) {
             logger.warn(`gateway '${conn.id}' sent values of ${dropped} devices not assigned to it`);
         }
+    };
+
+    /**
+     * True if this backfill sample (device, tag, timestamp) of the gateway was received before, and remember it:
+     * the last BACKFILL_SEEN_MAX samples per gateway, kept across its reconnections (spec 016)
+     */
+    var _backfillSeenBefore = function (gatewayId, deviceKey, tagId, ts) {
+        if (ts === undefined || ts === null) {
+            return false;
+        }
+        let seen = backfillSeen.get(gatewayId);
+        if (!seen) {
+            seen = new Set();
+            backfillSeen.set(gatewayId, seen);
+        }
+        const key = `${deviceKey}\u0000${tagId}\u0000${ts}`;
+        if (seen.has(key)) {
+            return true;
+        }
+        seen.add(key);
+        if (seen.size > BACKFILL_SEEN_MAX) {
+            seen.delete(seen.values().next().value);    // the oldest
+        }
+        return false;
     };
 
     var _onHealth = function (conn, message) {

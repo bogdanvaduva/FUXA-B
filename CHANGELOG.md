@@ -152,6 +152,11 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- **Gateway backfill: a chunk sent again is no longer stored twice (spec 016)** — when the
+  confirmation of a backfill chunk is lost with the link, the gateway sends the chunk again; the
+  main server now remembers the last 50000 backfill samples of each gateway (device, tag,
+  timestamp, across its reconnections) and drops the repeats. A main-server restart or
+  failover between receiving and confirming a chunk can still store a sample twice.
 - **Editing together: saves of the same item on two servers at the same moment** — on a
   PostgreSQL store the revision check and the write of an item now hold an advisory lock shared
   by every server of the store (ADR-005 of spec 003), so the second save gets the 409 conflict
