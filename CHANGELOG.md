@@ -16,6 +16,23 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Plugins installed locally on a gateway (spec 020)**: a gateway no longer depends on the main
+  server and the public npm registry for its plugins.
+  - **Local list**: `gateway.plugins` / `FUXA_GATEWAY_PLUGINS` (`name@version`), installed at start
+    before any device, also without the main server. The local version wins over the main server's.
+  - **Offline installation**: `plugins.registry` (npm mirror) and `plugins.offlineDir` (default
+    `_pkg/offline`) with bundles: a plugin packed with its whole dependency tree, native parts
+    built, stamped with its platform and refused on another one.
+  - **Plugins command**: `npm run plugins -- list | install <name>@<version> | install --file <bundle> |
+    remove <name> | pack <name> [--out <dir>]`, with FUXA-B stopped (errors kept in
+    `_pkg/plugin-errors.json`).
+  - **Retries**: missing plugins are installed again at start, on every reconnection and with every
+    configuration, even an unchanged one (a failed plugin at most once a minute). Fixed: a gateway
+    restarted from its cache never retried a failed plugin. The cache keeps the plugin list. A
+    device that had no driver starts once its plugin is installed, without a restart.
+  - **Report**: the gateway reports its installed and failed plugins and why a device has no
+    driver. These appear in `GET /api/gateways`, in **Settings → Plugins** (panel of the
+    connected gateways) and as the tooltip of the device status in the device list.
 - **Repeater URL lines loaded on the server (spec 019)**: a URL line has the option **Load on the
   server**. The FUXA server then fetches the URL saved in the project (absolute http/https, 10 s,
   10 MB) instead of the browser, applies the line's **Access** setting (403) and, for the line of

@@ -1,6 +1,6 @@
 # Plan 020: Plugins installed locally on a gateway
 
-Status: Approved 2026-12-14 (the user approved the plan, design, tasks, implementation and tests in advance).
+Status: Approved 2026-12-14 (plan, design, tasks, implementation and tests approved in advance). Implemented; see [verify-report.md](verify-report.md).
 
 Approved PRD: [prd.md](prd.md). Open questions: 1 → both (gateway state and each device); 2 → the
 command doesn't record in the project store; 3 → offline bundles carry the dependencies, see

@@ -56,7 +56,68 @@ The gateway connects to `<server>/gateway` over WebSocket (`wss://` for an `http
 
 To list the connected gateways and the status of their devices, call `GET /api/gateways` as an admin.
 
-**Plugins.** The drivers a gateway's devices need (OPC UA, S7, Modbus, BACnet, ...) come from the main server: with the device configuration it sends the plugin of each device type, at the version recorded in its project store (or the version installed on the main server when none is recorded). The gateway installs the ones it is missing, then starts those devices. The gateway's `plugins.autoInstall` and `plugins.installTimeout` settings apply as on a server (see [Settings](Settings.md#plugins-and-the-project-store)); a failed installation is logged and the device reports the error. An older main server sends no plugins: install them on the gateway by hand, as before.
+**Plugins.** A gateway gets the drivers of its devices from the main server, from its own local list, or from you with the `plugins` command. Installation can work without internet access. See [Plugins on a gateway](#plugins-on-a-gateway).
+
+## Plugins on a gateway
+
+A gateway has no project store, so the shared plugin list of **Settings → Plugins** doesn't reach it. A gateway gets its plugins (device drivers, and any other npm package its scale scripts need) in three ways. They all install into the same plugin folder (`_pkg`) and follow the same rules.
+
+* **From the main server.** With the device configuration, the main server sends the plugin of each device type of the gateway. The version is the one recorded in its project store, else the one installed on the main server, else the default. The gateway installs the ones it is missing, then starts those devices. An older main server sends no plugins.
+* **From the gateway's local list.** `gateway.plugins` in the gateway's `settings.js`, or the environment variable `FUXA_GATEWAY_PLUGINS` (comma-separated, replaces the setting), lists plugins with an exact version:
+
+  ```
+  gateway: {
+      id: 'plant-1',
+      server: 'https://scada.example.com',
+      plugins: ['node-opcua@2.149.0', 'modbus-serial@8.0.19'],
+  },
+  ```
+
+  ```
+  FUXA_GATEWAY_PLUGINS=node-opcua@2.149.0,modbus-serial@8.0.19
+  ```
+
+  The gateway installs this list at start, before any device starts, whether or not the main server is reachable. It's the way to prepare a gateway image, or a gateway that must work before it first reaches the main server. When the local list and the main server name the same plugin at different versions, the local version is used and the difference is logged once. An installed plugin is never replaced by another version automatically; remove it first (`npm run plugins -- remove <name>`).
+* **By hand, with the plugins command** (FUXA-B stopped, in the `server` folder):
+
+  ```
+  npm run plugins -- list                          # installed plugins, last install errors, bundles
+  npm run plugins -- install node-opcua@2.149.0    # exact version
+  npm run plugins -- install --file /media/usb/node-opcua-2.149.0.tgz
+  npm run plugins -- remove node-opcua
+  npm run plugins -- pack node-opcua --out /media/usb    # build an offline bundle (see below)
+  ```
+
+  Add `--userDir <dir>` when FUXA-B runs with one. Stop FUXA-B first: while it runs, it may install plugins at the same time. On a main server the command works too, but it doesn't record the plugin in the project store: use **Settings → Plugins** to share a plugin with the other servers.
+
+**Retries.** A missing plugin is installed again when the gateway starts, each time it connects to the main server, and each time it receives its configuration, even an unchanged one. A plugin that failed is tried again at most once a minute. A device that couldn't start because its driver was missing starts as soon as the plugin is installed, without a gateway restart; the other devices keep running. The gateway keeps the main server's plugin list with its cached configuration (`gateway-config.json`), so after a restart without the main server it still knows which plugins its devices need.
+
+**What the main server shows.** The gateway reports which plugins it has and which failed to install, with the error. **Settings → Plugins** on the main server lists the connected gateways with their failed plugins. In the device list, the status of a device read by a gateway shows, as its tooltip, why the device has no driver (for example `driver not available: plugin 'node-opcua' not installed (registry not reachable)`). The same data is in `GET /api/gateways` (`plugins` per gateway, `error` per device). A gateway of an older version reports nothing (`plugins: null`).
+
+The settings `plugins.autoInstall` and `plugins.installTimeout` of the gateway apply as on a server (see [Settings](Settings.md#plugins-and-the-project-store)). With `autoInstall: false` the gateway installs nothing by itself, still reports the missing plugins, and the plugins command still works.
+
+### Sites without internet access
+
+npm downloads plugins from the public registry. A gateway on a plant network usually can't reach it. Two ways around it:
+
+* **A registry mirror.** If the site has an npm registry or proxy (Verdaccio, Nexus, Artifactory, ...), set `plugins.registry` in the gateway's `settings.js`:
+
+  ```
+  plugins: {
+      registry: 'http://npm-mirror.plant.local:4873/',
+  },
+  ```
+
+  Every plugin installation then uses it: from the main server's list, the local list and the plugins command.
+* **Offline bundles.** A bundle is a plugin packed together with all its dependencies, already installed and with native parts built. Build it on a machine that has internet access and the **same platform as the gateway**: the same operating system, CPU architecture (`x64`, `arm64`, ...) and Node.js major version. For example, build bundles for a Raspberry Pi gateway on a Raspberry Pi. On that machine, install the plugin (in **Settings → Plugins** or with `npm run plugins -- install <name>@<version>`), then:
+
+  ```
+  npm run plugins -- pack node-opcua --out /media/usb
+  ```
+
+  This writes `node-opcua-2.149.0.tgz` (a scoped package `@scope/x` gives `scope-x-<version>.tgz`). Copy the bundle to the gateway's offline folder, `_pkg/offline` by default (`plugins.offlineDir`, relative to `_pkg`). Or install it directly with `npm run plugins -- install --file <bundle>`, which copies it there.
+
+  When the gateway installs `<name>@<version>` and the offline folder holds its bundle, it uses the bundle, with no network access at all. A bundle built for another platform is refused, and the error says which part differs. Keep the bundle in the offline folder: the plugin folder refers to it. `npm run plugins -- list` shows the bundles in the folder and the platform each was built for. A plain `npm pack` file (without dependencies) in the folder is used too, but its dependencies still come from the registry.
 
 ## Connection loss
 

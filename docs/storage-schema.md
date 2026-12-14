@@ -97,7 +97,7 @@ touches them. `plugins` lists the plugins installed through Settings → Plugins
 `plugins.recorded` once the list has been filled. Every server on the store installs the
 listed plugins it is missing at start, and while it runs when another server changes the list
 (PostgreSQL `NOTIFY fuxa_project` with `plugins: true`). A gateway gets the plugins of its devices
-from the main server. A project copy to another storage adds the source's entries
+from the main server, and can have its own local list (spec 020, not in the store). A project copy to another storage adds the source's entries
 the target lacks. See [Plugins and the project store](Settings.md#plugins-and-the-project-store).
 
 ## SQLite (`<workDir>/project.fuxap.db`, default `_appdata/project.fuxap.db`)

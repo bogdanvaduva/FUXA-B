@@ -129,7 +129,12 @@ copied to another machine, a second or standby server on the same PostgreSQL sto
   restarts its runtime when it runs the project, so the devices that need the new driver start. A
   server that lost its connection to the store checks the list again when it reconnects.
 - A gateway gets the plugins its devices need from the main server, at the recorded version, and
-  installs the missing ones before it starts those devices (see [Gateways](HowTo-Gateway.md)).
+  installs the missing ones before it starts those devices. It can also have a local list
+  (`gateway.plugins`), install from a registry mirror or from offline bundles, and it tries a failed
+  plugin again (see [Plugins on a gateway](HowTo-Gateway.md#plugins-on-a-gateway)).
+- The plugins command `npm run plugins -- list | install <name>@<version> | install --file <bundle> |
+  remove <name> | pack <name>` manages the plugins with FUXA-B stopped. It doesn't record anything in
+  the project store.
 
 **Switching the project storage** (Settings → Project storage, or `storage.type` changed in
 `settings.js`) brings the plugins in line before the runtime starts again:
@@ -147,9 +152,18 @@ Settings (`_appdata/settings.js`):
 ```
 plugins: {
     autoInstall: true,      // false: only log the recorded plugins this server is missing
-    installTimeout: 300     // seconds per plugin; npm is stopped at the limit
+    installTimeout: 300,    // seconds per plugin; npm is stopped at the limit
+    registry: '',           // npm registry or mirror for every plugin installation ('' = npm's own setting)
+    offlineDir: ''          // folder of offline plugin bundles, used before the registry ('' = _pkg/offline)
 },
 ```
+
+`registry` and `offlineDir` apply to every installation on that machine: from the project store's
+list, **Settings → Plugins**, a gateway's lists and the plugins command. A bundle in `offlineDir` named
+`<name>-<version>.tgz` (as `npm pack` names it) is installed without network access; build it with
+`npm run plugins -- pack <name>` on a machine of the same platform (see
+[Sites without internet access](HowTo-Gateway.md#sites-without-internet-access)). Failed installations
+are kept in `_pkg/plugin-errors.json`.
 
 Anyone who can write to the project storage can make the servers that use it install npm packages.
 That is the same trust as the project scripts stored there, which run on the server. Turn
@@ -364,7 +378,7 @@ See [Repeater queries on the project database](storage-migration.md#repeater-que
 
 ### Gateway role
 Start FUXA-B as a backend-only gateway that reads the devices assigned to it on a main server. Settings of the gateway machine
-(the environment variables `FUXA_ROLE`, `FUXA_GATEWAY_ID`, `FUXA_GATEWAY_SERVER` and `FUXA_GATEWAY_APIKEY` override them):
+(the environment variables `FUXA_ROLE`, `FUXA_GATEWAY_ID`, `FUXA_GATEWAY_SERVER`, `FUXA_GATEWAY_APIKEY` and `FUXA_GATEWAY_PLUGINS` override them):
 
 ```
 role: 'gateway',                // omit (or 'server') for a normal FUXA-B
@@ -373,6 +387,7 @@ gateway: {
     server: 'https://scada.example.com',   // the main server, with its base path if any
     apiKey: '<api key>',        // an API key of the main server (needed when it has secureEnabled)
     rejectUnauthorized: true,   // false: accept a self-signed certificate
+    plugins: ['node-opcua@2.149.0'],   // installed at start, without the main server (name@version)
 },
 ```
 
