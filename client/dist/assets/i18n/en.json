@@ -2126,7 +2126,7 @@
     "apikeys.edit-enabled": "Enabled",
     "apikeys.edit-generate": "Generate",
     "apikeys.edit-gateway": "Bound gateway",
-    "apikeys.edit-gateway-hint": "Optional: only this gateway can connect with this key. Empty: any gateway.",
+    "apikeys.edit-gateway-hint": "Optional: only this gateway can connect with this key, and the key is refused on the REST API. Empty: any gateway.",
     "msg.alarm-ack-all": "Would you like to ACK all alarms?",
     "msg.alarm-remove": "Would you like to remove Alarm?",
     "msg.text-remove": "Would you like to remove Text?",
