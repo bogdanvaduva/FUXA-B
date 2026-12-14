@@ -110,14 +110,17 @@ describe('Repeater FUXA Project DB API', function () {
     let line;
     let getProjectArgs;
     let checkGroups;
+    let layout;
 
     beforeEach(async function () {
         getProjectArgs = null;
+        layout = null;
         line = { id: 'l1', type: 'db', daq: '@project', sql: '' };
         const runtime = {
             settings: { secureEnabled: true },
             project: {
                 getRepeaters: () => [{ id: 'r1', lines: [line] }],
+                getLayout: () => layout,
                 getProject: async (userId, permission) => {
                     getProjectArgs = [userId, permission];
                     return project();
@@ -186,6 +189,21 @@ describe('Repeater FUXA Project DB API', function () {
         checkGroups = () => ({ info: { roles: ['operator'] } });
         res = await query('SELECT id FROM views');
         assert.equal(res.status, 200);
+    });
+
+    it('spec 015: the line of the layout navigation answers only the rows the requester may open', async function () {
+        const sql = "SELECT 'a' AS id, NULL AS permission UNION ALL SELECT 'b', 2 UNION ALL SELECT 'c', NULL";
+        checkGroups = () => 1;
+        // not the navigation line: every row
+        let res = await query(sql);
+        assert.deepEqual(res.body.map(r => r.id), ['a', 'b', 'c']);
+        layout = { navigation: { repeaterData: 'r1', repeaterLine: 'l1' } };
+        res = await query(sql);
+        assert.equal(res.status, 200);
+        assert.deepEqual(res.body.map(r => r.id), ['a', 'c']);
+        checkGroups = () => 2;
+        res = await query(sql);
+        assert.deepEqual(res.body.map(r => r.id), ['a', 'b', 'c']);
     });
 
     it('returns the current tag values', async function () {

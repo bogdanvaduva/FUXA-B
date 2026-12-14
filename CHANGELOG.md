@@ -16,6 +16,11 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **The server filters the rows of the DB-fed navigation (spec 015)**: the DB data line that feeds
+  the layout side menu answers each user only the rows of the menu items that user may open (same
+  `permission`/`permissionRoles` columns and aliases as the client; descendants of a dropped row
+  are dropped too). Hidden menu rows are no longer readable through `GET /api/daq/sql/repeater`.
+  Other lines are unchanged. The known limitation now only covers URL-fed menus.
 - **Permissions on DB Repeater lines and gateway scale-script system functions (spec 014)**: a DB
   data line can carry an access permission (line dialog → Access) that the server enforces on
   `GET /api/daq/sql/repeater` (403), protecting the rows of Repeater controls and the DB-fed

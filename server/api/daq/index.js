@@ -9,6 +9,7 @@ const projectTables = require('../../runtime/project/project-tables');
 const prjstorage = require('../../runtime/project/prjstorage');
 const projectsApi = require('../projects');
 const tagPermission = require('../../runtime/devices/tag-permission');
+const navigationRows = require('../../runtime/project/navigation-rows');
 
 const TIME_CHUNK_SIZE = 6 * 60 * 60 * 1000;
 const MAX_TIME_CHUNKS = 744; // Maximum history range: 186 days
@@ -161,7 +162,15 @@ module.exports = {
                     return res.status(403).json({ error: "unauthorized_error", message: "Unauthorized!" });
                 }
             }
+            // the line of the layout navigation (spec 015): the rows of the menu items the requester may not
+            // open are dropped here, not only hidden by the client
+            const layout = runtime.project.getLayout ? runtime.project.getLayout() : null;
+            const navigation = !!runtime.checkPermission && navigationRows.isNavigationLine(layout, repeater, line);
             _queryRepeaterLine(req, line).then(rows => {
+                if (navigation) {
+                    const permission = checkGroupsFnc(req);
+                    rows = navigationRows.filterRows(rows, context => !!runtime.checkPermission(permission, context).enabled);
+                }
                 res.json(rows);
             }).catch(err => {
                 runtime.logger.error(`api get daq sql repeater: ${err.message || err}`);

@@ -964,6 +964,13 @@ function getRepeaters() {
 }
 
 /**
+ * Return the HMI layout of the project (not filtered by permission)
+ */
+function getLayout() {
+    return (data.hmi && data.hmi.layout) || null;
+}
+
+/**
  * Return Devices list
  */
 function getDevices() {
@@ -1506,6 +1513,7 @@ module.exports = {
     resolveRuntimeScope: resolveRuntimeScope,
     getDevices: getDevices,
     getRepeaters: getRepeaters,
+    getLayout: getLayout,
     getServer: getServer,
     getDevice: getDevice,
     getAlarms: getAlarms,
