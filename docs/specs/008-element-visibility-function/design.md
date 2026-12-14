@@ -94,7 +94,10 @@ evalElementVisibility(bindings, identity, projectName, viewId)
   threaded from `FuxaViewComponent.loadWatch` (and from the Repeater, §below):
   - bound (`ga.visibility?.fn`) and `evaluated`: element shown only if the map resolves its
     id to `true` — lookup tries `ga.id`, then `ga.id` minus the context `prefix`
-    (panel/card/dialog scoping via `scopeView`), missing/`false` → `display: none`;
+    (panel/card/dialog scoping via `scopeView`), missing/`false` → `display: none`
+    *(amended 2026‑12‑14: the element is removed and `initElementAdded` returns `null`
+    before any signal is added; `loadWatch` skips it — `GaugesManager.isRemovedByVisibility`;
+    the Repeater removes the clone in `applyVisibility`)*;
   - bound and not `evaluated` (SQLite): the static `ga.hide` applies as today;
   - unbound: today's behaviour untouched, including tag hide/show actions in `bindGauge`
     (a binding does not disable actions other than the static flag, ADR-003).
@@ -113,7 +116,8 @@ evalElementVisibility(bindings, identity, projectName, viewId)
 ## 5. Flows
 
 **View open (bound, PostgreSQL):** resolve view → fetch map (one grouped query per function,
-identity from session) → create elements hidden/shown per map → bind tags/actions unchanged.
+identity from session) → create the shown elements, remove the others (amended 2026‑12‑14)
+→ bind tags/actions of the created elements.
 **SQLite:** fetch short-circuits server-side (`evaluated: false`), static Hide applies.
 **Function error:** server logs, answers evaluated-empty; bound elements stay hidden; other
 elements and the view work normally.

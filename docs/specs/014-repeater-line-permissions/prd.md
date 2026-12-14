@@ -27,7 +27,9 @@ calls (documented known limitation).
 - **FR‑4 Gateway scale-script system functions.** The gateway registers the
   device-backed system functions for its scale scripts (`$getTag`, `$setTag`,
   `$getTagId`, `$getDevice`, `$enableDevice`, `$getDeviceProperty`,
-  `$setDeviceProperty`) against its local devices. Main-server-only functions
+  `$setDeviceProperty`) against its local devices. *(Amended 2026‑12‑14:)*
+  a script sees only the devices of its own project (a copied project shares
+  device and tag ids), also across `await`. Main-server-only functions
   (`$setView`, `$sendMessage`, alarms, `$getHistoricalTags`, tag DAQ settings)
   stay unavailable on a gateway (documented).
 - **FR‑5 Docs.** HowTo‑Repeater (DB line permission + what it does not cover),

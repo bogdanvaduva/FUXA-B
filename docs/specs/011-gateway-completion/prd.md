@@ -16,6 +16,8 @@ shared admin keys, missing node attributes in the editor).
   to DAQ (honoring each tag's DAQ settings) without touching the live values
   shown to clients. The buffer is bounded (`gateway.backfillMax`, default
   10000 samples); overflow drops the oldest samples and logs a warning.
+  *(Amended 2026‑12‑14:)* backfill samples never replace the hub's current
+  values, and delivery is at least once (see Amendments).
 - **FR‑2 Scale scripts on the gateway.** The main server sends the gateway the
   scripts referenced by its devices' tags (`scaleReadFunction`/
   `scaleWriteFunction`) as part of the config. The gateway executes them
@@ -27,9 +29,11 @@ shared admin keys, missing node attributes in the editor).
 - **FR‑3 API key ↔ gateway binding.** An API key record gains an optional
   `gateway` field (a gateway id). When set, the gateway hub accepts that key
   **only** for connections presenting that gateway id; keys without a binding
-  keep working for any gateway (legacy compatibility). The binding constrains
-  gateway connections only — HTTP API use of the key is unchanged. The editor
-  API‑key dialog offers the optional field.
+  keep working for any gateway (legacy compatibility). *(Amended 2026‑12‑14:)*
+  a bound key is refused on the REST API (HTTP 403): it is the gateway's
+  connection credential, so a key stored on an edge device gives no admin
+  access to the main server. Unbound keys are unchanged. The editor API‑key
+  dialog offers the optional field.
 - **FR‑4 OPC UA attributes through the gateway.** The hub forwards a
   read‑node‑attribute request to the owning gateway (like browse today) and
   the `GatewayProxy` driver implements `readAttribute` through it instead of
@@ -58,3 +62,22 @@ shared admin keys, missing node attributes in the editor).
 - **AC‑6** Client and server suites stay at baseline (client: only the known
   pre-existing failures; new gateway tests pass); production `client/dist`
   rebuilt (editor change).
+
+## Amendments
+
+**2026‑12‑14 (review fixes)**
+
+- **FR‑3:** a key bound to a gateway is refused on the REST API (HTTP 403).
+  Previously the binding constrained gateway connections only, so a key
+  stored on an edge device still granted admin on the main server's REST API.
+  Test: `test/authorization/apiKeyGatewayBinding.test.js`.
+- **FR‑1, delivery:** the main server confirms each backfill chunk
+  (`backfill-ack { seq }`, advertised by `ack: true` in the config); the
+  gateway removes a chunk from its buffer (and the backfill file, spec 012)
+  only once confirmed. Chunks unconfirmed when the link drops are sent again:
+  at least once, so DAQ may receive a sample twice. A gateway connected to a
+  main server without `ack` keeps the previous behavior (deleted once sent).
+- **FR‑1, live values:** backfill samples go to DAQ only; they no longer
+  overwrite the values cached by the hub for proxies that connect later.
+- Tests: `test/gateway/gatewayPhases.test.js` (backfill confirmation, older
+  server, hub ack, backfill does not replace the current value).

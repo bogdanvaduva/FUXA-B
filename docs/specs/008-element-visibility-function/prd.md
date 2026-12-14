@@ -82,3 +82,19 @@ all element types, including plain SVG shapes. The function is provided by the i
 4. **Refresh.** Proposed: view load + reconnect/sign-in only (FR-4). To be confirmed whether a
    manual "re-check" (e.g. on socket reconnect already covered) suffices, or periodic refresh
    is wanted later (out of scope here).
+
+## 7. Amendments
+
+**2026‑12‑14 (review fixes)**
+
+- **FR‑3:** an element whose evaluated decision is "not visible" is removed
+  from the view instead of being created with `display: none`: it is not
+  created, not bound to its tags and its static content is not in the page
+  (it could otherwise be shown from the browser's developer tools). Repeater
+  clones follow the same rule. Not evaluated bindings and the static Hide flag
+  are unchanged (they still only hide). Visibility stays a display rule; tag
+  values are protected by tag permissions (non‑goal unchanged).
+- **FR‑2:** the project passed to the function is the project name also when
+  the name is all digits (e.g. `2024`); it was taken as a project row id.
+- Tests: `client/test/element-visibility.test.cjs` (`isRemovedByVisibility`),
+  `server/test/api/elementVisibility.test.js` (all-digit project name).

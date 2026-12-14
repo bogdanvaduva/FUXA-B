@@ -84,7 +84,9 @@ On the first start after updating from a version that kept alarms in a local fil
 start; the old file is left untouched and is never read again (the `alarmmeta.legacyCopied`
 marker records the copy, so a cleared history stays cleared). No separate alarm file is
 created any more. The reports/scripts SQL node **FUXA App DB** reads the tables `alarms`
-(state) and `chronicle` (history) of the running project from this store.
+(state) and `chronicle` (history) of the running project from this store. They are copied
+into the query's in-memory database only when the query names them, so queries of devices,
+recipes or scheduler do not read the alarm history.
 
 ## SQLite (`<workDir>/project.fuxap.db`, default `_appdata/project.fuxap.db`)
 

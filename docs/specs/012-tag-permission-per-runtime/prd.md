@@ -31,7 +31,9 @@ Two limitations remained after spec 011 (see `docs/index.md` known limitations):
   file (`gateway.backfillFile`, default `<workDir>/gateway-backfill.jsonl`)
   as they are buffered; on startup it reloads them (subject to the same
   bound and config filtering); the file is truncated after a successful
-  backfill send and rewritten when the bound drops items or the config
+  backfill send *(amended 2026‑12‑14: with a main server that confirms
+  backfill chunks, each chunk is removed only once confirmed — spec 011
+  Amendments)* and rewritten when the bound drops items or the config
   removes devices. Write failures are logged once and degrade to in‑memory
   buffering.
 - **FR‑4 Docs.** Remove the two limitations from `docs/index.md`; update

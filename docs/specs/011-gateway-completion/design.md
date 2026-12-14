@@ -60,11 +60,18 @@ Agent:
   (warn once until back under the cap).
 - `_onConfig` (socket still current): set `online = true`, then
   `_sendBackfill()` (chunked ≤500 samples per message, chronological), clear
-  the buffer, then the snapshot. Devices removed by the new config drop their
+  the buffer, then the snapshot. *(Amended 2026‑12‑14:)* when the config
+  carries `ack: true`, each chunk gets a `seq` and stays in the buffer until
+  the hub answers `backfill-ack { seq }`; unconfirmed chunks are kept on
+  disconnect and sent again, and a config received while chunks are in flight
+  does not resend them. Devices removed by the new config drop their
   buffered items (filter buffer by current device keys on apply).
 
 Hub: `BACKFILL` case → `_onValues(conn, message, 'backfill')` sharing the
 ownership validation; emits `{ type: 'backfill', values: changed }`.
+*(Amended 2026‑12‑14:)* backfill values are not stored in the entry's current
+values; a message with `seq` is answered with `backfill-ack { seq }`; the
+config message carries `ack: true`.
 
 Proxy `_onEvent` `backfill`: samples sorted by ts are grouped per tag;
 maintain per‑tag running `lastDaqSaved` seeded from `tag.daq.lastDaqSaved`;
