@@ -202,13 +202,12 @@ plugins: { autoInstall: true, installTimeout: 300 },
 
 ## 4. Client (WP-4)
 
-`client/src/app/plugins/plugins-list`: two columns, **Project store** (the recorded version, or
-`-`) and the install error shown as a warning icon with the message as tooltip next to the status.
-The `Plugin` model (`client/src/app/_models/plugin.ts`) gains `recorded?: string` and
-`installError?: string`. i18n keys in `en.json`: `plugins.list-recorded` ("Project store"),
-`plugins.list-recorded-title` ("Version recorded in the project store; servers that use this
-store install it at start"), `plugins.list-install-error` ("Installation from the project store
-failed").
+`client/src/app/plugins/plugins-list` (one card per plugin): a third version box, **Project store**
+(the recorded version, or `-`, with an explanatory tooltip), and a warning line with the install
+error under the versions. The `Plugin` model (`client/src/app/_models/plugin.ts`) gains
+`recorded?: string` and `installError?: string`. i18n keys in `en.json`, with the dialog's existing
+`dlg.plugins-` prefix: `dlg.plugins-recorded`, `dlg.plugins-recorded-title` and
+`dlg.plugins-install-error` (amended during TASK-005: the dialog is a card grid, not a table).
 
 ## 5. Tests (WP-5)
 

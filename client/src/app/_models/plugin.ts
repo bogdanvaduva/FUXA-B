@@ -8,6 +8,10 @@ export class Plugin {
     dinamic: boolean;
     group: string;
     canRemove: boolean;
+    /** version recorded in the project store list, '' when not listed (spec 018) */
+    recorded?: string;
+    /** last failed installation from the project store list on this server (spec 018) */
+    installError?: string;
 }
 
 export enum PluginType {

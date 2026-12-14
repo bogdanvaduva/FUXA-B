@@ -41,6 +41,15 @@
                         <span class="version-label">{{'dlg.plugins-current' | translate}}</span>
                         <span class="version-value">{{ plugin.current || '-' }}</span>
                     </div>
+                    <div class="version-box recorded-box" [matTooltip]="'dlg.plugins-recorded-title' | translate">
+                        <span class="version-label">{{'dlg.plugins-recorded' | translate}}</span>
+                        <span class="version-value">{{ plugin.recorded || '-' }}</span>
+                    </div>
+                </div>
+
+                <div class="card-install-error" *ngIf="plugin.installError">
+                    <mat-icon>warning_amber</mat-icon>
+                    <span>{{'dlg.plugins-install-error' | translate}} {{ plugin.installError }}</span>
                 </div>
 
                 <div class="card-status" *ngIf="plugin.status">{{ plugin.status }}</div>
