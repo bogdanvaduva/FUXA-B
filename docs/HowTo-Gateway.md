@@ -77,7 +77,7 @@ On reconnection the gateway sends the buffered samples first; the main server wr
 
 ## API keys bound to a gateway
 
-In Setup → API Keys, a key's optional **Bound gateway** field ties the key to one gateway id. The hub then accepts that key only from a connection presenting that id (a mismatch is refused with close code 4401 and logged); keys without a binding work for any gateway, as before. A bound key is the gateway's connection credential only: the REST API refuses it (HTTP 403), so a key stored on an edge device does not give admin access to the main server. Keys without a binding still grant admin on the REST API, as every API key does. Recommended setup: one key per gateway, bound to its id, so a key can be disabled per gateway without touching the others.
+In Setup → API Keys, a key's optional **Bound gateway** field ties the key to one gateway id. The hub then accepts that key only from a connection presenting that id (a mismatch is refused with close code 4401 and logged); keys without a binding work for any gateway, as before. A bound key is the gateway's connection credential only: the REST API and the Node-RED editor refuse it (HTTP 403), so a key stored on an edge device does not give admin access to the main server. Keys without a binding still grant admin on the REST API, as every API key does. Recommended setup: one key per gateway, bound to its id, so a key can be disabled per gateway without touching the others.
 
 ## Projects that are not running
 

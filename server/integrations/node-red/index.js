@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const basePath = require('../../basepath');
+const findValidApiKey = require('../../api/apikeys/find-valid-key');
 
 function getPathWithoutBasePath(requestPath, base = basePath.get()) {
     return basePath.strip(requestPath, base);
@@ -268,21 +269,6 @@ function installNodeRedWebSocketAuth(server, { settings, authJwt }) {
     });
 }
 
-const verifyApiKey = (runtime, apiKey) => {
-    return runtime.apiKeys.getApiKeys().then(stored => {
-        const now = Date.now();
-        return stored.find(k => {
-            if (!k || k.key !== apiKey || k.enabled === false) {
-                return false;
-            }
-            if (!k.expires) {
-                return true;
-            }
-            const expiresAt = new Date(k.expires).getTime();
-            return !isNaN(expiresAt) && expiresAt > now;
-        });
-    });
-};
 
 function createNodeRedAuthMiddleware({ settings, runtime, logger, authJwt }) {
     // Allow only dashboard routes as public; require an authenticated user or API key for the editor.
@@ -297,10 +283,14 @@ function createNodeRedAuthMiddleware({ settings, runtime, logger, authJwt }) {
 
         const apiKey = req.headers['x-api-key'];
         if (apiKey) {
-            return verifyApiKey(runtime, apiKey)
+            return findValidApiKey(runtime, apiKey)
                 .then(validKey => {
                     if (!validKey) {
                         return res.status(401).json({ error: "unauthorized_error", message: "Invalid API Key" });
+                    }
+                    // a key bound to a gateway is only that gateway's connection credential
+                    if (validKey.gateway) {
+                        return res.status(403).json({ error: "forbidden_error", message: "API Key is bound to a gateway" });
                     }
                     return next();
                 })

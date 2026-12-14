@@ -70,7 +70,9 @@ shared admin keys, missing node attributes in the editor).
 - **FR‑3:** a key bound to a gateway is refused on the REST API (HTTP 403).
   Previously the binding constrained gateway connections only, so a key
   stored on an edge device still granted admin on the main server's REST API.
-  Test: `test/authorization/apiKeyGatewayBinding.test.js`.
+  The Node-RED editor refuses it the same way.
+  Tests: `test/authorization/apiKeyGatewayBinding.test.js`,
+  `test/authorization/nodeRedSecurity.test.js`.
 - **FR‑1, delivery:** the main server confirms each backfill chunk
   (`backfill-ack { seq }`, advertised by `ack: true` in the config); the
   gateway removes a chunk from its buffer (and the backfill file, spec 012)

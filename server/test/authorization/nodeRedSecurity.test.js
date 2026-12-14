@@ -90,7 +90,7 @@ describe('Node-RED secure mode authorization', () => {
             },
             runtime: {
                 apiKeys: {
-                    getApiKeys: () => Promise.resolve([{ id: 'key-1', key: 'valid-api-key' }])
+                    getApiKeys: () => Promise.resolve([{ id: 'key-1', key: 'valid-api-key' }, { id: 'key-2', key: 'bound-api-key', gateway: 'gw1' }])
                 }
             },
             logger: {
@@ -171,6 +171,13 @@ describe('Node-RED secure mode authorization', () => {
 
         expect(result.allowed).to.equal(true);
         expect(result.res.statusCode).to.equal(200);
+    });
+
+    it('rejects an API key bound to a gateway', async () => {
+        const result = await authorize({ 'x-api-key': 'bound-api-key' });
+
+        expect(result.allowed).to.equal(false);
+        expect(result.res.statusCode).to.equal(403);
     });
 
     it('rejects missing and invalid credentials', async () => {
