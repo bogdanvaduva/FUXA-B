@@ -45,6 +45,8 @@ import { HtmlVideoComponent } from './controls/html-video/html-video.component';
 export interface ElementVisibilityContext {
     evaluated: boolean;
     visibility: { [id: string]: boolean };
+    /** bound element ids the server could not evaluate (SQLite, unknown name, spec 017): static Hide applies */
+    notEvaluated?: string[];
     /** panel/card/dialog id prefix of scoped view items, stripped for the lookup */
     prefix?: string;
     /** Repeater template element id, for clones created from it */
@@ -909,16 +911,8 @@ export class GaugesManager {
      * (SQLite) and unbound elements follow the static Hide flag.
      */
     static isElementHidden(ga: GaugeSettings, visibility?: ElementVisibilityContext): boolean {
-        if (ga?.visibility?.fn && visibility?.evaluated) {
-            const ids: string[] = [];
-            if (visibility.templateId) {
-                ids.push(visibility.templateId);
-            } else {
-                if (visibility.prefix && ga.id && ga.id.startsWith(visibility.prefix)) {
-                    ids.push(ga.id.slice(visibility.prefix.length));
-                }
-                ids.push(ga.id);
-            }
+        if (ga?.visibility?.fn && visibility?.evaluated && !GaugesManager.isNotEvaluated(ga, visibility)) {
+            const ids = GaugesManager.visibilityIds(ga, visibility);
             for (const id of ids) {
                 if (id && Object.prototype.hasOwnProperty.call(visibility.visibility || {}, id)) {
                     return visibility.visibility[id] !== true;
@@ -935,7 +929,34 @@ export class GaugesManager {
      * values are not in the page at all. The static Hide flag only hides (tag actions can show it).
      */
     static isRemovedByVisibility(ga: GaugeSettings, visibility?: ElementVisibilityContext): boolean {
-        return !!ga?.visibility?.fn && !!visibility?.evaluated && GaugesManager.isElementHidden(ga, visibility);
+        return !!ga?.visibility?.fn && !!visibility?.evaluated && !GaugesManager.isNotEvaluated(ga, visibility)
+            && GaugesManager.isElementHidden(ga, visibility);
+    }
+
+    /**
+     * Whether the server could not evaluate the element's binding (spec 017: on SQLite, a name that is
+     * neither the default contract nor a table or view): the element follows the static Hide flag
+     */
+    static isNotEvaluated(ga: GaugeSettings, visibility?: ElementVisibilityContext): boolean {
+        const notEvaluated = visibility?.notEvaluated;
+        if (!ga?.visibility?.fn || !Array.isArray(notEvaluated) || !notEvaluated.length) {
+            return false;
+        }
+        return GaugesManager.visibilityIds(ga, visibility).some(id => !!id && notEvaluated.includes(id));
+    }
+
+    /** The ids a decision of the element is keyed by: the template id of a Repeater clone, or the designed id */
+    private static visibilityIds(ga: GaugeSettings, visibility: ElementVisibilityContext): string[] {
+        const ids: string[] = [];
+        if (visibility.templateId) {
+            ids.push(visibility.templateId);
+        } else {
+            if (visibility.prefix && ga.id && ga.id.startsWith(visibility.prefix)) {
+                ids.push(ga.id.slice(visibility.prefix.length));
+            }
+            ids.push(ga.id);
+        }
+        return ids;
     }
 
     initElementAdded(ga: GaugeSettings, res: any, ref: any, isview: boolean, parent?: FuxaViewComponent, textTranslation?: string, sourceDeviceTags?: Tag[], visibility?: ElementVisibilityContext) {

@@ -75,3 +75,26 @@ test('only an element the function decided to hide is removed (static Hide only 
     assert.equal(removed({ id: 'el1', hide: true }, { evaluated: true, visibility: {} }), false, 'unbound static Hide');
     assert.equal(removed(bound, undefined), false);
 });
+
+test('spec 017: an element the server did not evaluate follows the static Hide flag and is never removed', () => {
+    const removed = (ga, ctx) => GaugesManager.isRemovedByVisibility(ga, ctx);
+    const ctx = { evaluated: true, visibility: { el1: true }, notEvaluated: ['el2'] };
+    assert.equal(hidden({ id: 'el2', hide: true, visibility: { fn: 'public.custom_fn' } }, ctx), true);
+    assert.equal(hidden({ id: 'el2', hide: false, visibility: { fn: 'public.custom_fn' } }, ctx), false);
+    assert.equal(removed({ id: 'el2', hide: true, visibility: { fn: 'public.custom_fn' } }, ctx), false, 'static Hide only hides');
+    // the decided elements keep following the map, a bound element missing from both stays hidden
+    assert.equal(hidden({ id: 'el1', hide: true, visibility: { fn: 'v' } }, ctx), false);
+    assert.equal(hidden({ id: 'el3', visibility: { fn: 'v' } }, ctx), true, 'fail closed');
+    assert.equal(removed({ id: 'el3', visibility: { fn: 'v' } }, ctx), true);
+});
+
+test('spec 017: not evaluated resolves through the panel prefix and the Repeater template id', () => {
+    const removed = (ga, ctx) => GaugesManager.isRemovedByVisibility(ga, ctx);
+    const panel = { evaluated: true, visibility: {}, notEvaluated: ['el1'], prefix: 'pnl_' };
+    assert.equal(hidden({ id: 'pnl_el1', hide: false, visibility: { fn: 'f' } }, panel), false);
+    assert.equal(removed({ id: 'pnl_el1', hide: true, visibility: { fn: 'f' } }, panel), false);
+    const repeater = { evaluated: true, visibility: {}, notEvaluated: ['tpl'], templateId: 'tpl' };
+    assert.equal(hidden({ id: 'tpl_42', hide: true, visibility: { fn: 'f' } }, repeater), true);
+    assert.equal(hidden({ id: 'tpl_42', hide: false, visibility: { fn: 'f' } }, repeater), false);
+    assert.equal(removed({ id: 'tpl_42', hide: true, visibility: { fn: 'f' } }, repeater), false);
+});

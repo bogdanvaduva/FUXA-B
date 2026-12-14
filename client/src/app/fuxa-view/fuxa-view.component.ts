@@ -229,7 +229,8 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
     private async fetchElementVisibility(viewId: string, prefix?: string): Promise<ElementVisibilityContext> {
         try {
             const result = await this.projectService.getViewVisibility(viewId);
-            return { evaluated: !!result?.evaluated, visibility: result?.visibility || {}, prefix: prefix };
+            return { evaluated: !!result?.evaluated, visibility: result?.visibility || {},
+                notEvaluated: Array.isArray(result?.notEvaluated) ? result.notEvaluated : [], prefix: prefix };
         } catch (err) {
             console.warn(`Unable to load element visibility of view '${viewId}'.`, err);
             return { evaluated: true, visibility: {}, prefix: prefix };

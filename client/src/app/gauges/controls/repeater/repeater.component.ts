@@ -110,7 +110,8 @@ export class RepeaterComponent extends GaugeBaseComponent {
             const hasVisibilityBindings = Object.values(v.items || {}).some((item: any) => !!item?.visibility?.fn);
             const visibilityPromise = (isview && hasVisibilityBindings)
                 ? hmiService.projectService.getViewVisibility(v.id)
-                    .then(result => ({ evaluated: !!result?.evaluated, visibility: result?.visibility || {} }))
+                    .then(result => ({ evaluated: !!result?.evaluated, visibility: result?.visibility || {},
+                        notEvaluated: Array.isArray(result?.notEvaluated) ? result.notEvaluated : [] }))
                     .catch(() => ({ evaluated: true, visibility: {} }))
                 : null;
             if (v.items?.[gaugeSettings.id]) {
@@ -288,14 +289,15 @@ export class RepeaterComponent extends GaugeBaseComponent {
      */
     /**
      * Apply the template elements' visibility decisions to a cloned item SVG (spec 008): an element the
-     * function does not show is removed from the clone, so its controls are never created nor bound
+     * function or view does not show is removed from the clone, so its controls are never created nor bound
      */
     static applyVisibility(itemSvg: Element, view: View, itemKey: string, visibility: any) {
         if (!visibility?.evaluated || !itemSvg) {
             return;
         }
         Object.values(view.items || {}).forEach((item: any) => {
-            if (!item?.visibility?.fn || !item.id) {
+            if (!item?.visibility?.fn || !item.id || visibility.notEvaluated?.includes(item.id)) {
+                // not evaluated (spec 017): the clone keeps what its static Hide flag gave it
                 return;
             }
             const clone = itemSvg.querySelector(`[id="${CSS.escape(item.id + '_' + itemKey)}"]`) || itemSvg.querySelector(`[id="${CSS.escape(item.id)}"]`);
