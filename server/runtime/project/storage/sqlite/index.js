@@ -16,6 +16,7 @@ const path = require('path');
 var sqlite3 = require('sqlite3').verbose();
 const { TableType, ScopedTables, ClearableTables, AlarmTableType } = require('../tables');
 const projectName = require('../project-name');
+const visibilityRules = require('../../visibility-rules');
 
 const MIGRATION_FILE = path.join(__dirname, 'migrate-to-single-store.sql');
 
@@ -129,6 +130,7 @@ async function _resolveProjectId(_settings) {
  * @param {*} _log
  */
 function init(_settings, _log) {
+    visibilityWarned.clear();
     settings = _settings;
     logger = _log;
     return _bind();
@@ -383,6 +385,7 @@ function deleteSection(section, pid) {
  * Close the database
  */
 function close() {
+    visibilityWarned.clear();
     if (db_prj) {
         db_prj.close();
     }
@@ -822,59 +825,121 @@ async function importAlarmProject(data, pid) {
 }
 
 /**
- * Element visibility by database function (spec 008, SQLite support spec 013): SQLite has no
- * user-defined SQL functions, so only the documented default contract is evaluated, by the
- * built-in implementation of `fuxa_element_visible` over the `fuxa_element_visibility` table
- * (administrators always see; otherwise a matching grant row and no matching deny row).
- * Any other function name keeps the legacy behavior: not evaluated, the static Hide applies.
- * A missing table with the default function bound fails closed (all hidden), like a missing
- * function on PostgreSQL.
+ * Element visibility (spec 008; SQLite spec 013; views spec 017). SQLite has no user-defined SQL
+ * functions, so each bound name is decided on its own (ADR-003 of spec 017):
+ * - the default name fuxa_element_visible (any schema) reads the table fuxa_element_visibility;
+ * - any other plain name (or main.name) that is a table or view of the store is read as rule rows;
+ * - an invalid name, or a table/view that can't be read, hides its elements (fail closed, logged);
+ * - an unknown name (or another schema, e.g. a PostgreSQL function name) is not evaluated: its
+ *   elements are listed in notEvaluated and follow the static Hide (warning once per name).
+ * The rule rows are decided by runtime/project/visibility-rules (ADR-001). When no name at all
+ * could be evaluated, the answer is today's { evaluated: false, visibility: {} }.
  */
+const VISIBILITY_IN_CHUNK = 500;
+const visibilityWarned = new Set();
+
+function _quoteSqliteIdentifier(name) {
+    return '"' + String(name).replace(/"/g, '""') + '"';
+}
+
+function _isDefaultVisibilityFn(fn) {
+    const parts = String(fn).trim().split('.')
+        .map(part => part.trim().replace(/^"|"$/g, '').toLowerCase()).filter(part => part);
+    return parts.length > 0 && parts[parts.length - 1] === visibilityRules.DEFAULT_FN;
+}
+
+/** Table or view of the store with the name (case ignored): its stored name, or null */
+async function _visibilityRelation(name) {
+    const found = await _all("SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name = ? COLLATE NOCASE",
+        [name]);
+    return found.length ? found[0].name : null;
+}
+
+async function _readVisibilityRows(relation, projectName, viewId, ids) {
+    const columns = await _all('SELECT name FROM pragma_table_info(?)', [relation]);
+    const hasGroups = columns.some(column => String(column.name).toLowerCase() === 'groups');
+    const select = 'SELECT element_id, username, role, visible' + (hasGroups ? ', "groups"' : '')
+        + ' FROM ' + _quoteSqliteIdentifier(relation);
+    let rows = [];
+    for (let i = 0; i < ids.length; i += VISIBILITY_IN_CHUNK) {
+        const chunk = ids.slice(i, i + VISIBILITY_IN_CHUNK);
+        rows = rows.concat(await _all(
+            `${select} WHERE project = ? AND view_id = ? AND element_id IN (${chunk.map(() => '?').join(', ')})`,
+            [projectName || '', viewId || ''].concat(chunk)));
+    }
+    return rows;
+}
+
 async function evalElementVisibility(bindings, identity, projectName, viewId) {
     const visibility = {};
-    const list = (bindings || []).filter(binding => binding && binding.id && binding.fn);
-    if (!list.length) {
+    const notEvaluated = [];
+    const DEFAULT_KEY = '\u0000default';
+    const groups = new Map();
+    for (const binding of (bindings || [])) {
+        if (!binding || !binding.id || !binding.fn) {
+            continue;
+        }
+        const key = _isDefaultVisibilityFn(binding.fn) ? DEFAULT_KEY : String(binding.fn).trim();
+        if (!groups.has(key)) {
+            groups.set(key, []);
+        }
+        groups.get(key).push(binding.id);
+    }
+    if (!groups.size) {
         return { evaluated: true, visibility: visibility };
     }
-    const isDefaultFn = (fn) => {
-        const parts = String(fn).trim().split('.')
-            .map(part => part.trim().replace(/^"|"$/g, '').toLowerCase()).filter(part => part);
-        return parts.length > 0 && parts[parts.length - 1] === 'fuxa_element_visible';
-    };
-    if (list.some(binding => !isDefaultFn(binding.fn))) {
+    const hide = (ids) => ids.forEach(id => { visibility[id] = false; });
+    for (const [fn, ids] of groups) {
+        let relation = null;
+        if (fn === DEFAULT_KEY) {
+            relation = await _visibilityRelation(visibilityRules.DEFAULT_TABLE);
+            if (!relation) {
+                if (logger) {
+                    logger.error('element visibility: fuxa_element_visibility table not found in the SQLite project store, bound elements stay hidden');
+                }
+                hide(ids);
+                continue;
+            }
+        } else {
+            const parsed = visibilityRules.parseName(fn);
+            if (!parsed) {
+                if (logger) {
+                    logger.error(`element visibility: invalid name '${fn}', bound elements stay hidden`);
+                }
+                hide(ids);
+                continue;
+            }
+            if (!parsed.schema || parsed.schema.toLowerCase() === 'main') {
+                relation = await _visibilityRelation(parsed.name);
+            }
+            if (!relation) {
+                const warnKey = fn.toLowerCase();
+                if (logger && !visibilityWarned.has(warnKey)) {
+                    visibilityWarned.add(warnKey);
+                    logger.warn(`element visibility: '${fn}' is neither a table nor a view of the SQLite project store, the static Hide applies`);
+                }
+                notEvaluated.push(...ids);
+                continue;
+            }
+        }
+        try {
+            const rows = await _readVisibilityRows(relation, projectName, viewId, ids);
+            Object.assign(visibility, visibilityRules.decide(rows, identity, ids));
+        } catch (err) {
+            if (logger) {
+                logger.error(`element visibility: '${fn === DEFAULT_KEY ? visibilityRules.DEFAULT_TABLE : fn}' failed, bound elements stay hidden: ${err && err.message ? err.message : err}`);
+            }
+            hide(ids);
+        }
+    }
+    if (!Object.keys(visibility).length && notEvaluated.length) {
         return { evaluated: false, visibility: {} };
     }
-    const username = (identity && identity.username) ? String(identity.username) : 'guest';
-    const groups = identity && Number.isFinite(Number(identity.groups)) ? Math.trunc(Number(identity.groups)) : 0;
-    const roles = identity && Array.isArray(identity.roles) ? identity.roles.map(role => String(role)) : [];
-
-    const tables = await _all("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'fuxa_element_visibility'");
-    if (!tables.length) {
-        if (logger) {
-            logger.error('element visibility: fuxa_element_visibility table not found in the SQLite project store, bound elements stay hidden');
-        }
-        list.forEach(binding => { visibility[binding.id] = false; });
-        return { evaluated: true, visibility: visibility };
+    const result = { evaluated: true, visibility: visibility };
+    if (notEvaluated.length) {
+        result.notEvaluated = notEvaluated;
     }
-    const rows = await _all(
-        'SELECT element_id, username, role, visible FROM fuxa_element_visibility WHERE project = ? AND view_id = ?',
-        [projectName || '', viewId || '']);
-    const truthy = (value) => value === true || value === 1 || value === '1'
-        || (typeof value === 'string' && value.toLowerCase() === 'true');
-    const falsy = (value) => value === false || value === 0 || value === '0'
-        || (typeof value === 'string' && value.toLowerCase() === 'false');
-    const matches = (row) => (row.username === '' || row.username === null || row.username === username)
-        && (row.role === '' || row.role === null || roles.includes(String(row.role)));
-    list.forEach(binding => {
-        if (groups === -1) {
-            visibility[binding.id] = true;
-            return;
-        }
-        const grant = rows.some(row => row.element_id === binding.id && truthy(row.visible) && matches(row));
-        const deny = rows.some(row => row.element_id === binding.id && falsy(row.visible) && matches(row));
-        visibility[binding.id] = grant && !deny;
-    });
-    return { evaluated: true, visibility: visibility };
+    return result;
 }
 
 module.exports = {

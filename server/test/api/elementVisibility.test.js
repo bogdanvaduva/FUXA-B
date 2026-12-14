@@ -163,13 +163,121 @@ describe('Element visibility by database function (spec 008)', function () {
             expect(result).to.deep.equal({ evaluated: true, visibility: { pump_symbol: false } });
         });
 
-        it('SQLite stays not-evaluated when a custom function is mixed with the default one', async () => {
+        // spec 017 (ADR-003) replaced the view-wide flag this test asserted (amended AC-6)
+        it('SQLite decides the default binding and leaves an unknown name to the static Hide', async () => {
             await storage.init({ workDir }, logger);
             await createVisibilityTable();
             const result = await storage.evalElementVisibility(
                 [{ id: 'a', fn: 'fuxa_element_visible' }, { id: 'b', fn: 'my.custom_fn' }],
                 { username: 'alice', groups: -1, roles: [] }, 'default', 'main');
-            expect(result).to.deep.equal({ evaluated: false, visibility: {} });
+            expect(result).to.deep.equal({ evaluated: true, visibility: { a: true }, notEvaluated: ['b'] });
+        });
+
+        // spec 017: a view (or table) of rule rows as the binding
+        async function execSqlite(sql) {
+            const sqlite3 = require('sqlite3').verbose();
+            const db = new sqlite3.Database(path.join(workDir, 'project.fuxap.db'));
+            try {
+                await new Promise((resolve, reject) => db.exec(sql, err => err ? reject(err) : resolve()));
+            } finally {
+                await new Promise(resolve => db.close(() => resolve()));
+            }
+        }
+
+        function captureLogger() {
+            const log = { warn: [], error: [] };
+            return { log, logger: { info: () => {}, warn: (m) => log.warn.push(m), error: (m) => log.error.push(m) } };
+        }
+
+        const SITE_VIEW = `
+            CREATE TABLE site_access (username text, line text, can_see integer);
+            INSERT INTO site_access VALUES ('alice', 'a', 1), ('alice', 'b', 1), ('bob', 'b', 1), ('bob', 'c', 1), ('bob', 'b', 0);
+            CREATE VIEW site_visibility AS
+                SELECT 'default' AS project, 'main' AS view_id, 'line_' || line AS element_id,
+                       username, '' AS role, can_see AS visible
+                  FROM site_access;`;
+        const lines = ['line_a', 'line_b', 'line_c'].map(id => ({ id: id, fn: 'site_visibility' }));
+
+        it('spec 017: SQLite reads a view built from another table as rule rows (AC-1, AC-8)', async () => {
+            await storage.init({ workDir }, logger);
+            await execSqlite(SITE_VIEW);
+            const alice = await storage.evalElementVisibility(lines, { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(alice).to.deep.equal({ evaluated: true, visibility: { line_a: true, line_b: true, line_c: false } });
+            const bob = await storage.evalElementVisibility(lines, { username: 'bob', groups: 2, roles: [] }, 'default', 'main');
+            expect(bob).to.deep.equal({ evaluated: true, visibility: { line_a: false, line_b: false, line_c: true } });
+            // the name follows SQLite's case rule and may carry the main schema
+            const upper = await storage.evalElementVisibility([{ id: 'line_a', fn: 'main.SITE_Visibility' }],
+                { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(upper.visibility).to.deep.equal({ line_a: true });
+            // a changed rule row applies on the next evaluation
+            await execSqlite("UPDATE site_access SET can_see = 0 WHERE username = 'alice' AND line = 'a'");
+            const again = await storage.evalElementVisibility(lines, { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(again.visibility).to.deep.equal({ line_a: false, line_b: true, line_c: false });
+            // other projects and views are filtered out by the query
+            const otherView = await storage.evalElementVisibility(lines, { username: 'alice', groups: 2, roles: [] }, 'default', 'other');
+            expect(otherView.visibility).to.deep.equal({ line_a: false, line_b: false, line_c: false });
+        });
+
+        it('spec 017: SQLite applies the optional groups column of a view and of the default table (AC-3)', async () => {
+            await storage.init({ workDir }, logger);
+            await execSqlite(`
+                CREATE TABLE fuxa_element_visibility (project text, view_id text, element_id text,
+                    username text DEFAULT '', role text DEFAULT '', visible integer, groups integer DEFAULT 0);
+                INSERT INTO fuxa_element_visibility VALUES ('default', 'main', 'g_el', '', '', 1, 6);
+                INSERT INTO fuxa_element_visibility VALUES ('default', 'main', 'any_el', '', '', 1, 0);
+                CREATE VIEW grouped AS SELECT project, view_id, element_id, username, role, visible, groups FROM fuxa_element_visibility;`);
+            const bindings = [{ id: 'g_el', fn: 'fuxa_element_visible' }, { id: 'any_el', fn: 'fuxa_element_visible' },
+                { id: 'g_el2', fn: 'grouped' }];
+            await execSqlite("INSERT INTO fuxa_element_visibility VALUES ('default', 'main', 'g_el2', '', '', 1, 4)");
+            const member = await storage.evalElementVisibility(bindings, { username: 'u', groups: 4, roles: [] }, 'default', 'main');
+            expect(member.visibility).to.deep.equal({ g_el: true, any_el: true, g_el2: true });
+            const outsider = await storage.evalElementVisibility(bindings, { username: 'u', groups: 1, roles: [] }, 'default', 'main');
+            expect(outsider.visibility).to.deep.equal({ g_el: false, any_el: true, g_el2: false });
+            const noGroups = await storage.evalElementVisibility(bindings, { username: 'u', groups: 0, roles: ['x'] }, 'default', 'main');
+            expect(noGroups.visibility).to.deep.equal({ g_el: false, any_el: true, g_el2: false });
+            const admin = await storage.evalElementVisibility(bindings, { username: 'root', groups: -1, roles: [] }, 'default', 'main');
+            expect(admin.visibility).to.deep.equal({ g_el: true, any_el: true, g_el2: true });
+        });
+
+        it('spec 017: SQLite hides the elements of a view that fails, the other names are still decided (AC-4)', async () => {
+            const { log, logger: capture } = captureLogger();
+            await storage.init({ workDir }, capture);
+            await execSqlite(SITE_VIEW + `
+                CREATE VIEW no_visible AS SELECT 'default' AS project, 'main' AS view_id, 'x' AS element_id, '' AS username, '' AS role;`);
+            const result = await storage.evalElementVisibility(
+                [{ id: 'x', fn: 'no_visible' }, { id: 'line_a', fn: 'site_visibility' }],
+                { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(result).to.deep.equal({ evaluated: true, visibility: { x: false, line_a: true } });
+            expect(log.error.join('\n')).to.contain("'no_visible' failed");
+        });
+
+        it('spec 017: SQLite refuses a name that is not a plain identifier, without a query (AC-5)', async () => {
+            const { log, logger: capture } = captureLogger();
+            await storage.init({ workDir }, capture);
+            await execSqlite(SITE_VIEW);
+            const bad = ['site_visibility; DROP TABLE site_access', 'a b', '"site_visibility"', 'a.b.c', "x' OR '1'='1"];
+            const result = await storage.evalElementVisibility(bad.map((fn, i) => ({ id: 'e' + i, fn: fn })),
+                { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(result).to.deep.equal({ evaluated: true, visibility: { e0: false, e1: false, e2: false, e3: false, e4: false } });
+            expect(log.error.filter(m => m.includes('invalid name'))).to.have.length(5);
+            const still = await storage.evalElementVisibility(lines, { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(still.visibility.line_a).to.equal(true);
+        });
+
+        it('spec 017: SQLite leaves unknown names to the static Hide and warns once per name', async () => {
+            const { log, logger: capture } = captureLogger();
+            await storage.init({ workDir }, capture);
+            await execSqlite(SITE_VIEW);
+            const mixed = [{ id: 'line_a', fn: 'site_visibility' }, { id: 'u1', fn: 'missing_view' },
+                { id: 'u2', fn: 'public.site_visibility' }];
+            const first = await storage.evalElementVisibility(mixed, { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(first).to.deep.equal({ evaluated: true, visibility: { line_a: true }, notEvaluated: ['u1', 'u2'] });
+            await storage.evalElementVisibility(mixed, { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(log.warn.filter(m => m.includes('missing_view'))).to.have.length(1);
+            expect(log.warn.filter(m => m.includes('public.site_visibility'))).to.have.length(1);
+            const onlyUnknown = await storage.evalElementVisibility([{ id: 'u1', fn: 'missing_view' }],
+                { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(onlyUnknown).to.deep.equal({ evaluated: false, visibility: {} });
         });
 
         it('PostgreSQL evaluates per identity, batched, NULL as false', async function () {
@@ -322,6 +430,39 @@ describe('Element visibility by database function (spec 008)', function () {
             const alice = await request('GET', '/api/project/view/main/visibility?projectId=2024', null, { 'x-user': 'alice' });
             expect(alice.status).to.equal(200);
             expect(alice.body).to.deep.equal({ evaluated: true, visibility: { alice_el: true } });
+        });
+
+        it('spec 017: SQLite answers per binding through the API, filtered by the session identity only (AC-1, AC-7)', async function () {
+            const settings = { workDir };
+            await setup(settings);
+            await saveView({
+                line_a: { id: 'line_a', name: 'a', type: 'rect', visibility: { fn: 'site_visibility' } },
+                line_c: { id: 'line_c', name: 'c', type: 'rect', visibility: { fn: 'site_visibility' } },
+                legacy_el: { id: 'legacy_el', name: 'l', type: 'rect', hide: true, visibility: { fn: 'public.custom_fn' } }
+            });
+            const sqlite3 = require('sqlite3').verbose();
+            const db = new sqlite3.Database(path.join(workDir, 'project.fuxap.db'));
+            try {
+                await new Promise((resolve, reject) => db.exec(`
+                    CREATE TABLE site_access (username text, line text, can_see integer);
+                    INSERT INTO site_access VALUES ('alice', 'a', 1), ('bob', 'c', 1);
+                    CREATE VIEW site_visibility AS
+                        SELECT 'default' AS project, 'main' AS view_id, 'line_' || line AS element_id,
+                               username, '' AS role, can_see AS visible FROM site_access;
+                `, err => err ? reject(err) : resolve()));
+            } finally {
+                await new Promise(resolve => db.close(resolve));
+            }
+
+            runtime.settings.secureEnabled = true;
+            permission = 2;
+            // identity values sent by the browser are ignored: only the session user counts
+            const alice = await request('GET', '/api/project/view/main/visibility?username=bob&groups=-1&roles=admin',
+                null, { 'x-user': 'alice' });
+            expect(alice.status).to.equal(200);
+            expect(alice.body).to.deep.equal({ evaluated: true, visibility: { line_a: true, line_c: false }, notEvaluated: ['legacy_el'] });
+            const bob = await request('GET', '/api/project/view/main/visibility', null, { 'x-user': 'bob' });
+            expect(bob.body).to.deep.equal({ evaluated: true, visibility: { line_a: false, line_c: true }, notEvaluated: ['legacy_el'] });
         });
 
         it('evaluates per user with PostgreSQL; guest gets the guest identity', async function () {
