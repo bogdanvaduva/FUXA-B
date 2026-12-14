@@ -10,6 +10,7 @@ about denied tags. Integrated with this fork's live channel and DAQ scoping (the
 computed at subscription and applied inside the project rooms; denied DAQ sids return empty with
 the unauthorized header/field as upstream). Note: the tag-permission index is a single one for the
 open project — additional project runtimes share it (rebuilds come from the open project's devices).
+Since fixed: each project runtime has its own index (spec 012, below).
 
 Merged with upstream FUXA (2026-12-12): **Panel context variables** (a Panel, card or dialog maps the variables of
 its view to other tags; the Panel settings open as a dialog), IoTHTTP driver review fixes, the permission icon in the
