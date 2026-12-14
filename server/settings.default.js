@@ -1,7 +1,7 @@
 
 module.exports = {
     // Version to manage update
-    version: 1.6,
+    version: 1.7,
 
     // Standard language (editor)
     language: 'en',
@@ -47,6 +47,14 @@ module.exports = {
     // The users and DAQ databases are not moved by this setting (the alarm state and history are in this storage).
     // To copy an existing project to PostgreSQL: npm run migrate-storage (see docs/storage-migration.md)
     // Default: 'sqlite'
+    // Plugins recorded in the project store (docs/specs/018-plugins-in-project-store): the recorded plugins
+    // this server is missing are installed at start and after a project storage switch (autoInstall),
+    // each within installTimeout seconds
+    plugins: {
+        autoInstall: true,
+        installTimeout: 300
+    },
+
     storage: {
         type: 'sqlite',
         postgres: {

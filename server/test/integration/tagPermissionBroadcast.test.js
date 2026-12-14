@@ -69,6 +69,7 @@ function registerRuntime(io, log, settings) {
         // test/authorization/daqResponseScope.test.js, the real './live' module so the
         // sockets join the running project room the broadcast iterates
         './project/prjstorage': {
+            storeKey: () => null, pluginStore: () => null,
             onExternalChange() {},
             getCurrent: () => ({ project: 'p' }),
             getProjectId: async () => 1,

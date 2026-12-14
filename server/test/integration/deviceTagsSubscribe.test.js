@@ -48,6 +48,7 @@ function registerRuntime(io, log) {
         bluebird: require('bluebird'), './events': Events, './utils': utils,
         path, jsonwebtoken: jwt, './localization': { init },
         './project/prjstorage': {
+            storeKey: () => null, pluginStore: () => null,
             onExternalChange() {},
             getCurrent: () => ({ project: 'p' }),
             getProjectId: async () => 1,

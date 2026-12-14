@@ -35,6 +35,7 @@ function createRuntime(getNodeValues) {
         jsonwebtoken: { verify: token => ({ id: token, groups: 1 }) },
         './localization': { init() {} },
         './project/prjstorage': {
+            storeKey: () => null, pluginStore: () => null,
             onExternalChange() {},
             getCurrent: () => ({ project: 'p' }),
             getProjectId: async () => 1,

@@ -59,6 +59,7 @@ var tagsSubscription = new Map();
 var socketPool = new Map();
 var socketMutex = new Map();
 var runtimeStarted = false;
+var pluginsStoreKey = null;     // project store the plugins were last synced with (prjstorage.storeKey(), spec 018)
 var usersStoreKey = null;       // users store in use (users.storeKey(): SQLite file or PostgreSQL database and schema)
 
 // project changes of other FUXA instances (shared PostgreSQL project storage)
@@ -179,13 +180,6 @@ function init(_io, _api, _settings, _log, eventsMain) {
         logger.error('runtime.failed-to-init recipes: ' + err);
     });
 
-    plugins.init(settings, logger).then(result => {
-        logger.info('runtime init plugins successful!', true);
-        events.emit('init-plugins-ok');
-    }).catch(function (err) {
-        logger.error('runtime.failed-to-init plugins');
-    });
-
     apiKeys.init(settings, logger).then(() => {
         logger.info('runtime init apiKeys successful!', true);
     }).catch(err => {
@@ -206,8 +200,10 @@ function init(_io, _api, _settings, _log, eventsMain) {
     project.init(settings, logger, runtime).then(result => {
         logger.info('runtime init project successful!', true);
         events.emit('init-project-ok');
+        _initPlugins(true);
     }).catch(function (err) {
         logger.error('runtime.failed-to-init project');
+        _initPlugins(false);
     });
     alarmsMgr = alarms.create(runtime);
     notificatorMgr = notificator.create(runtime);
@@ -739,6 +735,37 @@ function init(_io, _api, _settings, _log, eventsMain) {
     }, (settings.heartbeatIntervalSec || 10) * 1000);
 }
 
+/**
+ * Plugins after the project store is open (docs/specs/018-plugins-in-project-store ADR-002): the
+ * recorded plugins this server is missing are installed before the runtime starts. Without the
+ * store, the installed plugins are loaded as before. init-plugins-ok is emitted in every case.
+ */
+function _initPlugins(storeOpen) {
+    pluginsStoreKey = storeOpen ? prjstorage.storeKey() : null;
+    plugins.init(settings, logger, storeOpen ? prjstorage.pluginStore() : null).then(result => {
+        logger.info('runtime init plugins successful!', true);
+        events.emit('init-plugins-ok');
+    }).catch(function (err) {
+        logger.error('runtime.failed-to-init plugins: ' + (err && err.message ? err.message : err));
+        events.emit('init-plugins-ok');
+    });
+}
+
+/**
+ * After a switch to another project store (ADR-004): install the plugins it records and this server
+ * is missing, before the runtime starts again. Another project of the same store changes nothing.
+ */
+async function _syncPluginsWithStore() {
+    const storeKeyNow = prjstorage.storeKey();
+    if (!storeKeyNow || storeKeyNow === pluginsStoreKey) {
+        return false;
+    }
+    pluginsStoreKey = storeKeyNow;
+    logger.info('runtime: the project store changed, checking its recorded plugins', true);
+    await plugins.syncWithStore(prjstorage.pluginStore());
+    return true;
+}
+
 function start() {
     runtimeStarted = true;
     gatewayHub && gatewayHub.notifyChanged();
@@ -997,6 +1024,7 @@ function restart(clear) {
                     }
                 }
                 logger.info('runtime.update-project: stopped!', true);
+                await _syncPluginsWithStore();
                 start().then(function () {
                     logger.info('runtime.update-project: restart!');
                     resolve(true);

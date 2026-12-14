@@ -73,7 +73,8 @@ async function createLiveRuntime(options = {}) {
         warnings: [],
         definitions: {},            // project.readProject(pid) of the project runtimes
         contexts: {},               // project id -> context of its project runtime (devices init)
-        runtimeValues: {}           // project id -> devices.getDevicesValues() of its project runtime
+        runtimeValues: {},          // project id -> devices.getDevicesValues() of its project runtime
+        storeKey: 'store-1'         // prjstorage.storeKey(): the project store in use (spec 018)
     };
     const record = (name, result) => (...args) => {
         env.calls.push([name, ...JSON.parse(JSON.stringify(args.filter(arg => typeof arg !== 'function')))]);
@@ -109,6 +110,8 @@ async function createLiveRuntime(options = {}) {
         bluebird: require('bluebird'), './events': options.events ? observedEvents(options.events) : Events, './utils': utils,
         path, jsonwebtoken: jwt, './localization': { init },
         './project/prjstorage': {
+            storeKey: () => env.storeKey,
+            pluginStore: () => ({ store: env.storeKey }),
             onExternalChange(fn) { env.externalChange = fn; },
             onPresence(fn) { env.presenceRemote = fn; },
             notifyPresence: async (message) => { env.presence.push(JSON.parse(JSON.stringify(message))); return true; },
@@ -158,9 +161,13 @@ async function createLiveRuntime(options = {}) {
         },
         './recipes/recipe-service': { init, cancelRecipe: record('recipes.cancelRecipe') }
     };
-    for (const name of ['apikeys', 'plugins', 'scheduler/scheduler-storage', 'recipes/recipe-storage']) {
+    for (const name of ['apikeys', 'scheduler/scheduler-storage', 'recipes/recipe-storage']) {
         dependencies[`./${name}`] = { init };
     }
+    dependencies['./plugins'] = {
+        init: (settings, logger, store) => record('plugins.init', () => Promise.resolve())(store || null),
+        syncWithStore: resolved('plugins.syncWithStore')
+    };
     dependencies['./alarms'] = {
         create: () => ({
             start: init, stop: init, reset() {}, clear() {},
