@@ -70,15 +70,15 @@ function waitFor(list, predicate, timeout = 5000) {
         await b.init(pgSettings(schema, dir), logger);
         gotA = [];
         gotB = [];
-        a.listen(change => gotA.push(change));
-        b.listen(change => gotB.push(change));
-        await waitFor(gotA, change => change.presence && change.presence.type === 'ready');
-        await waitFor(gotB, change => change.presence && change.presence.type === 'ready');
+        a.listenPresence((message, origin) => gotA.push({ presence: message, origin }));
+        b.listenPresence((message, origin) => gotB.push({ presence: message, origin }));
+        await waitFor(gotA, change => change.presence.type === 'ready');
+        await waitFor(gotB, change => change.presence.type === 'ready');
     });
 
     after(async () => {
-        a && a.listen(null);
-        b && b.listen(null);
+        a && a.listenPresence(null);
+        b && b.listenPresence(null);
         a && a.close();
         if (b) {
             try {
@@ -95,16 +95,32 @@ function waitFor(list, predicate, timeout = 5000) {
     it('a message of one server reaches the other, with its origin, and not itself', async () => {
         const message = { type: 'editors', project: 3, editors: [{ id: 's1', user: 'bogdan', viewId: 'v1' }] };
         assert.equal(await a.notifyPresence(message), true);
-        const received = await waitFor(gotB, change => change.presence && change.presence.type === 'editors');
+        const received = await waitFor(gotB, change => change.presence.type === 'editors');
         assert.deepEqual(received.presence, message);
         assert.equal(typeof received.origin, 'string');
-        assert.deepEqual(received.tables, []);
         await new Promise(resolve => setTimeout(resolve, 200));
-        assert.equal(gotA.filter(change => change.presence && change.presence.type === 'editors').length, 0);
+        assert.equal(gotA.filter(change => change.presence.type === 'editors').length, 0);
     });
 
-    it('a presence message is not a project change (no tables)', () => {
-        assert.ok(gotB.every(change => !change.presence || (Array.isArray(change.tables) && change.tables.length === 0)));
+    it('a presence message does not reach the project change listener', async () => {
+        const changes = [];
+        b.listen(change => changes.push(change));
+        await new Promise(resolve => setTimeout(resolve, 300));
+        await a.notifyPresence({ type: 'request' });
+        await waitFor(gotB, change => change.presence.type === 'request');
+        await new Promise(resolve => setTimeout(resolve, 200));
+        b.listen(null);
+        assert.deepEqual(changes, []);
+    });
+
+    it('the presence listener keeps running after listen(null)', async () => {
+        const count = gotB.length;
+        await a.notifyPresence({ type: 'request' });
+        const start = Date.now();
+        while (gotB.length === count && Date.now() - start < 5000) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        assert.equal(gotB[gotB.length - 1].presence.type, 'request');
     });
 
     it('refuses a message above the NOTIFY payload limit', async () => {

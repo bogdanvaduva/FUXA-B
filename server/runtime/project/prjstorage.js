@@ -30,6 +30,7 @@ var currentSettings;
 var logger;
 var initPromise = null;   // promise of the running/last init, for whenReady()
 var changeSubscriber = null;    // onExternalChange(): project written by another FUXA on the same storage
+var presenceSubscriber = null;  // onPresence(): editors of the other FUXA on the same storage
 
 function _markerFile(settings) {
     return path.join(settings.workDir, MARKER_FILE);
@@ -74,9 +75,15 @@ function _listen() {
         if (other !== backend && other.listen) {
             other.listen(null);
         }
+        if (other !== backend && other.listenPresence) {
+            other.listenPresence(null);
+        }
     });
     if (backend.listen) {
         backend.listen(changeSubscriber ? (change) => changeSubscriber(change) : null);
+    }
+    if (backend.listenPresence) {
+        backend.listenPresence(presenceSubscriber ? (message, origin) => presenceSubscriber(message, origin) : null);
     }
 }
 
@@ -86,6 +93,15 @@ function _listen() {
  */
 function onExternalChange(callback) {
     changeSubscriber = callback || null;
+    _listen();
+}
+
+/**
+ * Callback(message, origin) for the presence messages of the other FUXA instances on the same storage,
+ * and ({ type: 'ready' }) when they can be received (PostgreSQL only, docs/specs/003-editing-together ADR-004)
+ */
+function onPresence(callback) {
+    presenceSubscriber = callback || null;
     _listen();
 }
 
@@ -495,6 +511,7 @@ module.exports = {
     testConnection: testConnection,
     getCurrent: getCurrent,
     onExternalChange: onExternalChange,
+    onPresence: onPresence,
     // presence of the editors to the other servers of the store (PostgreSQL only, docs/specs/003-editing-together ADR-004)
     notifyPresence: (message) => backend && backend.notifyPresence ? backend.notifyPresence(message) : Promise.resolve(false),
     // Repeater 'FUXA Project DB (PostgreSQL)': read-only query with the reader login (PostgreSQL storage only)

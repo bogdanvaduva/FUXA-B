@@ -102,11 +102,11 @@ describe('Editor presence (003 TASK-003)', () => {
         assert.deepEqual(fixture.env.presence.pop(), { type: 'editors', project: 3, editors: [{ id: e1.id, user: 'e1', viewId: 'v1' }] });
 
         const loads = fixture.called('project.load').length;
-        fixture.env.externalChange({ presence: { type: 'editors', project: 3, editors: [{ id: 'remote1', user: 'ionut', viewId: 'v2' }] }, origin: 'S2', tables: [] });
+        fixture.env.presenceRemote({ type: 'editors', project: 3, editors: [{ id: 'remote1', user: 'ionut', viewId: 'v2' }] }, 'S2');
         const both = await fixture.waitFor(e2, 'editor-presence', message => message.editors.length === 2);
         assert.deepEqual(both.editors.map(editor => editor.user).sort(), ['e1', 'ionut']);
 
-        fixture.env.externalChange({ presence: { type: 'bye' }, origin: 'S2', tables: [] });
+        fixture.env.presenceRemote({ type: 'bye' }, 'S2');
         await fixture.waitFor(e2, 'editor-presence', message => message.editors.length === 1);
         await new Promise(resolve => setTimeout(resolve, 1100));    // past the external change delay (1 s)
         assert.equal(fixture.called('project.load').length, loads);

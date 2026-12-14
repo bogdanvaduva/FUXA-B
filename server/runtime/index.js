@@ -227,6 +227,8 @@ function init(_io, _api, _settings, _log, eventsMain) {
 
     // project in PostgreSQL shared by several FUXA: reload when another instance changes it
     prjstorage.onExternalChange(onProjectStorageChange);
+    // editors of the other servers of the store (docs/specs/003-editing-together ADR-004)
+    prjstorage.onPresence && prjstorage.onPresence((message, origin) => presence.onRemote(message, origin));
 
     // live channel: every socket is attached to the running project room if its user may access it
     live.init({
@@ -1027,11 +1029,6 @@ function restart(clear) {
  * @param {*} change { tables, reconnected }
  */
 function onProjectStorageChange(change) {
-    if (change && change.presence) {
-        // editors of the other servers: not a project change
-        presence.onRemote(change.presence, change.origin);
-        return;
-    }
     if (change && change.security) {
         // security settings changed by another FUXA on the same users store: not the project
         _syncSecurity('changed by another FUXA');

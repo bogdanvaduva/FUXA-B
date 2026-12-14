@@ -27,6 +27,8 @@ var readerKey;      // Connection of readerPool, to recreate it when the setting
 var projectId = 0;  // active project id (0 = none / not initialized)
 var schemaName = '';        // schema of the project tables ('' = search_path default)
 var changeCallback = null;  // listen(): called when another FUXA writes the project
+var presenceCallback = null;    // listenPresence(): editors of the other FUXA instances (ADR-004)
+var listenerReady = false;  // the listener connection runs LISTEN
 var listener = null;        // dedicated connection with LISTEN
 var listenerTimer = null;   // reconnect timer of the listener
 
@@ -200,7 +202,7 @@ async function _bind() {
         });
         projectId = await _resolveProjectId(settings);
         logger.info(`prjstorage.connected-to ${_describe(options)}${connection.schema ? ' schema ' + connection.schema : ''} database`, true);
-        if (changeCallback) {
+        if (changeCallback || presenceCallback) {
             _startListener();
         }
         return exist;
@@ -829,13 +831,30 @@ function isChangeForProject(change, pid) {
  * reconnected: the listener connection was lost, changes in the meantime are unknown (tables: all)
  * otherProjects: ids of the changed projects when none is the project in use
  * scoped: the change lists its projects (and the project in use is one of them)
- * Presence of the editors of the other instances (channel fuxa_presence): callback({ presence: message, origin, tables: [] }),
- * and { presence: { type: 'ready' } } after every (re)connection of the listener
  * @param {*} callback
  */
 function listen(callback) {
     changeCallback = callback || null;
-    if (!changeCallback) {
+    _updateListener();
+}
+
+/**
+ * Call callback(message, origin) for the presence messages of the other FUXA instances of the schema
+ * (channel fuxa_presence, docs/specs/003-editing-together ADR-004), and callback({ type: 'ready' }) when the
+ * listener runs LISTEN (after every (re)connection), null to stop
+ * @param {*} callback
+ */
+function listenPresence(callback) {
+    presenceCallback = callback || null;
+    _updateListener();
+    if (presenceCallback && listener && listenerReady) {
+        const current = presenceCallback;
+        setImmediate(() => current === presenceCallback && presenceCallback({ type: 'ready' }));
+    }
+}
+
+function _updateListener() {
+    if (!changeCallback && !presenceCallback) {
         _stopListener();
     } else if (pool && !listener) {
         _startListener();
@@ -843,7 +862,7 @@ function listen(callback) {
 }
 
 function _startListener(reconnected) {
-    if (listener || !changeCallback || !pool) {
+    if (listener || (!changeCallback && !presenceCallback) || !pool) {
         return;
     }
     let options;
@@ -859,6 +878,7 @@ function _startListener(reconnected) {
             return;
         }
         listener = null;
+        listenerReady = false;
         client.end().catch(() => {});
         logger && logger.warn(`prjstorage.postgres change listener lost, retry in ${LISTENER_RETRY_MS / 1000}s: ${err && err.message ? err.message : err}`);
         clearTimeout(listenerTimer);
@@ -867,7 +887,7 @@ function _startListener(reconnected) {
     client.on('error', retry);
     client.on('end', () => retry('connection closed'));
     client.on('notification', (message) => {
-        if (message.channel === PRESENCE_CHANNEL && changeCallback) {
+        if (message.channel === PRESENCE_CHANNEL && presenceCallback) {
             _onPresence(message.payload);
             return;
         }
@@ -898,16 +918,17 @@ function _startListener(reconnected) {
         }
         changeCallback({ tables: tables, reconnected: false, scoped: Array.isArray(change.projects) });
     });
-    client.connect().then(() => client.query(`LISTEN ${NOTIFY_CHANNEL}; LISTEN ${PRESENCE_CHANNEL}`)).then(() => {
+    client.connect().then(() => client.query(`LISTEN ${NOTIFY_CHANNEL}`)).then(() => client.query(`LISTEN ${PRESENCE_CHANNEL}`)).then(() => {
         if (listener !== client) {
             return;
         }
+        listenerReady = true;
         logger && logger.info('prjstorage.postgres listening for project changes of other FUXA instances', true);
         if (reconnected && changeCallback) {
             changeCallback({ tables: Object.values(TableType), reconnected: true });
         }
-        if (changeCallback) {
-            changeCallback({ presence: { type: 'ready' }, tables: [] });
+        if (presenceCallback) {
+            presenceCallback({ type: 'ready' });
         }
     }).catch(retry);
 }
@@ -925,12 +946,13 @@ function _onPresence(payload) {
     const origin = message.origin;
     delete message.origin;
     delete message.schema;
-    changeCallback({ presence: message, origin: origin, tables: [] });
+    presenceCallback(message, origin);
 }
 
 function _stopListener() {
     clearTimeout(listenerTimer);
     listenerTimer = null;
+    listenerReady = false;
     if (listener) {
         const client = listener;
         listener = null;
@@ -1385,6 +1407,7 @@ module.exports = {
     listProjects: listProjects,
     queryAsReader: queryAsReader,
     listen: listen,
+    listenPresence: listenPresence,
     isChangeForProject: isChangeForProject,
     isUnsafeReader: isUnsafeReader,
     withInitLock: withInitLock,
