@@ -1,6 +1,6 @@
 # Verify report 017: Element visibility decided by a database view
 
-Date: 2026-12-14. Gate: **awaiting human approval**.
+Date: 2026-12-14. Gate: **approved by the project owner 2026-12-14**, with the PostgreSQL tests still to be run (open items).
 
 ## Runs
 
