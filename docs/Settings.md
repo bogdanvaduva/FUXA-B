@@ -124,7 +124,12 @@ copied to another machine, a second or standby server on the same PostgreSQL sto
 - A failed installation (no network, registry error, build error, time limit) is logged, shown in
   **Settings → Plugins** under the plugin, and tried again at the next start; the server starts
   without that plugin and its devices report the error.
-- Other servers of a PostgreSQL store install a newly recorded plugin at their next start.
+- Other servers of a PostgreSQL store install a newly recorded plugin while they run: the store
+  notifies them (the same channel as project changes). A server that installs a plugin this way
+  restarts its runtime when it runs the project, so the devices that need the new driver start. A
+  server that lost its connection to the store checks the list again when it reconnects.
+- A gateway gets the plugins its devices need from the main server, at the recorded version, and
+  installs the missing ones before it starts those devices (see [Gateways](HowTo-Gateway.md)).
 
 **Switching the project storage** (Settings → Project storage, or `storage.type` changed in
 `settings.js`) brings the plugins in line before the runtime starts again:
@@ -286,8 +291,10 @@ How the name is resolved:
 - A name must be a plain identifier, optionally schema-qualified. Anything else (quotes, spaces,
   `;`) is refused: its elements stay hidden and the refusal is logged.
 - A view that exists but fails (a missing column, an error, on PostgreSQL the 5 s timeout) hides
-  only the elements bound to it; the other bindings of the view are still decided. SQLite has no
-  time limit on a query, so a slow view slows down opening the view.
+  only the elements bound to it; the other bindings of the view are still decided. Both stores
+  stop a view after 5 s: PostgreSQL with its statement timeout, SQLite by interrupting the query,
+  which runs on a read-only connection of its own so the other queries of the project store are
+  not held up.
 
 **Groups on the default table.** The table `fuxa_element_visibility` may also carry the optional
 `groups` column. On SQLite FUXA-B reads it. On PostgreSQL the default contract is your function:

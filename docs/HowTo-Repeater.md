@@ -34,6 +34,11 @@ A line has a **name** and a **type**:
   item is available (e.g. all columns of a DB row).
 - **Path** (JSON only) — dotted path to the items inside the JSON document, for example `data` or `result.items`.
   When empty the whole JSON document is used.
+- **Load on the server** — the FUXA server fetches the URL instead of the browser. The URL can then stay on a
+  network only the server reaches (or behind a firewall that admits only the server), and the server applies the
+  line's **Access** setting and, for the line of the layout menu, the per-row filter before any row reaches the
+  browser. The URL saved in the project is used, never one sent by the browser. Only absolute `http(s)` URLs
+  (relative paths are resolved by the browser only); the server waits up to 10 s and reads up to 10 MB.
 
 ### DB line (SQL)
 
@@ -139,11 +144,12 @@ item has in the editor:
 Column names are matched case-insensitively, separators ignored (`parent_id` = `parent`), and row
 order is preserved — put the ordering in the SQL `ORDER BY`. Items are filtered by the signed-in
 user's permissions exactly like static items (a row can carry `permission`/`permissionRoles`;
-filtered-out parents take their children with them). For a **DB** line the server applies the
-same filter before answering: the rows of the items a user may not open are not sent to that user, so
-they can't be read through the API either (only for the line that feeds the menu; other lines
-answer all their rows). A **URL** line is fetched by the browser from its URL, so there the filter
-is only in the browser. When a data set is chosen, a successful load
+filtered-out parents take their children with them). For a **DB** line, and a **URL** line with
+**Load on the server**, the server applies the same filter before answering: the rows of the items a
+user may not open are not sent to that user, so they can't be read through the API either (only for
+the line that feeds the menu; other lines answer all their rows). A URL line without **Load on the
+server** is fetched by the browser from its URL, so there the filter is only in the browser and
+whoever can open the URL reads all its rows. When a data set is chosen, a successful load
 **replaces** the static list (zero rows = empty menu); if the data set or its query fails, the
 static items edited in Layout remain as fallback. The menu is fetched when the layout is applied
 (project load), so save the project after changing a query, and a project reload refetches it.
@@ -158,11 +164,12 @@ value, actions and card/URL placeholders. This reuses the same Repeater data set
 The Repeater uses the standard FUXA permission dialog like other controls: it controls whether the Repeater and
 its items are shown and whether they are enabled.
 
-A **DB data line** can also carry its own permission (line dialog → **Access**, DB lines only): the
-server then answers the rows only to users in the enabled groups/roles (403 otherwise), for every
-consumer of the line — Repeater controls and the DB-fed layout navigation alike. Lines without an
-access setting stay readable by every signed-in user, as before. URL lines are fetched by the browser
-directly from their URL and cannot be scoped this way. Note the line permission gates the *data*;
+A **DB data line**, and a **URL line loaded on the server**, can also carry its own permission (line
+dialog → **Access**): the server then answers the rows only to users in the enabled groups/roles (403
+otherwise), for every consumer of the line — Repeater controls and the layout navigation alike. Lines
+without an access setting stay readable by every signed-in user, as before. A URL line not loaded on
+the server is fetched by the browser directly from its URL, so whoever can open the URL reads all its
+rows: turn on **Load on the server** to scope it. Note the line permission gates the *data*;
 whether a Repeater control or a menu item is *shown* remains governed by their own permissions.
 The rows of the DB line that feeds the layout menu are also filtered per row on the server (see
 [Feed the layout side menu](#5-feed-the-layout-side-menu-from-a-data-set)).

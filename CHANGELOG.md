@@ -16,6 +16,17 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Repeater URL lines loaded on the server (spec 019)**: a URL line has the option **Load on the
+  server**. The FUXA server then fetches the URL saved in the project (absolute http/https, 10 s,
+  10 MB) instead of the browser, applies the line's **Access** setting (403) and, for the line of
+  the layout menu, drops the rows the user may not open, like a DB line. The URL can stay on a
+  network only the server reaches. New endpoint `GET /api/daq/url/repeater`.
+- **Plugins reach running servers and gateways (spec 019)**: a plugin recorded in a PostgreSQL
+  project store by one server is installed by the other servers while they run (notice on the
+  project channel; checked again when the listener reconnects), and their runtime restarts when a
+  plugin was installed, so its devices start. A gateway gets the plugins of its devices with the
+  configuration from the main server, at the recorded version, and installs the missing ones
+  before it starts them.
 - **Installed plugins recorded in the project store (spec 018)**: the plugins installed or removed
   in Settings → Plugins are recorded in the project storage (store-wide tables `plugins` and
   `storemeta`, on SQLite and PostgreSQL). A server that starts on that storage installs the
@@ -171,6 +182,14 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- **Gateway backfill is stored once also after a main server restart or failover (spec 019)** — the
+  main server asks DAQ which timestamps of a backfill chunk it already holds (one query per tag
+  and chunk) and drops those samples, so a chunk sent again after a restart, or to the other server
+  of a high-availability pair, is not stored twice.
+- **A slow visibility view no longer holds up the SQLite project store (spec 019)** — on SQLite the
+  rule rows are read on a read-only connection of their own, interrupted after 5 s like the
+  PostgreSQL statement timeout; the elements of that view stay hidden, the other bindings are
+  decided.
 - **The server starts again after a settings version change** — when `settings.default.js` has a
   newer `version` than `_appdata/settings.js` (1.7 in this release), the defaults are merged in at
   start; the merge called itself by a name that doesn't exist, so the server stopped with
