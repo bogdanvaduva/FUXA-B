@@ -24,6 +24,8 @@ const NOTIFY_DEBOUNCE = 500;            // ms
 const PING_INTERVAL = 30000;            // ms, terminate a gateway that does not answer the ping
 const MAX_PAYLOAD = 16 * 1024 * 1024;
 const BACKFILL_SEEN_MAX = 50000;        // backfill samples remembered per gateway to drop the ones sent again
+const MAX_PLUGINS = 100;                // plugins kept from a gateway's report (spec 020)
+const MAX_TEXT = 500;                   // characters kept of a reported name, version or error
 
 const CloseCode = {
     UNAUTHORIZED: 4401,
@@ -206,10 +208,11 @@ function GatewayHub() {
                 version: conn.version,
                 connectedAt: conn.connectedAt,
                 ready: conn.ready,
+                plugins: conn.plugins || null,          // spec 020, null: an older gateway
                 devices: Array.from(conn.assigned).map(key => {
                     const [project, device] = key.split(':');
                     const entry = entries.get(key);
-                    return { project: Number(project), device: device, status: entry ? entry.status : null };
+                    return { project: Number(project), device: device, status: entry ? entry.status : null, error: (entry && entry.error) || null };
                 }),
             });
         }
@@ -479,8 +482,28 @@ function GatewayHub() {
                 entry.receivedAt = now;
             }
             entry.status = item.status || null;
+            entry.error = item.error ? String(item.error).slice(0, MAX_TEXT) : null;
             _emit(owned.key, { type: 'health', status: entry.status, receivedAt: entry.receivedAt });
         });
+        if (message.plugins && typeof message.plugins === 'object') {
+            conn.plugins = _pluginReport(message.plugins);
+        }
+    };
+
+    /** The plugin state a gateway reports (spec 020), bounded */
+    var _pluginReport = function (report) {
+        const installed = {};
+        Object.entries(report.installed && typeof report.installed === 'object' ? report.installed : {}).slice(0, MAX_PLUGINS)
+            .forEach(([name, version]) => { installed[String(name).slice(0, MAX_TEXT)] = String(version).slice(0, MAX_TEXT); });
+        const failed = (Array.isArray(report.failed) ? report.failed : []).slice(0, MAX_PLUGINS)
+            .filter(item => item && typeof item === 'object')
+            .map(item => ({
+                name: String(item.name || '').slice(0, MAX_TEXT),
+                version: String(item.version || '').slice(0, MAX_TEXT),
+                error: String(item.error || '').slice(0, MAX_TEXT),
+                time: String(item.time || '').slice(0, 64),
+            }));
+        return { installed: installed, failed: failed, receivedAt: new Date().toISOString() };
     };
 
     var _onResult = function (conn, message) {

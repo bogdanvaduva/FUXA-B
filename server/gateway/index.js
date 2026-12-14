@@ -19,6 +19,12 @@ async function run(settings, logger, version) {
     if (!gw.apiKey) {
         logger.warn(`gateway '${gw.id}': no API key (settings.gateway.apiKey / FUXA_GATEWAY_APIKEY), accepted only by a main server without security`);
     }
+    (gw.invalidPlugins || []).forEach(item => {
+        logger.error(`gateway '${gw.id}': plugin '${item}' of the local list is not a valid name@version, ignored`);
+    });
+    if (gw.plugins && gw.plugins.length) {
+        logger.info(`gateway '${gw.id}': local plugins ${gw.plugins.map(entry => `${entry.name}@${entry.version}`).join(', ')}`);
+    }
     const plugins = require('../runtime/plugins');
     try {
         await plugins.init(settings, logger);

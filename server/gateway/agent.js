@@ -21,6 +21,7 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { MessageType } = protocol;
 
 const LONG_RETRY = 60000;               // ms, after a refused authentication / id
+const PLUGIN_RETRY_DELAY = 60000;       // ms, a plugin that failed to install is tried again after it (spec 020)
 
 /**
  * @param {*} options { settings, gateway: resolved gateway settings, logger, plugins, Device, version }
@@ -42,6 +43,13 @@ function GatewayAgent(options) {
     var batchTimer = null;
     var healthTimer = null;
     var configRev = null;
+    // plugins (spec 020): the local list of the settings, the last list of the main server (or the cache),
+    // the state reported to the main server in the health message
+    const localPlugins = Array.isArray(gw.plugins) ? gw.plugins : [];
+    var serverPlugins = [];
+    var pluginReport = null;
+    var reportDirty = false;
+    const versionWarned = new Set();
     const urls = (Array.isArray(gw.urls) && gw.urls.length) ? gw.urls : [gw.url];
     var urlIndex = 0;                   // the server URL in use (failover between the URLs of a group)
     var roundOpened = false;            // a connection opened since the round over the URLs started
@@ -198,8 +206,11 @@ function GatewayAgent(options) {
         const cached = _readCache();
         if (cached) {
             logger.info(`gateway '${gw.id}': start the ${_countDevices(cached.projects)} devices of the cached config`);
-            _applyConfig(cached.projects);
+            // the local and the cached plugin lists are installed first (spec 020)
+            _applyConfig(cached.projects, Array.isArray(cached.plugins) ? cached.plugins : []);
             configRev = cached.rev;
+        } else {
+            _applyConfig(null, undefined);      // the local plugin list
         }
         batchTimer = setInterval(_flush, gw.batchInterval);
         healthTimer = setInterval(_sendHealth, protocol.HEALTH_INTERVAL);
@@ -227,6 +238,11 @@ function GatewayAgent(options) {
 
     this.isOnline = function () {
         return online;
+    };
+
+    /** The plugin state reported to the main server (spec 020) */
+    this.getPluginReport = function () {
+        return pluginReport;
     };
 
     this.getDevices = function () {
@@ -334,12 +350,18 @@ function GatewayAgent(options) {
     var _onConfig = async function (message) {
         const projects = Array.isArray(message.projects) ? message.projects : [];
         const socket = ws;
+        const pluginList = Array.isArray(message.plugins) ? message.plugins : [];
         backfillAck = message.ack === true;
+        reportDirty = true;                 // a new connection: the plugin state is sent again
         if (message.rev !== configRev) {
             logger.info(`gateway '${gw.id}': config received, ${_countDevices(projects)} devices`);
             configRev = message.rev;
-            _writeCache({ rev: message.rev, projects: projects });
-            await _applyConfig(projects, message.plugins);
+            _writeCache({ rev: message.rev, projects: projects, plugins: pluginList });
+            await _applyConfig(projects, pluginList);
+        } else {
+            // same config (reconnection, restart from the cache): the missing plugins are tried again
+            // (spec 020), without holding up the snapshot
+            _applyConfig(null, pluginList);
         }
         if (ws === socket && !stopped) {
             online = true;
@@ -393,28 +415,97 @@ function GatewayAgent(options) {
 
     // --- devices --------------------------------------------------------------------------------
 
+    /**
+     * Install the plugins, then apply the devices of projects (null: only start again the devices that
+     * had no driver). pluginList: the main server's list (undefined: keep the last one).
+     */
     var _applyConfig = function (projects, pluginList) {
-        applying = applying.then(() => _ensurePlugins(pluginList)).then(() => _applyConfigNow(projects)).catch(err => {
-            logger.error(`gateway '${gw.id}': apply config failed: ${err.message || err}`);
-        });
+        if (pluginList !== undefined) {
+            serverPlugins = Array.isArray(pluginList) ? pluginList : [];
+        }
+        applying = applying.then(() => _ensurePlugins())
+            .then(installed => projects ? _applyConfigNow(projects, installed) : _restartWithoutDriver(installed))
+            .catch(err => {
+                logger.error(`gateway '${gw.id}': apply config failed: ${err.message || err}`);
+            });
         return applying;
     };
 
     /**
-     * The plugins the main server lists for the devices of this gateway (spec 019): the missing ones are
-     * installed and loaded before the devices start. A main server of an older version lists none.
+     * The local plugin list (spec 020) and the plugins the main server lists for the devices of this
+     * gateway (spec 019), one entry per name, the local one first
      */
-    var _ensurePlugins = async function (pluginList) {
-        if (stopped || !Array.isArray(pluginList) || !pluginList.length || !plugins || typeof plugins.ensureInstalled !== 'function') {
+    var _mergedPlugins = function () {
+        const merged = new Map();
+        localPlugins.forEach(entry => merged.set(entry.name, { name: entry.name, version: entry.version }));
+        serverPlugins.forEach(entry => {
+            if (!entry || typeof entry.name !== 'string') {
+                return;
+            }
+            const local = merged.get(entry.name);
+            if (!local) {
+                merged.set(entry.name, { name: entry.name, version: entry.version });
+            } else if (local.version !== entry.version) {
+                const key = `${entry.name}@${local.version}/${entry.version}`;
+                if (!versionWarned.has(key)) {
+                    versionWarned.add(key);
+                    logger.warn(`gateway '${gw.id}': plugin '${entry.name}' is ${local.version} in the local list and ${entry.version} for the main server: ${local.version} is used`);
+                }
+            }
+        });
+        return Array.from(merged.values());
+    };
+
+    /**
+     * The missing plugins of the merged list are installed and loaded before the devices start; one that
+     * failed is tried again at most once a minute (spec 020). Resolves true when one got installed.
+     */
+    var _ensurePlugins = async function () {
+        const list = _mergedPlugins();
+        let installed = false;
+        if (!stopped && list.length && plugins && typeof plugins.ensureInstalled === 'function') {
+            const result = await plugins.ensureInstalled(list, { retryDelayMs: PLUGIN_RETRY_DELAY });
+            if (result && result.installed && result.installed.length) {
+                installed = true;
+                logger.info(`gateway '${gw.id}': plugins installed: ${result.installed.join(', ')}`);
+            }
+            if (result && result.missing && result.missing.length) {
+                logger.warn(`gateway '${gw.id}': plugins not installed: ${result.missing.join(', ')}`);
+            }
+        }
+        _updatePluginReport(list);
+        return installed;
+    };
+
+    var _updatePluginReport = function (list) {
+        if (!plugins || typeof plugins.status !== 'function') {
             return;
         }
-        const result = await plugins.ensureInstalled(pluginList);
-        if (result && result.installed && result.installed.length) {
-            logger.info(`gateway '${gw.id}': plugins installed for its devices: ${result.installed.join(', ')}`);
+        try {
+            const report = plugins.status(list);
+            if (JSON.stringify(report) !== JSON.stringify(pluginReport)) {
+                pluginReport = report;
+                reportDirty = true;
+            }
+        } catch (err) {
+            logger.warn(`gateway '${gw.id}': plugin state not available: ${err.message || err}`);
         }
     };
 
-    var _applyConfigNow = async function (projects) {
+    /** After a plugin got installed: the devices created without their driver are created again */
+    var _restartWithoutDriver = async function (installed) {
+        if (!installed || stopped) {
+            return;
+        }
+        for (const [key, entry] of Array.from(devices.entries())) {
+            if (!entry.dev && !stopped) {
+                await _stopEntry(entry);
+                devices.set(key, _startEntry(entry.item));
+            }
+        }
+    };
+
+    var _applyConfigNow = async function (projects, retryWithoutDriver) {
         if (stopped) {
             return;
         }
@@ -429,7 +520,7 @@ function GatewayAgent(options) {
         const stopping = [];
         for (const [key, entry] of devices) {
             const next = desired.get(key);
-            if (!next || entry.signature !== _signature(next)) {
+            if (!next || entry.signature !== _signature(next) || (retryWithoutDriver && !entry.dev)) {
                 // stopped before the new one starts: a serial port / PLC connection is not shared
                 stopping.push(_stopEntry(entry));
                 devices.delete(key);
@@ -461,6 +552,8 @@ function GatewayAgent(options) {
         const device = item.device;
         const events = new EventEmitter();
         const entry = {
+            item: item,
+            error: null,                // why the device has no driver (spec 020, health)
             project: item.project.id,
             data: device,
             security: item.security || null,
@@ -501,7 +594,8 @@ function GatewayAgent(options) {
         try {
             const dev = Device.create(device, runtime);
             if (!dev || !dev.start) {
-                logger.warn(`gateway '${gw.id}': '${device.name}' (${device.type}) cannot be created, plugin missing?`);
+                entry.error = _driverError(device);
+                logger.warn(`gateway '${gw.id}': '${device.name}' (${device.type}) cannot be created: ${entry.error}`);
                 entry.status = 'connect-failed';
                 return entry;
             }
@@ -513,8 +607,27 @@ function GatewayAgent(options) {
         } catch (err) {
             logger.error(`gateway '${gw.id}': '${device.name}' start failed: ${err.message || err}`);
             entry.status = 'connect-failed';
+            if (!entry.dev) {
+                entry.error = `start failed: ${err.message || err}`;
+            }
         }
         return entry;
+    };
+
+    /** 'driver not available', with the plugin of the device type and its install error when known */
+    var _driverError = function (device) {
+        let text = 'driver not available';
+        try {
+            const needed = plugins && typeof plugins.requiredBy === 'function' ? plugins.requiredBy([device.type]) : [];
+            if (needed && needed.length) {
+                const name = needed[0].name;
+                const failed = pluginReport && (pluginReport.failed || []).find(item => item.name === name);
+                text += `: plugin '${name}' not installed${failed && failed.error ? ` (${failed.error})` : ''}`;
+            }
+        } catch (err) {
+            // the plain text
+        }
+        return text;
     };
 
     var _stopEntry = async function (entry) {
@@ -730,15 +843,24 @@ function GatewayAgent(options) {
         }
         const items = [];
         devices.forEach(entry => {
-            items.push({
+            const item = {
                 p: entry.project,
                 d: entry.data.id,
                 status: (entry.dev && entry.dev.getStatus()) || entry.status,
                 lastRead: entry.dev ? entry.dev.lastReadTimestamp() : 0,
-            });
+            };
+            if (!entry.dev && entry.error) {
+                item.error = entry.error;
+            }
+            items.push(item);
         });
-        if (items.length) {
-            _send({ t: MessageType.HEALTH, items: items });
+        const message = { t: MessageType.HEALTH, items: items };
+        if (reportDirty && pluginReport) {
+            message.plugins = pluginReport;     // spec 020: when changed and after a (re)connection
+            reportDirty = false;
+        }
+        if (items.length || message.plugins) {
+            _send(message);
         }
     };
 
@@ -762,7 +884,7 @@ function GatewayAgent(options) {
         try {
             // contains the device credentials: readable by the owner only
             const tmp = gw.cacheFile + '.tmp';
-            fs.writeFileSync(tmp, JSON.stringify({ gateway: gw.id, rev: config.rev, projects: config.projects }), { mode: 0o600 });
+            fs.writeFileSync(tmp, JSON.stringify({ gateway: gw.id, rev: config.rev, projects: config.projects, plugins: config.plugins || [] }), { mode: 0o600 });
             fs.renameSync(tmp, gw.cacheFile);
         } catch (err) {
             logger.warn(`gateway '${gw.id}': cannot write the cached config ${gw.cacheFile}: ${err.message || err}`);

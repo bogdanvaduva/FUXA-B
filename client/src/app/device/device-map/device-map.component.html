@@ -59,7 +59,7 @@
                     <span class="device-header">{{ device.name }}</span>
                     <span class="device-pro" *ngIf="device.property">{{ device.property.address }}</span>
                     <span class="device-pro" style="padding-bottom: 10px;">{{ getDevicePropertyToShow(device) }}</span>
-                    <div class="device-status" *ngIf="device.enabled" [style.background-color]="getDeviceStatusColor(device)"></div>
+                    <div class="device-status" *ngIf="device.enabled" [style.background-color]="getDeviceStatusColor(device)" [matTooltip]="getDeviceStatusTooltip(device)"></div>
                     <button *ngIf="!readonly && withListConfig(device)" mat-icon-button (click)="onListDevice(device)" class="device-list mat-button-sm"
                         [style.right.px]="(readonly) ? 0 : 30" matTooltip="{{'device.property-tags' | translate}}">
                         <mat-icon>link</mat-icon>

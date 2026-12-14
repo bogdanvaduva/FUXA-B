@@ -1,7 +1,7 @@
 
 module.exports = {
     // Version to manage update
-    version: 1.7,
+    version: 1.8,
 
     // Standard language (editor)
     language: 'en',
@@ -49,10 +49,14 @@ module.exports = {
     // Default: 'sqlite'
     // Plugins recorded in the project store (docs/specs/018-plugins-in-project-store): the recorded plugins
     // this server is missing are installed at start and after a project storage switch (autoInstall),
-    // each within installTimeout seconds
+    // each within installTimeout seconds.
+    // registry: npm registry or mirror for plugin installations ('' = npm's own setting); offlineDir: folder of
+    // plugin bundles used before the registry ('' = _pkg/offline), see docs/HowTo-Gateway.md (spec 020)
     plugins: {
         autoInstall: true,
-        installTimeout: 300
+        installTimeout: 300,
+        registry: '',
+        offlineDir: ''
     },
 
     storage: {
@@ -83,6 +87,7 @@ module.exports = {
     //     server: 'https://scada.example.com',    // main server URL (with the base path, if any)
     //     apiKey: '',                             // API key created in the main server
     //     rejectUnauthorized: true,               // false: accept a self-signed certificate
+    //     plugins: ['node-opcua@2.149.0'],        // installed at start, without the main server (FUXA_GATEWAY_PLUGINS)
     // },
 
     // DAQ Enabled

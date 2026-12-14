@@ -6,7 +6,8 @@
 var fs = require('fs');
 const path = require('path');
 var device = require('../devices/device');
-const { createRuntimeService, listInstalledPackages, listLegacyPackages } = require('./npm-runtime-service');
+const { createRuntimeService, listInstalledPackages, listLegacyPackages, isValidPackageSpec } = require('./npm-runtime-service');
+const installErrorsModule = require('./install-errors');
 var events = require("../events").create();
 
 var settings;                   // Application settings
@@ -14,7 +15,8 @@ var logger;                     // Application logger
 var manager;
 var store = null;               // plugin list of the open project store (spec 018), or null
 var recorded = {};              // name → entry of the store list (last read)
-var installErrors = {};         // name → { message, time } of the last failed install from the list
+var errorStore = installErrorsModule.create(null);  // name → { version, message, time } of the last failed install (spec 020: on disk)
+const MISSING_AUTOINSTALL_OFF = 'automatic installation is off';
 const DEFAULT_INSTALL_TIMEOUT_S = 300;
 
 /**
@@ -41,7 +43,9 @@ var plugins = createDefaultPlugins();
 function init(_settings, log, pluginStore) {
     settings = _settings;
     logger = log;
-    manager = createRuntimeService({ packageDir: settings.packageDir, logger });
+    const options = _pluginsSettings();
+    manager = createRuntimeService({ packageDir: settings.packageDir, logger, registry: options.registry, offlineDir: options.offlineDir });
+    errorStore = installErrorsModule.create(settings.packageDir);
     return syncWithStore(pluginStore);
 }
 
@@ -88,20 +92,26 @@ function _pluginsSettings() {
     const timeout = Number(value.installTimeout);
     return {
         autoInstall: value.autoInstall !== false,
-        timeoutMs: (Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_INSTALL_TIMEOUT_S) * 1000
+        timeoutMs: (Number.isFinite(timeout) && timeout > 0 ? timeout : DEFAULT_INSTALL_TIMEOUT_S) * 1000,
+        registry: typeof value.registry === 'string' ? value.registry : '',
+        offlineDir: typeof value.offlineDir === 'string' ? value.offlineDir : ''
     };
 }
 
-/** The recorded plugins missing on this server, installed at their recorded version (FR-3, FR-4) */
-async function _installMissing(entries, where = 'the project store') {
+/**
+ * The recorded plugins missing on this server, installed at their recorded version (FR-3, FR-4)
+ * @param {*} installOptions { retryDelayMs }: a plugin that failed less than this ago is skipped (spec 020)
+ */
+async function _installMissing(entries, where = 'the project store', installOptions) {
     const options = _pluginsSettings();
+    const retryDelayMs = installOptions && installOptions.retryDelayMs > 0 ? installOptions.retryDelayMs : 0;
     const local = _scanInstalledPlugins();
     const installed = Object.assign({}, local.rootPackages, local.runtimePackages);
     const sorted = entries.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
     const done = [];
     for (const entry of sorted) {
         if (!_validEntry(entry)) {
-            installErrors[entry && entry.name ? entry.name : '?'] = { message: `invalid name or version in ${where}`, time: new Date().toISOString() };
+            errorStore.set(entry && entry.name ? String(entry.name) : '?', entry && entry.version, `invalid name or version in ${where}`);
             logger.error(`plugins: '${entry && entry.name}@${entry && entry.version}' of ${where} is not a valid npm package name and version, not installed`);
             continue;
         }
@@ -116,15 +126,21 @@ async function _installMissing(entries, where = 'the project store') {
             logger.warn(`plugins: '${entry.name}@${entry.version}' is recorded in ${where} but not installed here (automatic installation is off)`);
             continue;
         }
+        if (retryDelayMs) {
+            const last = errorStore.get()[entry.name];
+            if (last && Date.now() - Date.parse(last.time) < retryDelayMs) {
+                continue;               // failed a moment ago: tried again later
+            }
+        }
         logger.info(`plugins: installing '${entry.name}@${entry.version}' recorded in ${where}`, true);
         try {
             const version = await manager.installPackage(entry.name, entry.version, { timeoutMs: options.timeoutMs });
-            delete installErrors[entry.name];
+            errorStore.clear(entry.name);
             done.push(entry.name);
             logger.info(`plugins: '${entry.name}' ${version} installed from ${where}`, true);
         } catch (err) {
             const message = err && err.message ? err.message : String(err);
-            installErrors[entry.name] = { message: message, time: new Date().toISOString() };
+            errorStore.set(entry.name, entry.version, message);
             logger.error(`plugins: installing '${entry.name}@${entry.version}' from ${where} failed: ${message}`);
         }
     }
@@ -162,13 +178,15 @@ function requiredBy(deviceTypes) {
 /**
  * Install the plugins of the list missing here and load them (a gateway, spec 019), with the same
  * rules as the list of the project store (settings.plugins.autoInstall, installTimeout, errors kept).
- * Never rejects. Resolves { installed: [names] }.
+ * @param {*} options { retryDelayMs, where }: spec 020, a plugin that failed less than retryDelayMs ago is skipped
+ * Never rejects. Resolves { installed: [names], missing: [names still not installed] }.
  */
-async function ensureInstalled(entries) {
+async function ensureInstalled(entries, options) {
+    options = options || {};
     let installed = [];
+    const list = (entries || []).map(entry => ({ name: entry && entry.name, version: entry && entry.version }));
     try {
-        installed = await _installMissing((entries || []).map(entry => ({ name: entry && entry.name, version: entry && entry.version })),
-            'the list of the main server');
+        installed = await _installMissing(list, options.where || 'the list of the main server', options);
     } catch (err) {
         logger.error(`plugins: installing the plugins of the devices failed: ${err && err.message ? err.message : err}`);
     }
@@ -186,7 +204,45 @@ async function ensureInstalled(entries) {
         }
         plugins = _checkPluginsSupported();
     }
-    return { installed: installed };
+    const here = _installedVersions();
+    const missing = list.filter(entry => entry.name && !here[entry.name]).map(entry => entry.name);
+    return { installed: installed, missing: missing };
+}
+
+/**
+ * The state of the plugins of a list on this server (spec 020, reported by a gateway):
+ * { installed: { name: version }, failed: [{ name, version, error, time }] }
+ */
+function status(entries) {
+    const here = _installedVersions();
+    const errors = errorStore.get();
+    const autoInstall = _pluginsSettings().autoInstall;
+    const result = { installed: {}, failed: [] };
+    const seen = new Set();
+    (entries || []).forEach((entry) => {
+        if (!entry || typeof entry.name !== 'string' || seen.has(entry.name)) {
+            return;
+        }
+        seen.add(entry.name);
+        if (here[entry.name]) {
+            result.installed[entry.name] = here[entry.name];
+            return;
+        }
+        const error = errors[entry.name];
+        result.failed.push({
+            name: entry.name,
+            version: entry.version || '',
+            error: error ? error.message : (autoInstall ? 'not installed' : MISSING_AUTOINSTALL_OFF),
+            time: error ? error.time : ''
+        });
+    });
+    return result;
+}
+
+/** name → version of every package installed here (node_modules of the server and plugin runtime) */
+function _installedVersions() {
+    const local = _scanInstalledPlugins();
+    return Object.assign({}, local.rootPackages, local.runtimePackages);
 }
 
 /** The plugins installed on purpose in this server's plugin runtime, as list entries (seed, ADR-003) */
@@ -215,9 +271,7 @@ function _entryOf(registry, name, version) {
 
 /** npm package name and an exact version or dist-tag (no ranges: npm runs through cmd.exe on Windows) */
 function _validEntry(entry) {
-    return !!entry && typeof entry.name === 'string' && entry.name.length <= 214
-        && /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/.test(entry.name)
-        && typeof entry.version === 'string' && /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/.test(entry.version);
+    return !!entry && isValidPackageSpec(entry.name, entry.version);
 }
 
 async function _recordAdded(normalized) {
@@ -334,7 +388,7 @@ function getPlugins() {
 
 function _withStatus(pg) {
     const entry = recorded[pg.name];
-    const error = installErrors[pg.name];
+    const error = errorStore.get()[pg.name];
     return Object.assign(pg, {
         recorded: entry ? (entry.version || '') : '',
         installError: error ? error.message : ''
@@ -371,7 +425,7 @@ async function addPlugin(plugin, options) {
         plugins = _checkPluginsSupported();
     }
     if (addOptions.record) {
-        delete installErrors[normalized.name];
+        errorStore.clear(normalized.name);
         await _recordAdded(normalized);
     }
     return normalized;
@@ -531,6 +585,7 @@ module.exports = {
     syncWithStore: syncWithStore,
     requiredBy: requiredBy,
     ensureInstalled: ensureInstalled,
+    status: status,
 
     get manager() { return manager },
 };

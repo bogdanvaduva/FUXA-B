@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { Subject, takeUntil } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { ProjectService } from '../../_services/project.service';
-import { PluginService } from '../../_services/plugin.service';
+import { GatewayInfo, PluginService } from '../../_services/plugin.service';
 import { Plugin, PluginGroupType, PluginType } from '../../_models/plugin';
 
 interface PluginViewModel extends Plugin {
@@ -17,6 +17,7 @@ interface PluginViewModel extends Plugin {
 export class PluginsListComponent implements OnInit, OnDestroy {
 
     plugins: PluginViewModel[] = [];
+    gateways: GatewayInfo[] = [];
     installing: string;
     removing: string;
     installed: string;
@@ -97,6 +98,10 @@ export class PluginsListComponent implements OnInit, OnDestroy {
         return plugin.working || !plugin.canRemove || !this.isInstalled(plugin);
     }
 
+    gatewayInstalled(gateway: GatewayInfo): string {
+        return Object.entries(gateway.plugins?.installed || {}).map(([name, version]) => `${name}@${version}`).join(', ');
+    }
+
     getPluginIcon(plugin: PluginViewModel) {
         switch (plugin.type) {
         case PluginType.OPCUA:
@@ -127,6 +132,10 @@ export class PluginsListComponent implements OnInit, OnDestroy {
             this.plugins = [...plugins].sort((a, b) => this.sortPlugins(a, b));
         }, error => {
             console.error('Error getPlugins', error);
+        });
+        // the plugin state of the connected gateways (spec 020)
+        this.pluginService.getGateways().subscribe(gateways => {
+            this.gateways = [...gateways].sort((a, b) => a.id.localeCompare(b.id));
         });
     }
 

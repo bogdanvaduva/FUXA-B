@@ -79,6 +79,32 @@
             </mat-card>
         </div>
 
+        <div class="gateways-panel" *ngIf="gateways.length">
+            <div class="gateways-title">
+                <mat-icon>lan</mat-icon>
+                <span>{{'dlg.plugins-gateways' | translate}}</span>
+            </div>
+            <div class="gateway-row" *ngFor="let gateway of gateways">
+                <div class="gateway-id">{{ gateway.id }}</div>
+                <div class="gateway-state">
+                    <ng-container *ngIf="gateway.plugins; else noReport">
+                        <div class="gateway-ok" *ngIf="!gateway.plugins.failed.length">
+                            <mat-icon>check_circle</mat-icon>
+                            <span>{{'dlg.plugins-gateway-ok' | translate}}</span>
+                            <span class="gateway-installed" *ngIf="gatewayInstalled(gateway)">{{ gatewayInstalled(gateway) }}</span>
+                        </div>
+                        <div class="card-install-error" *ngFor="let failed of gateway.plugins.failed">
+                            <mat-icon>warning_amber</mat-icon>
+                            <span>{{ failed.name }}@{{ failed.version }}: {{ failed.error }}</span>
+                        </div>
+                    </ng-container>
+                    <ng-template #noReport>
+                        <span class="gateway-noreport">{{'dlg.plugins-gateway-noreport' | translate}}</span>
+                    </ng-template>
+                </div>
+            </div>
+        </div>
+
         <ng-template #emptyState>
             <div class="empty-state">
                 <mat-icon>extension_off</mat-icon>

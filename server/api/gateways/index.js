@@ -1,6 +1,7 @@
 /**
  * 'api/gateways': gateways connected to this server (settings.role 'gateway'), admin only
- *  GET /api/gateways   [{ id, remote, version, connectedAt, ready, devices: [{ project, device, status }] }]
+ *  GET /api/gateways   [{ id, remote, version, connectedAt, ready, plugins, devices: [{ project, device, status, error }] }]
+ *                      plugins: { installed, failed, receivedAt } reported by the gateway (spec 020), null: older gateway
  */
 
 'use strict';

@@ -61,6 +61,8 @@ export class DeviceMapComponent implements OnInit, OnDestroy, AfterViewInit {
     plugins = [];
 
     devicesStatus = {};
+    /** why a device read by a gateway has no driver there, by gateway id and device id (spec 020) */
+    gatewayErrors: { [key: string]: string } = {};
     dirty = false;
     domArea: any;
 
@@ -133,6 +135,7 @@ export class DeviceMapComponent implements OnInit, OnDestroy, AfterViewInit {
         // define available device type (plugins)
         this.plugins = [];
         if (!this.appService.isClientApp && !this.appService.isDemoApp) {
+            this.loadGatewayErrors();
             this.pluginService.getPlugins().subscribe(plugins => {
                 Object.values(plugins).forEach((pg) => {
                     if (pg.current.length) {
@@ -423,6 +426,24 @@ export class DeviceMapComponent implements OnInit, OnDestroy, AfterViewInit {
             }
         }
         return result;
+    }
+
+    /** The errors the gateways report for their devices (admin only: empty otherwise) */
+    loadGatewayErrors() {
+        this.pluginService.getGateways().subscribe(gateways => {
+            const errors: { [key: string]: string } = {};
+            gateways.forEach(gateway => (gateway.devices || []).forEach(item => {
+                if (item.error) {
+                    errors[`${gateway.id}:${item.device}`] = item.error;
+                }
+            }));
+            this.gatewayErrors = errors;
+        });
+    }
+
+    getDeviceStatusTooltip(device: Device): string {
+        const gateway = device?.gateway;
+        return gateway ? (this.gatewayErrors[`${gateway}:${device.id}`] || '') : '';
     }
 
     getDeviceStatusColor(device: Device) {

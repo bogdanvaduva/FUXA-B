@@ -7,6 +7,7 @@
     "test": "mocha --recursive --ignore 'test/.simulator/**' --timeout 10000",
     "start": "node main.js",
     "migrate-storage": "node scripts/migrate-storage.js",
+    "plugins": "node scripts/plugins.js",
     "build": "tsc"
   },
   "author": "frangoteam <info@frangoteam.org>",

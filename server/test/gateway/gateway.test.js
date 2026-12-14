@@ -55,6 +55,9 @@ function fakeDeviceModule() {
     return {
         created,
         create: function (data, runtime) {
+            if (fakeDeviceModule.refuse && fakeDeviceModule.refuse(data)) {
+                return null;            // driver not available (spec 020)
+            }
             const dev = {
                 data,
                 runtime,
@@ -93,6 +96,7 @@ describe('Gateway', function () {
     let activeProject;
     let pluginList = null;              // plugins the hub lists in the config (spec 019), null: none
     let agentPlugins = null;            // plugins module of the agent
+    let agentLogger = null;
 
     async function startHub(options = {}) {
         server = http.createServer();
@@ -125,7 +129,8 @@ describe('Gateway', function () {
             rejectUnauthorized: true, cacheFile,
         }, overrides);
         gw.url = gatewaySettings.serverUrl(`http://127.0.0.1:${port}/fuxa`);
-        agent = agentModule.create({ settings: { workDir: os.tmpdir() }, gateway: gw, logger: silentLogger(), plugins: agentPlugins || {}, Device, version: 'test' });
+        agentLogger = silentLogger();
+        agent = agentModule.create({ settings: { workDir: os.tmpdir() }, gateway: gw, logger: agentLogger, plugins: agentPlugins || {}, Device, version: 'test' });
         agent.start();
         return agent;
     }
@@ -220,6 +225,130 @@ describe('Gateway', function () {
         } finally {
             agentPlugins = null;
         }
+    });
+
+    describe('spec 020: local plugins', function () {
+        let calls;
+
+        beforeEach(function () {
+            calls = [];
+            agentPlugins = {
+                ensureInstalled: async (list, options) => {
+                    calls.push({ list: JSON.parse(JSON.stringify(list)), created: Device ? Device.created.length : 0, options });
+                    return { installed: [], missing: [] };
+                },
+                status: (list) => ({ installed: {}, failed: [] }),
+            };
+        });
+
+        afterEach(function () {
+            agentPlugins = null;
+            pluginList = null;
+            fakeDeviceModule.refuse = null;
+        });
+
+        it('installs the local and the cached lists before the cached devices start, without the main server (AC-1, AC-5)', async function () {
+            fs.writeFileSync(cacheFile, JSON.stringify({
+                gateway: 'gw1', rev: 'r1',
+                projects: [{ id: 1, name: '', devices: [{ device: device('d1', 'gw1'), security: null }] }],
+                plugins: [{ name: 'modbus-serial', version: '8.0.19' }],
+            }));
+            const closed = http.createServer();
+            await new Promise(resolve => closed.listen(0, '127.0.0.1', resolve));
+            port = closed.address().port;
+            await new Promise(resolve => closed.close(resolve));
+            startAgent({ plugins: [{ name: 'node-opcua', version: '2.149.0' }] });
+            await waitFor(() => Device.created.length === 1);
+            assert.strictEqual(agent.isOnline(), false);
+            assert.deepStrictEqual(calls[0].list, [{ name: 'node-opcua', version: '2.149.0' }, { name: 'modbus-serial', version: '8.0.19' }]);
+            assert.strictEqual(calls[0].created, 0);
+            assert.deepStrictEqual(calls[0].options, { retryDelayMs: 60000 });
+        });
+
+        it('installs the local list at start without a cache', async function () {
+            const closed = http.createServer();
+            await new Promise(resolve => closed.listen(0, '127.0.0.1', resolve));
+            port = closed.address().port;
+            await new Promise(resolve => closed.close(resolve));
+            startAgent({ plugins: [{ name: 'node-opcua', version: '2.149.0' }] });
+            await waitFor(() => calls.length === 1);
+            assert.deepStrictEqual(calls[0].list, [{ name: 'node-opcua', version: '2.149.0' }]);
+        });
+
+        it('the same config again (restart, reconnection) ensures the plugins again and keeps them in the cache (AC-4)', async function () {
+            pluginList = [{ name: 'modbus-serial', version: '8.0.19' }];
+            await startHub();
+            startAgent();
+            await waitFor(() => agent.isOnline() && calls.length === 1);
+            assert.deepStrictEqual(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).plugins, pluginList);
+            await agent.stop();
+            await waitFor(() => hub.list().length === 0);   // the old connection is gone (no duplicate id)
+            calls = [];
+            startAgent();
+            // once from the cache at start, once with the unchanged config of the main server
+            await waitFor(() => agent.isOnline() && calls.length === 2);
+            calls.forEach(call => assert.deepStrictEqual(call.list, pluginList));
+        });
+
+        it('the local version wins over the version of the main server, the difference is logged once (AC-7)', async function () {
+            pluginList = [{ name: 'modbus-serial', version: '8.0.19' }, { name: 'node-opcua', version: '2.149.0' }];
+            await startHub();
+            startAgent({ plugins: [{ name: 'modbus-serial', version: '9.0.0' }] });
+            await waitFor(() => agent.isOnline() && calls.some(call => call.list.length === 2));
+            assert.deepStrictEqual(calls[calls.length - 1].list, [{ name: 'modbus-serial', version: '9.0.0' }, { name: 'node-opcua', version: '2.149.0' }]);
+            const warnings = agentLogger.logs.filter(line => line.startsWith('warn') && line.includes("'modbus-serial' is 9.0.0 in the local list"));
+            assert.strictEqual(warnings.length, 1);
+        });
+
+        it('a device without its driver is reported, and created again once its plugin got installed; the others keep running (AC-4, AC-6)', async function () {
+            let available = false;
+            fakeDeviceModule.refuse = data => data.type === 'OPCUA' && !available;
+            projects[0].devices[0].type = 'OPCUA';
+            agentPlugins = {
+                ensureInstalled: async (list) => {
+                    calls.push({ list: JSON.parse(JSON.stringify(list)) });
+                    if (available) {
+                        return { installed: ['node-opcua'], missing: [] };
+                    }
+                    return { installed: [], missing: ['node-opcua'] };
+                },
+                status: () => available
+                    ? { installed: { 'node-opcua': '2.149.0' }, failed: [] }
+                    : { installed: {}, failed: [{ name: 'node-opcua', version: '2.149.0', error: 'registry not reachable', time: 't' }] },
+                requiredBy: types => types.includes('OPCUA') ? [{ name: 'node-opcua', version: '2.149.0' }] : [],
+            };
+            pluginList = [{ name: 'node-opcua', version: '2.149.0' }];
+            await startHub();
+            startAgent();
+            await waitFor(() => agent.isOnline() && Device.created.length === 1);
+            assert.strictEqual(agent.getDevices().get('1:d1').dev, null);
+            const info = () => hub.list()[0];
+            await waitFor(() => info().plugins && info().plugins.failed.length === 1);
+            assert.strictEqual(info().plugins.failed[0].error, 'registry not reachable');
+            await waitFor(() => info().devices.find(d => d.project === 1 && d.device === 'd1').error);
+            assert.match(info().devices.find(d => d.project === 1 && d.device === 'd1').error, /plugin 'node-opcua' not installed \(registry not reachable\)/);
+            assert.strictEqual(info().devices.find(d => d.project === 2).error, null);
+            const other = agent.getDevices().get('2:d1').dev;
+
+            // the plugin can be installed now: a new config (here: the list changed) installs it
+            available = true;
+            pluginList = [{ name: 'node-opcua', version: '2.149.0' }, { name: 'modbus-serial', version: '8.0.19' }];
+            hub.notifyChanged();
+            await waitFor(() => Device.created.length === 2);
+            assert.strictEqual(agent.getDevices().get('1:d1').dev.data.type, 'OPCUA');
+            assert.strictEqual(agent.getDevices().get('2:d1').dev, other);
+            assert.strictEqual(other.stopped, false);
+            await waitFor(() => info().plugins.failed.length === 0 && !info().devices.find(d => d.project === 1).error);
+        });
+
+        it('an older gateway reports no plugins: null in the list', async function () {
+            agentPlugins = null;
+            await startHub();
+            startAgent();
+            await waitFor(() => agent.isOnline() && Device.created.length === 2);
+            await new Promise(resolve => setTimeout(resolve, 100));
+            assert.strictEqual(hub.list()[0].plugins, null);
+        });
     });
 
     it('forwards the values to the proxy of the running project only, and saves DAQ', async function () {
@@ -357,6 +486,28 @@ describe('Gateway', function () {
 });
 
 describe('Gateway settings and proxy selection', function () {
+    it('spec 020: parses the local plugin list from the settings or FUXA_GATEWAY_PLUGINS', function () {
+        const base = { workDir: os.tmpdir(), gateway: { id: 'gw1', server: 'http://h:1881',
+            plugins: ['node-opcua@2.149.0', { name: '@acme/x', version: '1.0.0' }, 'bad', 'x@1 && evil', 'node-opcua@1.0.0'] } };
+        const saved = process.env.FUXA_GATEWAY_PLUGINS;
+        try {
+            delete process.env.FUXA_GATEWAY_PLUGINS;
+            let gw = gatewaySettings.resolve(base);
+            assert.deepStrictEqual(gw.plugins, [{ name: 'node-opcua', version: '2.149.0' }, { name: '@acme/x', version: '1.0.0' }]);
+            assert.deepStrictEqual(gw.invalidPlugins, ['bad', 'x@1 && evil']);
+            process.env.FUXA_GATEWAY_PLUGINS = ' @scope/drv@2.0.0 , modbus-serial@8.0.19,';
+            gw = gatewaySettings.resolve(base);
+            assert.deepStrictEqual(gw.plugins, [{ name: '@scope/drv', version: '2.0.0' }, { name: 'modbus-serial', version: '8.0.19' }]);
+            assert.strictEqual(gatewaySettings.parsePluginSpec('@scope/only'), null);
+        } finally {
+            if (saved === undefined) {
+                delete process.env.FUXA_GATEWAY_PLUGINS;
+            } else {
+                process.env.FUXA_GATEWAY_PLUGINS = saved;
+            }
+        }
+    });
+
     it('builds the hub URL from the main server URL', function () {
         assert.strictEqual(gatewaySettings.serverUrl('http://host:1881'), 'ws://host:1881/gateway');
         assert.strictEqual(gatewaySettings.serverUrl('https://scada.example.com/fuxa/'), 'wss://scada.example.com/fuxa/gateway');

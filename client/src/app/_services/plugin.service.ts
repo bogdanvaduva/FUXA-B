@@ -1,10 +1,26 @@
 import { Injectable, Output, EventEmitter } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { map, Observable } from 'rxjs';
+import { catchError, map, Observable, of } from 'rxjs';
 
 import { EndPointApi } from '../_helpers/endpointapi';
 import { Plugin } from '../_models/plugin';
 import { environment } from '../../environments/environment';
+
+export interface GatewayPluginReport {
+    installed: { [name: string]: string };
+    failed: { name: string; version: string; error: string; time: string }[];
+    receivedAt?: string;
+}
+
+export interface GatewayInfo {
+    id: string;
+    remote?: string;
+    version?: string;
+    connectedAt?: string;
+    ready?: boolean;
+    plugins: GatewayPluginReport | null;
+    devices: { project: number; device: string; status: string; error?: string | null }[];
+}
 
 @Injectable({
     providedIn: 'root'
@@ -20,6 +36,17 @@ export class PluginService {
 
     getPlugins() {
         return this.http.get<Plugin[]>(this.endPointConfig + '/api/plugins');
+    }
+
+    /** The gateways connected to the server with their plugin state (spec 020), [] when not available */
+    getGateways(): Observable<GatewayInfo[]> {
+        if (!environment.serverEnabled) {
+            return of([]);
+        }
+        return this.http.get<GatewayInfo[]>(this.endPointConfig + '/api/gateways').pipe(
+            map(list => Array.isArray(list) ? list : []),
+            catchError(() => of([]))
+        );
     }
 
     installPlugin(plugin: Plugin) {

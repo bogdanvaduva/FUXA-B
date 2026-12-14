@@ -222,22 +222,81 @@ describe('Plugins recorded in the project store (spec 018)', function () {
         await start({ 'modbus-serial': '8.0.19' });
         loaded = [];
         const result = await plugins.ensureInstalled([{ name: 'node-opcua', version: '2.100.0' }, { name: 'modbus-serial', version: '8.0.19' }]);
-        expect(result).to.deep.equal({ installed: ['node-opcua'] });
+        expect(result).to.deep.equal({ installed: ['node-opcua'], missing: [] });
         expect(manager.calls.filter(call => call[0] === 'install').map(call => [call[1], call[2]])).to.deep.equal([['node-opcua', '2.100.0']]);
         expect(loaded).to.deep.include(['OPCUA', './opcua']);
         expect(logs.some(([level, m]) => level === 'info' && m.includes('the list of the main server'))).to.equal(true);
         // nothing missing: nothing installed
         const again = await plugins.ensureInstalled([{ name: 'node-opcua', version: '2.100.0' }]);
-        expect(again).to.deep.equal({ installed: [] });
+        expect(again).to.deep.equal({ installed: [], missing: [] });
     });
 
     it('spec 019: a gateway honors automatic installation off and never passes an invalid entry to npm', async () => {
         store = null;
         await start({}, { settings: { autoInstall: false } });
-        expect(await plugins.ensureInstalled([{ name: 'node-opcua', version: '2.100.0' }])).to.deep.equal({ installed: [] });
+        expect(await plugins.ensureInstalled([{ name: 'node-opcua', version: '2.100.0' }])).to.deep.equal({ installed: [], missing: ['node-opcua'] });
         await start({});
         expect(await plugins.ensureInstalled([{ name: 'bad name', version: '1.0.0' }, { name: 'x', version: '1 && evil' }, null]))
-            .to.deep.equal({ installed: [] });
+            .to.deep.equal({ installed: [], missing: ['bad name', 'x'] });
         expect(manager.calls).to.deep.equal([]);
+    });
+
+    it('spec 020: a failed plugin is retried only after the delay; errors are kept on disk and cleared by a success', async () => {
+        store = null;
+        await start({}, { failures: { 'node-opcua': 'registry not reachable' } });
+        const list = [{ name: 'node-opcua', version: '2.149.0' }];
+        expect(await plugins.ensureInstalled(list, { retryDelayMs: 60000 })).to.deep.equal({ installed: [], missing: ['node-opcua'] });
+        const file = path.join(tempDir, 'plugin-errors.json');
+        expect(JSON.parse(fs.readFileSync(file, 'utf8'))['node-opcua']).to.include({ version: '2.149.0', message: 'registry not reachable' });
+        // within the delay: npm isn't called again
+        await plugins.ensureInstalled(list, { retryDelayMs: 60000 });
+        expect(manager.calls.filter(call => call[0] === 'install').length).to.equal(1);
+        // without a delay (or once it has passed) it is tried again, and a success clears the error
+        delete manager.failures['node-opcua'];
+        expect(await plugins.ensureInstalled(list)).to.deep.equal({ installed: ['node-opcua'], missing: [] });
+        expect(manager.calls.filter(call => call[0] === 'install').length).to.equal(2);
+        expect(JSON.parse(fs.readFileSync(file, 'utf8'))).to.deep.equal({});
+    });
+
+    it('spec 020: the errors of a previous run are read back at start (the plugins command shares them)', async () => {
+        fs.writeFileSync(path.join(tempDir, 'plugin-errors.json'), JSON.stringify({ 'node-opcua': { version: '2.149.0', message: 'timeout', time: new Date().toISOString() } }));
+        store = null;
+        await start({});
+        expect(plugins.status([{ name: 'node-opcua', version: '2.149.0' }]).failed[0]).to.include({ name: 'node-opcua', error: 'timeout' });
+        await plugins.ensureInstalled([{ name: 'node-opcua', version: '2.149.0' }], { retryDelayMs: 60000 });
+        expect(manager.calls).to.deep.equal([]);
+    });
+
+    it('spec 020: status reports the installed and failed plugins of a list', async () => {
+        store = null;
+        await start({ 'modbus-serial': '8.0.19' }, { settings: { autoInstall: false } });
+        const list = [{ name: 'modbus-serial', version: '8.0.19' }, { name: 'node-opcua', version: '2.149.0' }, { name: 'modbus-serial', version: '8.0.19' }];
+        expect(plugins.status(list)).to.deep.equal({
+            installed: { 'modbus-serial': '8.0.19' },
+            failed: [{ name: 'node-opcua', version: '2.149.0', error: 'automatic installation is off', time: '' }]
+        });
+        await start({ 'modbus-serial': '8.0.19' });
+        expect(plugins.status(list).failed[0].error).to.equal('not installed');
+    });
+
+    it('spec 020: the manager gets the registry and offline folder settings', async () => {
+        const Module = require('module');
+        let received = null;
+        const saved = Module._load;
+        Module._load = function (request, parent) {
+            if (parent && parent.filename === pluginsPath && request === './npm-runtime-service') {
+                const real = originalLoad.apply(this, arguments);
+                return Object.assign({}, real, { createRuntimeService: (options) => { received = options; return fakeManager({}); } });
+            }
+            return originalLoad.apply(this, arguments);
+        };
+        try {
+            delete require.cache[pluginsPath];
+            plugins = require('../../runtime/plugins');
+            await plugins.init({ packageDir: tempDir, plugins: { registry: 'http://mirror/', offlineDir: 'bundles' } }, logger(), null);
+            expect(received).to.include({ registry: 'http://mirror/', offlineDir: 'bundles', packageDir: tempDir });
+        } finally {
+            Module._load = saved;
+        }
     });
 });

@@ -6,12 +6,16 @@
  *                          several URLs separated by commas: the gateway fails over between them
  *   FUXA_GATEWAY_APIKEY    API key created in the main server (required when the main server has security)
  *   FUXA_GATEWAY_BACKFILL_MAX  max samples buffered while disconnected (default 10000)
+ *   FUXA_GATEWAY_PLUGINS   plugins installed at start, without the main server (spec 020):
+ *                          name@version separated by commas; replaces settings.gateway.plugins
  */
 
 'use strict';
 
 const path = require('path');
 const protocol = require('../runtime/gateway/protocol');
+const { isValidPackageSpec } = require('../runtime/plugins/npm-runtime-service');
+const { parseSpec } = require('../runtime/plugins/cli');
 
 const DEFAULTS = {
     id: '',
@@ -24,6 +28,7 @@ const DEFAULTS = {
     backfillMax: 10000,             // samples buffered while disconnected (oldest dropped beyond it)
     backfillFile: '',               // default <workDir>/gateway-backfill.jsonl
     cacheFile: '',                  // default <workDir>/gateway-config.json
+    plugins: [],                    // ['name@version' | { name, version }] installed at start (spec 020)
 };
 
 function isGateway(settings) {
@@ -62,7 +67,38 @@ function resolve(settings) {
     gw.urls = (servers.length ? servers : ['']).map(serverUrl);
     gw.url = gw.urls[0];
     gw.cacheFile = gw.cacheFile || path.join(settings.workDir || process.cwd(), 'gateway-config.json');
+    // the local plugin list (spec 020): invalid entries are dropped and returned in invalidPlugins
+    const pluginSource = process.env.FUXA_GATEWAY_PLUGINS !== undefined
+        ? String(process.env.FUXA_GATEWAY_PLUGINS).split(',')
+        : (Array.isArray(gw.plugins) ? gw.plugins : []);
+    gw.plugins = [];
+    gw.invalidPlugins = [];
+    pluginSource.forEach((item) => {
+        if (typeof item === 'string' && !item.trim()) {
+            return;
+        }
+        const entry = parsePluginSpec(item);
+        if (entry) {
+            if (!gw.plugins.some(other => other.name === entry.name)) {
+                gw.plugins.push(entry);
+            }
+        } else {
+            gw.invalidPlugins.push(typeof item === 'string' ? item.trim() : JSON.stringify(item));
+        }
+    });
     return gw;
+}
+
+/**
+ * A plugin of the local list: 'name@version' (the last @ after the first character) or { name, version };
+ * null when the name or the exact version is not valid (spec 020)
+ */
+function parsePluginSpec(item) {
+    if (typeof item === 'string') {
+        return parseSpec(item);
+    }
+    return item && typeof item === 'object' && isValidPackageSpec(item.name, item.version)
+        ? { name: item.name, version: item.version } : null;
 }
 
 /**
@@ -94,4 +130,5 @@ module.exports = {
     isGateway,
     resolve,
     serverUrl,
+    parsePluginSpec,
 };

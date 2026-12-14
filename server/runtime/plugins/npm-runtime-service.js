@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { createRequire } = require('module');
+const os = require('os');
 
 function listInstalledPackages(baseDir) {
     const nodeModulesDir = path.basename(baseDir) === 'node_modules'
@@ -124,12 +125,20 @@ function findPackageRootInError(message, runtimeDir) {
     return resolvedRoot;
 }
 
+/**
+ * @param {object} options { packageDir, logger, registry, offlineDir, runNpmCommand(args, { timeoutMs, cwd }) }
+ *   registry: npm registry or mirror URL for installations (spec 020), '' = npm's own setting
+ *   offlineDir: folder of plugin bundles (spec 020), default <packageDir>/offline, relative to packageDir
+ */
 function createRuntimeService(options) {
     const logger = options.logger;
     const packageDir = path.resolve(options.packageDir);
     const runtimeDir = path.join(packageDir, 'runtime');
     const runtimePackageJson = path.join(runtimeDir, 'package.json');
-    const runNpmCommand = options.runNpmCommand || ((args, commandOptions) => _runNpmCommand(runtimeDir, args, commandOptions));
+    const offlineDir = path.resolve(packageDir, options.offlineDir || 'offline');
+    const registry = typeof options.registry === 'string' ? options.registry.trim() : '';
+    const runNpmCommand = options.runNpmCommand
+        || ((args, commandOptions) => _runNpmCommand((commandOptions && commandOptions.cwd) || runtimeDir, args, commandOptions));
     let runtimeRequire = null;
     let npmQueue = Promise.resolve();
 
@@ -227,17 +236,155 @@ function createRuntimeService(options) {
     }
 
     /**
+     * Install name@version: from the bundle <offlineDir>/<npm pack name> when there is one (spec 020),
+     * else from the registry (settings.plugins.registry when set).
      * @param {object} [installOptions] { timeoutMs }: npm is stopped at the limit (spec 018)
      */
     async function installPackage(name, version, installOptions) {
         return _enqueueNpmOperation(async () => {
             init();
-            const spec = version && version !== 'latest' ? `${name}@${version}` : name;
             const timeoutMs = installOptions && installOptions.timeoutMs > 0 ? installOptions.timeoutMs : 0;
-            await _runNpmWithRecovery(['install', '--no-audit', '--no-fund', '--save-exact', spec], { timeoutMs: timeoutMs });
+            const args = ['install', '--no-audit', '--no-fund', '--save-exact'];
+            const bundle = version && version !== 'latest' ? path.join(offlineDir, bundleFileName(name, version)) : null;
+            if (bundle && fs.existsSync(bundle)) {
+                const manifest = readBundleManifest(bundle);
+                if (manifest.name !== name || manifest.version !== version) {
+                    throw new Error(`bundle ${path.basename(bundle)} holds '${manifest.name}@${manifest.version}', not '${name}@${version}'`);
+                }
+                const mismatch = checkBundlePlatform(manifest);
+                if (mismatch) {
+                    throw new Error(`bundle ${path.basename(bundle)} doesn't fit this machine: ${mismatch}`);
+                }
+                // relative: written in the runtime package.json as file:../offline/..., no spaces through cmd.exe
+                const relative = path.relative(runtimeDir, bundle).split(path.sep).join('/');
+                if (/\s/.test(relative)) {
+                    throw new Error(`the path of the bundle folder must not contain spaces: ${relative}`);
+                }
+                if (manifest.fuxaBundle) {
+                    // the dependencies and their built binaries are in the bundle
+                    args.push('--offline', '--ignore-scripts');
+                } else if (registry) {
+                    args.push(`--registry=${registry}`);
+                }
+                args.push(relative);
+                if (logger) {
+                    logger.info(`[plugin-runtime] installing '${name}@${version}' from the bundle ${bundle}`);
+                }
+            } else {
+                if (registry) {
+                    args.push(`--registry=${registry}`);
+                }
+                args.push(version && version !== 'latest' ? `${name}@${version}` : name);
+            }
+            await _runNpmWithRecovery(args, { timeoutMs: timeoutMs });
             const installed = getInstalledPackages();
             return installed[name] || version || 'latest';
         });
+    }
+
+    /**
+     * Install a bundle file (spec 020): copied into the offline folder under its npm pack name, then
+     * installed from there. Resolves { name, version }.
+     */
+    async function installFile(file, installOptions) {
+        const manifest = readBundleManifest(file);
+        if (!isValidPackageSpec(manifest.name, manifest.version)) {
+            throw new Error(`${file} holds no valid package name and exact version`);
+        }
+        const target = path.join(offlineDir, bundleFileName(manifest.name, manifest.version));
+        if (path.resolve(file) !== target) {
+            fs.mkdirSync(offlineDir, { recursive: true });
+            fs.copyFileSync(file, target);
+        }
+        await installPackage(manifest.name, manifest.version, installOptions);
+        return { name: manifest.name, version: manifest.version };
+    }
+
+    /**
+     * Build the offline bundle of a package installed here (spec 020, ADR-002): installed again in an
+     * empty folder, its dependency tree moved into its own node_modules (bundleDependencies), stamped
+     * with this platform and packed. Resolves the path of the bundle in outDir (default offlineDir).
+     */
+    async function packBundle(name, outDir, packOptions) {
+        const version = listInstalledPackages(runtimeDir)[name];
+        if (!version) {
+            throw new Error(`'${name}' is not installed in the plugin runtime`);
+        }
+        const target = path.resolve(outDir || offlineDir);
+        const timeoutMs = packOptions && packOptions.timeoutMs > 0 ? packOptions.timeoutMs : 0;
+        const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fuxa-bundle-'));
+        try {
+            fs.writeFileSync(path.join(work, 'package.json'), JSON.stringify({ name: 'fuxa-bundle', private: true, version: '1.0.0' }));
+            const args = ['install', '--no-audit', '--no-fund', '--save-exact'];
+            if (registry) {
+                args.push(`--registry=${registry}`);
+            }
+            args.push(`${name}@${version}`);
+            await runNpmCommand(args, { cwd: work, timeoutMs: timeoutMs });
+            const modules = path.join(work, 'node_modules');
+            const pkgDir = path.join(work, 'stage', 'package');
+            fs.mkdirSync(path.dirname(pkgDir), { recursive: true });
+            fs.renameSync(path.join(modules, ...name.split('/')), pkgDir);
+            const nested = path.join(pkgDir, 'node_modules');
+            fs.mkdirSync(nested, { recursive: true });
+            const move = function (relativeName) {
+                const dest = path.join(nested, ...relativeName.split('/'));
+                if (fs.existsSync(dest)) {
+                    // the package's own copy would hide the one the other dependencies need
+                    throw new Error(`'${name}' and its dependencies need two versions of '${relativeName}': no bundle can be built`);
+                }
+                fs.mkdirSync(path.dirname(dest), { recursive: true });
+                fs.renameSync(path.join(modules, ...relativeName.split('/')), dest);
+            };
+            _readDirEntries(modules).forEach((entry) => {
+                if (entry.name.startsWith('.') || !entry.isDirectory()) {
+                    return;             // .bin, .package-lock.json
+                }
+                if (entry.name.startsWith('@')) {
+                    _readDirEntries(path.join(modules, entry.name)).forEach(scoped => move(`${entry.name}/${scoped.name}`));
+                } else {
+                    move(entry.name);
+                }
+            });
+            const pkgJsonFile = path.join(pkgDir, 'package.json');
+            const pkgJson = JSON.parse(fs.readFileSync(pkgJsonFile, 'utf8'));
+            delete pkgJson.files;           // built binaries are packed too
+            delete pkgJson.bundledDependencies;
+            pkgJson.bundleDependencies = Object.keys(listInstalledPackages(nested)).sort();
+            pkgJson.fuxaBundle = platformStamp();
+            fs.writeFileSync(pkgJsonFile, JSON.stringify(pkgJson, null, 2));
+            fs.rmSync(path.join(pkgDir, '.npmignore'), { force: true });
+            await runNpmCommand(['pack', '--ignore-scripts', '--pack-destination', '.'], { cwd: pkgDir, timeoutMs: timeoutMs });
+            const file = bundleFileName(name, version);
+            fs.mkdirSync(target, { recursive: true });
+            fs.copyFileSync(path.join(pkgDir, file), path.join(target, file));
+            return path.join(target, file);
+        } finally {
+            fs.rmSync(work, { recursive: true, force: true });
+        }
+    }
+
+    /** The package files of the offline folder: file → { name, version, platform, fits } or { error } */
+    function listBundles() {
+        const result = {};
+        if (!fs.existsSync(offlineDir)) {
+            return result;
+        }
+        fs.readdirSync(offlineDir).filter(file => file.endsWith('.tgz')).sort().forEach((file) => {
+            try {
+                const manifest = readBundleManifest(path.join(offlineDir, file));
+                const stamp = manifest.fuxaBundle;
+                result[file] = {
+                    name: manifest.name,
+                    version: manifest.version,
+                    platform: stamp ? `${stamp.platform}-${stamp.arch}, Node ABI ${stamp.modules}` : '',
+                    fits: !checkBundlePlatform(manifest),
+                };
+            } catch (err) {
+                result[file] = { error: err.message };
+            }
+        });
+        return result;
     }
 
     async function uninstallPackage(name) {
@@ -297,6 +444,9 @@ function createRuntimeService(options) {
         getInstalledPackages,
         getDirectPackages,
         installPackage,
+        installFile,
+        packBundle,
+        listBundles,
         uninstallPackage,
         require: requirePackage,
         resolve: resolvePackage,
@@ -307,6 +457,7 @@ function createRuntimeService(options) {
                 packageDir,
                 runtimeDir,
                 runtimePackageJson,
+                offlineDir,
             };
         },
     };
@@ -405,8 +556,59 @@ function _killTree(child) {
     }
 }
 
+/** The file name npm pack gives name@version: @scope/x → scope-x-1.0.0.tgz (spec 020) */
+function bundleFileName(name, version) {
+    return `${String(name).replace(/^@/, '').replace('/', '-')}-${version}.tgz`;
+}
+
+/** npm package name and an exact version or dist-tag (no ranges: npm runs through cmd.exe on Windows) */
+function isValidPackageSpec(name, version) {
+    return typeof name === 'string' && name.length <= 214
+        && /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/.test(name)
+        && typeof version === 'string' && /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/.test(version);
+}
+
+/** The package.json of an npm package file (package/package.json in the tarball) */
+function readBundleManifest(file) {
+    const tar = require('tar');
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fuxa-bundle-read-'));
+    try {
+        tar.x({ file: file, cwd: work, sync: true, filter: (entry) => entry === 'package/package.json' });
+        const pkgJson = path.join(work, 'package', 'package.json');
+        if (!fs.existsSync(pkgJson)) {
+            throw new Error(`${path.basename(file)} is not an npm package file (no package/package.json)`);
+        }
+        return JSON.parse(fs.readFileSync(pkgJson, 'utf8'));
+    } finally {
+        fs.rmSync(work, { recursive: true, force: true });
+    }
+}
+
+/** This machine as a bundle stamps it: platform, CPU architecture, Node ABI */
+function platformStamp() {
+    return { platform: process.platform, arch: process.arch, modules: process.versions.modules, node: process.versions.node };
+}
+
+/** null when the bundle fits this machine (or has no stamp), else the reason */
+function checkBundlePlatform(manifest) {
+    const stamp = manifest && manifest.fuxaBundle;
+    if (!stamp) {
+        return null;
+    }
+    const here = platformStamp();
+    const diff = ['platform', 'arch', 'modules']
+        .filter(key => String(stamp[key]) !== String(here[key]))
+        .map(key => `${key} ${stamp[key]} (here ${here[key]})`);
+    return diff.length ? `built for ${diff.join(', ')}` : null;
+}
+
 module.exports = {
     createRuntimeService,
+    bundleFileName,
+    isValidPackageSpec,
+    readBundleManifest,
+    checkBundlePlatform,
+    platformStamp,
     listInstalledPackages,
     listLegacyPackages,
     isRetryableFsError,

@@ -8,7 +8,11 @@
  *   backfill  { t, items: [{ p, d, v: { <tagId>: [value, ts] } }], seq? }        samples read while disconnected,
  *                                                                               sent before the snapshot (DAQ only);
  *                                                                               with seq the server answers backfill-ack
- *   health    { t, items: [{ p, d, status, lastRead }] }                         device status, every HEALTH_INTERVAL
+ *   health    { t, items: [{ p, d, status, lastRead, error? }], plugins? }        device status, every HEALTH_INTERVAL;
+ *                                                                               error: why a device has no driver; plugins:
+ *                                                                               { installed: { name: version }, failed:
+ *                                                                               [{ name, version, error, time }] } when it
+ *                                                                               changed and after each connection (spec 020)
  *   result    { t, req, ok, value?, error? }                                     answer to a server request
  * Server -> gateway
  *   config    { t, rev, projects: [{ id, name, devices: [{ device, security }] }], ack, plugins? }  devices assigned
