@@ -88,6 +88,16 @@ created any more. The reports/scripts SQL node **FUXA App DB** reads the tables 
 into the query's in-memory database only when the query names them, so queries of devices,
 recipes or scheduler do not read the alarm history.
 
+### Plugin list
+
+`plugins` (`name` primary key, `version`, `value` JSON `{ group, type, module, custom }`,
+`updated`) and `storemeta` (`name` primary key, `value`) are **store-wide**: they have no
+`project_id` and are outside the key/value tables, so a project save, clear, export or import never
+touches them. `plugins` lists the plugins installed through Settings → Plugins; `storemeta` holds
+`plugins.recorded` once the list has been filled. Every server on the store installs the
+listed plugins it is missing at start. A project copy to another storage adds the source's entries
+the target lacks. See [Plugins and the project store](Settings.md#plugins-and-the-project-store).
+
 ## SQLite (`<workDir>/project.fuxap.db`, default `_appdata/project.fuxap.db`)
 
 ```sql

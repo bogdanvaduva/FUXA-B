@@ -69,6 +69,10 @@ On a new installation that never started, setting `storage.type: 'postgres'` (wi
 `settings.js` copies the SQLite project to PostgreSQL at the next start (see below): use the editor
 button instead.
 
+The plugins go with the switch: a copy adds the old storage's recorded plugins to the new one, and
+the server installs the plugins the new storage records and it is missing before the runtime starts
+again (see [Plugins and the project store](Settings.md#plugins-and-the-project-store)).
+
 ### Users after a switch
 
 After a switch to another database or schema, FUXA uses the users and roles stored there:

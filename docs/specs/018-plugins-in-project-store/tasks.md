@@ -10,7 +10,7 @@ implementation approved 2026-12-14 by the project owner together with the plan. 
 | TASK-003 | Plugins module: sync, seed, install missing, recording, status | WP-2 | Done |
 | TASK-004 | Runtime order, restart sync, settings | WP-3 | Done |
 | TASK-005 | Client Plugins dialog; Build commit | WP-4 | Done |
-| TASK-006 | Docs | WP-5 | Todo |
+| TASK-006 | Docs | WP-5 | Done |
 
 ## TASK-001: Store (design § 1)
 

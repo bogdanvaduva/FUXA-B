@@ -105,6 +105,51 @@ PostgreSQL: a storage switch carries them with the project, and no separate alar
 On the first start after an update, an existing `_appdata/alarms.fuxap.db` is copied once into the project
 storage under the running project and then left untouched. See [Project storage schema](storage-schema.md).
 
+### Plugins and the project store
+
+The plugins installed in **Settings → Plugins** are recorded in the project storage (one list for the
+whole store, shared by all its projects and by every server that uses it). A server that starts on
+that storage installs the recorded plugins it is missing, at their recorded version, **before**
+devices, alarms, scripts and the scheduler start and before the web server answers. A project
+moved to another server therefore brings its drivers with it: the SQLite file `project.fuxap.db`
+copied to another machine, a second or standby server on the same PostgreSQL store, a rebuilt server.
+
+- The list changes only when a plugin is installed or removed in **Settings → Plugins**. On the
+  first start after the update, the store's list is filled once with the plugins installed on that
+  server. Plugins that come with FUXA-B itself are not recorded, and a package installed with `npm`
+  by hand is not recorded either.
+- Nothing is ever uninstalled because of the list. A plugin removed on one server stays installed
+  on the others.
+- A plugin installed at another version than the recorded one is kept, and the difference is logged.
+- A failed installation (no network, registry error, build error, time limit) is logged, shown in
+  **Settings → Plugins** under the plugin, and tried again at the next start; the server starts
+  without that plugin and its devices report the error.
+- Other servers of a PostgreSQL store install a newly recorded plugin at their next start.
+
+**Switching the project storage** (Settings → Project storage, or `storage.type` changed in
+`settings.js`) brings the plugins in line before the runtime starts again:
+
+- *switch and copy project*: the plugins recorded in the old storage are added to the new one's
+  list (versions already listed there are kept), then installed if missing;
+- *use the project in the storage* or *new empty project*: the new storage's list is used as it is;
+  its missing plugins are installed;
+- the old storage's list is never changed. For example, switching from a SQLite storage without
+  plugins to a PostgreSQL store that lists `node-opcua` installs `node-opcua` during the switch;
+  switching back leaves it installed.
+
+Settings (`_appdata/settings.js`):
+
+```
+plugins: {
+    autoInstall: true,      // false: only log the recorded plugins this server is missing
+    installTimeout: 300     // seconds per plugin; npm is stopped at the limit
+},
+```
+
+Anyone who can write to the project storage can make the servers that use it install npm packages.
+That is the same trust as the project scripts stored there, which run on the server. Turn
+`autoInstall` off on sites where the storage is shared with less trusted writers.
+
 ### Element visibility by database function or view
 
 Any element in a view can have its visibility decided by a **user-defined function in the project

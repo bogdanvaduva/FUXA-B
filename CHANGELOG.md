@@ -16,6 +16,17 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Installed plugins recorded in the project store (spec 018)**: the plugins installed or removed
+  in Settings → Plugins are recorded in the project storage (store-wide tables `plugins` and
+  `storemeta`, on SQLite and PostgreSQL). A server that starts on that storage installs the
+  recorded plugins it is missing, at their recorded version, before devices and the web server
+  start, so a project file or a PostgreSQL store moved to another server brings its drivers. A
+  project storage switch does the same before the runtime restarts; a switch with copy carries
+  the plugin list. Existing installations record their plugins on the first start. Settings
+  `plugins.autoInstall` (default on) and `plugins.installTimeout` (300 s per plugin, npm is
+  stopped at the limit); nothing is uninstalled automatically. The Plugins dialog shows the
+  recorded version and failed installations. A plugin that fails to load no longer keeps the
+  server from starting.
 - **Element visibility decided by a database view (spec 017)**: the **Visibility by function or
   view** binding can name a view or table of rule rows (`project`, `view_id`, `element_id`,
   `username`, `role`, `visible`, optional `groups` bitmask) on SQLite and PostgreSQL alike; FUXA-B
