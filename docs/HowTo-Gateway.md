@@ -24,7 +24,7 @@ In the editor, open the device and type the gateway id in **Gateway**, for examp
 
 ## Start a gateway
 
-1. On the main server, create an **API key** (Setup → API Keys). The key is needed when the main server has security enabled (`secureEnabled`). Optionally set **Bound gateway** on the key to this gateway's id: the key is then accepted only for that gateway's connection (other API uses of the key are not affected). Keys without a binding work for any gateway, as before — bind one key per gateway so each can be disabled on its own.
+1. On the main server, create an **API key** (Setup → API Keys). The key is needed when the main server has security enabled (`secureEnabled`). Optionally set **Bound gateway** on the key to this gateway's id: the key is then accepted only for that gateway's connection, and is refused on the REST API. Keys without a binding work for any gateway, as before — bind one key per gateway so each can be disabled on its own.
 2. Start FUXA-B on the gateway machine with the role `gateway`:
 
 ```bash
@@ -66,7 +66,7 @@ To list the connected gateways and the status of their devices, call `GET /api/g
 
 While disconnected, the gateway keeps reading its devices and buffers the value changes it would have sent, up to `gateway.backfillMax` samples (default 10000, or `FUXA_GATEWAY_BACKFILL_MAX`). A *sample* is one changed tag value in a flush batch, so the bound covers roughly `backfillMax` changes — at a 250 ms batch with a few changing tags, hours of outage; raise it for plants with many fast tags. Beyond the bound the oldest samples are dropped and a warning is logged (`backfill buffer full`); the gateway keeps working.
 
-The buffer is also appended to a local file (`gateway.backfillFile`, default `<workDir>/gateway-backfill.jsonl`, owner‑only), so a gateway *restart* doesn't lose it: on startup the samples are reloaded, and the file is truncated after a successful backfill. If the file cannot be written, the gateway logs one warning and buffers in memory only.
+The buffer is also appended to a local file (`gateway.backfillFile`, default `<workDir>/gateway-backfill.jsonl`, owner‑only), so a gateway *restart* doesn't lose it: on startup the samples are reloaded. The main server confirms each backfill chunk it receives, and the gateway removes a chunk from the file only once it is confirmed: samples sent just before the link drops are sent again on the next connection (at least once, so DAQ may get a sample twice). With an older main server that sends no confirmations, the file is truncated right after sending. If the file cannot be written, the gateway logs one warning and buffers in memory only.
 
 On reconnection the gateway sends the buffered samples first; the main server writes them to DAQ with their original timestamps, honoring each tag's DAQ settings (enabled/restored, changed‑only or interval — evaluated over the buffered sequence), and only then sends the snapshot of the current values. The live values in the views are never regressed by the backfill: it goes to DAQ only.
 
@@ -77,7 +77,7 @@ On reconnection the gateway sends the buffered samples first; the main server wr
 
 ## API keys bound to a gateway
 
-In Setup → API Keys, a key's optional **Bound gateway** field ties the key to one gateway id. The hub then accepts that key only from a connection presenting that id (a mismatch is refused with close code 4401 and logged); keys without a binding work for any gateway, as before. The binding constrains gateway connections only — using the same key against the HTTP API is unaffected. Recommended setup: one key per gateway, bound to its id, so a key can be disabled per gateway without touching the others.
+In Setup → API Keys, a key's optional **Bound gateway** field ties the key to one gateway id. The hub then accepts that key only from a connection presenting that id (a mismatch is refused with close code 4401 and logged); keys without a binding work for any gateway, as before. A bound key is the gateway's connection credential only: the REST API refuses it (HTTP 403), so a key stored on an edge device does not give admin access to the main server. Keys without a binding still grant admin on the REST API, as every API key does. Recommended setup: one key per gateway, bound to its id, so a key can be disabled per gateway without touching the others.
 
 ## Projects that are not running
 

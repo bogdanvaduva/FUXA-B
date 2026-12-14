@@ -5,12 +5,16 @@
  * Gateway -> server
  *   values    { t, items: [{ p, d, v: { <tagId>: [value, ts] } }], snapshot? }   tag changes; snapshot: all the values,
  *                                                                               sent after every (re)connection
- *   backfill  { t, items: [{ p, d, v: { <tagId>: [value, ts] } }] }              samples read while disconnected,
- *                                                                               sent before the snapshot (DAQ only)
+ *   backfill  { t, items: [{ p, d, v: { <tagId>: [value, ts] } }], seq? }        samples read while disconnected,
+ *                                                                               sent before the snapshot (DAQ only);
+ *                                                                               with seq the server answers backfill-ack
  *   health    { t, items: [{ p, d, status, lastRead }] }                         device status, every HEALTH_INTERVAL
  *   result    { t, req, ok, value?, error? }                                     answer to a server request
  * Server -> gateway
- *   config    { t, rev, projects: [{ id, name, devices: [{ device, security }] }] }  devices assigned to the gateway
+ *   config    { t, rev, projects: [{ id, name, devices: [{ device, security }] }], ack }  devices assigned to the gateway;
+ *                                                                               ack: the server confirms backfill chunks
+ *   backfill-ack { t, seq }                                                       backfill chunk seq received: the gateway
+ *                                                                               may delete it (at-least-once delivery)
  *   write     { t, req, p, d, tag, value }                                       write a tag (engineering value)
  *   browse    { t, req, p, d, node }                                             browse a device (OPC UA, BACnet)
  *   attributes { t, req, p, d, node }                                            read a node attribute (OPC UA)
@@ -28,6 +32,7 @@ const HEADER_VERSION = 'x-gateway-version';
 const MessageType = {
     VALUES: 'values',
     BACKFILL: 'backfill',
+    BACKFILL_ACK: 'backfill-ack',
     HEALTH: 'health',
     RESULT: 'result',
     CONFIG: 'config',

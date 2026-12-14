@@ -348,7 +348,7 @@ function GatewayHub() {
         }
         conn.assigned = assigned;
         conn.rev = rev;
-        _send(conn, { t: MessageType.CONFIG, rev: rev, projects: projects });
+        _send(conn, { t: MessageType.CONFIG, rev: rev, projects: projects, ack: true });
         logger.info(`gateway '${conn.id}' config sent (${assigned.size} devices in ${projects.filter(p => p.devices.length).length} projects)`, true);
         return true;
     };
@@ -367,6 +367,10 @@ function GatewayHub() {
                 break;
             case MessageType.BACKFILL:
                 _onValues(conn, message, 'backfill');
+                // the samples are handed to the device proxies: the gateway may delete the chunk
+                if (message.seq !== undefined) {
+                    _send(conn, { t: MessageType.BACKFILL_ACK, seq: message.seq });
+                }
                 break;
             case MessageType.HEALTH:
                 _onHealth(conn, message);
@@ -407,7 +411,12 @@ function GatewayHub() {
             Object.keys(item.v).forEach(tagId => {
                 const sample = item.v[tagId];
                 if (Array.isArray(sample)) {
-                    owned.entry.values[tagId] = changed[tagId] = { value: sample[0], ts: sample[1] };
+                    changed[tagId] = { value: sample[0], ts: sample[1] };
+                    // backfill samples are history (DAQ only): they never replace the current
+                    // values a proxy starts from when it connects
+                    if (eventType === 'values') {
+                        owned.entry.values[tagId] = changed[tagId];
+                    }
                 }
             });
             _emit(owned.key, { type: eventType, values: changed, snapshot: eventType === 'values' && !!message.snapshot });

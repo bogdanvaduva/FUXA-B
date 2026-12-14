@@ -226,6 +226,27 @@ describe('Gateway completion (011)', function () {
         await waitFor(() => hub.getEntry(2, 'd1') && hub.getEntry(2, 'd1').values.t1_d1.value === 200);
     });
 
+    it('system functions of a scale script see only the devices of its own project (copied projects share ids)', async function () {
+        const mk = () => ({ id: 'd1', name: 'dev-d1', type: 'OPCUA', enabled: true, gateway: 'gw1',
+            tags: { t1: { id: 't1', name: 'T1', type: 'number', scaleReadFunction: 's1' }, t2: { id: 't2', name: 'T2', type: 'number' } } });
+        const script = { id: 's1', name: 'scaleSum', code: "return value + $getTag('t2');", parameters: [{ name: 'value' }] };
+        projects = [
+            { id: 1, name: '', devices: [mk()], scripts: [script] },
+            { id: 2, name: 'copy', devices: [mk()], scripts: [script] },
+        ];
+        await startHub();
+        startAgent();
+        await waitFor(() => agent.isOnline() && Device.created.length === 2);
+        const dev1 = agent.getDevices().get('1:d1').dev;
+        const dev2 = agent.getDevices().get('2:d1').dev;
+        await dev1.emitValues({ t2: 5 });
+        await dev2.emitValues({ t2: 50 });
+        await dev1.emitValues({ t1: 1 });
+        await dev2.emitValues({ t1: 2 });
+        await waitFor(() => hub.getEntry(1, 'd1') && hub.getEntry(1, 'd1').values.t1 && hub.getEntry(1, 'd1').values.t1.value === 6);
+        await waitFor(() => hub.getEntry(2, 'd1') && hub.getEntry(2, 'd1').values.t1 && hub.getEntry(2, 'd1').values.t1.value === 52);
+    });
+
     it('AC-5 (014): scale scripts can use the gateway-local $getTag/$setTag system functions', async function () {
         projects[0].devices[0].tags.t1.scaleReadFunction = 's-sum';
         projects[0].devices[0].tags.t1.scaleWriteFunction = 's-set';
@@ -276,6 +297,27 @@ describe('Gateway completion (011)', function () {
         assert.ok(backfilled.includes(2) && backfilled.includes(3), `backfilled ${JSON.stringify(backfilled)}`);
         assert.ok(daq.every(entry => entry.t1.timestamp > 0));
         assert.strictEqual(proxy.getValue('t1').value, 3);
+    });
+
+    it('a backfill sample goes to DAQ but never replaces the current value in the hub', async function () {
+        projects[0].devices[0].tags.t1.daq = { enabled: true, changed: true };
+        await startHub();
+        const { proxy, daq } = proxyFor(projects[0].devices[0]);
+        const WebSocket = require('ws');
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/fuxa/gateway`, { headers: { 'x-gateway-id': 'gw1', 'x-api-key': 'key-123' } });
+        try {
+            await new Promise(resolve => ws.once('message', resolve));      // config
+            const now = Date.now();
+            ws.send(JSON.stringify({ t: 'values', snapshot: true, items: [{ p: 1, d: 'd1', v: { t1: [7, now] } }] }));
+            await waitFor(() => hub.getEntry(1, 'd1') && hub.getEntry(1, 'd1').values.t1);
+            await proxy.connect();
+            ws.send(JSON.stringify({ t: 'backfill', items: [{ p: 1, d: 'd1', v: { t1: [1, now - 60000] } }] }));
+            await waitFor(() => daq.some(entry => entry.t1 && entry.t1.value === 1));
+            assert.strictEqual(hub.getEntry(1, 'd1').values.t1.value, 7);
+            assert.strictEqual(proxy.getValue('t1').value, 7);
+        } finally {
+            ws.close();
+        }
     });
 
     it('AC-2: backfill overflow drops the oldest samples and warns', async function () {
@@ -340,5 +382,123 @@ describe('Gateway completion (011)', function () {
         await agent.getDevices().get('1:d1').dev.emitValues({ t1: 3 });
         await waitFor(() => proxy.getValue('t1').value === 3);
         assert.strictEqual(fs.readFileSync(backfillFile, 'utf8').trim(), '', 'backfill file truncated after send');
+    });
+
+    /**
+     * Scripted main server: accepts or refuses connections, sends the config (with or without
+     * backfill confirmations), records the backfill chunks and confirms them on demand.
+     */
+    async function fakeServer(state) {
+        const WebSocket = require('ws');
+        const wss = new WebSocket.Server({ port: 0, host: '127.0.0.1' });
+        await new Promise(resolve => wss.once('listening', resolve));
+        wss.on('connection', ws => {
+            if (!state.accept) {
+                ws.close(4503, 'standby');
+                return;
+            }
+            state.socket = ws;
+            ws.on('message', data => {
+                const message = JSON.parse(data.toString());
+                if (message.t !== 'backfill') {
+                    return;
+                }
+                state.backfills.push(message);
+                if (state.confirm && message.seq !== undefined) {
+                    ws.send(JSON.stringify({ t: 'backfill-ack', seq: message.seq }));
+                }
+            });
+            const config = { t: 'config', rev: 'r1', projects: [{ id: 1, name: '', devices: [{ device: device('d1', 'gw1'), security: null }] }] };
+            if (state.ack) {
+                config.ack = true;
+            }
+            ws.send(JSON.stringify(config));
+        });
+        return wss;
+    }
+
+    function startAgentOn(wss, backfillFile) {
+        Device = fakeDeviceModule();
+        agentLogger = silentLogger();
+        const url = `ws://127.0.0.1:${wss.address().port}/gateway`;
+        agent = agentModule.create({
+            settings: { workDir: os.tmpdir() },
+            gateway: { id: 'gw1', apiKey: 'key-123', batchInterval: 20, reconnectMin: 50, reconnectMax: 100,
+                rejectUnauthorized: true, cacheFile, backfillMax: 10000, backfillFile, url, urls: [url] },
+            logger: agentLogger, plugins: {}, Device, version: 'test'
+        });
+        agent.start();
+    }
+
+    async function bufferOffline(state, backfillFile, value) {
+        await waitFor(() => agent.isOnline() && Device.created.length === 1);
+        state.accept = false;
+        state.socket.close();
+        await waitFor(() => !agent.isOnline());
+        await Device.created[0].emitValues({ t1: value });
+        await waitFor(() => fs.existsSync(backfillFile) && fs.readFileSync(backfillFile, 'utf8').includes(`[${value},`));
+    }
+
+    const hasSample = (message, value) => message.items.some(item => item.v.t1 && item.v.t1[0] === value);
+
+    it('backfill samples stay on the gateway until the main server confirms them (at least once)', async function () {
+        const backfillFile = cacheFile + '.backfill';
+        const state = { accept: true, ack: true, confirm: false, backfills: [] };
+        const wss = await fakeServer(state);
+        try {
+            startAgentOn(wss, backfillFile);
+            await bufferOffline(state, backfillFile, 42);
+            // reconnect: the chunk is sent with a seq but not confirmed, and the link drops again
+            state.accept = true;
+            await waitFor(() => state.backfills.some(m => hasSample(m, 42)));
+            assert.ok(state.backfills[0].seq !== undefined, 'chunk carries a seq');
+            state.accept = false;
+            state.socket.close();
+            await waitFor(() => !agent.isOnline());
+            assert.ok(fs.readFileSync(backfillFile, 'utf8').includes('[42,'), 'unconfirmed sample kept on disk');
+            // reconnect to a server that confirms: sent again, then deleted
+            state.backfills = [];
+            state.confirm = true;
+            state.accept = true;
+            await waitFor(() => state.backfills.some(m => hasSample(m, 42)));
+            await waitFor(() => fs.readFileSync(backfillFile, 'utf8').trim() === '');
+        } finally {
+            await agent.stop();
+            agent = null;
+            await new Promise(resolve => wss.close(resolve));
+        }
+    });
+
+    it('a main server without backfill confirmations still gets the samples once (older version)', async function () {
+        const backfillFile = cacheFile + '.backfill';
+        const state = { accept: true, ack: false, confirm: false, backfills: [] };
+        const wss = await fakeServer(state);
+        try {
+            startAgentOn(wss, backfillFile);
+            await bufferOffline(state, backfillFile, 43);
+            state.accept = true;
+            await waitFor(() => state.backfills.some(m => hasSample(m, 43)));
+            assert.strictEqual(state.backfills[0].seq, undefined);
+            await waitFor(() => fs.readFileSync(backfillFile, 'utf8').trim() === '');
+        } finally {
+            await agent.stop();
+            agent = null;
+            await new Promise(resolve => wss.close(resolve));
+        }
+    });
+
+    it('the hub confirms a backfill chunk that carries a seq', async function () {
+        await startHub();
+        const WebSocket = require('ws');
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/fuxa/gateway`, { headers: { 'x-gateway-id': 'gw1', 'x-api-key': 'key-123' } });
+        try {
+            const config = JSON.parse((await new Promise(resolve => ws.once('message', resolve))).toString());
+            assert.strictEqual(config.ack, true);
+            const reply = new Promise(resolve => ws.once('message', resolve));
+            ws.send(JSON.stringify({ t: 'backfill', seq: 7, items: [{ p: 1, d: 'd1', v: { t1: [1, Date.now() - 1000] } }] }));
+            assert.deepStrictEqual(JSON.parse((await reply).toString()), { t: 'backfill-ack', seq: 7 });
+        } finally {
+            ws.close();
+        }
     });
 });

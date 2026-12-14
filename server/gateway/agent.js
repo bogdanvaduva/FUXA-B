@@ -16,6 +16,7 @@ const EventEmitter = require('events');
 const WebSocket = require('ws');
 const protocol = require('../runtime/gateway/protocol');
 const MyScriptModule = require('../runtime/scripts/msm');
+const { AsyncLocalStorage } = require('async_hooks');
 
 const { MessageType } = protocol;
 
@@ -50,6 +51,9 @@ function GatewayAgent(options) {
     var backfillOverflowWarned = false;
     var backfillPersistWarned = false;
     const backfillFile = gw.backfillFile || '';
+    var backfillAck = false;            // the server confirms backfill chunks (config.ack)
+    var backfillSeq = 0;
+    var backfillInFlight = new Map();   // seq -> items sent and not confirmed yet
 
     // the device drivers see a runtime with only what they need: role 'gateway' disables the proxy
     const deviceSettings = Object.assign(Object.create(settings), { role: 'gateway', daqEnabled: false });
@@ -61,17 +65,24 @@ function GatewayAgent(options) {
     // device-backed system functions for scale scripts (spec 014): the gateway has the real
     // devices locally, so $getTag/$setTag &co. work on them; the main-server-only ones
     // ($setView, $sendMessage, alarms, historical tags) stay unavailable on a gateway
-    var _findEntryByTag = function (tagId) {
+    // Lookups stay inside the script's project: device ids are unique only inside a project,
+    // and a project copied to a new name keeps its device and tag ids, so a search over all
+    // the gateway's devices could read or write another project's device. The script module
+    // installs the system functions on `global` (one set for every runner), so the project
+    // comes from the async context of the running scale script, which survives its awaits.
+    const scaleContext = new AsyncLocalStorage();      // store: project id of the running script
+    const _scriptProject = () => scaleContext.getStore();
+    var _findEntryByTag = function (projectId, tagId) {
         for (const entry of devices.values()) {
-            if (entry.dev && entry.dev.getTagProperty && entry.dev.getTagProperty(tagId)) {
+            if (entry.project === projectId && entry.dev && entry.dev.getTagProperty && entry.dev.getTagProperty(tagId)) {
                 return entry;
             }
         }
         return null;
     };
-    var _findEntryByName = function (name) {
+    var _findEntryByName = function (projectId, name) {
         for (const entry of devices.values()) {
-            if (entry.data.name === name || entry.data.id === name) {
+            if (entry.project === projectId && (entry.data.name === name || entry.data.id === name)) {
                 return entry;
             }
         }
@@ -79,7 +90,7 @@ function GatewayAgent(options) {
     };
     const sysFunctions = {
         $getTag: function (tagId, fully) {
-            const entry = _findEntryByTag(tagId);
+            const entry = _findEntryByTag(_scriptProject(), tagId);
             if (!entry || !entry.dev || !entry.dev.getValue) {
                 return null;
             }
@@ -90,14 +101,14 @@ function GatewayAgent(options) {
             return fully ? value : (typeof value === 'object' ? value.value : value);
         },
         $setTag: async function (tagId, value) {
-            const entry = _findEntryByTag(tagId);
+            const entry = _findEntryByTag(_scriptProject(), tagId);
             if (!entry || !entry.dev) {
                 return null;
             }
             return entry.dev.setValue(tagId, value);
         },
         $getTagId: function (tagName, deviceName) {
-            const entry = _findEntryByName(deviceName);
+            const entry = _findEntryByName(_scriptProject(), deviceName);
             if (!entry) {
                 return null;
             }
@@ -105,18 +116,18 @@ function GatewayAgent(options) {
             return tag ? tag.id : null;
         },
         $getDevice: function (deviceName, asInterface) {
-            const entry = _findEntryByName(deviceName);
+            const entry = _findEntryByName(_scriptProject(), deviceName);
             if (!entry || !entry.dev) {
                 return null;
             }
             return (asInterface && entry.dev.getComm) ? entry.dev.getComm() : entry.dev;
         },
         $getDeviceProperty: function (deviceName) {
-            const entry = _findEntryByName(deviceName);
+            const entry = _findEntryByName(_scriptProject(), deviceName);
             return entry ? entry.data.property : null;
         },
         $setDeviceProperty: async function (deviceName, property) {
-            const entry = _findEntryByName(deviceName);
+            const entry = _findEntryByName(_scriptProject(), deviceName);
             if (!entry) {
                 return null;
             }
@@ -128,7 +139,7 @@ function GatewayAgent(options) {
             return null;
         },
         $enableDevice: async function (deviceName, enable) {
-            const entry = _findEntryByName(deviceName);
+            const entry = _findEntryByName(_scriptProject(), deviceName);
             if (!entry) {
                 return null;
             }
@@ -209,6 +220,7 @@ function GatewayAgent(options) {
         online = false;
         backfillBuffer = [];
         backfillSamples = 0;
+        backfillInFlight.clear();
         await Promise.all(Array.from(devices.values()).map(_stopEntry));
         devices.clear();
     };
@@ -251,6 +263,8 @@ function GatewayAgent(options) {
             ws = null;
             const wasOnline = online;
             online = false;
+            // chunks without confirmation stay in the buffer and are sent again
+            backfillInFlight.clear();
             const text = reason ? reason.toString() : '';
             let delay = reconnectDelay;
             // next server of the group; the backoff applies once a whole round failed
@@ -300,6 +314,9 @@ function GatewayAgent(options) {
             case MessageType.CONFIG:
                 _onConfig(message);
                 break;
+            case MessageType.BACKFILL_ACK:
+                _onBackfillAck(message);
+                break;
             case MessageType.WRITE:
                 _onWrite(message);
                 break;
@@ -317,6 +334,7 @@ function GatewayAgent(options) {
     var _onConfig = async function (message) {
         const projects = Array.isArray(message.projects) ? message.projects : [];
         const socket = ws;
+        backfillAck = message.ack === true;
         if (message.rev !== configRev) {
             logger.info(`gateway '${gw.id}': config received, ${_countDevices(projects)} devices`);
             configRev = message.rev;
@@ -459,7 +477,8 @@ function GatewayAgent(options) {
                     if (!rec || !rec.ready) {
                         return Promise.reject(new Error('scale scripts not loaded on the gateway'));
                     }
-                    return Promise.resolve(rec.runner.runScript(script));
+                    // the system functions resolve their devices in this project only
+                    return Promise.resolve(scaleContext.run(item.project.id, () => rec.runner.runScript(script)));
                 },
             },
         };
@@ -604,27 +623,62 @@ function GatewayAgent(options) {
         }
         let chunk = [];
         let chunkSamples = 0;
+        let sentSamples = 0;
         const sendChunk = () => {
             if (chunk.length) {
-                _send({ t: MessageType.BACKFILL, items: chunk });
+                if (backfillAck) {
+                    const seq = ++backfillSeq;
+                    backfillInFlight.set(seq, chunk);
+                    _send({ t: MessageType.BACKFILL, items: chunk, seq: seq });
+                } else {
+                    _send({ t: MessageType.BACKFILL, items: chunk });
+                }
                 chunk = [];
                 chunkSamples = 0;
             }
         };
+        // a config change while online sends again: skip the chunks waiting for confirmation
+        const inFlight = new Set();
+        backfillInFlight.forEach(items => items.forEach(item => inFlight.add(item)));
         backfillBuffer.forEach(item => {
+            if (inFlight.has(item)) {
+                return;
+            }
             const samples = _bufferSamples(item);
             if (chunkSamples + samples > 500) {
                 sendChunk();
             }
             chunk.push(item);
             chunkSamples += samples;
+            sentSamples += samples;
         });
         sendChunk();
-        logger.info(`gateway '${gw.id}': backfill of ${backfillSamples} buffered samples sent`);
+        if (sentSamples) {
+            logger.info(`gateway '${gw.id}': backfill of ${sentSamples} buffered samples sent`);
+        }
+        if (backfillAck) {
+            return;                 // each chunk is deleted when the server confirms it
+        }
+        // server without confirmations: the samples are deleted once sent (at most once)
         backfillBuffer = [];
         backfillSamples = 0;
         backfillOverflowWarned = false;
         _persistBackfill();        // truncate the file: the samples are on the main server now
+    };
+
+    var _onBackfillAck = function (message) {
+        const chunk = backfillInFlight.get(message.seq);
+        if (!chunk) {
+            return;
+        }
+        backfillInFlight.delete(message.seq);
+        const confirmed = new Set(chunk);
+        backfillBuffer = backfillBuffer.filter(item => !confirmed.has(item));
+        backfillSamples = backfillBuffer.reduce((total, item) => total + _bufferSamples(item), 0);
+        if (!backfillBuffer.length) {
+            backfillOverflowWarned = false;
+        }
+        _persistBackfill();
     };
 
     var _flush = function () {
