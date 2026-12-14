@@ -1,6 +1,6 @@
 # Verify report 018: Installed plugins recorded in the project store
 
-Date: 2026-12-14. Gate: **awaiting human approval**.
+Date: 2026-12-14. Gate: **approved by the project owner 2026-12-14**, with the PostgreSQL tests and the manual end-to-end check still to be run (open items).
 
 ## Runs
 
