@@ -327,6 +327,89 @@ describe('Element visibility by database function (spec 008)', function () {
                 { username: 'alice', groups: 0, roles: [] }, 'default', 'main').catch(err => { thrown = err; });
             expect(thrown.message).to.contain('boom');
         });
+
+        // spec 017: views and tables of rule rows on PostgreSQL
+        async function pgExec(sql) {
+            const pool = new Pool({ connectionString: PG_URL });
+            try {
+                await pool.query(sql);
+            } finally {
+                await pool.end();
+            }
+        }
+
+        const pgSiteView = (s) => `
+            CREATE TABLE ${s}.site_access (username text, line text, can_see boolean);
+            INSERT INTO ${s}.site_access VALUES ('alice', 'a', true), ('alice', 'b', true), ('bob', 'b', true), ('bob', 'c', true), ('bob', 'b', false);
+            CREATE VIEW ${s}.site_visibility AS
+                SELECT 'default'::text AS project, 'main'::text AS view_id, 'line_' || line AS element_id,
+                       username, ''::text AS role, can_see AS visible
+                  FROM ${s}.site_access;`;
+        const pgLines = ['line_a', 'line_b', 'line_c'].map(id => ({ id: id, fn: 'site_visibility' }));
+
+        it('spec 017: PostgreSQL reads a view as rule rows, with the same decisions as SQLite (AC-2, AC-8)', async function () {
+            if (!PG_URL) {
+                this.skip();
+            }
+            await storage.init(pgSettings(schema, workDir), logger);
+            await pgExec(pgSiteView(schema));
+            const alice = await storage.evalElementVisibility(pgLines, { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(alice).to.deep.equal({ evaluated: true, visibility: { line_a: true, line_b: true, line_c: false } });
+            const bob = await storage.evalElementVisibility(pgLines, { username: 'bob', groups: 2, roles: [] }, 'default', 'main');
+            expect(bob).to.deep.equal({ evaluated: true, visibility: { line_a: false, line_b: false, line_c: true } });
+            // relation names follow PostgreSQL's folding, also schema-qualified
+            const upper = await storage.evalElementVisibility([{ id: 'line_a', fn: schema + '.SITE_Visibility' }],
+                { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(upper.visibility).to.deep.equal({ line_a: true });
+            await pgExec(`UPDATE ${schema}.site_access SET can_see = false WHERE username = 'alice' AND line = 'a'`);
+            const again = await storage.evalElementVisibility(pgLines, { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(again.visibility).to.deep.equal({ line_a: false, line_b: true, line_c: false });
+        });
+
+        it('spec 017: PostgreSQL applies the groups column of a table bound by name (AC-3)', async function () {
+            if (!PG_URL) {
+                this.skip();
+            }
+            await storage.init(pgSettings(schema, workDir), logger);
+            await pgExec(`
+                CREATE TABLE ${schema}.fuxa_element_visibility (project text, view_id text, element_id text,
+                    username text NOT NULL DEFAULT '', role text NOT NULL DEFAULT '', visible boolean, "groups" integer NOT NULL DEFAULT 0);
+                INSERT INTO ${schema}.fuxa_element_visibility VALUES ('default', 'main', 'g_el', '', '', true, 6), ('default', 'main', 'any_el', '', '', true, 0);`);
+            const bindings = [{ id: 'g_el', fn: 'fuxa_element_visibility' }, { id: 'any_el', fn: 'fuxa_element_visibility' }];
+            const member = await storage.evalElementVisibility(bindings, { username: 'u', groups: 4, roles: [] }, 'default', 'main');
+            expect(member.visibility).to.deep.equal({ g_el: true, any_el: true });
+            const outsider = await storage.evalElementVisibility(bindings, { username: 'u', groups: 1, roles: [] }, 'default', 'main');
+            expect(outsider.visibility).to.deep.equal({ g_el: false, any_el: true });
+            const noGroups = await storage.evalElementVisibility(bindings, { username: 'u', groups: 0, roles: [] }, 'default', 'main');
+            expect(noGroups.visibility).to.deep.equal({ g_el: false, any_el: true });
+        });
+
+        it('spec 017: PostgreSQL keeps a failing name to its own elements; a function wins over a view of the same name', async function () {
+            if (!PG_URL) {
+                this.skip();
+            }
+            const errors = [];
+            await storage.init(pgSettings(schema, workDir), { info: () => {}, warn: () => {}, error: (m) => errors.push(m) });
+            await createFunctions(schema);
+            await pgExec(pgSiteView(schema) + `
+                CREATE VIEW ${schema}.no_visible AS SELECT 'default'::text AS project, 'main'::text AS view_id, 'x'::text AS element_id,
+                    ''::text AS username, ''::text AS role;
+                CREATE VIEW ${schema}.vis_all AS SELECT 'default'::text AS project, 'main'::text AS view_id, 'shadow'::text AS element_id,
+                    ''::text AS username, ''::text AS role, false AS visible;`);
+            const result = await storage.evalElementVisibility([
+                { id: 'line_a', fn: 'site_visibility' },
+                { id: 'alice_el', fn: schema + '.vis_fn' },
+                { id: 'x', fn: 'no_visible' },
+                { id: 'gone', fn: 'missing_view' },
+                { id: 'boom', fn: schema + '.vis_throw' },
+                { id: 'shadow', fn: 'vis_all' }
+            ], { username: 'alice', groups: 2, roles: [] }, 'default', 'main');
+            expect(result).to.deep.equal({ evaluated: true, visibility: {
+                line_a: true, alice_el: true, x: false, gone: false, boom: false, shadow: true
+            } });
+            expect(errors.join('\n')).to.contain("'no_visible' failed").and.to.contain("'missing_view' failed")
+                .and.to.contain('boom');
+        });
     });
 
     describe('REST /api/project/view/:id/visibility', () => {

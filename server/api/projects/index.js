@@ -225,9 +225,10 @@ module.exports = {
         });
 
         /**
-         * GET Element visibility decisions of a view (spec 008)
-         * The bindings are derived from the stored view on the server and the database
-         * function is called with the session identity; the client only receives booleans.
+         * GET Element visibility decisions of a view (spec 008; views spec 017)
+         * The bindings are derived from the stored view on the server; each bound function, view
+         * or table is evaluated with the session identity; the client only receives booleans,
+         * plus notEvaluated (SQLite: elements whose name exists nowhere, static Hide applies).
          * Evaluation failures answer fail-closed (evaluated with an empty map on PostgreSQL).
          */
         prjApp.get("/api/project/view/:id/visibility", secureFnc, function(req, res) {

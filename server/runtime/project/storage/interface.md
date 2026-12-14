@@ -99,24 +99,34 @@ column names (`nametype`, `type`, `status`, `ontime`, `offtime`, `acktime`, `tex
 Alarm methods never send the PostgreSQL `fuxa_project` NOTIFY: they are operational rows
 written only by the processing server, so other instances must not reload the project for them.
 
-### Element visibility function (spec 008)
+### Element visibility function or view (spec 008, 013, 017)
 
-`evalElementVisibility(bindings, identity, projectName, viewId)` evaluates the
-integrator-provided PostgreSQL function bound to view elements (`GaugeSettings.visibility.fn`)
-for one signed-in user and resolves `{ evaluated, visibility }`:
+`evalElementVisibility(bindings, identity, projectName, viewId)` decides the visibility of the
+view elements bound to a database function, view or table (`GaugeSettings.visibility.fn`) for one
+signed-in user and resolves `{ evaluated, visibility, notEvaluated? }`:
 
 - `bindings`: `[{ id, fn }]` derived server-side from the stored view items (never from the client).
 - `identity`: `{ username, groups, roles }` from the authenticated session (server-derived).
-- PostgreSQL: `evaluated: true`; bindings are grouped by function and each group is one
-  parameterized query — `fn($1::text, $2::int, $3::text[], $4::text, $5::text, element)` over
-  `unnest(element ids)` — in a read-only transaction with a 5 s statement timeout. Function
-  names must be optionally schema-qualified identifiers (`^[A-Za-z_][A-Za-z0-9_]*$` per part)
-  and are quoted; anything else rejects. A `NULL` function result counts as `false`.
-- SQLite (spec 013): SQLite has no user-defined SQL functions, so only the documented default
-  contract is evaluated — bindings naming `fuxa_element_visible` (optionally schema-qualified)
-  are computed from the `fuxa_element_visibility` table with the same grant/deny semantics
-  (`evaluated: true`); a missing table fails closed (all hidden). Any other function name
-  resolves `{ evaluated: false, visibility: {} }` (the client falls back to the static Hide flag).
+- Names must be optionally schema-qualified identifiers (`^[A-Za-z_][A-Za-z0-9_]*$` per part).
+  Each distinct name is decided on its own; a failing name hides only its own elements (`false`)
+  and is logged. Rule rows (views, tables, the SQLite default table) are decided by
+  `runtime/project/visibility-rules.js`: administrators (`groups` -1) see all, otherwise a
+  matching grant and no matching deny; `username`/`role` `''` mean any; the optional `groups`
+  column must share a bit with the user's groups (`0`/empty = any).
+- PostgreSQL: `evaluated: true`. Per name, inside a SAVEPOINT of one read-only transaction with a
+  5 s statement timeout: a function with the name (exact case, quoted) is called as
+  `fn($1::text, $2::int, $3::text[], $4::text, $5::text, element)` over `unnest(element ids)` (a
+  `NULL` result counts as `false`); otherwise a table or view found by `to_regclass` is read as
+  rule rows (`WHERE project = $1 AND view_id = $2 AND element_id = ANY($3)`); otherwise the name
+  fails. When **every** name fails the promise rejects with the first error (the API answers
+  `{ evaluated: true, visibility: {} }`, fail closed). Never answers `notEvaluated`.
+- SQLite: the default name `fuxa_element_visible` (any schema) reads the table
+  `fuxa_element_visibility` (missing table: hidden). Any other `name` or `main.name` is looked up
+  in `sqlite_master` (tables and views, case ignored) and read as rule rows. An invalid name or a
+  failing read hides its elements. A name that is neither (or carries another schema) is listed in
+  `notEvaluated`, and the client applies the static Hide flag; a warning is logged once per name.
+  When no name could be evaluated at all the answer is `{ evaluated: false, visibility: {} }`.
+  Per-name failures never reject on SQLite.
 
 ### Per-user project permissions
 

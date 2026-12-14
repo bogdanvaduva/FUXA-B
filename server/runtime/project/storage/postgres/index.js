@@ -15,6 +15,7 @@ const crypto = require('crypto');
 const { Pool, Client } = require('pg');
 const { TableType, ScopedTables, ClearableTables, AlarmTableType } = require('../tables');
 const projectName = require('../project-name');
+const visibilityRules = require('../../visibility-rules');
 
 const SCHEMA_FILE = path.join(__dirname, 'schema.sql');
 const MIGRATION_FILE = path.join(__dirname, 'migrate-to-single-store.sql');
@@ -1370,21 +1371,59 @@ async function importAlarmProject(data, pid) {
 }
 
 /**
- * Element visibility by database function (spec 008): evaluate the integrator's
- * PostgreSQL function for the bound elements of one view, with the signed-in user's
- * identity. One parameterized query per distinct function (unnest + LATERAL), in a
- * read-only transaction with a statement timeout. The function name comes from the
- * project configuration, is validated as an optionally schema-qualified identifier
- * and quoted; every value is a parameter. NULL results count as not visible.
+ * Element visibility (spec 008; views spec 017): each distinct bound name is resolved in the
+ * catalogue (ADR-002 of spec 017) and decided inside its own SAVEPOINT of one read-only
+ * transaction with a statement timeout (ADR-003):
+ * - a function with the name (exact case) is called as in spec 008, one parameterized query
+ *   (unnest + LATERAL) per function; a NULL result counts as not visible;
+ * - otherwise a table or view with the name (database folding, to_regclass) is read as rule rows
+ *   and decided by runtime/project/visibility-rules;
+ * - otherwise, or on any error, the name's elements are hidden and the failure is logged.
+ * The name comes from the project configuration, is validated as an optionally
+ * schema-qualified identifier and quoted; every value is a parameter. When every name fails the
+ * promise rejects with the first error, as before spec 017 (the API answers fail-closed).
  */
 const VISIBILITY_FN_TIMEOUT_MS = 5000;
 
+function _quotePgIdentifier(name) {
+    return '"' + String(name).replace(/"/g, '""') + '"';
+}
+
 function _visibilityFnName(fn) {
-    const parts = String(fn || '').trim().split('.');
-    if (parts.length < 1 || parts.length > 2 || parts.some(part => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(part))) {
+    const parsed = visibilityRules.parseName(fn);
+    if (!parsed) {
         throw new Error(`invalid visibility function name '${fn}'`);
     }
-    return parts.map(part => `"${part}"`).join('.');
+    return (parsed.schema ? `"${parsed.schema}".` : '') + `"${parsed.name}"`;
+}
+
+/** The bound name as a function or a relation of the catalogue, or null when it is neither */
+async function _resolveVisibilityName(client, fn) {
+    const fnSql = _visibilityFnName(fn);
+    const parsed = visibilityRules.parseName(fn);
+    const fnFound = await client.query(
+        `SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+          WHERE p.proname = $1
+            AND (CASE WHEN $2::text IS NULL THEN n.oid = ANY (current_schemas(true)) ELSE n.nspname = $2::text END)
+          LIMIT 1`, [parsed.name, parsed.schema]);
+    if (fnFound.rows.length) {
+        return { kind: 'function', sql: fnSql };
+    }
+    const relation = await client.query(
+        `SELECT n.nspname AS schema, c.relname AS name,
+                EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'groups'
+                           AND a.attnum > 0 AND NOT a.attisdropped) AS has_groups
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE c.oid = to_regclass($1) AND c.relkind IN ('r', 'v', 'm', 'p', 'f')`, [String(fn).trim()]);
+    if (relation.rows.length) {
+        const found = relation.rows[0];
+        return {
+            kind: 'relation',
+            sql: _quotePgIdentifier(found.schema) + '.' + _quotePgIdentifier(found.name),
+            hasGroups: found.has_groups === true
+        };
+    }
+    return null;
 }
 
 async function evalElementVisibility(bindings, identity, projectName, viewId) {
@@ -1402,22 +1441,50 @@ async function evalElementVisibility(bindings, identity, projectName, viewId) {
     if (!groups.size) {
         return { evaluated: true, visibility: visibility };
     }
-    const username = (identity && identity.username) ? String(identity.username) : 'guest';
-    const groupsValue = identity && Number.isFinite(Number(identity.groups)) ? Math.trunc(Number(identity.groups)) : 0;
-    const roles = identity && Array.isArray(identity.roles) ? identity.roles.map(role => String(role)) : [];
+    const who = visibilityRules.normalizeIdentity(identity);
+    let firstError = null;
+    let decided = 0;
     const client = await pool.connect();
     try {
         await client.query('BEGIN READ ONLY');
         await client.query(`SET LOCAL statement_timeout = ${VISIBILITY_FN_TIMEOUT_MS}`);
         for (const [fn, ids] of groups) {
-            const fnName = _visibilityFnName(fn);
-            const result = await client.query(
-                `SELECT e.id AS id, f.visible AS visible FROM unnest($6::text[]) AS e(id)
-                 CROSS JOIN LATERAL (SELECT ${fnName}($1::text, $2::int, $3::text[], $4::text, $5::text, e.id) AS visible) f`,
-                [username, groupsValue, roles, projectName || '', viewId || '', ids]);
-            for (const row of result.rows) {
-                visibility[row.id] = row.visible === true;
+            await client.query('SAVEPOINT fuxa_visibility');
+            try {
+                const target = await _resolveVisibilityName(client, fn);
+                if (!target) {
+                    throw new Error(`visibility name '${fn}' is neither a function nor a table or view`);
+                }
+                const decisions = {};
+                if (target.kind === 'function') {
+                    const result = await client.query(
+                        `SELECT e.id AS id, f.visible AS visible FROM unnest($6::text[]) AS e(id)
+                         CROSS JOIN LATERAL (SELECT ${target.sql}($1::text, $2::int, $3::text[], $4::text, $5::text, e.id) AS visible) f`,
+                        [who.username, who.groups, who.roles, projectName || '', viewId || '', ids]);
+                    for (const row of result.rows) {
+                        decisions[row.id] = row.visible === true;
+                    }
+                } else {
+                    const result = await client.query(
+                        `SELECT element_id, username, role, visible${target.hasGroups ? ', "groups"' : ''} FROM ${target.sql}
+                          WHERE project = $1 AND view_id = $2 AND element_id = ANY ($3::text[])`,
+                        [projectName || '', viewId || '', ids]);
+                    Object.assign(decisions, visibilityRules.decide(result.rows, who, ids));
+                }
+                await client.query('RELEASE SAVEPOINT fuxa_visibility');
+                Object.assign(visibility, decisions);
+                decided++;
+            } catch (err) {
+                await client.query('ROLLBACK TO SAVEPOINT fuxa_visibility');
+                if (logger) {
+                    logger.error(`element visibility: '${fn}' failed, bound elements stay hidden: ${err && err.message ? err.message : err}`);
+                }
+                firstError = firstError || err;
+                ids.forEach(id => { visibility[id] = false; });
             }
+        }
+        if (!decided) {
+            throw firstError;
         }
         await client.query('COMMIT');
     } catch (err) {
