@@ -11,6 +11,7 @@
 'use strict';
 
 const fs = require('fs');
+const { AsyncLocalStorage } = require('async_hooks');
 const path = require('path');
 var sqlite3 = require('sqlite3').verbose();
 const { TableType, ScopedTables, ClearableTables, AlarmTableType } = require('../tables');
@@ -23,7 +24,7 @@ var logger;         // Application logger
 var db_prj;         // Database of project
 var projectId = 0;  // active project id (0 = none / not initialized)
 
-function _run(sql, params = []) {
+function _runNow(sql, params = []) {
     return new Promise((resolve, reject) => {
         db_prj.run(sql, params, function (err) {
             if (err) {
@@ -36,26 +37,41 @@ function _run(sql, params = []) {
 }
 
 /**
- * Run work() in one transaction on the shared connection. SQLite has one transaction per
- * connection, and the alarm writes (periodic, spec 007) share db_prj with the project saves:
- * transactions run one after the other. Without the queue a second BEGIN fails and its
- * ROLLBACK undoes the transaction that is already open.
+ * SQLite has one transaction per connection, and the alarm writes (periodic, spec 007) share
+ * db_prj with the project saves. Transactions run one after the other: without the queue a
+ * second BEGIN fails and its ROLLBACK undoes the transaction already open. A statement outside
+ * a transaction waits in the same queue, otherwise it would join the open transaction (and be
+ * rolled back with it) or fail (VACUUM INTO inside a transaction). Statements of the running
+ * transaction's own work are recognized by txContext and run at once.
  */
 var txQueue = Promise.resolve();
-function _transaction(work) {
-    const task = txQueue.then(async () => {
-        await _run('BEGIN TRANSACTION');
-        try {
-            const result = await work();
-            await _run('COMMIT');
-            return result;
-        } catch (err) {
-            try { await _run('ROLLBACK'); } catch (_) {}
-            throw err;
-        }
-    });
+const txContext = new AsyncLocalStorage();
+
+function _queued(work) {
+    const task = txQueue.then(work);
     txQueue = task.then(() => undefined, () => undefined);
     return task;
+}
+
+function _run(sql, params = []) {
+    if (txContext.getStore()) {
+        return _runNow(sql, params);
+    }
+    return _queued(() => _runNow(sql, params));
+}
+
+function _transaction(work) {
+    return _queued(() => txContext.run(true, async () => {
+        await _runNow('BEGIN TRANSACTION');
+        try {
+            const result = await work();
+            await _runNow('COMMIT');
+            return result;
+        } catch (err) {
+            try { await _runNow('ROLLBACK'); } catch (_) {}
+            throw err;
+        }
+    }));
 }
 
 function _all(sql, params = []) {

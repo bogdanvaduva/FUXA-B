@@ -124,9 +124,10 @@ script list, and the runtime header shadow fix.
   See docs/HowTo-High-Availability.md.
 
 ### Changed
-- An API key bound to a gateway (Setup → API Keys → Bound gateway) is now refused on the REST API (HTTP 403): it
-  is the gateway's connection credential, so a key stored on an edge device no longer gives admin access to the
-  main server. Unbound keys are unchanged. Use a separate, unbound key for REST clients.
+- An API key bound to a gateway (Setup → API Keys → Bound gateway) is now refused on the REST API and the
+  Node-RED editor (HTTP 403): it is the gateway's connection credential, so a key stored on an edge device no
+  longer gives admin access to the main server. Unbound keys are unchanged. Use a separate, unbound key for REST
+  clients.
 - Element visibility function (specs 008/013): an element the function does not show to the user is now removed
   from the view and never bound to its tags, instead of being created and hidden with `display: none` (it could
   be shown again from the browser's developer tools). Elements hidden by the static Hide flag are unchanged.
@@ -147,7 +148,9 @@ script list, and the runtime header shadow fix.
 - SQLite project storage: an alarm write and a project save started together could break each
   other. The alarm state (spec 007) shares the project database connection, where a second
   `BEGIN` failed and its `ROLLBACK` undid the save already open. Transactions on that connection
-  now run one after the other.
+  now run one after the other, and a single write (e.g. saving one view) waits for the open
+  transaction instead of joining it, where a rollback undid it too (a backup before a project
+  delete or import failed the same way).
 - After a project storage switch or a project rename, the alarm restart closed and re-opened the
   whole project storage under the restarting runtime. Only the project module re-opens it now.
 - Plugin install recovery (ENOTEMPTY retry) deleted all of `_pkg/runtime/node_modules`, i.e.

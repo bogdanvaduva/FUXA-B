@@ -73,4 +73,30 @@ describe('SQLite project store: concurrent transactions', () => {
         expect(await prjstorage.getSection(prjstorage.TableType.VIEWS)).to.have.lengthOf(0);
         expect(await prjstorage.getAlarmState()).to.have.lengthOf(1);
     });
+
+    it('a write outside a transaction is not rolled back with the transaction open at that moment', async () => {
+        let markOpen;
+        const txOpen = new Promise(resolve => { markOpen = resolve; });
+        const rows = [];
+        for (let i = 0; i < 50; i++) {
+            const row = { value: '{}' };
+            Object.defineProperty(row, 'name', {
+                get() {
+                    if (i === 5) markOpen();
+                    if (i === 49) throw new Error('bad row');
+                    return `r${i}`;
+                }
+            });
+            rows.push(row);
+        }
+        const failing = require('../../runtime/project/storage/sqlite').importProject({ [prjstorage.TableType.VIEWS]: rows });
+        await txOpen;
+        const single = prjstorage.setSection({ table: prjstorage.TableType.VIEWS, name: 'kept', value: { id: 'kept' } });
+        const results = await Promise.allSettled([failing, single]);
+
+        expect(results[0].status).to.equal('rejected');
+        expect(results[1].status).to.equal('fulfilled');
+        const views = await prjstorage.getSection(prjstorage.TableType.VIEWS);
+        expect(views.map(v => v.name || v.id || v)).to.have.lengthOf(1);
+    });
 });
