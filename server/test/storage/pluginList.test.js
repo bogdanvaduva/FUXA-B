@@ -54,7 +54,10 @@ describe('Plugin list of the project store (spec 018)', function () {
         try { fs.rmSync(workDir, { recursive: true, force: true }); } catch (_) {}
     });
 
-    function listBehaviour(settingsFn, backendPath) {
+    // the backend prjstorage uses (other tests may reload the backend modules)
+    const backendOf = (settings) => require('../../runtime/project/storage').getStorage(settings);
+
+    function listBehaviour(settingsFn) {
         return async function () {
             if (!settingsFn) {
                 this.skip();
@@ -84,7 +87,7 @@ describe('Plugin list of the project store (spec 018)', function () {
             expect(names(await storage.getPluginList())).to.deep.equal(['@acme/helper', 'node-opcua']);
 
             // project save, export, clear and import never touch the store-wide list
-            const backend = require(backendPath);
+            const backend = backendOf(settingsFn());
             await storage.setSection({ table: storage.TableType.VIEWS, name: 'v1', value: { id: 'v1' } });
             const exported = await backend.exportTables();
             await backend.importTables(exported, { backup: true });
@@ -99,15 +102,15 @@ describe('Plugin list of the project store (spec 018)', function () {
         };
     }
 
-    it('SQLite: lists, seeds once, upserts and removes, untouched by the project tables', listBehaviour(() => sqliteSettings(), '../../runtime/project/storage/sqlite'));
-    it('PostgreSQL: the same', listBehaviour(PG_URL ? pgSettings : null, '../../runtime/project/storage/postgres'));
+    it('SQLite: lists, seeds once, upserts and removes, untouched by the project tables', listBehaviour(() => sqliteSettings()));
+    it('PostgreSQL: the same', listBehaviour(PG_URL ? pgSettings : null));
 
     it('PostgreSQL: two servers seeding together write the list once', async function () {
         if (!PG_URL) {
             this.skip();
         }
         await storage.init(pgSettings(), logger);
-        const pg = require('../../runtime/project/storage/postgres');
+        const pg = backendOf(pgSettings());
         const results = await Promise.all([pg.seedPluginList([opcua]), pg.seedPluginList([modbus]), pg.seedPluginList([custom])]);
         expect(results.filter(Boolean)).to.have.length(1);
         expect((await storage.getPluginList()).entries).to.have.length(1);

@@ -76,7 +76,8 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
         const save = (backend, name, value) => backend.withItemLock(undefined, 'views:v1', async () => {
             events.push(`${name}-start`);
             const rows = await backend.getSection('views', 'v1');
-            const before = rows && rows[0] ? rows[0].value : null;
+            // getSection answers the value as JSON text (value::text)
+            const before = rows && rows[0] ? JSON.parse(rows[0].value) : null;
             await sleep(150);
             await backend.setSection({ table: 'views', name: 'v1', value: value });
             events.push(`${name}-end`);

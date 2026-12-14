@@ -1407,7 +1407,7 @@ async function _resolveVisibilityName(client, fn) {
     const fnFound = await client.query(
         `SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
           WHERE p.proname = $1
-            AND (CASE WHEN $2::text IS NULL THEN n.oid = ANY (current_schemas(true)) ELSE n.nspname = $2::text END)
+            AND (CASE WHEN $2::text IS NULL THEN n.nspname = ANY (current_schemas(true)) ELSE n.nspname = $2::text END)
           LIMIT 1`, [parsed.name, parsed.schema]);
     if (fnFound.rows.length) {
         return { kind: 'function', sql: fnSql };

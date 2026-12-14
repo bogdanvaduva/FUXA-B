@@ -124,7 +124,7 @@ still answers `{ evaluated: true, visibility: {} }` through the API.
 ```sql
 SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
  WHERE p.proname = $1
-   AND (CASE WHEN $2::text IS NULL THEN n.oid = ANY (current_schemas(true)) ELSE n.nspname = $2 END)
+   AND (CASE WHEN $2::text IS NULL THEN n.nspname = ANY (current_schemas(true)) ELSE n.nspname = $2 END)
  LIMIT 1
 ```
 
