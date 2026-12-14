@@ -11,8 +11,10 @@
  *   health    { t, items: [{ p, d, status, lastRead }] }                         device status, every HEALTH_INTERVAL
  *   result    { t, req, ok, value?, error? }                                     answer to a server request
  * Server -> gateway
- *   config    { t, rev, projects: [{ id, name, devices: [{ device, security }] }], ack }  devices assigned to the gateway;
- *                                                                               ack: the server confirms backfill chunks
+ *   config    { t, rev, projects: [{ id, name, devices: [{ device, security }] }], ack, plugins? }  devices assigned
+ *                                                                               to the gateway; ack: the server confirms
+ *                                                                               backfill chunks; plugins: [{ name, version }]
+ *                                                                               the devices need, installed by the gateway
  *   backfill-ack { t, seq }                                                       backfill chunk seq received: the gateway
  *                                                                               may delete it (at-least-once delivery)
  *   write     { t, req, p, d, tag, value }                                       write a tag (engineering value)

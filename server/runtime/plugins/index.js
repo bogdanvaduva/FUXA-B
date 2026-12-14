@@ -50,11 +50,14 @@ function init(_settings, log, pluginStore) {
  * seed the list once, install the recorded plugins missing here (settings.plugins.autoInstall,
  * time limit settings.plugins.installTimeout), then load the installed plugins. Never rejects:
  * a store or install failure is logged and the plugins start from what is installed.
- * Also called by the runtime after a switch to another project store (ADR-004).
+ * Also called by the runtime after a switch to another project store (ADR-004), and when another
+ * server changed the plugin list of the store (spec 019).
+ * Resolves { installed: [names] }, the plugins installed from the list by this call.
  */
 async function syncWithStore(pluginStore) {
     store = pluginStore || null;
     recorded = {};
+    let installed = [];
     if (store) {
         try {
             let list = await store.getPluginList();
@@ -66,7 +69,7 @@ async function syncWithStore(pluginStore) {
                 list = await store.getPluginList();
             }
             (list.entries || []).forEach((entry) => { recorded[entry.name] = entry; });
-            await _installMissing(list.entries || []);
+            installed = await _installMissing(list.entries || []);
         } catch (err) {
             logger.error(`plugins: the plugin list of the project store is not available, the installed plugins are used: ${err && err.message ? err.message : err}`);
         }
@@ -77,6 +80,7 @@ async function syncWithStore(pluginStore) {
     } catch (err) {
         logger.error(`plugins: loading the installed plugins failed: ${err && err.message ? err.message : err}`);
     }
+    return { installed: installed };
 }
 
 function _pluginsSettings() {
@@ -89,39 +93,100 @@ function _pluginsSettings() {
 }
 
 /** The recorded plugins missing on this server, installed at their recorded version (FR-3, FR-4) */
-async function _installMissing(entries) {
+async function _installMissing(entries, where = 'the project store') {
     const options = _pluginsSettings();
     const local = _scanInstalledPlugins();
     const installed = Object.assign({}, local.rootPackages, local.runtimePackages);
     const sorted = entries.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const done = [];
     for (const entry of sorted) {
         if (!_validEntry(entry)) {
-            installErrors[entry && entry.name ? entry.name : '?'] = { message: 'invalid name or version in the project store', time: new Date().toISOString() };
-            logger.error(`plugins: '${entry && entry.name}@${entry && entry.version}' of the project store is not a valid npm package name and version, not installed`);
+            installErrors[entry && entry.name ? entry.name : '?'] = { message: `invalid name or version in ${where}`, time: new Date().toISOString() };
+            logger.error(`plugins: '${entry && entry.name}@${entry && entry.version}' of ${where} is not a valid npm package name and version, not installed`);
             continue;
         }
         const current = installed[entry.name];
         if (current) {
             if (entry.version && entry.version !== 'latest' && current !== entry.version) {
-                logger.warn(`plugins: '${entry.name}' is recorded at ${entry.version} in the project store, ${current} is installed here (kept)`);
+                logger.warn(`plugins: '${entry.name}' is recorded at ${entry.version} in ${where}, ${current} is installed here (kept)`);
             }
             continue;
         }
         if (!options.autoInstall) {
-            logger.warn(`plugins: '${entry.name}@${entry.version}' is recorded in the project store but not installed here (automatic installation is off)`);
+            logger.warn(`plugins: '${entry.name}@${entry.version}' is recorded in ${where} but not installed here (automatic installation is off)`);
             continue;
         }
-        logger.info(`plugins: installing '${entry.name}@${entry.version}' recorded in the project store`, true);
+        logger.info(`plugins: installing '${entry.name}@${entry.version}' recorded in ${where}`, true);
         try {
             const version = await manager.installPackage(entry.name, entry.version, { timeoutMs: options.timeoutMs });
             delete installErrors[entry.name];
-            logger.info(`plugins: '${entry.name}' ${version} installed from the project store`, true);
+            done.push(entry.name);
+            logger.info(`plugins: '${entry.name}' ${version} installed from ${where}`, true);
         } catch (err) {
             const message = err && err.message ? err.message : String(err);
             installErrors[entry.name] = { message: message, time: new Date().toISOString() };
-            logger.error(`plugins: installing '${entry.name}@${entry.version}' from the project store failed: ${message}`);
+            logger.error(`plugins: installing '${entry.name}@${entry.version}' from ${where} failed: ${message}`);
         }
     }
+    return done;
+}
+
+/**
+ * The device plugins that devices of these types need (spec 019), as [{ name, version }]: the version
+ * recorded in the project store, else the one installed here, else the default of the registry.
+ * Used by the main server to send a gateway the plugins of its devices.
+ */
+function requiredBy(deviceTypes) {
+    const registry = _checkPluginsSupported();
+    const needed = {};
+    (deviceTypes || []).forEach((type) => {
+        if (!type) {
+            return;
+        }
+        let found = null;
+        Object.values(registry).forEach((pg) => {
+            if ((pg.group === PluginGroupType.connectionDevice || pg.group === PluginGroupType.connectionDatabase)
+                && String(type).startsWith(pg.type)) {
+                found = pg;
+            }
+        });
+        if (found && !needed[found.name]) {
+            const entry = recorded[found.name];
+            const version = (entry && entry.version) || found.current || found.version;
+            needed[found.name] = { name: found.name, version: version };
+        }
+    });
+    return Object.values(needed).filter(_validEntry);
+}
+
+/**
+ * Install the plugins of the list missing here and load them (a gateway, spec 019), with the same
+ * rules as the list of the project store (settings.plugins.autoInstall, installTimeout, errors kept).
+ * Never rejects. Resolves { installed: [names] }.
+ */
+async function ensureInstalled(entries) {
+    let installed = [];
+    try {
+        installed = await _installMissing((entries || []).map(entry => ({ name: entry && entry.name, version: entry && entry.version })),
+            'the list of the main server');
+    } catch (err) {
+        logger.error(`plugins: installing the plugins of the devices failed: ${err && err.message ? err.message : err}`);
+    }
+    if (installed.length) {
+        const registry = _checkPluginsSupported();
+        for (const name of installed) {
+            const pg = registry[name];
+            if (pg && pg.current) {
+                try {
+                    await addPlugin(pg, { installed: registry, refreshInstalled: false });
+                } catch (err) {
+                    logger.error(`plugins: loading '${name}' failed: ${err && err.message ? err.message : err}`);
+                }
+            }
+        }
+        plugins = _checkPluginsSupported();
+    }
+    return { installed: installed };
 }
 
 /** The plugins installed on purpose in this server's plugin runtime, as list entries (seed, ADR-003) */
@@ -464,6 +529,8 @@ module.exports = {
     addPlugin: addPlugin,
     removePlugin: removePlugin,
     syncWithStore: syncWithStore,
+    requiredBy: requiredBy,
+    ensureInstalled: ensureInstalled,
 
     get manager() { return manager },
 };

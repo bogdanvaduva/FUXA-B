@@ -91,6 +91,8 @@ function device(id, gateway, tags = { t1: { id: 't1', name: 'T1', type: 'number'
 describe('Gateway', function () {
     let server, hub, agent, Device, hubLogger, port, cacheFile, projects;
     let activeProject;
+    let pluginList = null;              // plugins the hub lists in the config (spec 019), null: none
+    let agentPlugins = null;            // plugins module of the agent
 
     async function startHub(options = {}) {
         server = http.createServer();
@@ -110,6 +112,7 @@ describe('Gateway', function () {
                     id: prj.id, name: prj.name,
                     devices: prj.devices.filter(d => d.gateway === gatewayId).map(d => ({ device: d, security: prj.security && prj.security[d.id] || null })),
                 })),
+                plugins: pluginList || undefined,
             }),
             activeProjectSource: async () => activeProject,
         });
@@ -122,7 +125,7 @@ describe('Gateway', function () {
             rejectUnauthorized: true, cacheFile,
         }, overrides);
         gw.url = gatewaySettings.serverUrl(`http://127.0.0.1:${port}/fuxa`);
-        agent = agentModule.create({ settings: { workDir: os.tmpdir() }, gateway: gw, logger: silentLogger(), plugins: {}, Device, version: 'test' });
+        agent = agentModule.create({ settings: { workDir: os.tmpdir() }, gateway: gw, logger: silentLogger(), plugins: agentPlugins || {}, Device, version: 'test' });
         agent.start();
         return agent;
     }
@@ -175,6 +178,48 @@ describe('Gateway', function () {
         const prj2 = Device.created.find(dev => agent.getDevices().get('2:d1').dev === dev);
         assert.strictEqual(await prj2.getProperty({ query: 'security', name: 'd1' }), undefined);
         assert.strictEqual(hub.list()[0].id, 'gw1');
+    });
+
+    it('spec 019: the gateway installs the plugins of its devices listed by the main server before they start', async function () {
+        const order = [];
+        pluginList = [{ name: 'modbus-serial', version: '8.0.19' }];
+        agentPlugins = {
+            ensureInstalled: async (list) => {
+                order.push(['ensure', JSON.parse(JSON.stringify(list)), Device.created.length]);
+                await new Promise(resolve => setTimeout(resolve, 30));      // npm takes time
+                return { installed: list.map(entry => entry.name) };
+            }
+        };
+        try {
+            await startHub();
+            startAgent();
+            await waitFor(() => agent.isOnline() && Device.created.length === 2);
+            // installed while no device of the config existed yet
+            assert.deepStrictEqual(order, [['ensure', [{ name: 'modbus-serial', version: '8.0.19' }], 0]]);
+            const created = Device.created.length;
+            // a changed list is a new config: sent again, installed again
+            pluginList = [{ name: 'modbus-serial', version: '8.0.19' }, { name: 'node-opcua', version: '2.149.0' }];
+            hub.notifyChanged();
+            await waitFor(() => order.length === 2);
+            assert.deepStrictEqual(order[1][1].map(entry => entry.name), ['modbus-serial', 'node-opcua']);
+            assert.strictEqual(Device.created.length, created);     // same devices: not restarted
+        } finally {
+            pluginList = null;
+            agentPlugins = null;
+        }
+    });
+
+    it('spec 019: a config without plugins (older main server) starts the devices as before', async function () {
+        const calls = [];
+        agentPlugins = { ensureInstalled: async (list) => { calls.push(list); return { installed: [] }; } };
+        try {
+            await startHub();
+            startAgent();
+            await waitFor(() => agent.isOnline() && Device.created.length === 2);
+            assert.deepStrictEqual(calls, []);
+        } finally {
+            agentPlugins = null;
+        }
     });
 
     it('forwards the values to the proxy of the running project only, and saves DAQ', async function () {

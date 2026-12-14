@@ -116,6 +116,42 @@ describe('Plugin list of the project store (spec 018)', function () {
         expect((await storage.getPluginList()).entries).to.have.length(1);
     });
 
+    it('spec 019 PostgreSQL: a record or removal notifies the other servers, whose listener reports plugins', async function () {
+        if (!PG_URL) {
+            this.skip();
+        }
+        const { Client } = require('pg');
+        await storage.init(pgSettings(), logger);
+        const other = new Client({ connectionString: PG_URL });
+        await other.connect();
+        const notices = [];
+        other.on('notification', (message) => notices.push(JSON.parse(message.payload)));
+        await other.query('LISTEN fuxa_project');
+        try {
+            await storage.setPluginEntry(opcua);
+            await storage.removePluginEntry(opcua.name);
+            await settle();
+            const ours = notices.filter(notice => notice.schema === schema);
+            expect(ours).to.have.length(2);
+            ours.forEach(notice => {
+                expect(notice).to.include({ plugins: true });
+                expect(notice.tables).to.deep.equal([]);        // older servers ignore it
+            });
+
+            // a notice of another server reaches the change callback as { plugins: true }, nothing else
+            const changes = [];
+            storage.onExternalChange((change) => changes.push(change));
+            await new Promise(resolve => setTimeout(resolve, 500));     // LISTEN runs
+            await other.query('SELECT pg_notify($1, $2)', ['fuxa_project',
+                JSON.stringify({ origin: 'another-server', schema: schema, tables: [], plugins: true })]);
+            await new Promise(resolve => setTimeout(resolve, 300));
+            expect(changes).to.deep.equal([{ plugins: true, tables: [], reconnected: false }]);
+        } finally {
+            storage.onExternalChange(null);
+            await other.end();
+        }
+    });
+
     describe('copy to another store (ADR-004)', () => {
         async function prepareSource() {
             await storage.init(sqliteSettings('a.fuxap.db'), logger);

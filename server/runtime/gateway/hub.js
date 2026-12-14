@@ -336,7 +336,8 @@ function GatewayHub() {
     var _sendConfig = async function (conn) {
         const config = await configSource(conn.id);
         const projects = (config && config.projects) || [];
-        const rev = crypto.createHash('sha1').update(JSON.stringify(projects)).digest('hex');
+        const plugins = (config && Array.isArray(config.plugins)) ? config.plugins : null;
+        const rev = crypto.createHash('sha1').update(JSON.stringify(plugins ? { projects, plugins } : projects)).digest('hex');
         if (rev === conn.rev || gateways.get(conn.id) !== conn) {
             return false;
         }
@@ -351,7 +352,11 @@ function GatewayHub() {
         }
         conn.assigned = assigned;
         conn.rev = rev;
-        _send(conn, { t: MessageType.CONFIG, rev: rev, projects: projects, ack: true });
+        const message = { t: MessageType.CONFIG, rev: rev, projects: projects, ack: true };
+        if (plugins) {
+            message.plugins = plugins;  // the gateway installs the ones it is missing (spec 019)
+        }
+        _send(conn, message);
         logger.info(`gateway '${conn.id}' config sent (${assigned.size} devices in ${projects.filter(p => p.devices.length).length} projects)`, true);
         return true;
     };
@@ -567,7 +572,16 @@ function GatewayHub() {
             }
             result.push({ id: Number(pid), name: prj.name || '', devices: devices, scripts: scripts });
         }
-        return { projects: result };
+        // the plugins the assigned devices need, at the version recorded in the project store (spec 019)
+        let plugins = [];
+        try {
+            const types = [];
+            result.forEach(prj => prj.devices.forEach(item => types.push(item.device.type)));
+            plugins = require('../plugins').requiredBy(types);
+        } catch (err) {
+            logger.warn(`gateway '${gatewayId}': plugins of the devices not listed: ${err.message || err}`);
+        }
+        return { projects: result, plugins: plugins };
     };
 
     var _defaultActiveProjectSource = async function () {

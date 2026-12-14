@@ -45,4 +45,52 @@ describe('Plugins with the project store in the runtime (spec 018)', function ()
         await fixture.runtime.restart(true);
         expect(calls('plugins.syncWithStore')).to.have.length(1);
     });
+
+    // spec 019: a plugin recorded by another server is installed while this one runs
+    const settleSync = () => new Promise(resolve => setTimeout(resolve, 50));
+
+    it('spec 019: syncs the plugins when another server changed the plugin list, without touching the project', async () => {
+        fixture = await createLiveRuntime();
+        await fixture.settle();
+        const loads = calls('project.load').length;
+        fixture.env.externalChange({ plugins: true, tables: [], reconnected: false });
+        await settleSync();
+        expect(calls('plugins.syncWithStore')).to.deep.equal([['plugins.syncWithStore', { store: 'store-1' }]]);
+        // nothing installed: no restart, no reload
+        expect(calls('project.load')).to.have.length(loads);
+    });
+
+    it('spec 019: a plugin installed by the sync restarts the runtime, so its devices start', async () => {
+        fixture = await createLiveRuntime();
+        await fixture.runtime.start();
+        await fixture.settle();
+        const loads = calls('project.load').length;
+        fixture.env.pluginsInstalled = ['node-opcua'];
+        fixture.env.externalChange({ plugins: true, tables: [], reconnected: false });
+        await settleSync();
+        expect(calls('plugins.syncWithStore')).to.have.length(1);
+        expect(calls('project.load').length).to.be.above(loads);
+    });
+
+    it('spec 019: notices during a sync run one more sync after it, not one each', async () => {
+        fixture = await createLiveRuntime();
+        await fixture.settle();
+        fixture.env.pluginsSyncDelay = 80;
+        fixture.env.externalChange({ plugins: true, tables: [], reconnected: false });
+        await new Promise(resolve => setTimeout(resolve, 20));      // the first sync runs
+        expect(calls('plugins.syncWithStore')).to.have.length(1);
+        for (let i = 0; i < 3; i++) {
+            fixture.env.externalChange({ plugins: true, tables: [], reconnected: false });
+        }
+        await new Promise(resolve => setTimeout(resolve, 250));
+        expect(calls('plugins.syncWithStore')).to.have.length(2);
+    });
+
+    it('spec 019: syncs the plugins when the change listener reconnected (a notice may be lost)', async () => {
+        fixture = await createLiveRuntime();
+        await fixture.settle();
+        fixture.env.externalChange({ tables: ['devices'], reconnected: true });
+        await settleSync();
+        expect(calls('plugins.syncWithStore').length).to.be.at.least(1);
+    });
 });

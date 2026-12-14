@@ -742,7 +742,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
  */
 function _initPlugins(storeOpen) {
     pluginsStoreKey = storeOpen ? prjstorage.storeKey() : null;
-    plugins.init(settings, logger, storeOpen ? prjstorage.pluginStore() : null).then(result => {
+    pluginsInitPromise = plugins.init(settings, logger, storeOpen ? prjstorage.pluginStore() : null).then(result => {
         logger.info('runtime init plugins successful!', true);
         events.emit('init-plugins-ok');
     }).catch(function (err) {
@@ -764,6 +764,45 @@ async function _syncPluginsWithStore() {
     logger.info('runtime: the project store changed, checking its recorded plugins', true);
     await plugins.syncWithStore(prjstorage.pluginStore());
     return true;
+}
+
+/**
+ * Install the plugins recorded in the store that this server is missing, while it runs (spec 019):
+ * after another server changed the list, or after the change listener reconnected. One sync at a
+ * time (a request during a sync runs once after it). A plugin installed here restarts the runtime
+ * when it processes the project, so the devices that need the new driver start.
+ */
+var pluginsInitPromise = null;
+var pluginsSync = { running: false, again: false };
+function _syncRecordedPlugins(reason) {
+    if (!pluginsInitPromise) {
+        return Promise.resolve();       // the plugins start with the current list
+    }
+    if (pluginsSync.running) {
+        pluginsSync.again = true;
+        return pluginsSync.running;
+    }
+    pluginsSync.running = (async () => {
+        try {
+            await pluginsInitPromise;
+            do {
+                pluginsSync.again = false;
+                const result = await plugins.syncWithStore(prjstorage.pluginStore());
+                const installed = result && result.installed || [];
+                if (installed.length) {
+                    logger.info(`runtime: plugins recorded in the project store installed (${reason}): ${installed.join(', ')}`, true);
+                    if (runtimeStarted && processing) {
+                        await restart(false);
+                    }
+                }
+            } while (pluginsSync.again);
+        } catch (err) {
+            logger.error(`runtime: plugin sync failed (${reason}): ${err && err.message ? err.message : err}`);
+        } finally {
+            pluginsSync.running = false;
+        }
+    })();
+    return pluginsSync.running;
 }
 
 function start() {
@@ -1057,6 +1096,11 @@ function restart(clear) {
  * @param {*} change { tables, reconnected }
  */
 function onProjectStorageChange(change) {
+    if (change && change.plugins) {
+        // plugin list of the store changed by another FUXA (spec 019): not the project
+        _syncRecordedPlugins('changed by another FUXA');
+        return;
+    }
     if (change && change.security) {
         // security settings changed by another FUXA on the same users store: not the project
         _syncSecurity('changed by another FUXA');
@@ -1075,6 +1119,7 @@ function onProjectStorageChange(change) {
     (change && change.tables || []).forEach(table => externalChange.tables.add(table));
     if (change && change.reconnected) {
         externalChange.reconnected = true;
+        _syncRecordedPlugins('listener reconnected');     // a plugin notice may be lost
     }
     if (!change || !change.scoped) {
         externalChange.unscoped = true;     // may concern the project runtimes too

@@ -166,7 +166,9 @@ async function createLiveRuntime(options = {}) {
     }
     dependencies['./plugins'] = {
         init: (settings, logger, store) => record('plugins.init', () => Promise.resolve())(store || null),
-        syncWithStore: resolved('plugins.syncWithStore')
+        // env.pluginsInstalled: names a sync installs, env.pluginsSyncDelay: ms a sync takes (spec 019)
+        syncWithStore: record('plugins.syncWithStore', () => new Promise(resolve => setTimeout(
+            () => resolve({ installed: env.pluginsInstalled || [] }), env.pluginsSyncDelay || 0)))
     };
     dependencies['./alarms'] = {
         create: () => ({

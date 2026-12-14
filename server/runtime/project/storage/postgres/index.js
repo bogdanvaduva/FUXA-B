@@ -843,6 +843,17 @@ function notifySecurity(executor, schema) {
 }
 
 /**
+ * NOTIFY the other FUXA instances of the schema that the plugin list of the store changed (spec 019):
+ * they install the recorded plugins they are missing; older instances get tables [] and ignore it
+ */
+function _notifyPlugins() {
+    const payload = JSON.stringify({ origin: INSTANCE_ID, schema: schemaName, tables: [], plugins: true });
+    return Promise.resolve().then(() => pool.query('SELECT pg_notify($1, $2)', [NOTIFY_CHANNEL, payload])).catch(err => {
+        logger && logger.warn(`prjstorage.postgres notify plugins failed: ${err.message || err}`);
+    });
+}
+
+/**
  * Send a presence message to the other FUXA instances of the schema (channel fuxa_presence, ADR-004);
  * resolves false without a store or when the message is too large
  * @param {*} message { type, project?, editors? }
@@ -951,6 +962,11 @@ function _startListener(reconnected) {
             return;
         }
         if (!change || change.origin === INSTANCE_ID || (change.schema || '') !== schemaName) {
+            return;
+        }
+        if (change.plugins === true) {
+            // plugin list of the store (spec 019), not the project
+            changeCallback({ plugins: true, tables: [], reconnected: false });
             return;
         }
         if (change.security === true) {
@@ -1515,10 +1531,12 @@ async function setPluginEntry(entry) {
     await pool.query(`INSERT INTO plugins (name, version, value, updated) VALUES ($1, $2, $3, $4)
         ON CONFLICT (name) DO UPDATE SET version = EXCLUDED.version, value = EXCLUDED.value, updated = EXCLUDED.updated`,
         pluginEntries.toRow(entry));
+    await _notifyPlugins();
 }
 
 async function removePluginEntry(name) {
     await pool.query('DELETE FROM plugins WHERE name = $1', [String(name)]);
+    await _notifyPlugins();
 }
 
 async function seedPluginList(entries) {

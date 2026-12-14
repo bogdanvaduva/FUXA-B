@@ -339,7 +339,7 @@ function GatewayAgent(options) {
             logger.info(`gateway '${gw.id}': config received, ${_countDevices(projects)} devices`);
             configRev = message.rev;
             _writeCache({ rev: message.rev, projects: projects });
-            await _applyConfig(projects);
+            await _applyConfig(projects, message.plugins);
         }
         if (ws === socket && !stopped) {
             online = true;
@@ -393,11 +393,25 @@ function GatewayAgent(options) {
 
     // --- devices --------------------------------------------------------------------------------
 
-    var _applyConfig = function (projects) {
-        applying = applying.then(() => _applyConfigNow(projects)).catch(err => {
+    var _applyConfig = function (projects, pluginList) {
+        applying = applying.then(() => _ensurePlugins(pluginList)).then(() => _applyConfigNow(projects)).catch(err => {
             logger.error(`gateway '${gw.id}': apply config failed: ${err.message || err}`);
         });
         return applying;
+    };
+
+    /**
+     * The plugins the main server lists for the devices of this gateway (spec 019): the missing ones are
+     * installed and loaded before the devices start. A main server of an older version lists none.
+     */
+    var _ensurePlugins = async function (pluginList) {
+        if (stopped || !Array.isArray(pluginList) || !pluginList.length || !plugins || typeof plugins.ensureInstalled !== 'function') {
+            return;
+        }
+        const result = await plugins.ensureInstalled(pluginList);
+        if (result && result.installed && result.installed.length) {
+            logger.info(`gateway '${gw.id}': plugins installed for its devices: ${result.installed.join(', ')}`);
+        }
     };
 
     var _applyConfigNow = async function (projects) {

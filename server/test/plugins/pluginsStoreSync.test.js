@@ -12,7 +12,7 @@ const Module = require('module');
 
 describe('Plugins recorded in the project store (spec 018)', function () {
     this.timeout(10000);
-    let expect, plugins, manager, store, logs, originalLoad, tempDir;
+    let expect, plugins, manager, store, logs, originalLoad, tempDir, loaded;
     const pluginsPath = require.resolve('../../runtime/plugins');
 
     function fakeManager(installed, direct) {
@@ -74,7 +74,7 @@ describe('Plugins recorded in the project store (spec 018)', function () {
         Module._load = function (request, parent) {
             if (parent && parent.filename === pluginsPath) {
                 if (request === '../devices/device') {
-                    return { loadPlugin: async () => {} };
+                    return { loadPlugin: async (type, module) => { loaded.push([type, module]); } };
                 }
                 if (request === './npm-runtime-service') {
                     const real = originalLoad.apply(this, arguments);
@@ -94,6 +94,7 @@ describe('Plugins recorded in the project store (spec 018)', function () {
 
     beforeEach(() => {
         logs = [];
+        loaded = [];
         originalLoad = Module._load;
         tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fuxa-plugins-sync-'));
     });
@@ -202,5 +203,41 @@ describe('Plugins recorded in the project store (spec 018)', function () {
         store = { getPluginList: async () => { throw new Error('connection lost'); } };
         await start({ 'node-opcua': '2.149.0' });
         expect(logs.some(([level, m]) => level === 'error' && m.includes('connection lost'))).to.equal(true);
+    });
+
+    // spec 019: the plugins of the devices of a gateway
+    it('spec 019: lists the device plugins that device types need, at the recorded version', async () => {
+        store = memoryStore([Object.assign({}, opcua, { version: '2.100.0' })], true);
+        await start({});
+        const needed = plugins.requiredBy(['OPCUA', 'ModbusTCP', 'ModbusRTU', 'WebAPI', 'OPCUA', '', null]);
+        expect(needed).to.deep.equal([
+            { name: 'node-opcua', version: '2.100.0' },         // recorded in the store
+            { name: 'modbus-serial', version: '8.0.19' }        // not recorded: the registry default
+        ]);
+        expect(plugins.requiredBy(['WebAPI', 'MQTTclient', 'internal'])).to.deep.equal([]);
+    });
+
+    it('spec 019: a gateway installs and loads the listed plugins it is missing, at their version', async () => {
+        store = null;
+        await start({ 'modbus-serial': '8.0.19' });
+        loaded = [];
+        const result = await plugins.ensureInstalled([{ name: 'node-opcua', version: '2.100.0' }, { name: 'modbus-serial', version: '8.0.19' }]);
+        expect(result).to.deep.equal({ installed: ['node-opcua'] });
+        expect(manager.calls.filter(call => call[0] === 'install').map(call => [call[1], call[2]])).to.deep.equal([['node-opcua', '2.100.0']]);
+        expect(loaded).to.deep.include(['OPCUA', './opcua']);
+        expect(logs.some(([level, m]) => level === 'info' && m.includes('the list of the main server'))).to.equal(true);
+        // nothing missing: nothing installed
+        const again = await plugins.ensureInstalled([{ name: 'node-opcua', version: '2.100.0' }]);
+        expect(again).to.deep.equal({ installed: [] });
+    });
+
+    it('spec 019: a gateway honors automatic installation off and never passes an invalid entry to npm', async () => {
+        store = null;
+        await start({}, { settings: { autoInstall: false } });
+        expect(await plugins.ensureInstalled([{ name: 'node-opcua', version: '2.100.0' }])).to.deep.equal({ installed: [] });
+        await start({});
+        expect(await plugins.ensureInstalled([{ name: 'bad name', version: '1.0.0' }, { name: 'x', version: '1 && evil' }, null]))
+            .to.deep.equal({ installed: [] });
+        expect(manager.calls).to.deep.equal([]);
     });
 });
