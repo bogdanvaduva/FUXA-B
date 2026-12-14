@@ -124,12 +124,49 @@ script list, and the runtime header shadow fix.
   See docs/HowTo-High-Availability.md.
 
 ### Changed
+- An API key bound to a gateway (Setup → API Keys → Bound gateway) is now refused on the REST API (HTTP 403): it
+  is the gateway's connection credential, so a key stored on an edge device no longer gives admin access to the
+  main server. Unbound keys are unchanged. Use a separate, unbound key for REST clients.
+- Element visibility function (specs 008/013): an element the function does not show to the user is now removed
+  from the view and never bound to its tags, instead of being created and hidden with `display: none` (it could
+  be shown again from the browser's developer tools). Elements hidden by the static Hide flag are unchanged.
+- Gateway backfill is delivered at least once: the main server confirms each chunk and the gateway deletes it
+  from its buffer file only then, so samples sent just before the link drops are sent again instead of lost.
+  A gateway connected to an older main server (no confirmations) keeps the previous behavior.
 - Security on: browsers whose user may not access the running project, guests included, no longer receive its live
   data; their tag writes are refused (`set-unauthorized`) and their DAQ queries get an `unauthorized` error.
 - Scheduler set/toggle/script values follow the tag subscriptions (`broadcastAll: false`) like device values,
   instead of going to every browser.
 
 ### Fixed
+- FUXA App DB SQL node: the whole alarm history of the project was read into memory for every query, also for
+  queries of devices, recipes or scheduler. The `alarms` and `chronicle` tables are now filled only when the
+  query names them.
+- DAQ SQLite storage: `close()` now resolves once the database files are released (Windows test cleanup
+  failed with EBUSY now and then).
+- SQLite project storage: an alarm write and a project save started together could break each
+  other. The alarm state (spec 007) shares the project database connection, where a second
+  `BEGIN` failed and its `ROLLBACK` undid the save already open. Transactions on that connection
+  now run one after the other.
+- After a project storage switch or a project rename, the alarm restart closed and re-opened the
+  whole project storage under the restarting runtime. Only the project module re-opens it now.
+- Plugin install recovery (ENOTEMPTY retry) deleted all of `_pkg/runtime/node_modules`, i.e.
+  every installed plugin, when npm's error named no package of the runtime (e.g. `EACCES` on the
+  npm cache), and on Windows it never recognized the package path, so it always did. It now
+  removes only the package named in the error, and otherwise retries without deleting anything.
+- Gateway scale scripts: `$getTag`, `$setTag`, `$getDevice` & co. searched the devices of every
+  project on the gateway, so with a project copied to a new name (same device and tag ids) a
+  script could read or write the other project's device. They now see only the devices of the
+  script's own project.
+- Gateway backfill samples overwrote the hub's current values of a device; they now go to DAQ
+  only, so a proxy that connects before the next snapshot starts from the live values.
+- Element visibility: for `?projectId=` with an all-digit project name (e.g. `2024`), the
+  visibility function received the internal project row id instead of the name, so no
+  visibility row matched and bound elements stayed hidden.
+- Users store: each users reload (project storage switch) leaked the previous SQLite handle on
+  `users.fuxap.db` (on Windows the file stayed locked).
+- Server tests that failed on Windows: POSIX permission bits checked on the gateway cache file,
+  and a test folder removed while SQLite was still closing the users database.
 - A tag bound to several variables of an SVG widget updated only the first one: `HtmlImageComponent.processValue`
   used `find` on the widget bindings, so the other variables bound to the same tag stayed stale. All matching
   bindings now receive the value. (The widget color tests also need the real `RepeaterComponent` in their
