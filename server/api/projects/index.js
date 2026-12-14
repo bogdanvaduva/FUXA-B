@@ -131,17 +131,16 @@ function visibilityIdentity(req, permission) {
  * Project argument for the visibility function: the public project name of the request
  * scope ('default' for the default project), resolved server-side.
  */
-function visibilityProjectName(req, pid) {
+function visibilityProjectName(req) {
+    // ?projectId= is always a project name: resolveProjectId looks it up by name, also an
+    // all-digit one (passing the numeric row id instead would match no visibility row)
     const scoped = req && req.query ? req.query.projectId : undefined;
-    if (typeof scoped === 'string' && scoped && !/^\d+$/.test(scoped)) {
-        return scoped === 'default' ? 'default' : scoped;
+    if (typeof scoped === 'string' && scoped) {
+        return scoped;
     }
-    if (pid === undefined || pid === null) {
-        let current = null;
-        try { current = require('../../runtime/project/prjstorage').getCurrent(); } catch (_) {}
-        return (current && current.project) || 'default';
-    }
-    return String(pid);
+    let current = null;
+    try { current = require('../../runtime/project/prjstorage').getCurrent(); } catch (_) {}
+    return (current && current.project) || 'default';
 }
 
 module.exports = {
@@ -245,7 +244,7 @@ module.exports = {
                         .map(([id, item]) => ({ id: id, fn: item.visibility.fn.trim() }));
                     const identity = visibilityIdentity(req, permission);
                     return prjstorage.evalElementVisibility(bindings, identity,
-                        visibilityProjectName(req, pid), view.id || req.params.id)
+                        visibilityProjectName(req), view.id || req.params.id)
                         .then(result => res.json(result))
                         .catch(err => {
                             runtime.logger.error('api get project view visibility: ' + (err && err.message ? err.message : err));

@@ -296,6 +296,34 @@ describe('Element visibility by database function (spec 008)', function () {
             expect(sqliteResult.body).to.deep.equal({ evaluated: false, visibility: {} });
         });
 
+        it('passes the project name to the function also when the name is all digits (?projectId=2024)', async function () {
+            const settings = { workDir };
+            await setup(settings);
+            // a project named '2024' (not the open one) with a view bound to the default function
+            const numericSettings = Object.assign({}, settings, { storage: { type: 'sqlite', project: '2024' } });
+            await storage.switchTo(numericSettings, { empty: true });
+            await saveView({ alice_el: { id: 'alice_el', name: 'a', type: 'rect', visibility: { fn: 'fuxa_element_visible' } } });
+            await storage.switchTo(settings, { use: true });
+            await project.load();
+            const sqlite3 = require('sqlite3').verbose();
+            const db = new sqlite3.Database(path.join(workDir, 'project.fuxap.db'));
+            try {
+                await new Promise((resolve, reject) => db.exec(`
+                    CREATE TABLE fuxa_element_visibility (project text, view_id text, element_id text,
+                        username text DEFAULT '', role text DEFAULT '', visible integer);
+                    INSERT INTO fuxa_element_visibility VALUES ('2024', 'main', 'alice_el', 'alice', '', 1);
+                `, err => err ? reject(err) : resolve()));
+            } finally {
+                await new Promise(resolve => db.close(resolve));
+            }
+
+            runtime.settings.secureEnabled = true;
+            permission = 2;
+            const alice = await request('GET', '/api/project/view/main/visibility?projectId=2024', null, { 'x-user': 'alice' });
+            expect(alice.status).to.equal(200);
+            expect(alice.body).to.deep.equal({ evaluated: true, visibility: { alice_el: true } });
+        });
+
         it('evaluates per user with PostgreSQL; guest gets the guest identity', async function () {
             if (!PG_URL) {
                 this.skip();
