@@ -95,7 +95,9 @@ recipes or scheduler do not read the alarm history.
 `project_id` and are outside the key/value tables, so a project save, clear, export or import never
 touches them. `plugins` lists the plugins installed through Settings → Plugins; `storemeta` holds
 `plugins.recorded` once the list has been filled. Every server on the store installs the
-listed plugins it is missing at start. A project copy to another storage adds the source's entries
+listed plugins it is missing at start, and while it runs when another server changes the list
+(PostgreSQL `NOTIFY fuxa_project` with `plugins: true`). A gateway gets the plugins of its devices
+from the main server. A project copy to another storage adds the source's entries
 the target lacks. See [Plugins and the project store](Settings.md#plugins-and-the-project-store).
 
 ## SQLite (`<workDir>/project.fuxap.db`, default `_appdata/project.fuxap.db`)

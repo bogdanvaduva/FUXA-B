@@ -106,7 +106,11 @@ change, reload the project and update only what changed, like an edit made on th
 - alarms: the alarms and the notifications are reset; notifications: the notifications; scripts: the
   scripts; reports: the report jobs;
 - the browsers are told: the views reload the project, the editor shows a message to click for reloading
-  (a view open in the editor may have changes not saved yet).
+  (a view open in the editor may have changes not saved yet);
+- the plugin list of the store (a plugin installed or removed in Settings → Plugins): the other FUXA
+  install the listed plugins they are missing, without reloading the project, and restart their
+  runtime only when they installed one. A reconnected listener checks the list too. See
+  [Plugins and the project store](Settings.md#plugins-and-the-project-store).
 
 Several FUXA can start at the same time on a new, empty schema: the first one creates the tables (a
 PostgreSQL advisory lock per schema), the others wait for it and then use them.

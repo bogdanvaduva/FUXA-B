@@ -28,7 +28,7 @@ This page describes the target architecture, what works today and the planned ph
 
 * **Main server.** It is the single source of truth for every project in the store. It serves the editor and views, and it runs DAQ, alarms, scripts, the scheduler and reports.
 * **Project store.** All projects live in one SQLite file or one PostgreSQL schema (see [Project storage schema](storage-schema.md)). Several main servers on the same PostgreSQL store stay in sync through `LISTEN`/`NOTIFY` (see [Project storage migration](storage-migration.md)).
-* **Gateways.** A gateway is FUXA-B started with the role `gateway`: no web server, no editor. It gets the list of its devices from the main server, reads them, sends the current values and carries out the writes. It opens the connection itself, so the plant network needs no open inbound port. A device has exactly one reader: the gateway named in the device, or the main server when it has none. Values read while disconnected are backfilled into DAQ on reconnection, tag scale scripts run on the gateway, and an API key can be bound to one gateway id. See [Gateways](HowTo-Gateway.md).
+* **Gateways.** A gateway is FUXA-B started with the role `gateway`: no web server, no editor. It gets the list of its devices from the main server, reads them, sends the current values and carries out the writes. It opens the connection itself, so the plant network needs no open inbound port. A device has exactly one reader: the gateway named in the device, or the main server when it has none. Values read while disconnected are backfilled into DAQ on reconnection (a resent sample is stored once), tag scale scripts run on the gateway, the plugins its devices need come from the main server, and an API key can be bound to one gateway id. See [Gateways](HowTo-Gateway.md).
 * **Browsers.** Each user works on a project. Values, alarms and edits reach only the users of that project.
 
 ### Gateways and FuxaRemote
@@ -58,7 +58,7 @@ Use a gateway for centrally managed plants. Use FuxaRemote when each edge site n
 ### Gateway limits
 
 * **Only the values of running projects are used.** A gateway reads the devices of every project, but only the projects that run on the main server use their values: the open project and the ones in `runtimeProjects` (phase 3, see [Several projects running at once](HowTo-Project-Runtimes.md)).
-* **Backfill is bounded.** Values read while a gateway is disconnected are buffered (default 10000 samples, persisted in a local file so a restart keeps them) and written to DAQ on reconnection; the oldest samples are dropped beyond the bound.
+* **Backfill is bounded.** Values read while a gateway is disconnected are buffered (default 10000 samples, persisted in a local file so a restart keeps them) and written to DAQ on reconnection; the oldest samples are dropped beyond the bound. A sample sent again after a lost confirmation, a main server restart or a failover is stored once (checked against DAQ).
 * **Some system functions don't exist on gateways.** Scale scripts run on the gateway (with the device-backed `$getTag`/`$setTag` family against its local devices), but the main-server-only functions (`$setView`, `$sendMessage`, alarms, `$getHistoricalTags`, tag DAQ settings) are unavailable there.
 * **API keys can be bound to a gateway id.** A key with the optional `gateway` field is accepted only for that gateway's connection and is refused on the REST API; unbound keys work for any gateway (legacy behavior).
 
