@@ -60,7 +60,7 @@ Use a gateway for centrally managed plants. Use FuxaRemote when each edge site n
 * **Only the values of running projects are used.** A gateway reads the devices of every project, but only the projects that run on the main server use their values: the open project and the ones in `runtimeProjects` (phase 3, see [Several projects running at once](HowTo-Project-Runtimes.md)).
 * **Backfill is bounded.** Values read while a gateway is disconnected are buffered (default 10000 samples, persisted in a local file so a restart keeps them) and written to DAQ on reconnection; the oldest samples are dropped beyond the bound.
 * **Some system functions don't exist on gateways.** Scale scripts run on the gateway (with the device-backed `$getTag`/`$setTag` family against its local devices), but the main-server-only functions (`$setView`, `$sendMessage`, alarms, `$getHistoricalTags`, tag DAQ settings) are unavailable there.
-* **API keys can be bound to a gateway id.** A key with the optional `gateway` field is accepted only for that gateway's connection; unbound keys work for any gateway (legacy behavior).
+* **API keys can be bound to a gateway id.** A key with the optional `gateway` field is accepted only for that gateway's connection and is refused on the REST API; unbound keys work for any gateway (legacy behavior).
 
 Details are in [Gateways](HowTo-Gateway.md).
 

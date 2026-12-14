@@ -18,6 +18,11 @@ module.exports = function verifyApiOrToken(runtime) {
             try {
                 const validKey = await findValidApiKey(runtime, apiKey);
 
+                if (validKey && validKey.gateway) {
+                    // a key bound to a gateway is that gateway's connection credential: stored on an
+                    // edge device, it must not open the admin REST API of the main server
+                    return res.status(403).json({ error: 'forbidden_error', message: 'API Key is bound to a gateway' });
+                }
                 if (validKey) {
                     req.apiKey = validKey;
                     // Grant admin group to match existing authorization checks.
