@@ -40,5 +40,6 @@ Date: 2026-12-14. Gate: **approved by the project owner 2026-12-14**, with the P
   (`pg_proc` with `current_schemas`, `to_regclass`, `pg_attribute`), the savepoint per name and
   the all-fail rejection. Before closing, run
   `FUXA_TEST_PG=postgres://fuxa:fuxa@127.0.0.1:55432/fuxa npm test` with `test/compose.postgres.yml`.
-- The client baseline in the AGENTS notes says 16 client failures predate phase 2; this run had 0.
-  It is not caused by this spec (likely Playwright Chromium is now installed).
+- The client baseline in the AGENTS notes said 16 client failures predate phase 2; this run had 0.
+  The 4 in `widget-shared-tag-bindings` were fixed by 840d05ee (2026-12-13), and the 12 in
+  `svg-widget-colors` pass when Playwright Chromium is installed. The notes were corrected.
