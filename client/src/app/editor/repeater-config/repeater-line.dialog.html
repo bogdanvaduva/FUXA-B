@@ -80,6 +80,20 @@
             <span>{{'repeater.config-line-url-data-path' | translate}}</span>
             <input [(ngModel)]="data.url_data_path" type="text" style="width:300px" placeholder="data">
         </div>
+        <div style="display: block; margin-bottom: 10px; width: 300px;">
+            <mat-checkbox [(ngModel)]="data.url_server">{{'repeater.config-line-url-server' | translate}}</mat-checkbox>
+            <div style="font-size: 11px; color: gray; margin-top: 3px;">{{'repeater.config-line-url-server-hint' | translate}}</div>
+        </div>
+        <div class="my-form-field" style="display: block;margin-bottom: 10px;" *ngIf="data.url_server">
+            <span>{{'repeater.config-line-access' | translate}}</span>
+            <button mat-stroked-button type="button" (click)="onAccessClick()">
+                {{'repeater.config-line-access' | translate}}
+                <span *ngIf="hasLinePermission()">({{ 'repeater.config-line-access-set' | translate }})</span>
+            </button>
+            <div style="font-size: 11px; color: gray; width: 300px; margin-top: 3px;">
+                {{'repeater.config-line-access-hint' | translate}}
+            </div>
+        </div>
         </ng-container>
     </div>
     <div mat-dialog-actions class="dialog-action">

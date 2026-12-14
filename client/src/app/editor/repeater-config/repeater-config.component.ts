@@ -137,6 +137,7 @@ export class RepeaterConfigComponent {
             position: { top: '60px' },
             data: <RepeaterDataLine>{ id: line.id || Utils.getShortGUID(), name: line.name, type: RepeaterUtils.isDb(line) ? RepeaterSourceType.db : RepeaterSourceType.url,
                 daq: line.daq ?? null, sql: line.sql ?? '', url: line.url, url_data_type: RepeaterUtils.isCsv(line) ? RepeaterDataType.csv : RepeaterDataType.json, url_data_properties: line.url_data_properties, url_data_path: line.url_data_path,
+                url_server: line.url_server === true,
                 permission: line.permission, permissionRoles: line.permissionRoles ? JSON.parse(JSON.stringify(line.permissionRoles)) : undefined }
         });
         dialogRef.afterClosed().subscribe((result:RepeaterDataLine) => {
@@ -150,6 +151,7 @@ export class RepeaterConfigComponent {
                 line.url_data_type = result.url_data_type;
                 line.url_data_properties = result.url_data_properties;
                 line.url_data_path = result.url_data_path;
+                line.url_server = result.type !== RepeaterSourceType.db && result.url_server === true ? true : undefined;
                 line.permission = result.permission || undefined;
                 line.permissionRoles = (result.permissionRoles?.enabled?.length || result.permissionRoles?.show?.length) ? result.permissionRoles : undefined;
             }

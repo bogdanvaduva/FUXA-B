@@ -10,6 +10,7 @@ const prjstorage = require('../../runtime/project/prjstorage');
 const projectsApi = require('../projects');
 const tagPermission = require('../../runtime/devices/tag-permission');
 const navigationRows = require('../../runtime/project/navigation-rows');
+const repeaterUrl = require('../../runtime/project/repeater-url');
 
 const TIME_CHUNK_SIZE = 6 * 60 * 60 * 1000;
 const MAX_TIME_CHUNKS = 744; // Maximum history range: 186 days
@@ -175,6 +176,39 @@ module.exports = {
             }).catch(err => {
                 runtime.logger.error(`api get daq sql repeater: ${err.message || err}`);
                 res.status(400).json({ error: "query_error", message: (err.message || err).toString() });
+            });
+        });
+
+        /**
+         * GET the items of a Repeater URL line loaded by the server (spec 019, line.url_server): the URL is
+         * taken from the saved project, the line permission and the navigation filter apply as for DB lines
+         */
+        daqApp.get("/api/daq/url/repeater", secureFnc, function (req, res) {
+            const repeater = (runtime.project.getRepeaters() || []).find(r => r.id === req.query.repeater);
+            const line = repeater?.lines?.find(l => l.id === req.query.line) || (!req.query.line ? repeater?.lines?.[0] : null);
+            if (!repeaterUrl.isServerLine(line)) {
+                return res.status(404).json({ error: "not_found", message: "Repeater URL data line loaded by the server not found" });
+            }
+            const permission = checkGroupsFnc(req);
+            if (res.statusCode === 403) {
+                return;
+            }
+            if ((line.permission || line.permissionRoles) && runtime.checkPermission) {
+                if (!runtime.checkPermission(permission, line).enabled) {
+                    runtime.logger.error("api get daq url repeater: Unauthorized");
+                    return res.status(403).json({ error: "unauthorized_error", message: "Unauthorized!" });
+                }
+            }
+            const layout = runtime.project.getLayout ? runtime.project.getLayout() : null;
+            const navigation = !!runtime.checkPermission && navigationRows.isNavigationLine(layout, repeater, line);
+            repeaterUrl.loadItems(line).then(items => {
+                if (navigation) {
+                    items = navigationRows.filterRows(items, context => !!runtime.checkPermission(permission, context).enabled);
+                }
+                res.json(items);
+            }).catch(err => {
+                runtime.logger.error(`api get daq url repeater '${line.name || line.id}': ${err.message || err}`);
+                res.status(502).json({ error: "load_error", message: (err.message || err).toString() });
             });
         });
 

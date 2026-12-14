@@ -23,9 +23,11 @@ export class RepeaterDataLine {
     url_data_properties: string;
     /** optional dotted path to the items inside the JSON (e.g. 'data' or 'result.items') */
     url_data_path?: string;
-    /** DB lines only (spec 014): groups bitmask restricting who may read the line rows (void = unrestricted) */
+    /** URL lines (spec 019): the server fetches the URL (absolute http(s)) and filters the rows, not the browser */
+    url_server?: boolean;
+    /** DB lines and URL lines loaded by the server (spec 014, 019): groups bitmask restricting who may read the line rows (void = unrestricted) */
     permission?: number;
-    /** DB lines only (spec 014): roles restricting who may read the line rows; 'enabled' gates the endpoint */
+    /** DB lines and URL lines loaded by the server (spec 014, 019): roles restricting who may read the line rows; 'enabled' gates the endpoint */
     permissionRoles?: { show: string[], enabled: string[] };
 }
 
@@ -53,6 +55,11 @@ export class RepeaterUtils {
 
     static isDb(line: RepeaterDataLine): boolean {
         return line?.type === RepeaterSourceType.db;
+    }
+
+    /** a URL line the server loads (spec 019) */
+    static isServerUrl(line: RepeaterDataLine): boolean {
+        return !RepeaterUtils.isDb(line) && line?.url_server === true;
     }
 
     /** headers for the FUXA server API (the static HttpClient has no auth interceptor) */
@@ -240,6 +247,16 @@ export class RepeaterUtils {
             }
             return http.get<any[]>(EndPointApi.getURL() + '/api/daq/sql/repeater',
                 { headers: RepeaterUtils.getAuthHeaders(), params, withCredentials: true }).pipe(map(rows => rows || []));
+        }
+        if (RepeaterUtils.isServerUrl(line)) {
+            // the server fetches the URL of the saved project and drops the rows the user may not read (spec 019)
+            const http = new HttpClient(new HttpXhrBackend({ build: () => new XMLHttpRequest() }));
+            const params: any = { repeater: repeaterId || '' };
+            if (line.id) {
+                params.line = line.id;
+            }
+            return http.get<any>(EndPointApi.getURL() + '/api/daq/url/repeater',
+                { headers: RepeaterUtils.getAuthHeaders(), params, withCredentials: true }).pipe(map(items => items ?? []));
         }
         const url = RepeaterUtils.resolveUrl(line?.url);
         if (RepeaterUtils.isCsv(line)) {
