@@ -43,6 +43,18 @@
                                     <mat-slide-toggle color="primary" [(ngModel)]="settings.secureOnlyEditor" [disabled]="authentication === ''"></mat-slide-toggle>
                                 </div>
                             </div>
+                            <div class="form-row mt15" *ngIf="authentication">
+                                <div class="my-form-field">
+                                    <span>{{'dlg.app-settings-refresh-cookie' | translate}}</span>
+                                    <mat-slide-toggle color="primary" [(ngModel)]="settings.enableRefreshCookieAuth"></mat-slide-toggle>
+                                </div>
+                                <div class="my-form-field fw-s" *ngIf="settings.enableRefreshCookieAuth">
+                                    <span>{{'dlg.app-settings-refresh-expiration' | translate}}</span>
+                                    <mat-select [(value)]="settings.refreshTokenExpiresIn">
+                                        <mat-option *ngFor="let value of refreshExpirations" [value]="value">{{ value }}</mat-option>
+                                    </mat-select>
+                                </div>
+                            </div>
                             <div class="my-form-field block mt15 system-input">
                                 <span>{{'dlg.app-settings-lazy-view-loading' | translate}}</span>
                                 <mat-select [(value)]="settings.lazyViewLoading">
@@ -104,6 +116,217 @@
                                     {{ 'dlg.app-settings-swagger-info' | translate }}
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            </mat-tab>
+            <mat-tab label="{{'dlg.app-settings-server' | translate}}">
+                <div class="block mt20 tab-server">
+                    <div *ngIf="serverLoadError" class="srv-error">{{ serverLoadError }}</div>
+                    <div *ngIf="serverInfo">
+                        <div *ngIf="serverChanges('server')" class="srv-warning">
+                            {{'dlg.app-settings-server-restart' | translate: { value: serverChanges('server') } }}
+                        </div>
+                        <div class="srv-section mt10">{{'dlg.app-settings-server-http' | translate}}</div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field fw-m">
+                                <span>{{'dlg.app-settings-server-log-level' | translate}}</span>
+                                <mat-select [(value)]="serverForm.logApiLevel" [disabled]="serverBusy">
+                                    <mat-option *ngFor="let level of logApiLevels" [value]="level">{{ level }}</mat-option>
+                                </mat-select>
+                            </div>
+                            <div class="my-form-field fw-s">
+                                <span>{{'dlg.app-settings-server-heartbeat' | translate}}</span>
+                                <input numberOnly [(ngModel)]="serverForm.heartbeatIntervalSec" type="text">
+                                <div class="srv-error" *ngIf="serverError('heartbeatIntervalSec')">{{ serverError('heartbeatIntervalSec') }}</div>
+                            </div>
+                        </div>
+                        <div class="my-form-field block mt10 fw-xl">
+                            <span>{{'dlg.app-settings-server-origins' | translate}}</span>
+                            <textarea [(ngModel)]="serverForm.allowedOrigins" rows="4" (keydown)="keyDownStopPropagation($event)" placeholder="http://localhost&#10;http://192.168.*"></textarea>
+                            <div class="srv-error" *ngIf="serverError('allowedOrigins')">{{ serverError('allowedOrigins') }}</div>
+                        </div>
+                        <div class="srv-note mt5">{{'dlg.app-settings-server-origins-note' | translate}}</div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field fw-m" *ngFor="let item of serverRateFields">
+                                <span>{{ item.label | translate }}</span>
+                                <input numberOnly [(ngModel)]="serverForm[item.key]" type="text">
+                                <div class="srv-error" *ngIf="serverError(item.key)">{{ serverError(item.key) }}</div>
+                            </div>
+                        </div>
+
+                        <div class="srv-section mt15">{{'dlg.app-settings-server-devices' | translate}}</div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field">
+                                <span>{{'dlg.app-settings-server-daq-enabled' | translate}}</span>
+                                <mat-slide-toggle color="primary" [(ngModel)]="serverForm.daqEnabled"></mat-slide-toggle>
+                            </div>
+                            <div class="my-form-field fw-s">
+                                <span>{{'dlg.app-settings-server-daq-tokenizer' | translate}}</span>
+                                <input numberOnly [(ngModel)]="serverForm.daqTokenizer" type="text">
+                                <div class="srv-error" *ngIf="serverError('daqTokenizer')">{{ serverError('daqTokenizer') }}</div>
+                            </div>
+                            <div class="my-form-field">
+                                <span>{{'dlg.app-settings-server-watchdog' | translate}}</span>
+                                <mat-slide-toggle color="primary" [(ngModel)]="serverForm.deviceStaleReadWatchdog"></mat-slide-toggle>
+                            </div>
+                        </div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field">
+                                <span>{{'dlg.app-settings-server-webcam-cleanup' | translate}}</span>
+                                <mat-slide-toggle color="primary" [(ngModel)]="serverForm.webcamSnapShotsCleanup"></mat-slide-toggle>
+                            </div>
+                            <div class="my-form-field fw-s">
+                                <span>{{'dlg.app-settings-server-webcam-retain' | translate}}</span>
+                                <input numberOnly [(ngModel)]="serverForm.webcamSnapShotsRetain" type="text">
+                                <div class="srv-error" *ngIf="serverError('webcamSnapShotsRetain')">{{ serverError('webcamSnapShotsRetain') }}</div>
+                            </div>
+                        </div>
+
+                        <div class="srv-section mt15">{{'dlg.app-settings-server-plugins' | translate}}</div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field">
+                                <span>{{'dlg.app-settings-server-plugins-auto' | translate}}</span>
+                                <mat-slide-toggle color="primary" [(ngModel)]="serverForm.pluginsAutoInstall"></mat-slide-toggle>
+                            </div>
+                            <div class="my-form-field fw-s">
+                                <span>{{'dlg.app-settings-server-plugins-timeout' | translate}}</span>
+                                <input numberOnly [(ngModel)]="serverForm.pluginsInstallTimeout" type="text">
+                                <div class="srv-error" *ngIf="serverError('plugins.installTimeout')">{{ serverError('plugins.installTimeout') }}</div>
+                            </div>
+                        </div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field fw-l">
+                                <span>{{'dlg.app-settings-server-plugins-registry' | translate}}</span>
+                                <input [(ngModel)]="serverForm.pluginsRegistry" placeholder="https://registry.npmjs.org/" type="text">
+                                <div class="srv-error" *ngIf="serverError('plugins.registry')">{{ serverError('plugins.registry') }}</div>
+                            </div>
+                            <div class="my-form-field fw-l">
+                                <span>{{'dlg.app-settings-server-plugins-offline' | translate}}</span>
+                                <input [(ngModel)]="serverForm.pluginsOfflineDir" placeholder="_pkg/offline" type="text">
+                                <div class="srv-error" *ngIf="serverError('plugins.offlineDir')">{{ serverError('plugins.offlineDir') }}</div>
+                            </div>
+                        </div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field">
+                                <span>{{'dlg.app-settings-server-node-red-unsafe' | translate}}</span>
+                                <mat-slide-toggle color="primary" [(ngModel)]="serverForm.nodeRedUnsafeModules"></mat-slide-toggle>
+                            </div>
+                        </div>
+                        <div *ngIf="serverForm.nodeRedUnsafeModules" class="node-red-info node-red-security-warning">{{'dlg.app-settings-server-node-red-unsafe-warning' | translate}}</div>
+                        <div class="srv-note mt10">{{'dlg.app-settings-server-note' | translate}}</div>
+                        <div class="form-row mt15 mb20">
+                            <button mat-raised-button color="primary" (click)="onServerSave('server')" [disabled]="serverBusy">{{'dlg.app-settings-server-save' | translate}}</button>
+                            <mat-spinner *ngIf="serverBusy" diameter="20"></mat-spinner>
+                        </div>
+                    </div>
+                </div>
+            </mat-tab>
+            <mat-tab label="{{'dlg.app-settings-sso' | translate}}">
+                <div class="block mt20 tab-sso">
+                    <div *ngIf="serverLoadError" class="srv-error">{{ serverLoadError }}</div>
+                    <div *ngIf="serverInfo">
+                        <div *ngIf="serverChanges('sso')" class="srv-warning">
+                            {{'dlg.app-settings-server-restart' | translate: { value: serverChanges('sso') } }}
+                        </div>
+                        <div *ngIf="!serverInfo.security?.secureEnabled || !serverInfo.security?.enableRefreshCookieAuth" class="srv-warning mt5">
+                            {{'dlg.app-settings-sso-needs' | translate}}
+                        </div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field">
+                                <span>{{'dlg.app-settings-sso-enabled' | translate}}</span>
+                                <mat-slide-toggle color="primary" [(ngModel)]="serverForm.oidc.enabled" [disabled]="serverBusy"></mat-slide-toggle>
+                                <div class="srv-error" *ngIf="serverError('oidc.enabled')">{{ serverError('oidc.enabled') }}</div>
+                            </div>
+                            <div class="my-form-field fw-m">
+                                <span>{{'dlg.app-settings-sso-display-name' | translate}}</span>
+                                <input [(ngModel)]="serverForm.oidc.displayName" placeholder="SSO" type="text">
+                                <div class="srv-error" *ngIf="serverError('oidc.displayName')">{{ serverError('oidc.displayName') }}</div>
+                            </div>
+                        </div>
+                        <div class="my-form-field block mt10 fw-full">
+                            <span>{{'dlg.app-settings-sso-issuer' | translate}}</span>
+                            <input [(ngModel)]="serverForm.oidc.issuer" placeholder="https://idp.example.com/realms/fuxa" type="text">
+                            <div class="srv-error" *ngIf="serverError('oidc.issuer')">{{ serverError('oidc.issuer') }}</div>
+                        </div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field fw-l">
+                                <span>{{'dlg.app-settings-sso-client-id' | translate}}</span>
+                                <input [(ngModel)]="serverForm.oidc.clientId" type="text">
+                                <div class="srv-error" *ngIf="serverError('oidc.clientId')">{{ serverError('oidc.clientId') }}</div>
+                            </div>
+                            <div class="my-form-field fw-l">
+                                <span>{{'dlg.app-settings-sso-client-secret' | translate}}</span>
+                                <input autocomplete="new-password" (keydown)="keyDownStopPropagation($event)" [(ngModel)]="serverForm.oidc.clientSecret" [disabled]="serverForm.oidc.clearClientSecret"
+                                       [placeholder]="serverForm.oidc.clientSecretSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''" type="password">
+                                <mat-checkbox *ngIf="serverForm.oidc.clientSecretSet" [(ngModel)]="serverForm.oidc.clearClientSecret">{{'dlg.app-settings-scale-clear' | translate}}</mat-checkbox>
+                                <div class="srv-error" *ngIf="serverError('oidc.clientSecret')">{{ serverError('oidc.clientSecret') }}</div>
+                            </div>
+                        </div>
+                        <div class="my-form-field block mt10 fw-full">
+                            <span>{{'dlg.app-settings-sso-redirect' | translate}}</span>
+                            <input [(ngModel)]="serverForm.oidc.redirectUri" placeholder="https://fuxa.example.com/api/auth/oidc/callback" type="text">
+                            <div class="srv-error" *ngIf="serverError('oidc.redirectUri')">{{ serverError('oidc.redirectUri') }}</div>
+                        </div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field fw-l">
+                                <span>{{'dlg.app-settings-sso-scope' | translate}}</span>
+                                <input [(ngModel)]="serverForm.oidc.scope" placeholder="openid profile email" type="text">
+                                <div class="srv-error" *ngIf="serverError('oidc.scope')">{{ serverError('oidc.scope') }}</div>
+                            </div>
+                            <div class="my-form-field fw-l">
+                                <span>{{'dlg.app-settings-sso-token-method' | translate}}</span>
+                                <mat-select [(value)]="serverForm.oidc.tokenEndpointAuthMethod">
+                                    <mat-option *ngFor="let method of oidcTokenMethods" [value]="method">{{ method }}</mat-option>
+                                </mat-select>
+                            </div>
+                        </div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field fw-m">
+                                <span>{{'dlg.app-settings-sso-username-claim' | translate}}</span>
+                                <input [(ngModel)]="serverForm.oidc.usernameClaim" placeholder="preferred_username" type="text">
+                                <div class="srv-error" *ngIf="serverError('oidc.usernameClaim')">{{ serverError('oidc.usernameClaim') }}</div>
+                            </div>
+                            <div class="my-form-field fw-m">
+                                <span>{{'dlg.app-settings-sso-fullname-claim' | translate}}</span>
+                                <input [(ngModel)]="serverForm.oidc.fullnameClaim" placeholder="name" type="text">
+                            </div>
+                            <div class="my-form-field fw-m">
+                                <span>{{'dlg.app-settings-sso-groups-claim' | translate}}</span>
+                                <input [(ngModel)]="serverForm.oidc.groupsClaim" placeholder="groups" type="text">
+                            </div>
+                        </div>
+                        <div class="my-form-field block mt10 fw-xl">
+                            <span>{{'dlg.app-settings-sso-mapping' | translate}}</span>
+                            <textarea [(ngModel)]="serverForm.oidc.groupsMapping" rows="3" (keydown)="keyDownStopPropagation($event)" placeholder="fuxa-engineers = engineer&#10;fuxa-admins = admin"></textarea>
+                            <div class="srv-error" *ngIf="serverError('oidc.groupsMapping')">{{ serverError('oidc.groupsMapping') }}</div>
+                        </div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field fw-m">
+                                <span>{{'dlg.app-settings-sso-default-role' | translate}}</span>
+                                <input [(ngModel)]="serverForm.oidc.defaultRole" placeholder="operator" type="text">
+                                <div class="srv-error" *ngIf="serverError('oidc.defaultRole')">{{ serverError('oidc.defaultRole') }}</div>
+                            </div>
+                            <div class="my-form-field fw-s">
+                                <span>{{'dlg.app-settings-sso-clock' | translate}}</span>
+                                <input numberOnly [(ngModel)]="serverForm.oidc.clockTolerance" type="text">
+                                <div class="srv-error" *ngIf="serverError('oidc.clockTolerance')">{{ serverError('oidc.clockTolerance') }}</div>
+                            </div>
+                            <div class="my-form-field fw-m">
+                                <span>{{'dlg.app-settings-sso-after-login' | translate}}</span>
+                                <input [(ngModel)]="serverForm.oidc.postLoginRedirect" placeholder="/" type="text">
+                                <div class="srv-error" *ngIf="serverError('oidc.postLoginRedirect')">{{ serverError('oidc.postLoginRedirect') }}</div>
+                            </div>
+                        </div>
+                        <div class="form-row mt10">
+                            <mat-checkbox [(ngModel)]="serverForm.oidc.autoProvisionUsers">{{'dlg.app-settings-sso-auto-provision' | translate}}</mat-checkbox>
+                            <mat-checkbox [(ngModel)]="serverForm.oidc.linkExistingUsers">{{'dlg.app-settings-sso-link-users' | translate}}</mat-checkbox>
+                            <mat-checkbox [(ngModel)]="serverForm.oidc.syncGroupsOnLogin">{{'dlg.app-settings-sso-sync-groups' | translate}}</mat-checkbox>
+                        </div>
+                        <div class="srv-note mt10">{{'dlg.app-settings-sso-note' | translate}}</div>
+                        <div class="form-row mt15 mb20">
+                            <button mat-raised-button color="primary" (click)="onServerSave('sso')" [disabled]="serverBusy">{{'dlg.app-settings-server-save' | translate}}</button>
+                            <mat-spinner *ngIf="serverBusy" diameter="20"></mat-spinner>
                         </div>
                     </div>
                 </div>
@@ -374,6 +597,55 @@
                         <button mat-raised-button color="primary" class="ml10" (click)="onPrjStorageSwitch('copy')" [disabled]="!isPrjStorageSwitchReady()">{{'dlg.app-settings-prjstorage-switch' | translate}}</button>
                         <button mat-raised-button color="basic" class="ml10" (click)="onPrjStorageSwitch('use')" [disabled]="!isPrjStorageSwitchReady()">{{'dlg.app-settings-prjstorage-use' | translate}}</button>
                         <mat-spinner *ngIf="prjStorageBusy" diameter="20" class="inbk ml10" style="vertical-align: middle"></mat-spinner>
+                    </div>
+                </div>
+            </mat-tab>
+            <mat-tab label="{{'dlg.app-settings-availability' | translate}}">
+                <div class="block mt20 tab-availability">
+                    <div *ngIf="serverLoadError" class="srv-error">{{ serverLoadError }}</div>
+                    <div *ngIf="serverInfo">
+                        <div *ngIf="serverChanges('availability')" class="srv-warning">
+                            {{'dlg.app-settings-server-restart' | translate: { value: serverChanges('availability') } }}
+                        </div>
+                        <div class="srv-section mt10">{{'dlg.app-settings-availability-ha' | translate}}</div>
+                        <div *ngIf="serverForm.haEnabled && serverInfo.storageType !== 'postgres'" class="srv-warning mt5">
+                            {{'dlg.app-settings-availability-ha-storage' | translate}}
+                        </div>
+                        <div *ngIf="serverEnvText()" class="srv-note mt5">
+                            {{'dlg.app-settings-availability-env' | translate: { value: serverEnvText() } }}
+                        </div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field">
+                                <span>{{'dlg.app-settings-availability-ha-enabled' | translate}}</span>
+                                <mat-slide-toggle color="primary" [(ngModel)]="serverForm.haEnabled" [disabled]="serverBusy"></mat-slide-toggle>
+                            </div>
+                            <div class="my-form-field fw-l">
+                                <span>{{'dlg.app-settings-scale-node' | translate}}</span>
+                                <input [(ngModel)]="serverForm.haNode" [placeholder]="'dlg.app-settings-availability-node-default' | translate" type="text">
+                                <div class="srv-error" *ngIf="serverError('ha.node')">{{ serverError('ha.node') }}</div>
+                            </div>
+                            <div class="my-form-field fw-s">
+                                <span>{{'dlg.app-settings-availability-lease' | translate}}</span>
+                                <input numberOnly [(ngModel)]="serverForm.haLeaseSeconds" type="text">
+                                <div class="srv-error" *ngIf="serverError('ha.leaseSeconds')">{{ serverError('ha.leaseSeconds') }}</div>
+                            </div>
+                        </div>
+
+                        <div class="srv-section mt15">{{'dlg.app-settings-availability-projects' | translate}}</div>
+                        <div class="srv-note mt5">{{'dlg.app-settings-availability-projects-note' | translate}}</div>
+                        <div class="project-list mt10">
+                            <div *ngIf="!projectChoices.length" class="srv-note">{{'dlg.app-settings-availability-no-projects' | translate}}</div>
+                            <mat-checkbox *ngFor="let name of projectChoices" [checked]="serverForm.runtimeProjects.includes(name)"
+                                          (change)="onRuntimeProjectToggle(name, $event.checked)">
+                                {{ projectLabel(name) }}
+                                <span *ngIf="isUnknownProject(name)" class="srv-warning">({{'dlg.app-settings-availability-unknown' | translate}})</span>
+                            </mat-checkbox>
+                        </div>
+                        <div class="srv-error" *ngIf="serverError('runtimeProjects')">{{ serverError('runtimeProjects') }}</div>
+                        <div class="form-row mt15 mb20">
+                            <button mat-raised-button color="primary" (click)="onServerSave('availability')" [disabled]="serverBusy">{{'dlg.app-settings-server-save' | translate}}</button>
+                            <mat-spinner *ngIf="serverBusy" diameter="20"></mat-spinner>
+                        </div>
                     </div>
                 </div>
             </mat-tab>

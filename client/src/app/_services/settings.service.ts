@@ -176,6 +176,9 @@ export class SettingsService {
         this.translateService.get('msg.settings-save-error').subscribe((txt: string) => { msg = txt; });
         if (err.status === 401) {
             this.translateService.get('msg.settings-save-unauthorized').subscribe((txt: string) => { msg = txt; });
+        } else if (err?.error?.error === 'oidc_conflict') {
+            // single sign-on would not start with these security settings (spec 023 ADR-003): nothing was saved
+            msg = this.translateService.instant('msg.settings-oidc-conflict', { value: err.error.message || '' });
         }
         this.toastr.error(msg, '', {
             timeOut: 3000,

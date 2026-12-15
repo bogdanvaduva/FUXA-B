@@ -15,6 +15,8 @@ import { ConfirmDialogComponent } from '../../gui-helpers/confirm-dialog/confirm
 import { environment } from '../../../environments/environment';
 import { ScaleSettingsService } from '../../_services/scale-settings.service';
 import { ScaleFieldError, ScaleSettingsForm, SCALE_ROLES, checkScaleForm, toRedisBody, toScaleBody, toScaleForm } from '../../_helpers/scale-settings';
+import { ServerSettingsService } from '../../_services/server-settings.service';
+import { LOG_API_LEVELS, OIDC_TOKEN_METHODS, ServerFieldError, ServerSettingsForm, ServerSettingsGroup, checkServerForm, groupChanges, toServerBody, toServerForm } from '../../_helpers/server-settings';
 
 /** Project storage of the server (/api/project-storage) */
 interface ProjectStorageSettings {
@@ -96,6 +98,23 @@ export class AppSettingsComponent implements OnInit {
         { key: 'batchSize', path: 'daqQueue.batchSize', label: 'dlg.app-settings-scale-daq-batch' }
     ];
 
+    // Server, Availability and Single sign-on tabs (spec 023): own Save per tab, not sent by OK
+    logApiLevels = LOG_API_LEVELS;
+    oidcTokenMethods = OIDC_TOKEN_METHODS;
+    refreshExpirations = ['12h', '1d', '7d', '30d'];
+    serverForm: ServerSettingsForm = toServerForm({});
+    serverInfo: any = null;
+    serverErrors: ServerFieldError[] = [];
+    serverBusy = false;
+    serverLoadError = '';
+    projectChoices: string[] = [];
+    readonly serverRateFields = [
+        { key: 'apiRateLimitWindowMs', label: 'dlg.app-settings-server-api-window' },
+        { key: 'apiRateLimitMax', label: 'dlg.app-settings-server-api-max' },
+        { key: 'authRateLimitWindowMs', label: 'dlg.app-settings-server-auth-window' },
+        { key: 'authRateLimitMax', label: 'dlg.app-settings-server-auth-max' }
+    ];
+
     constructor(private settingsService: SettingsService,
         private diagnoseService: DiagnoseService,
         private translateService: TranslateService,
@@ -103,6 +122,7 @@ export class AppSettingsComponent implements OnInit {
         private http: HttpClient,
         private dialog: MatDialog,
         private scaleSettingsService: ScaleSettingsService,
+        private serverSettingsService: ServerSettingsService,
         public dialogRef: MatDialogRef<AppSettingsComponent>) { }
 
     ngOnInit() {
@@ -123,6 +143,13 @@ export class AppSettingsComponent implements OnInit {
             this.authentication = this.settings.tokenExpiresIn;
         }
         this.originalSecureEnabled = this.settings.secureEnabled;
+        // refresh-cookie sign-in (spec 023 FR-4): the server's default expiration is 7d
+        if (!this.settings.refreshTokenExpiresIn) {
+            this.settings.refreshTokenExpiresIn = '7d';
+        }
+        if (!this.refreshExpirations.includes(String(this.settings.refreshTokenExpiresIn))) {
+            this.refreshExpirations = [String(this.settings.refreshTokenExpiresIn)].concat(this.refreshExpirations);
+        }
         if (Utils.isNullOrUndefined(this.settings.broadcastAll)) {
             this.settings.broadcastAll = true;
         }
@@ -164,6 +191,91 @@ export class AppSettingsComponent implements OnInit {
         this.originalSwaggerEnabled = this.settings.swaggerEnabled;
         this.loadPrjStorage();
         this.loadScale();
+        this.loadServer();
+    }
+
+    private loadServer() {
+        if (!environment.serverEnabled) {
+            return;
+        }
+        this.serverSettingsService.get().subscribe(result => {
+            this.applyServerAnswer(result);
+            this.serverLoadError = '';
+        }, err => {
+            this.serverInfo = null;
+            this.serverLoadError = err?.error?.message || err?.message || 'Not available';
+        });
+    }
+
+    private applyServerAnswer(result: any) {
+        this.serverInfo = result;
+        this.serverForm = toServerForm(result?.settings);
+        this.serverErrors = [];
+        const open = result?.openProject ?? '';
+        const known: string[] = (result?.projects || []).filter((name: string) => name !== open);
+        this.projectChoices = known.concat(this.serverForm.runtimeProjects.filter(name => !known.includes(name)));
+    }
+
+    /** message of a field of the Server, Availability or Single sign-on tab */
+    serverError(field: string): string {
+        return this.serverErrors.filter(e => e.field === field).map(e => e.message).join('; ');
+    }
+
+    /** the settings of a tab waiting for a restart */
+    serverChanges(group: ServerSettingsGroup): string {
+        return groupChanges(this.serverInfo?.changes || [], group).join(', ');
+    }
+
+    serverEnvText(): string {
+        const env = this.serverInfo?.env || {};
+        return Object.keys(env).map(key => `${key}=${env[key]}`).join(', ');
+    }
+
+    /** a project of runtimeProjects that is not in the store */
+    isUnknownProject(name: string): boolean {
+        return !(this.serverInfo?.projects || []).includes(name);
+    }
+
+    onRuntimeProjectToggle(name: string, checked: boolean) {
+        const list = this.serverForm.runtimeProjects.filter(item => item !== name);
+        this.serverForm.runtimeProjects = checked ? list.concat([name]) : list;
+    }
+
+    projectLabel(name: string): string {
+        return name || this.translateService.instant('dlg.app-settings-availability-default-project');
+    }
+
+    onServerSave(group: ServerSettingsGroup) {
+        this.serverErrors = checkServerForm(this.serverForm, group);
+        if (this.serverErrors.length) {
+            this.notifyError(this.translateService.instant('msg.server-settings-invalid'));
+            return;
+        }
+        this.serverBusy = true;
+        this.serverSettingsService.save(toServerBody(this.serverForm, group)).subscribe(result => {
+            this.serverBusy = false;
+            // the other tabs keep what is typed in them
+            const typed = this.serverForm;
+            this.applyServerAnswer(result);
+            if (group !== 'server') {
+                const saved = this.serverForm;
+                this.serverForm = Object.assign({}, typed, group === 'availability'
+                    ? { haEnabled: saved.haEnabled, haNode: saved.haNode, haLeaseSeconds: saved.haLeaseSeconds, runtimeProjects: saved.runtimeProjects }
+                    : { oidc: saved.oidc });
+            } else {
+                const saved = this.serverForm;
+                this.serverForm = Object.assign({}, saved, {
+                    haEnabled: typed.haEnabled, haNode: typed.haNode, haLeaseSeconds: typed.haLeaseSeconds,
+                    runtimeProjects: typed.runtimeProjects, oidc: typed.oidc
+                });
+            }
+            const key = groupChanges(result?.changes || [], group).length ? 'msg.server-settings-saved-restart' : 'msg.server-settings-saved';
+            this.toastr.success(this.translateService.instant(key), '', { timeOut: 8000, closeButton: true });
+        }, err => {
+            this.serverBusy = false;
+            this.serverErrors = err?.error?.errors || [];
+            this.notifyError(err?.error?.message || err?.message || 'Save failed');
+        });
     }
 
     private loadScale() {

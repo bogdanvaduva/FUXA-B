@@ -177,3 +177,61 @@
         display: inline-block;
     }
 }
+
+// responsive layout (spec 023 ADR-004): rows wrap, fields shrink to the available width
+:host {
+    .form-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 10px 20px;
+    }
+    .fw-xs { width: 80px; }
+    .fw-s { width: 140px; }
+    .fw-m { width: 190px; }
+    .fw-l { width: 260px; }
+    .fw-xl { width: 420px; }
+    .fw-full { width: 100%; }
+    .fw-xs, .fw-s, .fw-m, .fw-l, .fw-xl, .fw-full {
+        max-width: 100%;
+        box-sizing: border-box;
+
+        input, textarea, mat-select {
+            width: 100%;
+            box-sizing: border-box;
+        }
+    }
+    textarea {
+        resize: vertical;
+        font-family: inherit;
+    }
+}
+
+.tab-server, .tab-sso, .tab-availability {
+    .srv-section {
+        font-size: 13px;
+        font-weight: 600;
+    }
+    .srv-note {
+        font-size: 12px;
+        max-width: 620px;
+        opacity: 0.8;
+    }
+    .project-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+}
+
+.srv-warning {
+    font-size: 12px;
+    color: #e8a33d;
+}
+
+.srv-error {
+    font-size: 12px;
+    color: #f44336;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
