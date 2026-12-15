@@ -8,6 +8,7 @@
     "start": "node main.js",
     "migrate-storage": "node scripts/migrate-storage.js",
     "plugins": "node scripts/plugins.js",
+    "loadtest": "node ../tools/loadtest/index.js",
     "build": "tsc"
   },
   "author": "frangoteam <info@frangoteam.org>",

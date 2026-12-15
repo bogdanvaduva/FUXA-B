@@ -14,7 +14,7 @@
 | TASK-004 | DAQ write queue, fallback, SQLite `addDaqBatch` | FR-5, FR-6, AC-4 | Done |
 | TASK-005 | `addDaqBatch` for PostgreSQL, InfluxDB, QuestDB, TDengine | FR-5, AC-4 | Done (TDengine: fallback, see below) |
 | TASK-006 | Alarms checked on change | FR-7, AC-5 | Done |
-| TASK-007 | Load test (`tools/loadtest`) | FR-1, FR-2, AC-1, AC-20 | |
+| TASK-007 | Load test (`tools/loadtest`) | FR-1, FR-2, AC-1, AC-20 | Done |
 | TASK-008 | Stage 1 docs and benchmark page | AC-1 | |
 | TASK-009 | Schedulers in the project store (`schedulerstate`, one-time copy) | ADR-009, FR-24 | |
 | TASK-010 | Alarm storage per project (`forProject`) | FR-23 | |

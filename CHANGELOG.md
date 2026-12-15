@@ -32,7 +32,10 @@ script list, and the runtime header shadow fix.
     batches: SQLite in one transaction, PostgreSQL in one `unnest` insert per table, InfluxDB and QuestDB in one
     write (TDengine keeps one write per device call: its sub-tables key the rows by time).
   - **Alarms checked on change**: at each tick only the alarms whose tag changed, and the ones waiting on a
-    delay or an acknowledgement, are checked (before: every alarm every second), with the same results. Live values never wait for the history; a full queue
+    delay or an acknowledgement, are checked (before: every alarm every second), with the same results.
+  - **Load test**: `npm run loadtest` (`tools/loadtest`) plays simulated gateways and views against a
+    server, measures the delay from the gateway to the view, reads the server health and writes
+    `report.json` / `report.md` with a pass/fail verdict against the targets. Live values never wait for the history; a full queue
     drops the oldest samples (counted in the health), a failed batch is retried.
 - **Plugins installed locally on a gateway (spec 020)**: a gateway no longer depends on the main
   server and the public npm registry for its plugins.
