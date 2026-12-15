@@ -12,6 +12,10 @@ To add OPCUA Tags the device have to be connected.
 To add a **Modbus** connection you have to install the driver in **Plugins**
 ![](images/fuxa-modbus.gif)
 
+A Modbus device is shown connected (green) only while its reads succeed. When every read of a polling fails
+(PLC unreachable, port refused, timeout) it is shown in error and its tags keep the last value received until the
+reads succeed again; the errors are in the server log (`_readMemory error!`).
+
 Add a **MQTT** connection and a topic subscription
 ![](images/fuxa-mqtt.gif)
 

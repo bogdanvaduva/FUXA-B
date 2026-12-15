@@ -145,13 +145,17 @@ function MODBUSclient(_data, _logger, _events, _runtime) {
     this._polling = async function () {
         if (_checkWorking(true)) {
             var readVarsfnc = [];
+            var readsDone = 0;          // memory blocks read in this polling
+            var readsFailed = 0;        // memory blocks whose read failed (logged one by one)
             if (!data.property.options) {
                 for (var memaddr in memory) {
                     var tokenizedAddress = parseAddress(memaddr);
                     try {
                         readVarsfnc.push(await _readMemory(parseInt(tokenizedAddress.address), memory[memaddr].Start, memory[memaddr].MaxSize, Object.values(memory[memaddr].Items)));
                         readVarsfnc.push(await delay(data.property.delay || 10));
+                        readsDone++;
                     } catch (err) {
+                        readsFailed++;
                         logger.error(`'${data.name}' _readMemory error! ${formatError(err)}`);
                     }
                 }
@@ -160,7 +164,9 @@ function MODBUSclient(_data, _logger, _events, _runtime) {
                     try {
                         readVarsfnc.push(await _readMemory(getMemoryAddress(parseInt(memaddr), false), mixItemsMap[memaddr].Start, mixItemsMap[memaddr].MaxSize, Object.values(mixItemsMap[memaddr].Items)));
                         readVarsfnc.push(await delay(data.property.delay || 10));
+                        readsDone++;
                     } catch (err) {
+                        readsFailed++;
                         logger.error(`'${data.name}' _readMemory error! ${formatError(err)}`);
                     }
                 }
@@ -170,6 +176,13 @@ function MODBUSclient(_data, _logger, _events, _runtime) {
                 const result = await Promise.all(readVarsfnc);
 
                 _checkWorking(false);
+                if (readsFailed && !readsDone) {
+                    // every read failed (PLC unreachable, port refused, timeout): not connected, no stale values
+                    if (lastStatus !== 'connect-error') {
+                        _emitStatus('connect-error');
+                    }
+                    return;
+                }
                 if (result.length) {
                     let varsValueChanged = await _updateVarsValue(result);
                     lastTimestampValue = new Date().getTime();

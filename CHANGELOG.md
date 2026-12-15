@@ -292,6 +292,10 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- **A Modbus device showed "connected" while its PLC did not answer**: a failed read of a memory area was only
+  logged, and the polling then reported `connect-ok` and sent the old values again. When every read of a polling
+  fails the device now reports `connect-error` and sends no values; it goes back to `connect-ok` at the next
+  successful read. A device with only some areas failing stays connected (`docs/HowTo-Devices-and-Tags.md`).
 - **Tag values stopped updating in the views and the device list** (spec 021 value dispatcher): most drivers
   (Modbus, S7, EtherNet/IP, HTTP, IoT HTTP, GPIO, webcam, FUXA server) send their values in an array indexed by
   tag id, whose length is 0; the dispatcher and the scaled-mode bus walked it as a list and sent nothing, without

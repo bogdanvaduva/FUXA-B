@@ -40,7 +40,7 @@ describe('Modbus read results', () => {
         delete require.cache[require.resolve('../../runtime/devices/modbus')];
     });
 
-    function createDevice(read) {
+    function createDevice(read, events, extraTags) {
         const config = {
             id: `modbus-${read.name}`,
             name: `Modbus ${read.name}`,
@@ -52,10 +52,11 @@ describe('Modbus read results', () => {
                     memaddress: read.memory,
                     address: '1',
                     divisor: 1
-                }
+                },
+                ...(extraTags || {})
             }
         };
-        const device = driver.create(config, logger, new EventEmitter(), null, {});
+        const device = driver.create(config, logger, events || new EventEmitter(), null, {});
         device.init(driver.ModbusTypes.TCP);
         device.load(config);
         return device;
@@ -151,5 +152,52 @@ describe('Modbus read results', () => {
         await pollWithin(device);
 
         sinon.assert.calledWithMatch(logger.error, /_readMemory error! .*socket closed/);
+    });
+    describe('connection status', () => {
+        function capture() {
+            const events = new EventEmitter();
+            const got = { status: [], values: 0 };
+            events.on('device-status:changed', (e) => got.status.push(e.status));
+            events.on('device-value:changed', () => { got.values++; });
+            return { events, got };
+        }
+
+        it('reports connect-error and no values when every read fails (PLC unreachable)', async () => {
+            const { events, got } = capture();
+            const device = createDevice(reads[2], events);
+            client.readInputRegisters.rejects(Object.assign(new Error('Port Not Open'), { name: 'PortNotOpenError', errno: 'ECONNREFUSED' }));
+
+            await pollWithin(device);
+            await pollWithin(device);
+
+            assert.deepEqual(got.status, ['connect-error']);
+            assert.equal(got.values, 0);
+            assert.equal(device.getStatus(), 'connect-error');
+        });
+
+        it('reports connect-ok again when the reads succeed', async () => {
+            const { events, got } = capture();
+            const device = createDevice(reads[2], events);
+            client.readInputRegisters.onFirstCall().rejects(new Error('Timed out'));
+
+            await pollWithin(device);
+            await pollWithin(device);
+
+            assert.deepEqual(got.status, ['connect-error', 'connect-ok']);
+            assert.equal(got.values, 1);
+        });
+
+        it('stays connect-ok when only some memory areas fail', async () => {
+            const { events, got } = capture();
+            const device = createDevice(reads[2], events, {
+                tag2: { name: 'Tag 2', type: 'UInt16', memaddress: '400000', address: '1', divisor: 1 }
+            });
+            client.readHoldingRegisters.rejects(new Error('Illegal data address'));
+
+            await pollWithin(device);
+
+            assert.deepEqual(got.status, ['connect-ok']);
+            assert.equal(got.values, 1);
+        });
     });
 });
