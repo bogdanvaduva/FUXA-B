@@ -18,6 +18,7 @@ import { Utils } from '../../_helpers/utils';
 import { TagPropertyService } from '../tag-property/tag-property.service';
 import { PermissionData, PermissionDialogComponent, hasPermissionForMode } from '../../gauges/gauge-property/permission-dialog/permission-dialog.component';
 import { SettingsService } from '../../_services/settings.service';
+import { TagLiveValue, tagSortValue } from '../../_helpers/tag-live-value';
 
 @Component({
     selector: 'app-device-list',
@@ -44,6 +45,8 @@ export class DeviceListComponent implements OnInit, AfterViewInit {
     deviceType = DeviceType;
     tableWidth = this.defAllRowWidth;
     tagsMap = {};
+    /** live values of the tags (tag id -> value, timestamp, quality, error), kept apart from the project's tags so they are never saved with them */
+    liveValues: Record<string, TagLiveValue> = {};
     deviceSelected: Device = null;
     isDeviceToEdit = true;
     isWithOptions = true;
@@ -76,6 +79,7 @@ export class DeviceListComponent implements OnInit, AfterViewInit {
     ngAfterViewInit() {
         this.dataSource.paginator = this.paginator;
         this.dataSource.sort = this.sort;
+        this.dataSource.sortingDataAccessor = (tag: any, column: string) => tagSortValue(tag, column, this.liveValues);
     }
 
     mapTags() {
@@ -475,10 +479,7 @@ export class DeviceListComponent implements OnInit, AfterViewInit {
         for (let id in sigs) {
             if (this.tagsMap[id]) {
                 const signal = sigs[id];
-                this.tagsMap[id].value = signal.value;
-                this.tagsMap[id].error = signal.error;
-                this.tagsMap[id].timestamp = signal.timestamp;
-                this.tagsMap[id].quality = signal.quality;
+                this.liveValues[id] = { value: signal.value, timestamp: signal.timestamp, quality: signal.quality, error: signal.error };
             }
         }
         this.changeDetector.detectChanges();

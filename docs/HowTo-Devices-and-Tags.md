@@ -12,9 +12,27 @@ To add OPCUA Tags the device have to be connected.
 To add a **Modbus** connection you have to install the driver in **Plugins**
 ![](images/fuxa-modbus.gif)
 
-A Modbus device is shown connected (green) only while its reads succeed. When every read of a polling fails
-(PLC unreachable, port refused, timeout) it is shown in error and its tags keep the last value received until the
-reads succeed again; the errors are in the server log (`_readMemory error!`).
+**Modbus connection status**
+
+The server reads the tags of a Modbus device at every polling (the **Polling** of the device, in ms), one request per
+block of consecutive addresses of the same memory area (coils, digital inputs, input registers, holding registers).
+The status of the device follows the result of these reads:
+
+| Status | When | Tags |
+|---|---|---|
+| `connect-ok` (green) | the connection is open and at least one block was read in the last polling | updated at every polling |
+| `connect-error` (red) | the connection could not be opened, or **every** block of a polling failed (PLC unreachable, port refused, timeout, wrong unit id) | keep the last value received, with its timestamp; nothing is sent until a read succeeds |
+| `connect-off` | the device is disabled or stopped | no values |
+
+When only some blocks fail (for example one address that does not exist in the PLC), the device stays
+`connect-ok` and the tags of the other blocks keep updating. Each failed block is logged in the server log as
+`'<device>' _readMemory error! <reason>` (for example `Port Not Open … ECONNREFUSED` or
+`Timed out … ETIMEDOUT`). At start the log line `'<device>' data loaded (<n>)` gives the number of tags the
+device reads.
+
+To check a device that stays in error: the address and port of the device must be reachable from the server
+(for example `Test-NetConnection <ip> -Port 502` on Windows), and the **Slave ID** must be the one the PLC or
+gateway answers to.
 
 Add a **MQTT** connection and a topic subscription
 ![](images/fuxa-mqtt.gif)
@@ -31,6 +49,20 @@ See [HowTo SNMP](HowTo-SNMP.md).
 
 Add a **FuxaRemote** connection to use the tags of another FUXA server, started and configured on its own with its devices
 (several FUXA servers for many devices). See [HowTo Remote FUXA](HowTo-Remote-FUXA.md).
+
+**Tag list: value, timestamp, quality**
+
+The tag list of a device (**Connect > Connections**, then the device) shows for each tag the **Value**, the
+**Timestamp** of that value and, for some devices, the **Quality**, as the server sends them while the list is open.
+These columns show live data only:
+
+- a tag that has not received a value since the list was opened shows them empty;
+- the **Timestamp** is the time of the last value the server read from the device. If it does not move, the
+  device sends no new value: check the device status and the server log (see *Modbus connection status* above);
+- sorting by these columns sorts by the live values;
+- the live values are not part of the project: saving the project does not store them. Projects saved by
+  earlier versions may contain a copy of the value and timestamp shown at the time of the save, in the tag;
+  the list does not show that copy.
 
 **Tag Options**
 

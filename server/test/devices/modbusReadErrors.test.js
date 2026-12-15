@@ -153,6 +153,13 @@ describe('Modbus read results', () => {
 
         sinon.assert.calledWithMatch(logger.error, /_readMemory error! .*socket closed/);
     });
+    it('logs the number of tags loaded', () => {
+        createDevice(reads[2], null, {
+            tag2: { name: 'Tag 2', type: 'UInt16', memaddress: '400000', address: '1', divisor: 1 }
+        });
+        sinon.assert.calledWithMatch(logger.info, "'Modbus input registers' data loaded (2)");
+    });
+
     describe('connection status', () => {
         function capture() {
             const events = new EventEmitter();

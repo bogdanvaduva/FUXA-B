@@ -92,6 +92,12 @@ PostgreSQL) and the alarms are checked only when their tag changed.
   (`gatewayproxy`) emits all the values of the device at each change, as the other drivers do; the dispatcher
   drops the unchanged ones per view. This costs CPU on the server and is the next thing to reduce for larger
   projects (emit only the changed tags).
+* **What the load test does not cover: the values of the field drivers.** The values come through gateways,
+  whose device on the main server (`gatewayproxy`) emits them as an object `{ tagId: value }`. Modbus, S7,
+  EtherNet/IP, HTTP and most other drivers emit them as an array indexed by tag id (its `length` is 0). A
+  dispatcher that read that array as a list sent nothing to the views while this test passed (fixed on
+  2026-12-15). The regression tests of the dispatcher, of the runtime with socket.io and of the scaled-mode bus
+  now send the values in the drivers' shape.
 * **The delay p99 (567 ms) and max (2.1 s)** come from pauses of the server (garbage collection, project
   upload during the warm-up) and from the generator sharing the machine.
 

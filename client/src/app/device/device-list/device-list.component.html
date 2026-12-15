@@ -90,19 +90,19 @@
                 <!-- Value Column -->
                 <ng-container matColumnDef="value">
                     <mat-header-cell *matHeaderCellDef mat-sort-header> {{'device.list-value' | translate}} </mat-header-cell>
-                    <mat-cell *matCellDef="let element" matTooltip="{{element.value}}"> {{element.value}} </mat-cell>
+                    <mat-cell *matCellDef="let element" matTooltip="{{liveValues[element.id]?.value}}"> {{liveValues[element.id]?.value}} </mat-cell>
                 </ng-container>
 
                 <!-- Timestamp Column -->
                 <ng-container matColumnDef="timestamp">
                     <mat-header-cell *matHeaderCellDef mat-sort-header> {{'device.list-timestamp' | translate}} </mat-header-cell>
-                    <mat-cell *matCellDef="let element"> {{element.timestamp | date : 'dd-MM-yyyy HH:mm:ss' }} </mat-cell>
+                    <mat-cell *matCellDef="let element"> {{liveValues[element.id]?.timestamp | date : 'dd-MM-yyyy HH:mm:ss' }} </mat-cell>
                 </ng-container>
 
                 <!-- Quality Column -->
                 <ng-container matColumnDef="quality">
                     <mat-header-cell *matHeaderCellDef mat-sort-header> {{'device.list-quality' | translate}} </mat-header-cell>
-                    <mat-cell *matCellDef="let element"> {{element.quality}} </mat-cell>
+                    <mat-cell *matCellDef="let element"> {{liveValues[element.id]?.quality}} </mat-cell>
                 </ng-container>
 
                 <ng-container matColumnDef="description">
@@ -140,8 +140,8 @@
                 <!-- Warning Column -->
                 <ng-container matColumnDef="warning">
                     <mat-header-cell *matHeaderCellDef mat-sort-header></mat-header-cell>
-                    <mat-cell *matCellDef="let element" [matTooltip]="element.error ? element.error : null" matTooltipPosition="left">
-                        <button mat-icon-button *ngIf="element.error" class="warning">
+                    <mat-cell *matCellDef="let element" [matTooltip]="liveValues[element.id]?.error ? liveValues[element.id].error : null" matTooltipPosition="left">
+                        <button mat-icon-button *ngIf="liveValues[element.id]?.error" class="warning">
                             <mat-icon>warning_amber</mat-icon>
                         </button>
                     </mat-cell>

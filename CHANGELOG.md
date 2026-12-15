@@ -292,6 +292,13 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- **The tag list showed an old value and timestamp as if they were live**: the device list wrote the live values
+  (value, timestamp, quality, error) into the project's tag objects, so saving the project stored them and the
+  list showed them again after a restart (for example a pressure of 1.23 dated nine days earlier while the
+  device sent nothing). The list now keeps the live values apart, shows them only, sorts by them, and saving no
+  longer stores them. Copies stored by earlier versions stay in the project but are not shown.
+  (`docs/HowTo-Devices-and-Tags.md`, client test `device-list-live-values.test.cjs`)
+- **The Modbus log said `data loaded (0)` for every device**: the count of loaded tags was never incremented.
 - **A Modbus device showed "connected" while its PLC did not answer**: a failed read of a memory area was only
   logged, and the polling then reported `connect-ok` and sent the old values again. When every read of a polling
   fails the device now reports `connect-error` and sends no values; it goes back to `connect-ok` at the next
