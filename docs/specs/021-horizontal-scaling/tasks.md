@@ -24,8 +24,8 @@
 | TASK-014 | Stage 4 docs | — | Done |
 | TASK-015 | Scaled mode init: roles, node id, checks, HA health in scaled mode | FR-9, FR-10, AC-7 | Done |
 | TASK-016 | Bus (`ioredis`) and `memory-bus` test helper, `compose.redis.yml` | ADR-001 | Done |
-| TASK-017 | Values on the bus: publish (worker), cache and dispatch (front), outage | FR-11, FR-15, AC-8, AC-11 | |
-| TASK-018 | Commands and bus devices facade | FR-13, AC-9 | |
+| TASK-017 | Values on the bus: publish (worker), cache and dispatch (front), outage | FR-11, FR-15, AC-8, AC-11 | Done |
+| TASK-018 | Commands and bus devices facade | FR-13, AC-9 | Done |
 | TASK-019 | Live bridge and bus alarms facade, `run-script` | FR-11, AC-8 | |
 | TASK-020 | Role wiring in the runtime (front without devices, worker without views) | FR-10, FR-11, FR-26 | |
 | TASK-021 | Node registry (`fuxa_nodes`), `/api/scale/status` in scaled mode | FR-21, AC-6 | |
@@ -148,11 +148,22 @@ same code on both, and the outage is simulated on the connection (`hub.down()` /
 2. Redis down: commands reject at once; `up`/`down` events.
 
 ## TASK-017
+`runtime/scale/values.js`: `createPublisher` (worker; a failed publish drops the live values, counted in
+`bus.values.dropped`, logged once per outage) and `createFront` (`follow` / `unfollow` / `reconcile`, value
+cache, `getDevicesValues`, `getTag`). The loaded last values are dispatched as a change. A duplicate is a value
+with the same timestamp and value as the cached one. On `up` the front loads the last values again and reads on
+from there (the outage's backlog is not replayed). Wired to the runtime by TASK-020.
 1. A worker's values reach the views of two fronts.
 2. A front starting late loads the last values, then follows the stream, without a gap.
 3. Bus down: views get `connect-error` status, snapshot qualities bad; bus up: values flow without restart.
 
 ## TASK-018
+`runtime/scale/bus-devices.js` (facade, extras `setStatus` / `isBusFacade` not enumerable so the key sets are
+equal) and `runtime/scale/commands.js` (worker; command types `write`, `browse`, `attributes`, `device-call`, each
+with an allow-list of devices functions; `register(type, handler)` for TASK-019). `ownerOf(projectId, deviceId)`
+and `owns` are injected (shard cache, stage 3); `local` runs a device owned by this node without the bus.
+`getDevice` (the driver object) returns null on a front; `getSupportedProperty`, `getRequestResult` and
+`browseForDevices` without a device run on the front's own (not started) devices manager (`fallback`).
 1. A write on front A reaches the owner and the reply comes back.
 2. A command past its deadline is not run; no owner → `no-owner`; bus down → `bus-unavailable`.
 3. The facade has exactly the devices exports.

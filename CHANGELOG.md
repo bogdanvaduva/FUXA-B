@@ -63,6 +63,14 @@ script list, and the runtime header shadow fix.
     deadline is never run) and their replies, the front server of each gateway. While Redis is down every call
     rejects at once with `bus-unavailable` and the readers resume where they stopped. Tests run on an in-memory
     Redis and, with `FUXA_TEST_REDIS` (`test/compose.redis.yml`), on a real one.
+  - **Values and device commands over the bus** (`runtime/scale/values.js`, `bus-devices.js`, `commands.js`, wired
+    to the roles later): a worker publishes the values of its devices; a front loads the last value of every tag, then
+    follows the stream (no gap, no value sent twice) and feeds its views; while the bus is down the views show the
+    devices disconnected and the values bad, and the values flow again when it is back, without a restart. On a
+    front the devices manager is a facade with the same functions: reads from the value cache and the project
+    definition, writes, browse, node attributes and the other device calls sent to the server that runs the device
+    (answered `no-owner`, `timeout` or `bus-unavailable` when it can't be reached). A device's driver object
+    (`$getDevice`) is not available on a front.
   - **Alarm, script and scheduler requests of a running project**: the views opened with `?project=<name>` send
     their alarm list, acknowledgement and history, script, system function and scheduler requests with
     `?project=<name>`, and the server answers them with that project's managers; the alarm status asked over the
