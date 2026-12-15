@@ -26,7 +26,11 @@ const { monitorEventLoopDelay } = require('perf_hooks');
 
 const serverDir = path.resolve(__dirname, '../../server');
 const serverRequire = createRequire(path.join(serverDir, 'package.json'));
-const metricsModule = require(path.join(serverDir, 'runtime/metrics'));
+
+// a run is valid only if the generator sent at least this share of the target changes while measuring
+const MIN_LOAD_PERCENT = 90;
+// a health request that takes longer counts as missed (a stalled server)
+const HEALTH_TIMEOUT_MS = 5000;
 
 const PROFILES = {
     // PRD 021 section 6
@@ -127,13 +131,39 @@ function buildProject(options) {
     return { project, layout };
 }
 
+/**
+ * Delay histogram over the whole measured period (not a sliding window): buckets 5 % wide, so a
+ * percentile is within 5 % of the exact value (never above the largest sample)
+ */
 function Histogram() {
-    const m = metricsModule.create({ eventLoop: false });
-    const h = m.histogram('h');
+    const STEP = Math.log(1.05);
+    let buckets = new Map();
     let count = 0;
     let max = 0;
-    this.record = (ms) => { h.record(ms); count++; max = Math.max(max, ms); };
-    this.snapshot = () => Object.assign({ max }, h.percentiles(), { total: count });
+    const indexOf = (ms) => (ms <= 0 ? 0 : Math.ceil(Math.log(ms + 1) / STEP));
+    const upperOf = (index) => Math.round(Math.exp(index * STEP) - 1);
+    this.record = (ms) => {
+        const index = indexOf(ms);
+        buckets.set(index, (buckets.get(index) || 0) + 1);
+        count++;
+        max = Math.max(max, ms);
+    };
+    this.percentile = (p) => {
+        if (!count) {
+            return 0;
+        }
+        const rank = Math.ceil(count * p / 100);
+        let seen = 0;
+        for (const index of Array.from(buckets.keys()).sort((a, b) => a - b)) {
+            seen += buckets.get(index);
+            if (seen >= rank) {
+                return Math.min(upperOf(index), max);
+            }
+        }
+        return max;
+    };
+    this.reset = () => { buckets = new Map(); count = 0; max = 0; };
+    this.snapshot = () => ({ max, p50: this.percentile(50), p95: this.percentile(95), p99: this.percentile(99), count, total: count });
 }
 
 function loadSocketIoClient() {
@@ -143,14 +173,16 @@ function loadSocketIoClient() {
     return context.io;
 }
 
-async function api(options, method, route, body) {
+async function api(options, method, route, body, timeoutMs = 120000) {
     const headers = { 'content-type': 'application/json' };
     if (options.key) {
         headers['x-api-key'] = options.key;
     } else if (options.token) {
         headers['x-access-token'] = options.token;
     }
-    const res = await fetch(`${options.url}${options.basePath}${route}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await fetch(`${options.url}${options.basePath}${route}`, {
+        method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs)
+    });
     const text = await res.text();
     if (!res.ok) {
         throw new Error(`${method} ${route}: ${res.status} ${text.slice(0, 200)}`);
@@ -225,7 +257,12 @@ function SimGateway(options, id, devices, rnd, stats) {
             }
         });
     });
-    ws.on('close', () => { ready = false; });
+    ws.on('close', () => {
+        if (ready) {
+            stats.gatewayDisconnects++;
+        }
+        ready = false;
+    });
     ws.on('error', () => {});
 
     function _send(items, snapshot) {
@@ -255,7 +292,10 @@ function SimGateway(options, id, devices, rnd, stats) {
         _send(items, false);
         return count;
     };
-    this.close = () => ws.close();
+    this.close = () => {
+        ready = false;
+        ws.close();
+    };
 }
 
 /**
@@ -277,7 +317,12 @@ function SimView(io, options, index, tagIds, stats) {
     socket.on('connect', () => {
         socket.emit('device-tags-subscribe', { tagsId: tagIds, sendLastValue: false });
     });
-    socket.on('disconnect', () => { stats.disconnects++; });
+    let closing = false;
+    socket.on('disconnect', () => {
+        if (!closing) {
+            stats.disconnects++;
+        }
+    });
     socket.on('device-values', (message) => {
         const now = Date.now();
         const devices = Array.isArray(message.batch) ? message.batch : [message];
@@ -286,6 +331,7 @@ function SimView(io, options, index, tagIds, stats) {
                 stats.valuesReceived++;
                 if (typeof v.timestamp === 'number' && stats.measuring) {
                     stats.delay.record(now - v.timestamp);
+                    stats.delayInterval.record(now - v.timestamp);
                 }
             }
         }
@@ -295,7 +341,10 @@ function SimView(io, options, index, tagIds, stats) {
         socket.emit('device-values', { cmd: 'set', var: { source: deviceId, id: tagId, value: Date.now() } });
         stats.writesSent++;
     };
-    this.close = () => socket.close();
+    this.close = () => {
+        closing = true;
+        socket.close();
+    };
 }
 
 function verdict(profile, summary) {
@@ -310,6 +359,15 @@ function verdict(profile, summary) {
         add(`history queue not growing ${s.node}`, s.daqQueueGrowing === false, s.daqQueueLast, `<= ${s.daqQueueLimit}`);
     });
     add('values received', summary.valuesReceived > 0, summary.valuesReceived, '> 0');
+    // the load was really applied and measured: a server that stalls must not pass
+    if (summary.targetChangesPerSec) {
+        const percent = Math.round(100 * (summary.measuredChangesPerSec || 0) / summary.targetChangesPerSec);
+        add('changes sent while measuring (% of target)', percent >= MIN_LOAD_PERCENT, percent, `>= ${MIN_LOAD_PERCENT}`);
+    }
+    add('value delays measured', summary.delay.count > 0, summary.delay.count, '> 0');
+    add('view disconnects', !summary.disconnects, summary.disconnects || 0, 0);
+    add('gateway disconnects', !summary.gatewayDisconnects, summary.gatewayDisconnects || 0, 0);
+    add('health samples missed', !summary.healthMissed, summary.healthMissed || 0, 0);
     return { pass: checks.every(c => c.ok), checks };
 }
 
@@ -329,14 +387,15 @@ function markdown(report) {
     lines.push('');
     const s = report.summary;
     lines.push('| Result | Value |', '|---|---|');
-    lines.push(`| Changes sent | ${s.changesSent} (${s.changesPerSec}/s) |`);
+    lines.push(`| Changes sent | ${s.changesSent} (${s.changesPerSec}/s overall, ${s.measuredChangesPerSec}/s measured, target ${s.targetChangesPerSec}/s) |`);
     lines.push(`| Values received by the views | ${s.valuesReceived} (${s.valuesPerSec}/s, ${s.messagesReceived} messages) |`);
     lines.push(`| Value delay p50 / p95 / p99 / max | ${s.delay.p50} / ${s.delay.p95} / ${s.delay.p99} / ${s.delay.max} ms |`);
     if (s.writesSent) {
         lines.push(`| Writes sent / received / delay p95 | ${s.writesSent} / ${s.writesReceived} / ${s.writeDelay.p95} ms |`);
     }
     lines.push(`| Generator event loop p99 | ${s.generatorLoopP99} ms |`);
-    lines.push(`| View disconnects | ${s.disconnects} |`);
+    lines.push(`| View / gateway disconnects | ${s.disconnects} / ${s.gatewayDisconnects} |`);
+    lines.push(`| Health samples missed | ${s.healthMissed} |`);
     (s.servers || []).forEach(srv => {
         lines.push(`| Server ${srv.node} (${srv.role}) | loop p99 ${srv.eventLoopP99} ms, values in ${srv.valuesInPerSec}/s out ${srv.valuesOutPerSec}/s, history ${srv.daqWrittenPerSec}/s, queue ${srv.daqQueueLast}, dropped ${srv.daqDropped}, rss ${Math.round(srv.rss / 1048576)} MB |`);
     });
@@ -366,8 +425,9 @@ async function run(options, log = console.log) {
     }
 
     const stats = {
-        delay: new Histogram(), writeDelay: new Histogram(), valuesReceived: 0, messagesReceived: 0,
-        writesSent: 0, writesReceived: 0, disconnects: 0, changesSent: 0, measuring: false
+        delay: new Histogram(), delayInterval: new Histogram(), writeDelay: new Histogram(), valuesReceived: 0, messagesReceived: 0,
+        writesSent: 0, writesReceived: 0, disconnects: 0, gatewayDisconnects: 0, healthMissed: 0,
+        changesSent: 0, changesMeasured: 0, measuring: false
     };
     const loop = monitorEventLoopDelay({ resolution: 10 });
     loop.enable();
@@ -414,14 +474,31 @@ async function run(options, log = console.log) {
     // health polling
     const health = [];
     const series = [];
+    // a server that does not answer within HEALTH_TIMEOUT_MS counts as a missed sample
     const pollHealth = async () => {
+        let nodes = [];
         try {
-            const status = await api(options, 'GET', '/api/scale/status');
-            const nodes = (status && status.nodes || []).map(n => n.health).filter(Boolean);
-            const sample = { t: Date.now(), nodes: nodes.length ? nodes : [await api(options, 'GET', '/api/scale/health')] };
-            health.push(sample);
+            const status = await api(options, 'GET', '/api/scale/status', undefined, HEALTH_TIMEOUT_MS);
+            nodes = (status && status.nodes || []).map(n => n.health).filter(Boolean);
         } catch (err) {
-            log(`health not readable: ${err.message}`);
+            // older servers: /api/scale/health only
+        }
+        try {
+            if (!nodes.length) {
+                nodes = [await api(options, 'GET', '/api/scale/health', undefined, HEALTH_TIMEOUT_MS)];
+            }
+            health.push({ t: Date.now(), nodes: nodes });
+        } catch (err) {
+            if (/: 404 /.test(err.message)) {
+                // a server without /api/scale (before spec 021): no health, not a stall
+                if (!stats.healthUnavailable) {
+                    stats.healthUnavailable = true;
+                    log('the server has no /api/scale/health: server checks skipped');
+                }
+                return;
+            }
+            stats.healthMissed++;
+            log(`health not readable: ${err.message.slice(0, 120)}`);
         }
     };
 
@@ -445,7 +522,13 @@ async function run(options, log = console.log) {
         carry += perGateway;
         const count = Math.floor(carry);
         carry -= count;
-        gateways.forEach(g => { stats.changesSent += g.tick(count); });
+        gateways.forEach(g => {
+            const sent = g.tick(count);
+            stats.changesSent += sent;
+            if (stats.measuring) {
+                stats.changesMeasured += sent;
+            }
+        });
         if (options.writes > 0 && views.length) {
             writeCarry += options.writes * options.tickMs / 1000 / options.parts;
             while (writeCarry >= 1) {
@@ -463,12 +546,13 @@ async function run(options, log = console.log) {
                 t: Math.round((now - started) / 1000),
                 changesPerSec: Math.round((stats.changesSent - last.changesSent) * 1000 / (now - last.t)),
                 valuesPerSec: Math.round((stats.valuesReceived - last.valuesReceived) * 1000 / (now - last.t)),
-                delay: stats.delay.snapshot(),
+                delay: stats.delayInterval.snapshot(),
                 generatorLoopP99: Math.round(loop.percentile(99) / 1e5) / 10,
                 health: health.length ? health[health.length - 1].nodes : []
             };
             series.push(point);
             last = { t: now, valuesReceived: stats.valuesReceived, changesSent: stats.changesSent };
+            stats.delayInterval.reset();
             log(`t=${point.t}s changes ${point.changesPerSec}/s, view values ${point.valuesPerSec}/s, delay p95 ${point.delay.p95} ms`);
         }
         const wait = options.tickMs - (Date.now() - tickStart);
@@ -484,6 +568,7 @@ async function run(options, log = console.log) {
     gateways.forEach(g => g.close());
 
     const elapsed = (Date.now() - started) / 1000;
+    const measured = Math.max(1, (Date.now() - Math.max(started, measureFrom)) / 1000);
     const lastHealth = health.length ? health[health.length - 1] : null;
     const servers = lastHealth ? lastHealth.nodes.map(n => {
         const base = baseHealth && baseHealth.nodes.find(b => b.node === n.node);
@@ -503,7 +588,10 @@ async function run(options, log = console.log) {
         valuesReceived: stats.valuesReceived, valuesPerSec: Math.round(stats.valuesReceived / elapsed),
         messagesReceived: stats.messagesReceived, delay: stats.delay.snapshot(),
         writesSent: stats.writesSent, writesReceived: stats.writesReceived, writeDelay: stats.writeDelay.snapshot(),
-        disconnects: stats.disconnects, generatorLoopP99, servers
+        disconnects: stats.disconnects, gatewayDisconnects: stats.gatewayDisconnects, healthMissed: stats.healthMissed,
+        measuredChangesPerSec: Math.round(stats.changesMeasured / measured),
+        targetChangesPerSec: Math.round(options.tags * options.rate / options.parts),
+        generatorLoopP99, servers
     };
     const report = {
         startedAt, options: Object.assign({}, options, { key: options.key ? '***' : '', password: options.password ? '***' : '', token: options.token ? '***' : '' }),
@@ -539,7 +627,7 @@ async function main() {
     }
 }
 
-module.exports = { parseArgs, buildProject, verdict, markdown, run, write, random, PROFILES };
+module.exports = { parseArgs, buildProject, verdict, markdown, run, write, random, Histogram, PROFILES };
 
 if (require.main === module) {
     main();

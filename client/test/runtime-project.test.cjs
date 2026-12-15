@@ -92,7 +92,8 @@ function hmiService(project) {
         '../_models/hmi': { GaugeEventSetValueType: { add: 'add', remove: 'remove' } },
         '../_helpers/endpointapi': { EndPointApi: { getURL: () => '/api' } },
         '../_helpers/utils': { Utils: { getEnumKey: (e, value) => value } },
-        '../_helpers/runtime-project': { RuntimeProject: { get: () => project } }
+        '../_helpers/runtime-project': { RuntimeProject: { get: () => project } },
+        '../_helpers/device-values-message': load('_helpers/device-values-message.ts', {})
     }, { location: { origin: 'http://localhost', pathname: '/home' } });
     const toasts = [];
     const toastr = {
@@ -109,10 +110,11 @@ function hmiService(project) {
 test('the socket handshake names the project of the views', () => {
     const named = hmiService('b');
     named.hmi.initSocket('tok');
-    assert.deepEqual({ ...named.opened[named.opened.length - 1].query }, { token: 'tok', project: 'b' });
+    // vb=1: the client takes the grouped device-values (spec 021)
+    assert.deepEqual({ ...named.opened[named.opened.length - 1].query }, { token: 'tok', vb: '1', project: 'b' });
     const open = hmiService(null);
     open.hmi.initSocket('tok');
-    assert.deepEqual({ ...open.opened[open.opened.length - 1].query }, { token: 'tok' });
+    assert.deepEqual({ ...open.opened[open.opened.length - 1].query }, { token: 'tok', vb: '1' });
 });
 
 test('a not-running project-access shows the not-running message', () => {

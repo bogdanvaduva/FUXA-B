@@ -107,4 +107,47 @@ describe('Load test against a server process (021 TASK-007)', function () {
         assert.equal(v.pass, false);
         assert.equal(v.checks.find(c => c.name.startsWith('value delay p95')).ok, false);
     });
+
+    it('delay percentiles cover the whole measured period, within 5 %', () => {
+        const realNow = Date.now;
+        let fake = realNow();
+        Date.now = () => fake;
+        try {
+            const h = new loadtest.Histogram();
+            // early slow samples, then a long time of fast ones: a sliding window would forget the slow ones
+            for (let i = 0; i < 100; i++) {
+                h.record(5000);
+            }
+            fake += 120000;
+            for (let i = 1; i <= 900; i++) {
+                h.record(i);
+            }
+            const s = h.snapshot();
+            assert.equal(s.count, 1000);
+            assert.equal(s.max, 5000);
+            assert.ok(s.p50 >= 500 * 0.95 && s.p50 <= 500 * 1.05, `p50 ${s.p50}`);
+            assert.ok(s.p95 >= 5000 * 0.95 && s.p95 <= 5000, `p95 ${s.p95}`);
+            h.reset();
+            assert.deepEqual(h.snapshot(), { max: 0, p50: 0, p95: 0, p99: 0, count: 0, total: 0 });
+        } finally {
+            Date.now = realNow;
+        }
+    });
+
+    it('fails a stalled server: load not applied, nothing measured, connections dropped, health missed', () => {
+        const stalled = {
+            delay: { p95: 0, p99: 0, count: 0 }, valuesReceived: 220098, servers: [],
+            measuredChangesPerSec: 0, targetChangesPerSec: 3000, disconnects: 50, gatewayDisconnects: 4, healthMissed: 30
+        };
+        const v = loadtest.verdict('stage1', stalled);
+        assert.equal(v.pass, false);
+        const failed = v.checks.filter(c => !c.ok).map(c => c.name);
+        assert.deepEqual(failed, ['changes sent while measuring (% of target)', 'value delays measured',
+            'view disconnects', 'gateway disconnects', 'health samples missed']);
+
+        const healthy = Object.assign({}, stalled, {
+            delay: { p95: 120, p99: 300, count: 5000 }, measuredChangesPerSec: 2950, disconnects: 0, gatewayDisconnects: 0, healthMissed: 0
+        });
+        assert.equal(loadtest.verdict('stage1', healthy).pass, true);
+    });
 });

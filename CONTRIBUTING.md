@@ -34,6 +34,13 @@ npm install
 npm start
 ```
 
+### Load test
+A change on the path of the live values, the history or the alarms should keep the stage 1 targets of spec 021.
+`npm run loadtest` in `server` (`tools/loadtest`) plays simulated gateways and views against a running server and
+writes `report.json` / `report.md` with a pass/fail verdict (exit code 0 pass, 1 fail, 2 generator overloaded,
+3 error). Run it against a test server only: `--setup --replace-project` replaces its open project. The method and
+the reference numbers are in `docs/Scaling-Benchmarks.md`.
+
 ### Coding standards
 Please ensure you follow the coding standards used through-out the existing code base. Some basic rules include:
 - Indent with 4-spaces, no tabs.

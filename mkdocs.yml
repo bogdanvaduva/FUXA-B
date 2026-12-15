@@ -54,6 +54,7 @@ nav:
       - Several projects running: HowTo-Project-Runtimes.md
       - Editing together: HowTo-Editing-Together.md
       - High availability: HowTo-High-Availability.md
+      - Scaling benchmarks: Scaling-Benchmarks.md
       - Widgets: HowTo-Widgets.md
       - WebSockets: HowTo-WebSockets.md
   - Settings:
