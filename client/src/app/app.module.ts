@@ -88,7 +88,6 @@ import { BitmaskComponent } from './gui-helpers/bitmask/bitmask.component';
 import { RangeNumberComponent } from './gui-helpers/range-number/range-number.component';
 import { LibImagesComponent } from './resources/lib-images/lib-images.component';
 
-import { DialogDraggableDirective } from './_directives/dialog-draggable.directive';
 import { ModalPositionCache } from './_directives/modal-position.cache';
 import { DraggableDirective } from './_directives/ngx-draggable.directive';
 import { NumberOnlyDirective, NumberOrNullOnlyDirective, NonNegativeIntegerOnlyDirective } from './_directives/number.directive';
@@ -356,7 +355,6 @@ export const myCustomTooltipDefaults: MatTooltipDefaultOptions = {
         FlexVariableMapComponent,
         FlexWidgetPropertyComponent,
         ValueComponent,
-        DialogDraggableDirective,
         EnumToArrayPipe,
         EscapeHtmlPipe,
         DraggableDirective,

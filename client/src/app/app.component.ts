@@ -13,6 +13,7 @@ import { UserGroups } from './_models/user';
 import { AppService } from './_services/app.service';
 import { HeartbeatService } from './_services/heartbeat.service';
 import { HmiService } from './_services/hmi.service';
+import { DialogDragService } from './_services/dialog-drag.service';
 import { DEVICE_READONLY } from './_models/hmi';
 
 const editorModeRouteKey = ['/editor', '/device', '/messages', '/language', '/users', '/userRoles', '/notifications', '/scripts', '/recipes', '/reports', '/materials', '/logs', '/events', '/mapsLocations', '/arMarkers', '/flows', '/apikeys', '/plugins'];
@@ -48,9 +49,12 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
 		private heartbeatService: HeartbeatService,
 		private cdr: ChangeDetectorRef,
 		private hmiService: HmiService,
+		dialogDrag: DialogDragService,
 		location: Location
 	) {
 		this.location = location;
+		// every dialog moves by its title, header or frame (docs/specs/024-draggable-dialogs)
+		dialogDrag.start();
 	}
 
 	ngOnInit() {

@@ -11,8 +11,8 @@ Most dialogs of the editor and the runtime can already be moved by their title (
 
 1. **Six dialogs with a title cannot be moved:** EtherNet/IP module, generic EtherNet/IP tag, projects,
    info, sign-in, recipe progress.
-2. **Four dialogs have no title to hold:** a view opened as a dialog at runtime, the date range picker,
-   the scheduler confirmation and the webcam player (which is moved by its whole body, video included).
+2. **Five dialogs have no title to hold:** a view opened as a dialog at runtime, the date range picker,
+   the user information popup, the scheduler confirmation and the webcam player (which is moved by its whole body, video included).
 3. **Mouse only.** The directive listens to `mousedown`/`mousemove`: on a touch screen (panel PC, tablet)
    no dialog can be moved, and pressing the title scrolls the page instead.
 4. **A dialog can be lost.** Nothing stops a dialog from being dragged off the screen, title included;
@@ -46,7 +46,7 @@ dialogs, alarms, scheduler, webcam, date range), on desktop and touch screens.
 - **FR-8** A dialog added later is draggable without extra code when it has a title; a regression test
   fails for a dialog template without a handle.
 - **FR-9** No change to how a dialog looks, except the cursor and the thin drag bar of the date range
-  picker.
+  picker and the user information popup.
 
 ## Out of scope
 

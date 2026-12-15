@@ -669,6 +669,25 @@ mat-toolbar-row {
     cursor: move;
 }
 
+/* dialog handles (docs/specs/024-draggable-dialogs, _services/dialog-drag.service.ts) */
+.mat-mdc-dialog-container [mat-dialog-title],
+.mat-mdc-dialog-container [matDialogTitle],
+.mat-mdc-dialog-container .mat-mdc-dialog-title,
+.mat-mdc-dialog-container [mat-dialog-draggable],
+.mat-mdc-dialog-container .dialog-header,
+.mat-mdc-dialog-container .dialog-modal-close,
+.mat-mdc-dialog-container .dialog-drag-handle {
+    cursor: move;
+    touch-action: none;
+    user-select: none;
+}
+
+.dialog-drag-handle {
+    display: block;
+    height: 14px;
+    margin: -8px 0 4px;
+}
+
 .mat-raised-button {
     /* padding: 2px 4px !important; */
     font-weight: 600 !important;

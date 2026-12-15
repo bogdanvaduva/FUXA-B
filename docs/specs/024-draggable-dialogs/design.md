@@ -65,6 +65,7 @@ Controls inside handles keep their own cursor (`cursor: pointer` on the close ic
 ## Templates
 
 - `gui-helpers/daterange-dialog`: `<div class="dialog-drag-handle"></div>` first in the container.
+- `home/userinfo.dialog.html` (user information popup, found by the regression test): the same bar.
 - `gui-helpers/webcam-player/webcam-player-dialog`: `mat-dialog-draggable` moves from the body `div`
   to the `.dialog-modal-close` bar.
 - The six titles without the attribute need nothing (the title is a handle by selector).
