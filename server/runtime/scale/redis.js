@@ -47,13 +47,17 @@ async function ping(redis) {
         retryStrategy: () => null,
         connectTimeout: 5000
     });
-    client.on('error', () => {});
+    // the connection error (e.g. ECONNREFUSED) says more than the "Connection is closed." of connect()
+    let lastError = null;
+    client.on('error', err => { lastError = err; });
     try {
         await client.connect();
         const answer = await client.ping();
         if (answer !== 'PONG') {
             throw new Error(`unexpected PING answer ${answer}`);
         }
+    } catch (err) {
+        throw (lastError && /connection is closed/i.test(String(err && err.message))) ? lastError : err;
     } finally {
         client.disconnect();
     }

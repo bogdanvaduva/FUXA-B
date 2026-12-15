@@ -230,7 +230,7 @@ describe('Test Redis against a real Redis (022 TASK-002, AC-6, FUXA_TEST_REDIS)'
         assert.equal(res.json.ok, true);
         res = await request(server, 'POST', '/api/scale/test-redis', { redis: { url: 'redis://127.0.0.1:1' } }, -1);
         assert.equal(res.statusCode, 502);
-        assert.match(res.json.message, /^redis:\/\/127\.0\.0\.1:1: /);
+        assert.match(res.json.message, /^redis:\/\/127\.0\.0\.1:1: .*ECONNREFUSED/);
     });
 });
 
