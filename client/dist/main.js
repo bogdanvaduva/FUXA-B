@@ -3346,6 +3346,46 @@ Define = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_0__.Injectable)()
 
 /***/ }),
 
+/***/ 31636:
+/*!***************************************************!*\
+  !*** ./src/app/_helpers/device-values-message.ts ***!
+  \***************************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   DEVICE_VALUES_BATCH_QUERY: () => (/* binding */ DEVICE_VALUES_BATCH_QUERY),
+/* harmony export */   deviceValuesOf: () => (/* binding */ deviceValuesOf)
+/* harmony export */ });
+/**
+ * The 'device-values' message of the server (docs/specs/021-horizontal-scaling, ADR-006):
+ * { id, values: [...] } for one device, or { batch: [{ id, values: [...] }] } for all the devices
+ * of a grouping window (sent to the clients that connect with the query vb=1).
+ */
+/** The query flag that asks the server for batched messages */
+const DEVICE_VALUES_BATCH_QUERY = 'vb';
+/**
+ * The tag values of a message, in the order they were sent
+ */
+function deviceValuesOf(message) {
+  if (!message) {
+    return [];
+  }
+  if (Array.isArray(message.batch)) {
+    const result = [];
+    for (const device of message.batch) {
+      if (device && Array.isArray(device.values)) {
+        result.push(...device.values);
+      }
+    }
+    return result;
+  }
+  return Array.isArray(message.values) ? message.values : [];
+}
+
+/***/ }),
+
 /***/ 10881:
 /*!****************************************!*\
   !*** ./src/app/_helpers/dictionary.ts ***!
@@ -9641,7 +9681,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   ScriptCommandEnum: () => (/* binding */ ScriptCommandEnum)
 /* harmony export */ });
 /* harmony import */ var C_Bogdan_FUXA_B_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./node_modules/@babel/runtime/helpers/esm/asyncToGenerator.js */ 89204);
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! @angular/core */ 37580);
 /* harmony import */ var socket_io_client__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! socket.io-client */ 98654);
 /* harmony import */ var _environments_environment__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../environments/environment */ 45312);
 /* harmony import */ var _models_device__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../_models/device */ 67546);
@@ -9649,15 +9689,16 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ../_services/project.service */ 27324);
 /* harmony import */ var _helpers_endpointapi__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ../_helpers/endpointapi */ 68326);
 /* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ../_helpers/utils */ 23728);
-/* harmony import */ var ngx_toastr__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! ngx-toastr */ 96371);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! @ngx-translate/core */ 597);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! rxjs */ 75797);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! rxjs */ 56196);
+/* harmony import */ var ngx_toastr__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! ngx-toastr */ 96371);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! rxjs */ 75797);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! rxjs */ 56196);
 /* harmony import */ var _auth_service__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ./auth.service */ 14205);
 /* harmony import */ var _helpers_runtime_project__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ../_helpers/runtime-project */ 86693);
-/* harmony import */ var _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ../device-adapter/device-adapter.service */ 46174);
-/* harmony import */ var _angular_common_http__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! @angular/common/http */ 46443);
-/* harmony import */ var _tag_unauthorized_notifier_service__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ./tag-unauthorized-notifier.service */ 18583);
+/* harmony import */ var _helpers_device_values_message__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ../_helpers/device-values-message */ 31636);
+/* harmony import */ var _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ../device-adapter/device-adapter.service */ 46174);
+/* harmony import */ var _angular_common_http__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! @angular/common/http */ 46443);
+/* harmony import */ var _tag_unauthorized_notifier_service__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! ./tag-unauthorized-notifier.service */ 18583);
 
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
@@ -9686,6 +9727,7 @@ var HmiService_1;
 
 
 
+
 let HmiService = class HmiService {
   static {
     HmiService_1 = this;
@@ -9697,38 +9739,38 @@ let HmiService = class HmiService {
   http;
   toastr;
   tagUnauthorizedNotifier;
-  onVariableChanged = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onDeviceChanged = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onDeviceBrowse = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onDeviceBrowseForDevices = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onDeviceNodeAttribute = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onDaqResult = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onDeviceProperty = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onHostInterfaces = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onAlarmsStatus = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onDeviceWebApiRequest = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onDeviceTagsRequest = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onScriptConsole = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onGoTo = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onOpen = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onSchedulerUpdated = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onSchedulerEventActive = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onSchedulerRemainingTime = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onGaugeEvent = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onWriteUnauthorized = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onSignInRequest = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onRecipeDownloadProgress = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onRecipeDownloadComplete = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onRecipeDownloadError = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onRecipeUploadProgress = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onRecipeUploadComplete = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onRecipeUploadError = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onRecipeCanceled = new _angular_core__WEBPACK_IMPORTED_MODULE_12__.EventEmitter();
-  onServerConnection$ = new rxjs__WEBPACK_IMPORTED_MODULE_13__.BehaviorSubject(false);
+  onVariableChanged = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onDeviceChanged = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onDeviceBrowse = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onDeviceBrowseForDevices = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onDeviceNodeAttribute = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onDaqResult = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onDeviceProperty = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onHostInterfaces = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onAlarmsStatus = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onDeviceWebApiRequest = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onDeviceTagsRequest = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onScriptConsole = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onGoTo = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onOpen = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onSchedulerUpdated = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onSchedulerEventActive = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onSchedulerRemainingTime = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onGaugeEvent = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onWriteUnauthorized = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onSignInRequest = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onRecipeDownloadProgress = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onRecipeDownloadComplete = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onRecipeDownloadError = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onRecipeUploadProgress = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onRecipeUploadComplete = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onRecipeUploadError = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onRecipeCanceled = new _angular_core__WEBPACK_IMPORTED_MODULE_13__.EventEmitter();
+  onServerConnection$ = new rxjs__WEBPACK_IMPORTED_MODULE_14__.BehaviorSubject(false);
   /** last 'project-access' of the server: the running project and whether its live data is received */
-  onProjectAccess = new rxjs__WEBPACK_IMPORTED_MODULE_13__.BehaviorSubject(null);
+  onProjectAccess = new rxjs__WEBPACK_IMPORTED_MODULE_14__.BehaviorSubject(null);
   /** the other editors of the project (docs/specs/003-editing-together) */
-  editorPresence$ = new rxjs__WEBPACK_IMPORTED_MODULE_13__.BehaviorSubject([]);
+  editorPresence$ = new rxjs__WEBPACK_IMPORTED_MODULE_14__.BehaviorSubject([]);
   editingView = null;
   /** the running project this client knows of, kept across reconnections */
   currentProject = null;
@@ -9897,6 +9939,8 @@ let HmiService = class HmiService {
     const query = normalizedToken ? {
       token: normalizedToken
     } : {};
+    // ask for the grouped values of a window in one message (spec 021, ADR-006)
+    query[_helpers_device_values_message__WEBPACK_IMPORTED_MODULE_10__.DEVICE_VALUES_BATCH_QUERY] = '1';
     const project = _helpers_runtime_project__WEBPACK_IMPORTED_MODULE_9__.RuntimeProject.get();
     if (project) {
       // the views of a project that runs in addition to the open one (?project=<name>)
@@ -9990,11 +10034,13 @@ let HmiService = class HmiService {
         this.variables[id].quality = quality;
         this.setSignalValue(this.variables[id]);
       };
-      for (let idx = 0; idx < message.values.length; idx++) {
-        const originalId = message.values[idx].id;
-        const value = message.values[idx].value;
-        const timestamp = message.values[idx].timestamp;
-        const quality = message.values[idx].quality;
+      // one device ({ id, values }) or the grouped devices of a window ({ batch }, spec 021)
+      const values = (0,_helpers_device_values_message__WEBPACK_IMPORTED_MODULE_10__.deviceValuesOf)(message);
+      for (let idx = 0; idx < values.length; idx++) {
+        const originalId = values[idx].id;
+        const value = values[idx].value;
+        const timestamp = values[idx].timestamp;
+        const quality = values[idx].quality;
         updateVariable(originalId, value, timestamp, quality);
         const adapterIds = this.deviceAdapaterService.resolveDeviceTagIdForAdapter(originalId);
         if (adapterIds?.length) {
@@ -10575,7 +10621,7 @@ let HmiService = class HmiService {
     return (0,C_Bogdan_FUXA_B_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__["default"])(function* () {
       try {
         // Small test request to verify if server is reachable
-        const res = yield (0,rxjs__WEBPACK_IMPORTED_MODULE_14__.firstValueFrom)(_this.http.get(_this.endPointConfig + '/api/version'));
+        const res = yield (0,rxjs__WEBPACK_IMPORTED_MODULE_15__.firstValueFrom)(_this.http.get(_this.endPointConfig + '/api/version'));
         if (res) {
           console.warn('Server reachable → forcing reload');
           window.location.reload();
@@ -10590,103 +10636,103 @@ let HmiService = class HmiService {
   static ctorParameters = () => [{
     type: _services_project_service__WEBPACK_IMPORTED_MODULE_5__.ProjectService
   }, {
-    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_15__.TranslateService
+    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_16__.TranslateService
   }, {
     type: _auth_service__WEBPACK_IMPORTED_MODULE_8__.AuthService
   }, {
-    type: _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_10__.DeviceAdapterService
+    type: _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_11__.DeviceAdapterService
   }, {
-    type: _angular_common_http__WEBPACK_IMPORTED_MODULE_16__.HttpClient
+    type: _angular_common_http__WEBPACK_IMPORTED_MODULE_17__.HttpClient
   }, {
-    type: ngx_toastr__WEBPACK_IMPORTED_MODULE_17__.ToastrService
+    type: ngx_toastr__WEBPACK_IMPORTED_MODULE_18__.ToastrService
   }, {
-    type: _tag_unauthorized_notifier_service__WEBPACK_IMPORTED_MODULE_11__.TagUnauthorizedNotifierService
+    type: _tag_unauthorized_notifier_service__WEBPACK_IMPORTED_MODULE_12__.TagUnauthorizedNotifierService
   }];
   static propDecorators = {
     onVariableChanged: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onDeviceChanged: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onDeviceBrowse: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onDeviceBrowseForDevices: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onDeviceNodeAttribute: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onDaqResult: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onDeviceProperty: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onHostInterfaces: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onAlarmsStatus: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onDeviceWebApiRequest: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onDeviceTagsRequest: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onScriptConsole: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onGoTo: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onOpen: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onSchedulerUpdated: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onSchedulerEventActive: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onSchedulerRemainingTime: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onGaugeEvent: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onWriteUnauthorized: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onSignInRequest: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onRecipeDownloadProgress: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onRecipeDownloadComplete: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onRecipeDownloadError: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onRecipeUploadProgress: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onRecipeUploadComplete: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onRecipeUploadError: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }],
     onRecipeCanceled: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Output
     }]
   };
 };
-HmiService = HmiService_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_12__.Injectable)(), __metadata("design:paramtypes", [_services_project_service__WEBPACK_IMPORTED_MODULE_5__.ProjectService, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_15__.TranslateService, _auth_service__WEBPACK_IMPORTED_MODULE_8__.AuthService, _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_10__.DeviceAdapterService, _angular_common_http__WEBPACK_IMPORTED_MODULE_16__.HttpClient, ngx_toastr__WEBPACK_IMPORTED_MODULE_17__.ToastrService, _tag_unauthorized_notifier_service__WEBPACK_IMPORTED_MODULE_11__.TagUnauthorizedNotifierService])], HmiService);
+HmiService = HmiService_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_13__.Injectable)(), __metadata("design:paramtypes", [_services_project_service__WEBPACK_IMPORTED_MODULE_5__.ProjectService, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_16__.TranslateService, _auth_service__WEBPACK_IMPORTED_MODULE_8__.AuthService, _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_11__.DeviceAdapterService, _angular_common_http__WEBPACK_IMPORTED_MODULE_17__.HttpClient, ngx_toastr__WEBPACK_IMPORTED_MODULE_18__.ToastrService, _tag_unauthorized_notifier_service__WEBPACK_IMPORTED_MODULE_12__.TagUnauthorizedNotifierService])], HmiService);
 
 class ViewSignalGaugeMap {
   views = {};
@@ -90728,7 +90774,7 @@ module.exports = "<div id=\"container\"  class=\"view-container\" #container>\r\
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"fuxa","version":"1.3.7-3479","keywords":[],"author":"frangoteam <info@frangoteam.org>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/FUXA-B.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"fuxa","version":"1.3.7-3494","keywords":[],"author":"frangoteam <info@frangoteam.org>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/FUXA-B.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
 
 /***/ })
 
