@@ -88,6 +88,19 @@ every value. `0` sends every change at once, as before.
 liveValues: { windowMs: 100 },
 ```
 
+### History write queue
+The history (DAQ) samples go through a queue per DAQ storage and are written in batches: every `daqQueue.flushMs`
+(default 500 ms), or at once when `batchSize` samples (default 5000) are waiting. Live values, alarms and scripts
+never wait for the history. When the database is slow or down, the queue holds up to `maxSamples` (default
+100 000); beyond that the oldest samples are dropped, counted in `GET /api/scale/health` and logged at most once a
+minute. A failed batch is kept and written when the database is back. On SQLite the samples are stored with their
+own time (as on the other databases), and a burst no longer loses the samples that arrived while the previous write
+was running.
+
+```js
+daqQueue: { maxSamples: 100000, flushMs: 500, batchSize: 5000 },
+```
+
 ### Load and health
 The health of a server is read by an administrator with `GET /api/scale/health`: values received and sent per
 second, value delay to the views (p50/p95/p99), connected views, history queue length, dropped and written

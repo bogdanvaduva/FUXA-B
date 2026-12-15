@@ -27,6 +27,9 @@ script list, and the runtime header shadow fix.
     its tag (an index tag → views instead of filtering every view at every change; a view no longer gets
     empty `device-values` messages), and the changes of `liveValues.windowMs` (default 100 ms) reach a
     view as one message with the latest value of each tag.
+  - **History written in batches**: a bounded queue per DAQ storage (`daqQueue`) writes the samples in
+    batches; SQLite in one transaction per batch. Live values never wait for the history; a full queue
+    drops the oldest samples (counted in the health), a failed batch is retried.
 - **Plugins installed locally on a gateway (spec 020)**: a gateway no longer depends on the main
   server and the public npm registry for its plugins.
   - **Local list**: `gateway.plugins` / `FUXA_GATEWAY_PLUGINS` (`name@version`), installed at start
@@ -187,6 +190,11 @@ script list, and the runtime header shadow fix.
   See docs/HowTo-High-Availability.md.
 
 ### Changed
+- **SQLite history keeps the sample time** (spec 021): samples are stored with their own time like on the other
+  DAQ databases (before: the time of the insert), so a gateway backfill lands at its original time; a burst of
+  values no longer loses the samples that arrived while the previous write was running.
+- **No empty `device-values` messages** (spec 021): a view gets values only for the tags it subscribed to; before,
+  every change sent an (often empty) message to every view of the project.
 - The editor shows who is editing each view on every server of a PostgreSQL project store, not only on your own
   server. The servers exchange their editors over the store (PostgreSQL NOTIFY), and the editors of a server that
   stops disappear within 30 seconds. See [Editing together](docs/HowTo-Editing-Together.md).

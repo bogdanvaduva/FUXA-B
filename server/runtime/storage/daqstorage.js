@@ -14,6 +14,8 @@ const daqConnection = require("./daq-connection");
 const CurrentStorage = require("./sqlite/currentstorage");
 const projectTables = require('../project/project-tables');
 const tableNames = require('./table-name');
+const DaqQueue = require('./daq-queue');
+const metrics = require('../metrics');
 // var DaqNode = require('./daqnode');
 var calculator = require('./calculator');
 var utils = require('../utils');
@@ -30,6 +32,7 @@ var daqStoreType;
 var settings;
 var logger;
 var daqDB = {};                 // list of daqDB node: SQlite one pro device, influxDB only one
+var daqQueues = {};             // write queue per daqDB node (spec 021): the drivers add, the queue writes in batches
 var currentStorateDB;
 var runtime;
 var questDbModule = null;
@@ -49,9 +52,13 @@ function reset() {
         logger.warn('daqstorage: the project storage is not PostgreSQL, the history is recorded in SQLite (DAQ "use the project\'s connection")');
     }
     for (var id in daqDB) {
-        daqDB[id].close();
+        const node = daqDB[id];
+        const queue = daqQueues[id];
+        // the queued samples are written before the node closes (spec 021)
+        (queue ? queue.close() : Promise.resolve()).then(() => node.close());
     }
     daqDB = {};
+    daqQueues = {};
     logger.info("daqstorage reset!", true);
 }
 
@@ -90,8 +97,12 @@ function addDaqNode(_id, fncgetprop) {
         // per-device DAQ table changed (e.g. device edited): switch table on the existing node
         daqDB[id].setDataTableName(sqliteTable);
     }
-    return daqDB[id].setCall(fncgetprop);
-    // return daqnodes[id].addDaqValue;
+    daqDB[id].setCall(fncgetprop);
+    if (!daqQueues[id] || daqQueues[id].node !== daqDB[id]) {
+        daqQueues[id] = DaqQueue.create({ node: daqDB[id], settings: settings, logger: logger, metrics: metrics });
+        daqQueues[id].node = daqDB[id];
+    }
+    return daqQueues[id].add;
 }
 
 function getNodeValues(tagid, fromts, tots) {

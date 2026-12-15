@@ -289,6 +289,124 @@ function DaqNode(_settings, _log, _id, _currentStorate, _tableName) {
     }
 
     /**
+     * Write a batch of the DAQ write queue (docs/specs/021-horizontal-scaling, design §2.4): the tags not
+     * mapped yet are mapped first (their value is stored too, unlike addDaqValues), then every value in one
+     * transaction, with the sample time (tag.timestamp, else the time it was queued). Resolves with the
+     * number of rows written.
+     * @param {*} entries [{ tags: { tagId: { id, value, daq: { enabled, restored } } }, deviceName, deviceId, ts }]
+     */
+    this.addDaqBatch = async function (entries) {
+        if (!initready) {
+            throw new Error(`daqstorage '${id}' not ready`);
+        }
+        if (!db_daqdata) {
+            db_daqdata = await _bindDaqData(db_daqdata_file);
+        }
+        const rows = [];
+        const restore = [];
+        const toMap = new Set();
+        for (const entry of entries) {
+            for (const tagid in entry.tags) {
+                const tag = entry.tags[tagid];
+                if (!tag || !tag.daq) {
+                    continue;
+                }
+                if (tag.daq.restored) {
+                    restore.push({ id: tag.id, deviceId: entry.deviceId, value: tag.value });
+                }
+                if (!tag.daq.enabled) {
+                    continue;
+                }
+                if (!daqTagsMap[tagid]) {
+                    toMap.add(tagid);
+                }
+                // the sample time (as the other backends; a gateway backfill keeps its original time),
+                // else the time it was queued
+                rows.push({ tagid: tagid, value: tag.value, ts: Number(tag.timestamp) || entry.ts });
+            }
+        }
+        for (const tagid of toMap) {
+            const prop = fncGetTagProp ? fncGetTagProp(tagid) : null;
+            if (!prop) {
+                continue;
+            }
+            try {
+                await _insertTagToMap(prop.id, prop.name, prop.type);
+            } catch (err) {
+                // already mapped by another path: read it below
+            }
+            const mapped = await _getTagMap(prop.id);
+            if (mapped) {
+                _addTagMap(mapped.mapid, mapped.id, mapped.name);
+            }
+        }
+        const values = rows.filter(row => daqTagsMap[row.tagid]);
+        if (values.length) {
+            await _insertTagValues(values);
+            const lastts = values.reduce((max, row) => Math.max(max, row.ts), 0);
+            if (daqNextToken && daqNextToken < lastts) {
+                await _rotateDataDB(lastts);
+            }
+        }
+        if (restore.length && currentStorage) {
+            currentStorage.setValues(restore);
+        }
+        return values.length;
+    }
+
+    function _insertTagValues(values) {
+        const db = db_daqdata;
+        return new Promise(function (resolve, reject) {
+            db.serialize(function () {
+                db.run('BEGIN TRANSACTION');
+                const statement = db.prepare(`INSERT INTO ${dataTableName} (dt, id, value) VALUES (?, ?, ?)`);
+                let failed = null;
+                for (const row of values) {
+                    statement.run([row.ts, daqTagsMap[row.tagid].mapid, row.value], function (err) {
+                        if (err && !failed) {
+                            failed = err;
+                        }
+                    });
+                }
+                statement.finalize();
+                // the statement callbacks run before this one (serialized): a failed row is reported,
+                // the others are kept
+                db.run('COMMIT', function (err) {
+                    if (err) {
+                        db.run('ROLLBACK', () => {});
+                    }
+                    if (failed || err) {
+                        reject(failed || err);
+                    } else {
+                        resolve();
+                    }
+                });
+            });
+        });
+    }
+
+    function _rotateDataDB(lastts) {
+        return new Promise(function (resolve) {
+            const closing = db_daqdata;
+            db_daqdata = null;
+            closing.close(function () {
+                var suffix = _getDateTimeSuffix(new Date());
+                var oldfile = db_daqdata_file;
+                db_daqdata_file = path.join(settings.dbDir, daqPrefix + db_daqdata_prefix + id + '_' + suffix + '.db');
+                _bindDaqData(db_daqdata_file).then(result => {
+                    daqNextToken += (settings.daqTimeToken) ? db_daqtoken * settings.daqTimeToken : db_daqtoken;
+                    db_daqdata = result;
+                    _archiveDBfile(oldfile, lastts);
+                    resolve();
+                }).catch(function (err) {
+                    logger.error(`daqstorage.add-daq-batch _bindDaqData failed! '${id}' ${err}`);
+                    resolve();
+                });
+            });
+        });
+    }
+
+    /**
      * Run a read-only SQL query on the current data database, the tags map is attached as 'map'
      * (e.g. SELECT m.name, d.value, d.dt FROM data d JOIN map.data m ON m.mapid = d.id)
      */
