@@ -1,6 +1,6 @@
 # ADR-010: Load acceptance of the scaled mode on a real cluster deferred (tech debt)
 
-Status: Proposed 2026-12-15 (verify report of spec 021), awaiting approval
+Status: Accepted 2026-12-15 (approved by the project owner with the verify report of spec 021)
 
 ## Context
 The verify gate of spec 021 needs test evidence for every acceptance criterion. The functional behaviour of the

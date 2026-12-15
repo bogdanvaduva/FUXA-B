@@ -3,7 +3,7 @@
 Date: 2026-12-15. Result: **amber**. Every functional criterion has test evidence. The load criteria of the
 scaled mode (AC-2 at 100 000 tags, AC-8, AC-10, AC-11, AC-13, AC-14, AC-20) need a multi-machine cluster: they are
 **partial**, and closure depends on approving [ADR-010](adr/ADR-010-load-acceptance-on-a-cluster-deferred.md)
-(tech debt). Verification gate: awaiting human approval.
+(tech debt). Verification gate: **approved** 2026-12-15 by the project owner, with ADR-010 accepted.
 
 Commits: `acccac61` (spec), `c6f37fa6`, `d09108cb`, `b442d16c`, `6674b660`, `1c51bcd5`, `84d65273`, `f5822a55`,
 `fe3f12dc`, `74663d62` (stage 1), `fb72cb4b`, `04180fea` (stage 4), `9a939c93`, `8156082b`, `f0c3fc91` (stage 2),
