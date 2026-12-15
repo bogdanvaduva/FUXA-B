@@ -214,6 +214,8 @@ try {
         }
         // scaling settings saved from the editor (spec 022): scale, liveValues, daqQueue over settings.js
         require('./runtime/scale/settings').fromUser(settings, mysettings);
+        // server settings saved from the editor (spec 023): only the serverSettings section, over settings.js
+        require('./runtime/server-settings').fromUser(settings, mysettings);
     }
 } catch (err) {
     logger.error('Error loading user settings file: ' + userSettingsFile)
