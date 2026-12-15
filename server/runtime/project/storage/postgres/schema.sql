@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS alarmstate (nametype TEXT NOT NULL, project_id INTEGE
 CREATE TABLE IF NOT EXISTS alarmchronicle (sn BIGSERIAL PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), nametype TEXT, type TEXT, status TEXT, text TEXT, grp TEXT, ontime BIGINT, offtime BIGINT, acktime BIGINT, userack TEXT, value TEXT);
 CREATE TABLE IF NOT EXISTS alarmmeta (name TEXT PRIMARY KEY, value TEXT);
 
+-- scheduler state (spec 021, ADR-009): one row per scheduler and project
+CREATE TABLE IF NOT EXISTS schedulerstate (id TEXT NOT NULL, project_id INTEGER NOT NULL REFERENCES projects(id), data TEXT, last_run TEXT, created_at TEXT, updated_at TEXT, PRIMARY KEY (project_id, id));
+
 -- plugin list of the store (spec 018): store-wide, not per project
 CREATE TABLE IF NOT EXISTS plugins (name TEXT PRIMARY KEY, version TEXT NOT NULL, value TEXT, updated TEXT);
 CREATE TABLE IF NOT EXISTS storemeta (name TEXT PRIMARY KEY, value TEXT);

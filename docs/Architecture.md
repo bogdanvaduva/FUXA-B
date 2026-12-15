@@ -54,6 +54,7 @@ Use a gateway for centrally managed plants. Use FuxaRemote when each edge site n
 | 3 | **Project runtime**: devices and DAQ run per project, so a main server runs several projects at once (`runtimeProjects`, views with `?project=<name>`, `GET /api/runtimes`) and gateway values of every running project are used. Alarms, scripts, scheduler, recipes and reports stay with the open project | Done |
 | 4 | **Editing together**: a revision on each project item, so a save based on an old revision is refused instead of overwriting (`GET /api/project/revisions`), and presence (who is editing which view, on every server of the store). See [Editing together](HowTo-Editing-Together.md) | Done |
 | 5 | **High availability**: several main servers on one PostgreSQL store, one active (a lease in the store) and the others on standby that take over; gateways configured with several server URLs fail over to the active one, and `GET /api/ha/health` steers a load balancer. See [High availability](HowTo-High-Availability.md) | Done |
+| 6 | **Horizontal scaling** (spec 021, target 100 000 tags in one project): stage 1 makes one server carry more (values only to the views subscribed to them, grouped every 100 ms; history in batches; alarms checked on change; `GET /api/scale/health`; load test `npm run loadtest`, see [Scaling benchmarks](Scaling-Benchmarks.md)). Next: alarms, scripts and scheduler for every running project (stage 4), then view and processing servers sharing the work over Redis Streams (stages 2 and 3) | In progress (stage 1 done) |
 
 ### Gateway limits
 
@@ -66,5 +67,5 @@ Details are in [Gateways](HowTo-Gateway.md).
 
 ### Limits of phase 3
 
-* **Alarms, scripts, scheduler, recipes, notifications and reports run only for the open project.** The alarm store has no project column yet, and scripts are bound to the runtime of the open project.
+* **Recipes and reports run only for the open project.** Every running project checks its own alarms, sends its notifications, runs its scripts and its schedulers, with its alarm state and history and its schedulers stored under it (spec 021 stage 4, in progress); the alarm, script and scheduler requests of the views and the REST API still act on the open project.
 * **The editor works on the open project.** The views of the other running projects are opened with `?project=<name>`.

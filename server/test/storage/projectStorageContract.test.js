@@ -774,6 +774,29 @@ describe('Project storage contract', function () {
                         await new Promise(resolve => setTimeout(resolve, 50));
                     });
 
+                    it('copies the schedulers and their copy marker (spec 021)', async () => {
+                        await storage.init({ workDir: sqliteDir }, logger);
+                        await storage.importLegacySchedulers([{ id: 'sch1', data: JSON.stringify({ name: 'Pumps' }) }]);
+                        storage.close();
+                        await new Promise(resolve => setTimeout(resolve, 50));
+
+                        expect(await quiet(() => migrate.main(pgArgs(['--verify'])))).to.equal(0);
+
+                        await storage.init(fixture.settings, logger);
+                        const schedulers = await storage.getSchedulers();
+                        expect(schedulers.map(s => [s.id, s.data])).to.deep.equal([['sch1', { name: 'Pumps' }]]);
+                        expect(await storage.getStoreMeta('scheduler-copied')).to.be.a('string');
+                        storage.close();
+                        await new Promise(resolve => setTimeout(resolve, 50));
+
+                        // a second run without --force is refused because of the scheduler rows too
+                        let error;
+                        await quiet(() => migrate.main(pgArgs())).catch(err => { error = err; });
+                        expect(error).to.be.instanceOf(migrate.UsageError);
+                        expect(error.message).to.contain('schedulerstate');
+                        expect(await quiet(() => migrate.main(pgArgs(['--force', '--verify'])))).to.equal(0);
+                    });
+
                     it('copies alarm state, history and the legacy marker (spec 007)', async () => {
                         await storage.init({ workDir: sqliteDir }, logger);
                         await storage.setAlarmRows([{

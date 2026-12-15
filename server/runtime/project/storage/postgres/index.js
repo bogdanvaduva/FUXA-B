@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Pool, Client } = require('pg');
-const { TableType, ScopedTables, ClearableTables, AlarmTableType } = require('../tables');
+const { TableType, ScopedTables, ClearableTables, AlarmTableType, SchedulerTableType, SCHEDULER_COPIED_MARKER } = require('../tables');
 const projectName = require('../project-name');
 const visibilityRules = require('../../visibility-rules');
 const pluginEntries = require('../plugin-entries');
@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS alarmchronicle (sn BIGSERIAL PRIMARY KEY, project_id 
 CREATE TABLE IF NOT EXISTS alarmmeta (name TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS plugins (name TEXT PRIMARY KEY, version TEXT NOT NULL, value TEXT, updated TEXT);
 CREATE TABLE IF NOT EXISTS storemeta (name TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS schedulerstate (id TEXT NOT NULL, project_id INTEGER NOT NULL REFERENCES projects(id), data TEXT, last_run TEXT, created_at TEXT, updated_at TEXT, PRIMARY KEY (project_id, id));
 CREATE INDEX IF NOT EXISTS idx_alarmstate_project_id ON alarmstate(project_id);
 CREATE INDEX IF NOT EXISTS idx_alarmchronicle_project_ontime ON alarmchronicle(project_id, ontime);
 CREATE INDEX IF NOT EXISTS idx_alarmchronicle_project_nametype_ontime ON alarmchronicle(project_id, nametype, ontime);
@@ -548,7 +549,7 @@ async function importTables(data, options = {}) {
                 await client.query(`CREATE TABLE ${backup}.${table} AS SELECT * FROM ${table}`);
             }
             await client.query(`CREATE TABLE ${backup}.projects AS SELECT * FROM projects`);
-            for (const table of Object.values(AlarmTableType)) {
+            for (const table of Object.values(AlarmTableType).concat(Object.values(SchedulerTableType))) {
                 if (await _alarmTableExists(client, table)) {
                     await client.query(`CREATE TABLE ${backup}.${table} AS SELECT * FROM ${table}`);
                 }
@@ -1079,7 +1080,7 @@ async function deleteProject(name, options = {}) {
             for (const table of Object.values(TableType)) {
                 await client.query(`CREATE TABLE ${backup}.${table} AS SELECT * FROM ${table}`);
             }
-            for (const table of Object.values(AlarmTableType)) {
+            for (const table of Object.values(AlarmTableType).concat(Object.values(SchedulerTableType))) {
                 if (await _alarmTableExists(client, table)) {
                     await client.query(`CREATE TABLE ${backup}.${table} AS SELECT * FROM ${table}`);
                 }
@@ -1091,7 +1092,7 @@ async function deleteProject(name, options = {}) {
             await client.query(`DELETE FROM ${table} WHERE project_id = $1`, [pid]);
         }
         // alarm state/history of the project (not counted in rows: those are key/value only)
-        for (const table of [AlarmTableType.STATE, AlarmTableType.CHRONICLE]) {
+        for (const table of [AlarmTableType.STATE, AlarmTableType.CHRONICLE, SchedulerTableType.STATE]) {
             if (await _alarmTableExists(client, table)) {
                 await client.query(`DELETE FROM ${table} WHERE project_id = $1`, [pid]);
             }
@@ -1287,7 +1288,12 @@ async function exportAlarmTables() {
     const projects = (await pool.query('SELECT id, name FROM projects ORDER BY id')).rows;
     const state = (await pool.query(`SELECT ${ALARM_STATE_COLUMNS}, project_id FROM alarmstate ORDER BY project_id, nametype`)).rows.map(_mapAlarmStateRow);
     const chronicle = (await pool.query(`SELECT ${ALARM_CHRONICLE_COLUMNS.replace('sn, ', 'sn, project_id, ')} FROM alarmchronicle ORDER BY project_id, sn`)).rows.map(_mapAlarmChronicleRow);
-    return { projects: projects, state: state, chronicle: chronicle, marker: await getAlarmMarker() };
+    const schedulers = (await pool.query(`SELECT ${SCHEDULER_COLUMNS}, project_id FROM schedulerstate ORDER BY project_id, id`)).rows
+        .map(row => Object.assign({}, row, { project_id: _alarmNum(row.project_id) }));
+    return {
+        projects: projects, state: state, chronicle: chronicle, marker: await getAlarmMarker(),
+        schedulers: schedulers, schedulerMarker: await getStoreMeta(SCHEDULER_COPIED_MARKER)
+    };
 }
 
 async function importAlarmTables(data) {
@@ -1356,6 +1362,18 @@ async function importAlarmTables(data) {
         if (data.marker !== undefined && data.marker !== null) {
             await client.query('INSERT INTO alarmmeta (name, value) VALUES ($1, $2)', ['legacyCopied', data.marker]);
         }
+        // scheduler state (spec 021): replaced only when the export carries it
+        if (Array.isArray(data.schedulers)) {
+            await client.query('DELETE FROM schedulerstate');
+            for (const row of data.schedulers) {
+                const targetPid = await rowProject(row);
+                if (targetPid === null || targetPid === undefined) continue;
+                await _insertSchedulerRow(client, row, targetPid);
+            }
+        }
+        if (data.schedulerMarker !== undefined && data.schedulerMarker !== null) {
+            await _setStoreMeta(client, SCHEDULER_COPIED_MARKER, data.schedulerMarker);
+        }
         await _fixSequence(client, 'projects', 'id');
         await _fixSequence(client, AlarmTableType.CHRONICLE, 'sn');
     });
@@ -1367,7 +1385,10 @@ async function exportAlarmProject(pid, options = {}) {
     const chronicle = options.history
         ? (await pool.query(`SELECT ${ALARM_CHRONICLE_COLUMNS} FROM alarmchronicle WHERE project_id = $1 ORDER BY sn`, [targetPid])).rows.map(_mapAlarmChronicleRow)
         : [];
-    return { state: state, chronicle: chronicle };
+    // the schedulers of the project, without the run guard (a copy runs its own slots)
+    const schedulers = (await pool.query(`SELECT ${SCHEDULER_COLUMNS} FROM schedulerstate WHERE project_id = $1 ORDER BY id`, [targetPid])).rows
+        .map(row => Object.assign({}, row, { last_run: null }));
+    return { state: state, chronicle: chronicle, schedulers: schedulers };
 }
 
 async function importAlarmProject(data, pid) {
@@ -1386,6 +1407,116 @@ async function importAlarmProject(data, pid) {
                 await _insertAlarmChronicleRow(client, row, targetPid, false);
             }
         }
+        if (Array.isArray(data.schedulers)) {
+            await client.query('DELETE FROM schedulerstate WHERE project_id = $1', [targetPid]);
+            for (const row of data.schedulers) {
+                await _insertSchedulerRow(client, row, targetPid);
+            }
+        }
+    });
+}
+
+/**
+ * Scheduler state (spec 021, ADR-009): one row per scheduler and project. `data` and `last_run`
+ * are JSON text; the methods give and take them parsed. No fuxa_project NOTIFY (operational rows).
+ */
+const SCHEDULER_COLUMNS = 'id, data, last_run, created_at, updated_at';
+
+function _schedulerJson(text) {
+    if (text === null || text === undefined || text === '') {
+        return null;
+    }
+    try {
+        return JSON.parse(text);
+    } catch (err) {
+        return null;
+    }
+}
+
+function _schedulerOf(row) {
+    return { id: row.id, data: _schedulerJson(row.data), lastRun: _schedulerJson(row.last_run) || {} };
+}
+
+async function _insertSchedulerRow(client, row, targetPid) {
+    const now = new Date().toISOString();
+    await client.query(`INSERT INTO schedulerstate (id, project_id, data, last_run, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (project_id, id) DO NOTHING`,
+        [row.id, targetPid, _alarmVal(row.data), _alarmVal(row.last_run), row.created_at || now, row.updated_at || now]);
+}
+
+async function getSchedulers(pid) {
+    const result = await pool.query(`SELECT ${SCHEDULER_COLUMNS} FROM schedulerstate WHERE project_id = $1 ORDER BY id`, [_alarmPid(pid)]);
+    return result.rows.map(_schedulerOf);
+}
+
+async function getScheduler(id, pid) {
+    const result = await pool.query(`SELECT ${SCHEDULER_COLUMNS} FROM schedulerstate WHERE project_id = $1 AND id = $2`, [_alarmPid(pid), id]);
+    return result.rows.length ? _schedulerOf(result.rows[0]) : null;
+}
+
+async function setScheduler(id, data, pid) {
+    const now = new Date().toISOString();
+    const result = await pool.query(`INSERT INTO schedulerstate (id, project_id, data, last_run, created_at, updated_at) VALUES ($1, $2, $3, NULL, $4, $4)
+        ON CONFLICT (project_id, id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
+        [id, _alarmPid(pid), JSON.stringify(data), now]);
+    return { changes: result.rowCount };
+}
+
+async function deleteScheduler(id, pid) {
+    const result = await pool.query('DELETE FROM schedulerstate WHERE project_id = $1 AND id = $2', [_alarmPid(pid), id]);
+    return { changes: result.rowCount };
+}
+
+/**
+ * Run guard of a scheduler slot (spec 021, design §5.4): the row is locked (FOR UPDATE), so of two
+ * servers firing the same slot one records it and runs, the other finds it and does not. A scheduler
+ * that is not stored is not guarded (true).
+ */
+async function claimSchedulerSlot(id, key, slotMs, pid) {
+    const targetPid = _alarmPid(pid);
+    return _alarmTx(async (client) => {
+        const result = await client.query('SELECT last_run FROM schedulerstate WHERE project_id = $1 AND id = $2 FOR UPDATE', [targetPid, id]);
+        if (!result.rows.length) {
+            return true;
+        }
+        const lastRun = _schedulerJson(result.rows[0].last_run) || {};
+        if (typeof lastRun[key] === 'number' && lastRun[key] >= slotMs) {
+            return false;
+        }
+        lastRun[key] = slotMs;
+        await client.query('UPDATE schedulerstate SET last_run = $1 WHERE project_id = $2 AND id = $3', [JSON.stringify(lastRun), targetPid, id]);
+        return true;
+    });
+}
+
+async function getStoreMeta(name) {
+    const result = await pool.query('SELECT value FROM storemeta WHERE name = $1', [name]);
+    return result.rows.length ? result.rows[0].value : null;
+}
+
+async function _setStoreMeta(client, name, value) {
+    await client.query(`INSERT INTO storemeta (name, value) VALUES ($1, $2)
+        ON CONFLICT (name) DO UPDATE SET value = excluded.value`, [name, value]);
+}
+
+/**
+ * One-time copy of the rows of scheduler.db under a project (spec 021): rows the project already
+ * has are kept; the marker is inserted first in the same transaction: a second server starting at
+ * the same time waits on that row, then finds it and copies nothing
+ * @param {*} rows [{ id, data (JSON text) }]
+ */
+async function importLegacySchedulers(rows, pid) {
+    const targetPid = _alarmPid(pid);
+    return _alarmTx(async (client) => {
+        const marker = await client.query(`INSERT INTO storemeta (name, value) VALUES ($1, $2)
+            ON CONFLICT (name) DO NOTHING RETURNING name`, [SCHEDULER_COPIED_MARKER, new Date().toISOString()]);
+        if (!marker.rows.length) {
+            return { copied: false, rows: 0 };
+        }
+        for (const row of (rows || [])) {
+            await _insertSchedulerRow(client, { id: row.id, data: row.data, created_at: row.created_at, updated_at: row.updated_at }, targetPid);
+        }
+        return { copied: true, rows: (rows || []).length };
     });
 }
 
@@ -1612,6 +1743,13 @@ module.exports = {
     importAlarmTables: importAlarmTables,
     exportAlarmProject: exportAlarmProject,
     importAlarmProject: importAlarmProject,
+    getSchedulers: getSchedulers,
+    getScheduler: getScheduler,
+    setScheduler: setScheduler,
+    deleteScheduler: deleteScheduler,
+    getStoreMeta: getStoreMeta,
+    claimSchedulerSlot: claimSchedulerSlot,
+    importLegacySchedulers: importLegacySchedulers,
     evalElementVisibility: evalElementVisibility,
     getPluginList: getPluginList,
     setPluginEntry: setPluginEntry,

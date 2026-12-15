@@ -21,7 +21,7 @@ const path = require('path');
 const nopt = require('nopt');
 const sqlite3 = require('sqlite3');
 const { Pool } = require('pg');
-const { TableType, AlarmTableType } = require('../runtime/project/storage/tables');
+const { TableType, AlarmTableType, SchedulerTableType, SCHEDULER_COPIED_MARKER } = require('../runtime/project/storage/tables');
 const pgStorage = require('../runtime/project/storage/postgres');
 
 const knownOpts = {
@@ -54,6 +54,9 @@ const TABLES = Object.values(TableType);
 const ALARM_TABLES = [AlarmTableType.STATE, AlarmTableType.CHRONICLE];
 const ALARM_STATE_COLUMNS = 'nametype, type, status, ontime, offtime, acktime';
 const ALARM_CHRONICLE_COLUMNS = 'sn, nametype, type, status, text, grp, ontime, offtime, acktime, userack, value';
+// scheduler state (spec 021, ADR-009), copied after the alarm tables through the same project map
+const SCHEDULER_TABLE = SchedulerTableType.STATE;
+const SCHEDULER_COLUMNS = 'id, data, last_run, created_at, updated_at';
 
 function usage() {
     return [
@@ -180,6 +183,30 @@ async function sourceAlarmMarker(db, tables) {
     return rows.length ? rows[0].value : null;
 }
 
+function readSourceSchedulerRows(db, project) {
+    if (project.id === null) {
+        return sqliteAll(db, `SELECT ${SCHEDULER_COLUMNS} FROM ${SCHEDULER_TABLE} ORDER BY id`);
+    }
+    return sqliteAll(db, `SELECT ${SCHEDULER_COLUMNS} FROM ${SCHEDULER_TABLE} WHERE project_id = ? ORDER BY id`, [project.id]);
+}
+
+async function sourceSchedulerMarker(db, tables) {
+    if (!tables.includes('storemeta')) {
+        return null;
+    }
+    const rows = await sqliteAll(db, 'SELECT value FROM storemeta WHERE name = ?', [SCHEDULER_COPIED_MARKER]);
+    return rows.length ? rows[0].value : null;
+}
+
+async function targetSchedulerMarker(client) {
+    const result = await client.query('SELECT value FROM storemeta WHERE name = $1', [SCHEDULER_COPIED_MARKER]);
+    return result.rows.length ? result.rows[0].value : null;
+}
+
+function schedulerRowValues(row) {
+    return [row.id, row.data, row.last_run];
+}
+
 async function targetAlarmMarker(client) {
     const exist = await client.query(`SELECT to_regclass('${AlarmTableType.META}') IS NOT NULL AS exist`);
     if (!exist.rows[0].exist) {
@@ -242,7 +269,7 @@ async function migrate(source, target, force) {
                 notEmpty.push(`${table} (${result.rows[0].count})`);
             }
         }
-        for (const table of ALARM_TABLES) {
+        for (const table of ALARM_TABLES.concat([SCHEDULER_TABLE])) {
             const result = await client.query(`SELECT count(*)::int AS count FROM ${table}`);
             if (result.rows[0].count > 0) {
                 notEmpty.push(`${table} (${result.rows[0].count})`);
@@ -258,7 +285,7 @@ async function migrate(source, target, force) {
                 await client.query(`DELETE FROM ${table}`);
             }
             // alarm rows reference projects: empty them before deleting projects below
-            for (const table of ALARM_TABLES.concat([AlarmTableType.META])) {
+            for (const table of ALARM_TABLES.concat([AlarmTableType.META, SCHEDULER_TABLE])) {
                 await client.query(`DELETE FROM ${table}`);
             }
             await client.query('DELETE FROM projects WHERE NOT (name = ANY($1))', [projects.map(prj => prj.name)]);
@@ -335,6 +362,31 @@ async function migrate(source, target, force) {
                 await client.query(`INSERT INTO ${AlarmTableType.META} (name, value) VALUES ('legacyCopied', $1)
                     ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`, [marker]);
             }
+        }
+
+        if (!sourceTables.includes(SCHEDULER_TABLE)) {
+            log(`  ${SCHEDULER_TABLE}: not in the source, skipped`);
+            counts[SCHEDULER_TABLE] = 0;
+        } else {
+            counts[SCHEDULER_TABLE] = 0;
+            for (const prj of projects) {
+                const rows = await readSourceSchedulerRows(source, prj);
+                for (const row of rows) {
+                    try {
+                        await client.query(`INSERT INTO ${SCHEDULER_TABLE} (${SCHEDULER_COLUMNS}, project_id) VALUES ($1, $2, $3, $4, $5, $6)`,
+                            [row.id, row.data, row.last_run, row.created_at, row.updated_at, ids[prj.name]]);
+                    } catch (err) {
+                        throw new Error(`${SCHEDULER_TABLE} '${row.id}' (project ${prj.name}): ${err.message}`);
+                    }
+                }
+                counts[SCHEDULER_TABLE] += rows.length;
+            }
+            log(`  ${SCHEDULER_TABLE}: ${counts[SCHEDULER_TABLE]} rows`);
+        }
+        const schedulerMarker = await sourceSchedulerMarker(source, sourceTables);
+        if (schedulerMarker !== null) {
+            await client.query(`INSERT INTO storemeta (name, value) VALUES ($1, $2)
+                ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`, [SCHEDULER_COPIED_MARKER, schedulerMarker]);
         }
         await client.query('COMMIT');
         return counts;
@@ -431,6 +483,34 @@ async function verify(source, target) {
             if (sourceMarker !== targetMarker) {
                 errors.push(`alarmmeta legacyCopied: '${sourceMarker}' in SQLite, '${targetMarker}' in PostgreSQL`);
             }
+        }
+        if (sourceTables.includes(SCHEDULER_TABLE)) {
+            let count = 0;
+            for (const prj of projects) {
+                if (ids[prj.name] === undefined) {
+                    continue;
+                }
+                const where = `${SCHEDULER_TABLE} (project ${prj.name})`;
+                const srows = await readSourceSchedulerRows(source, prj);
+                const trows = (await client.query(`SELECT ${SCHEDULER_COLUMNS} FROM ${SCHEDULER_TABLE} WHERE project_id = $1 ORDER BY id`, [ids[prj.name]])).rows;
+                count += trows.length;
+                if (srows.length !== trows.length) {
+                    errors.push(`${where}: ${srows.length} rows in SQLite, ${trows.length} in PostgreSQL`);
+                    continue;
+                }
+                for (let i = 0; i < srows.length; i++) {
+                    if (JSON.stringify(schedulerRowValues(srows[i])) !== JSON.stringify(schedulerRowValues(trows[i]))) {
+                        errors.push(`${where}: row ${i} ('${srows[i].id}') differs`);
+                        break;
+                    }
+                }
+            }
+            log(`  ${SCHEDULER_TABLE}: ${count} rows ${errors.some(e => e.startsWith(SCHEDULER_TABLE + ' ')) ? 'DIFFERENT' : 'ok'}`);
+        }
+        const sourceSchedMarker = await sourceSchedulerMarker(source, sourceTables);
+        const targetSchedMarker = await targetSchedulerMarker(client);
+        if (sourceSchedMarker !== null && sourceSchedMarker !== targetSchedMarker) {
+            errors.push(`storemeta ${SCHEDULER_COPIED_MARKER}: '${sourceSchedMarker}' in SQLite, '${targetSchedMarker}' in PostgreSQL`);
         }
     } finally {
         client.release();

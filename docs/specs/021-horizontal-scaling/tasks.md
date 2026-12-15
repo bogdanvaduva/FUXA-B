@@ -15,11 +15,11 @@
 | TASK-005 | `addDaqBatch` for PostgreSQL, InfluxDB, QuestDB, TDengine | FR-5, AC-4 | Done (TDengine: fallback, see below) |
 | TASK-006 | Alarms checked on change | FR-7, AC-5 | Done |
 | TASK-007 | Load test (`tools/loadtest`) | FR-1, FR-2, AC-1, AC-20 | Done |
-| TASK-008 | Stage 1 docs and benchmark page | AC-1 | |
-| TASK-009 | Schedulers in the project store (`schedulerstate`, one-time copy) | ADR-009, FR-24 | |
-| TASK-010 | Alarm storage per project (`forProject`) | FR-23 | |
-| TASK-011 | Project runtimes run alarms, notifications, scripts | FR-23, FR-24, AC-16 | |
-| TASK-012 | Scheduler per project with `last_run` guard | FR-24, FR-25, AC-17 | |
+| TASK-008 | Stage 1 docs and benchmark page | AC-1 | Done |
+| TASK-009 | Schedulers in the project store (`schedulerstate`, one-time copy) | ADR-009, FR-24 | Done |
+| TASK-010 | Alarm storage per project (`forProject`) | FR-23 | Done |
+| TASK-011 | Project runtimes run alarms, notifications, scripts | FR-23, FR-24, AC-16 | Done |
+| TASK-012 | Scheduler per project with `last_run` guard | FR-24, FR-25, AC-17 | Done |
 | TASK-013 | REST and socket routing of alarms, scripts, scheduler by project | FR-23, FR-24, AC-16 | |
 | TASK-014 | Stage 4 docs | — | |
 | TASK-015 | Scaled mode init: roles, node id, checks, HA health in scaled mode | FR-9, FR-10, AC-7 | |
@@ -77,19 +77,41 @@
 ## TASK-008
 Settings, Architecture, Known limitations, CHANGELOG, `docs/Scaling-Benchmarks.md` (nav) with the method and the numbers measured.
 
+Measured (laptop, server + generator + PostgreSQL on one machine): before spec 021 the server stops answering within the
+warm-up (FAIL); stage 1 PASS with delay p95 193 ms / p99 567 ms, event loop p99 71 ms, 0 history samples dropped.
+The first baseline run showed two load test defects, fixed here: (1) the verdict passed a stalled server, it now also
+checks the changes really sent (≥ 90 % of the target), that delays were measured, view and gateway disconnects, and
+health requests answered within 5 s (a server without `/api/scale` is not counted as missed); (2) the delay
+percentiles were those of the last 10 s window of the metrics histogram, they now cover the whole measured period
+(own histogram, 5 % buckets). Own closes at the end of a run are no longer counted as disconnects.
+
 ## TASK-009
+Implemented outside `TableType` like the alarm tables (data-model §2 says "a `TableType`": a key/value `TableType`
+cannot hold the `id`/`data`/`last_run` columns, and `clearProject` would empty it at every save). It travels with
+`exportAlarmTables` / `importAlarmTables` (storage switch, both directions) and `exportAlarmProject` /
+`importAlarmProject` (copy to a new project, without `last_run`); `npm run migrate-storage` copies and verifies it.
+`scheduler-storage` now starts after `project.init`.
 1. **Given** `scheduler.db` with rows. **When** the server starts. **Then** the rows are in `schedulerstate` under the open project, the file is unchanged, and a second start doesn't copy again.
 2. Schedulers saved, read, deleted per project, both store types; a project delete removes them; a storage switch carries them.
 
 ## TASK-010
+`alarmstorage.forProject(id)`, also exposed as `alarms.storeOf(id)` so `runtime/index.js` needs no new `require`.
 1. **Given** two projects. **When** alarms are stored with `forProject(A)` and `forProject(B)`. **Then** each sees only its own state and history.
 
 ## TASK-011
+The context has `checkPermission`, `localization`, `alarmStore`, the managers and `scriptSendCommand`; a `live`
+member is not needed (the managers emit on the context `events`: `alarms-status:changed` and `script-console` are
+forwarded to the project room by the runtime). A reload resets only the managers whose definitions changed, and
+starts them again after a failed start.
 1. **Given** A open and B in `runtimeProjects`. **When** B's alarm condition happens. **Then** B's alarm activates, is stored under B, runs its action; A untouched.
 2. B's scripts run with B's tags; B's alarm status goes to B's room only.
 3. Stopping B stops its managers.
 
 ## TASK-012
+`scheduler-service` is a factory (`create()`); the module is the open project's instance, a project runtime creates its
+own with `schedulerStorage.forProject(id)`, `live` bound to its room and `tag-value:changed` for the tags its
+scheduler subscribes to; `dispose()` on stop. Guard keys `<device>/<event id>/on|off`, value the slot time
+(node-schedule `fireDate`); PostgreSQL locks the row (`FOR UPDATE`). A failing guard lets the slot run (logged).
 1. Schedulers of A and B run in their own projects.
 2. **Given** `last_run` recorded for a slot. **When** another scheduler instance starts. **Then** that slot doesn't run again.
 

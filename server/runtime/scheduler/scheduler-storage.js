@@ -1,5 +1,11 @@
 /**
- * Module to manage scheduler configuration storage
+ * Scheduler configuration storage: table schedulerstate of the project store, one row per
+ * scheduler and project (spec 021, ADR-009). Every method takes an optional project id; without it
+ * the open project is used.
+ *
+ * The first start with this code copies the rows of the old local file <workDir>/scheduler.db
+ * under the open project, once per store (marker 'scheduler-copied' in storemeta). The file is
+ * left untouched and not read afterwards.
  */
 
 'use strict';
@@ -7,171 +13,116 @@
 const fs = require('fs');
 const path = require('path');
 const sqlite3 = require('sqlite3').verbose();
+const prjstorage = require('../project/prjstorage');
+const { SCHEDULER_COPIED_MARKER } = require('../project/storage/tables');
 
 var settings;
 var logger;
-var runtime;
-var schedulerDB;
+var ready = null;
 
-var TABLE_SCHEDULERS = 'schedulers';
+const LEGACY_FILE = 'scheduler.db';
 
-function init(_settings, _log, _runtime) {
+/**
+ * Wait for the project store, then copy scheduler.db once. A failed copy is logged and tried
+ * again at the next start; the storage works anyway.
+ */
+function init(_settings, _log) {
     settings = _settings;
     logger = _log;
-    runtime = _runtime;
-    
+    ready = Promise.resolve(prjstorage.whenReady()).then(() => _copyLegacyOnce());
+    return ready;
+}
+
+function _readLegacy(file) {
     return new Promise((resolve, reject) => {
-        try {
-            _createDB().then(() => {
-                resolve();
-            }).catch(err => {
-                logger.error('scheduler-storage init error: ' + err);
-                reject(err);
+        const db = new sqlite3.Database(file, sqlite3.OPEN_READONLY, err => {
+            if (err) { reject(err); return; }
+            db.all('SELECT id, data, created_at, updated_at FROM schedulers', (queryErr, rows) => {
+                db.close();
+                if (queryErr) { reject(queryErr); return; }
+                resolve(rows || []);
             });
-        } catch (err) {
-            logger.error('scheduler-storage init error: ' + err);
-            reject(err);
-        }
-    });
-}
-
-function _createDB() {
-    return new Promise((resolve, reject) => {
-        const dbPath = path.join(settings.workDir, 'scheduler.db');
-        schedulerDB = new sqlite3.Database(dbPath, (err) => {
-            if (err) {
-                logger.error('scheduler-storage DB connection error: ' + err);
-                reject(err);
-            } else {
-                // Create the schedulers table if it doesn't exist
-                const createTableSQL = `
-                    CREATE TABLE IF NOT EXISTS ${TABLE_SCHEDULERS} (
-                        id TEXT PRIMARY KEY,
-                        data TEXT NOT NULL,
-                        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-                    )
-                `;
-                
-                schedulerDB.run(createTableSQL, (err) => {
-                    if (err) {
-                        logger.error('scheduler-storage table creation error: ' + err);
-                        reject(err);
-                    } else {
-                        resolve();
-                    }
-                });
-            }
         });
     });
 }
 
-function getSchedulerData(schedulerId) {
-    return new Promise((resolve, reject) => {
-        if (!schedulerDB) {
-            reject(new Error('Scheduler database not initialized'));
+async function _copyLegacyOnce() {
+    try {
+        if (await prjstorage.getStoreMeta(SCHEDULER_COPIED_MARKER)) {
             return;
         }
-        
-        const sql = `SELECT data FROM ${TABLE_SCHEDULERS} WHERE id = ?`;
-        schedulerDB.get(sql, [schedulerId], (err, row) => {
-            if (err) {
-                logger.error('scheduler-storage get error: ' + err);
-                reject(err);
-            } else if (row) {
-                try {
-                    const data = JSON.parse(row.data);
-                    resolve(data);
-                } catch (parseErr) {
-                    logger.error('scheduler-storage JSON parse error: ' + parseErr);
-                    reject(parseErr);
+        const legacyFile = path.join(settings.workDir, LEGACY_FILE);
+        let rows = [];
+        if (fs.existsSync(legacyFile)) {
+            try {
+                rows = await _readLegacy(legacyFile);
+            } catch (err) {
+                if (!(err && /no such table/i.test(err.message || String(err)))) {
+                    throw err;
                 }
-            } else {
-                resolve(null);
+                logger.warn('scheduler-storage: no schedulers table in ' + legacyFile + ', nothing to copy');
             }
-        });
-    });
+        }
+        const result = await prjstorage.importLegacySchedulers(rows);
+        if (result && result.copied && result.rows) {
+            logger.info(`scheduler-storage: ${result.rows} schedulers copied from ${legacyFile} to the project store`, true);
+        }
+    } catch (err) {
+        logger.error('scheduler-storage: copy of scheduler.db failed: ' + (err && err.message || err));
+    }
 }
 
-function setSchedulerData(schedulerId, data) {
-    return new Promise((resolve, reject) => {
-        if (!schedulerDB) {
-            reject(new Error('Scheduler database not initialized'));
-            return;
-        }
-        
-        const jsonData = JSON.stringify(data);
-        const sql = `
-            INSERT OR REPLACE INTO ${TABLE_SCHEDULERS} (id, data, updated_at) 
-            VALUES (?, ?, CURRENT_TIMESTAMP)
-        `;
-        
-        schedulerDB.run(sql, [schedulerId, jsonData], function(err) {
-            if (err) {
-                logger.error('scheduler-storage set error: ' + err);
-                reject(err);
-            } else {
-                resolve({ changes: this.changes });
-            }
-        });
-    });
+function _ready() {
+    return ready || Promise.reject(new Error('Scheduler storage not initialized'));
 }
 
-function getAllSchedulers() {
-    return new Promise((resolve, reject) => {
-        if (!schedulerDB) {
-            reject(new Error('Scheduler database not initialized'));
-            return;
-        }
-        
-        const sql = `SELECT id, data FROM ${TABLE_SCHEDULERS}`;
-        schedulerDB.all(sql, [], (err, rows) => {
-            if (err) {
-                logger.error('scheduler-storage get all error: ' + err);
-                reject(err);
-            } else {
-                try {
-                    const schedulers = rows.map(row => ({
-                        id: row.id,
-                        data: JSON.parse(row.data)
-                    }));
-                    resolve(schedulers);
-                } catch (parseErr) {
-                    logger.error('scheduler-storage JSON parse error: ' + parseErr);
-                    reject(parseErr);
-                }
-            }
-        });
-    });
+async function getSchedulerData(schedulerId, projectId) {
+    await _ready();
+    const row = await prjstorage.getScheduler(schedulerId, projectId);
+    return row ? row.data : null;
 }
 
-function deleteSchedulerData(schedulerId) {
-    return new Promise((resolve, reject) => {
-        if (!schedulerDB) {
-            reject(new Error('Scheduler database not initialized'));
-            return;
-        }
-        
-        const sql = `DELETE FROM ${TABLE_SCHEDULERS} WHERE id = ?`;
-        schedulerDB.run(sql, [schedulerId], function(err) {
-            if (err) {
-                logger.error('scheduler-storage delete error: ' + err);
-                reject(err);
-            } else {
-                resolve({ changes: this.changes });
-            }
-        });
-    });
+async function setSchedulerData(schedulerId, data, projectId) {
+    await _ready();
+    return prjstorage.setScheduler(schedulerId, data, projectId);
+}
+
+async function getAllSchedulers(projectId) {
+    await _ready();
+    const rows = await prjstorage.getSchedulers(projectId);
+    return rows.map(row => ({ id: row.id, data: row.data }));
+}
+
+async function deleteSchedulerData(schedulerId, projectId) {
+    await _ready();
+    return prjstorage.deleteScheduler(schedulerId, projectId);
+}
+
+/**
+ * Run guard of a scheduler slot (spec 021): true when the slot of key did not run yet (recorded now)
+ */
+async function claimSlot(schedulerId, key, slotMs, projectId) {
+    await _ready();
+    return prjstorage.claimSchedulerSlot(schedulerId, key, slotMs, projectId);
+}
+
+/**
+ * The storage of one project of the store (spec 021 stage 4): the same functions bound to that project
+ * @param {*} projectId
+ */
+function forProject(projectId) {
+    return {
+        projectId: projectId,
+        getSchedulerData: (schedulerId) => getSchedulerData(schedulerId, projectId),
+        setSchedulerData: (schedulerId, data) => setSchedulerData(schedulerId, data, projectId),
+        getAllSchedulers: () => getAllSchedulers(projectId),
+        deleteSchedulerData: (schedulerId) => deleteSchedulerData(schedulerId, projectId),
+        claimSlot: (schedulerId, key, slotMs) => claimSlot(schedulerId, key, slotMs, projectId)
+    };
 }
 
 function close() {
-    if (schedulerDB) {
-        schedulerDB.close((err) => {
-            if (err) {
-                logger.error('scheduler-storage close error: ' + err);
-            }
-        });
-    }
+    ready = null;
 }
 
 module.exports = {
@@ -180,5 +131,8 @@ module.exports = {
     setSchedulerData: setSchedulerData,
     getAllSchedulers: getAllSchedulers,
     deleteSchedulerData: deleteSchedulerData,
-    close: close
+    claimSlot: claimSlot,
+    forProject: forProject,
+    close: close,
+    LEGACY_FILE: LEGACY_FILE,
 };

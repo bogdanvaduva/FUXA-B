@@ -107,6 +107,12 @@ second, value delay to the views (p50/p95/p99), connected views, history queue l
 history samples, event-loop delay and memory. `GET /api/scale/status` lists the servers (only this one without the
 scaled mode). See [Horizontal scaling (spec 021)](specs/021-horizontal-scaling/prd.md).
 
+To measure a server before going live, run the load test from `server/`: `npm run loadtest -- --url
+http://<server>:1881 --key <api key> --tags 30000 --devices 60 --gateways 4 --views 50 --subscribe 1000
+--setup --replace-project` (on a test server: `--setup` replaces its open project). It writes `report.json` and
+`report.md` with a pass/fail verdict. See [Scaling benchmarks](Scaling-Benchmarks.md) for the method and the
+numbers measured.
+
 ### Project storage
 The project (views, devices, scripts, alarms, ...) is saved by default in the SQLite file `_appdata/project.fuxap.db`.
 To save it in a PostgreSQL database:
@@ -133,6 +139,10 @@ The **alarm state and history** are stored in the same project storage (per proj
 PostgreSQL: a storage switch carries them with the project, and no separate alarm database file is used.
 On the first start after an update, an existing `_appdata/alarms.fuxap.db` is copied once into the project
 storage under the running project and then left untouched. See [Project storage schema](storage-schema.md).
+
+The **schedulers** are stored the same way (per project, table `schedulerstate`): every server of a PostgreSQL
+store sees the same schedulers, and an existing `_appdata/scheduler.db` is copied once under the running project
+at the first start after an update, then left untouched.
 
 ### Plugins and the project store
 

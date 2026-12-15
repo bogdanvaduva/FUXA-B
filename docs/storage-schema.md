@@ -51,6 +51,7 @@ table lists every project; every scoped table has a `project_id` column referenc
 | `alarmstate` | — | `nametype` (with `project_id`) | current state of one alarm (`type`, `status`, `ontime`/`offtime`/`acktime`) | yes | **no** |
 | `alarmchronicle` | — | `sn` (auto) | one history row per alarm activation (`nametype`, `type`, `status`, `text`, `grp`, times, `userack`, `value`) | yes | **no** |
 | `alarmmeta` | — | `legacyCopied` (store-wide) | marker that the old `alarms.fuxap.db` file was copied into this store | — | **no** |
+| `schedulerstate` | — | `id` (with `project_id`) | one scheduler: `data` (JSON), `last_run` (JSON run guard), `created_at`, `updated_at` | yes | **no** |
 | `recipes` | `RECIPES` | recipe id | recipe | yes | yes |
 | `notifications` | `NOTIFICATIONS` | notification id | notification | yes | yes |
 | `scripts` | `SCRIPTS` | script id | script | yes | yes |
@@ -88,6 +89,21 @@ created any more. The reports/scripts SQL node **FUXA App DB** reads the tables 
 into the query's in-memory database only when the query names them, so queries of devices,
 recipes or scheduler do not read the alarm history.
 
+### Schedulers
+
+`schedulerstate` (spec 021, ADR-009) holds the schedulers of each project: `id` and `project_id`
+are the primary key, `data` is the scheduler JSON, `last_run` (JSON `{ "<event>": <slot time ms> }`)
+is the run guard used when another server takes the schedulers over. Like the alarm tables it is
+outside the key/value tables: a project save never deletes it, a project delete removes the
+project's rows, a copy to a new project name carries the schedulers (without `last_run`), and a
+storage switch or `npm run migrate-storage` carries them with the alarm tables.
+
+On the first start after updating from a version that kept the schedulers in the local file
+`<workDir>/scheduler.db`, its rows are copied once under the project that is running at that
+start. The marker `scheduler-copied` in `storemeta` records the copy (a scheduler deleted later
+stays deleted, a file that appears later is not copied); the old file is left untouched and is
+not read again. A failed copy is logged and tried again at the next start.
+
 ### Plugin list
 
 `plugins` (`name` primary key, `version`, `value` JSON `{ group, type, module, custom }`,
@@ -119,6 +135,9 @@ CREATE TABLE if not exists arMarkers (name TEXT, project_id INTEGER NOT NULL, va
 CREATE TABLE if not exists alarmstate (nametype TEXT NOT NULL, project_id INTEGER NOT NULL REFERENCES projects(id), type TEXT, status TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER, PRIMARY KEY (nametype, project_id));
 CREATE TABLE if not exists alarmchronicle (sn INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id), nametype TEXT, type TEXT, status TEXT, text TEXT, grp TEXT, ontime INTEGER, offtime INTEGER, acktime INTEGER, userack TEXT, value TEXT);
 CREATE TABLE if not exists alarmmeta (name TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE if not exists plugins (name TEXT PRIMARY KEY, version TEXT NOT NULL, value TEXT, updated TEXT);
+CREATE TABLE if not exists storemeta (name TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE if not exists schedulerstate (id TEXT NOT NULL, project_id INTEGER NOT NULL REFERENCES projects(id), data TEXT, last_run TEXT, created_at TEXT, updated_at TEXT, PRIMARY KEY (project_id, id));
 CREATE INDEX if not exists idx_alarmstate_project_id ON alarmstate(project_id);
 CREATE INDEX if not exists idx_alarmchronicle_project_ontime ON alarmchronicle(project_id, ontime);
 CREATE INDEX if not exists idx_alarmchronicle_project_nametype_ontime ON alarmchronicle(project_id, nametype, ontime);
@@ -138,7 +157,7 @@ Notes:
 
 See [`server/runtime/project/storage/postgres/schema.sql`](../server/runtime/project/storage/postgres/schema.sql).
 The same tables and columns — including `alarmstate`, `alarmchronicle` (times `BIGINT`, `sn`
-`BIGSERIAL`) and `alarmmeta`, which are also created on every init so older schemas gain them —
+`BIGSERIAL`), `alarmmeta` and `schedulerstate`, which are also created on every init so older schemas gain them —
 plus a `seq` column that reproduces the SQLite insertion order on the key/value tables:
 
 | SQLite | PostgreSQL | Why |

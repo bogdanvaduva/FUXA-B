@@ -107,7 +107,18 @@ When Month Mode is enabled:
 
 ### Database Structure
 
-Schedules are stored in the project database with the following structure:
+Each scheduler is stored in the project store (SQLite or PostgreSQL), table `schedulerstate`, one row
+per scheduler and project, so every server of a shared PostgreSQL store sees the same schedulers.
+Versions before spec 021 kept them in the local file `_appdata/scheduler.db`: the first start of a newer
+version copies that file once under the running project and leaves it untouched (see
+[Project storage schema](storage-schema.md#schedulers)).
+
+Every project of `runtimeProjects` runs its own schedulers (see [Several projects running](HowTo-Project-Runtimes.md)).
+Each start and end of a schedule records its time in the scheduler's `last_run` before it writes the tag and runs the
+actions: when another server has already run that slot (several servers on one PostgreSQL store, a takeover in the
+same minute) it is skipped, so a slot runs once.
+
+The `data` of a scheduler has this structure:
 
 ```json
 {

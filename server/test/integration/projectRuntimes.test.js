@@ -52,6 +52,27 @@ describe('Several projects running at once (002 acceptance)', () => {
         assert.deepEqual(fixture.receivedOf(onA, 'device-status'), []);
     });
 
+    it('spec 021 AC-16: B runs its own alarms and scripts; its alarm status and console go to B only', async () => {
+        await start();
+        const prt = fixture.runtime.projectRuntimes.get(4);
+        assert.ok(prt.alarmsMgr && prt.scriptsMgr && prt.notificatorMgr, 'managers of B');
+        assert.notEqual(prt.alarmsMgr, fixture.runtime.alarmsMgr);
+        const onB = await fixture.attached(token('operator', 8), { project: 'b' });
+        const onA = await fixture.attached(token('operator', 8));
+        await fixture.settle(onA);
+        const before = fixture.receivedOf(onA, 'alarms-status').length;
+        fixture.env.alarms = { highhigh: 1, high: 0, low: 0, info: 0, actions: [] };
+        fixture.env.contexts[4].events.emit('alarms-status:changed');
+        fixture.env.contexts[4].events.emit('script-console', { msg: 'from b', type: 'log' });
+        assert.deepEqual(await fixture.waitFor(onB, 'alarms-status', (s) => s && s.highhigh === 1), fixture.env.alarms);
+        assert.deepEqual(await fixture.waitFor(onB, 'script-console'), { msg: 'from b', type: 'log' });
+        await fixture.settle(onA);
+        assert.equal(fixture.receivedOf(onA, 'alarms-status').length, before);
+        assert.deepEqual(fixture.receivedOf(onA, 'script-console'), []);
+        await fixture.runtime.projectRuntimes.stopAll();
+        assert.equal(prt.alarmsMgr, null);
+    });
+
     it('AC-3: a user outside the groups of B is denied and gets nothing', async () => {
         await start();
         const denied = await fixture.attached(token('visitor', 4), { project: 'b' });

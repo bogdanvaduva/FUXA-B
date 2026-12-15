@@ -18,6 +18,8 @@ function AlarmsManager(_runtime) {
     var events = runtime.events;        // Events to commit change to runtime
     var settings = runtime.settings;    // Settings
     var logger = runtime.logger;        // Logger
+    // alarm state/history: the project's own store in a project runtime (spec 021 stage 4), else the open project's
+    var store = runtime.alarmStore || alarmstorage;
     var alarmsCheckStatus = null;       // TimerInterval to check Alarms status
     var alarmsLoading = false;          // Flag to check if loading
     var working = false;                // Working flag to manage overloading of check alarms status
@@ -96,7 +98,7 @@ function AlarmsManager(_runtime) {
      */
     this.getAlarmsStatus = function (permission) {
         return new Promise(function (resolve, reject) {
-            alarmstorage.getAlarms().then(function (alrs) {
+            store.getAlarms().then(function (alrs) {
                 var result = { highhigh: 0, high: 0, low: 0, info: 0, actions: [] };
                 if (alrs) {
                     Object.values(alrs).forEach(alr => {
@@ -169,7 +171,7 @@ function AlarmsManager(_runtime) {
     this.getAlarmsHistory = function (query, permission) {
         return new Promise(function (resolve, reject) {
             var history = [];
-            alarmstorage.getAlarmsHistory(query.start, query.end).then(result => {
+            store.getAlarmsHistory(query.start, query.end).then(result => {
                 for (var i = 0; i < result.length; i++) {
                     var alr = new AlarmHistory(result[i].nametype);
                     alr.status = result[i].status;
@@ -239,7 +241,7 @@ function AlarmsManager(_runtime) {
                 if (changed.length) {
                     // Authorize the complete selection before changing acknowledgement state.
                     changed.forEach(alr => alr.setAck(userId));
-                    alarmstorage.setAlarms(changed).then(function (result) {
+                    store.setAlarms(changed).then(function (result) {
                         resolve(true);
                     }).catch(function (err) {
                         reject(err);
@@ -253,7 +255,7 @@ function AlarmsManager(_runtime) {
 
     this.clearAlarms = function (all) {
         return new Promise(function (resolve, reject) {
-            alarmstorage.clearAlarms(all).then((result) => {
+            store.clearAlarms(all).then((result) => {
                 resolve(true);
             }).catch(function (err) {
                 reject(err);
@@ -267,7 +269,7 @@ function AlarmsManager(_runtime) {
     this.checkRetention = function () {
         return new Promise(async function (resolve, reject) {
             if (settings.alarms && settings.alarms.retention !== 'none') {
-                alarmstorage.clearAlarmsHistory(utils.getRetentionLimit(settings.alarms.retention)).then((result) => {
+                store.clearAlarmsHistory(utils.getRetentionLimit(settings.alarms.retention)).then((result) => {
                     logger.info(`alarms.checkRetention processed`);
                     resolve(true);
                 }).catch(function (err) {
@@ -362,7 +364,7 @@ function AlarmsManager(_runtime) {
             metrics.counter('alarms.checked').inc(checked);
             if (changed.length) {
                 _checkActions(changed);
-                alarmstorage.setAlarms(changed).then(function (result) {
+                store.setAlarms(changed).then(function (result) {
                     changed.forEach(alr => {
                         if (alr.toremove) {
                             alr.init();
@@ -422,7 +424,7 @@ function AlarmsManager(_runtime) {
      */
     var _init = function () {
         return new Promise(function (resolve, reject) {
-            alarmstorage.init(settings, logger).then(result => {
+            store.init(settings, logger).then(result => {
                 logger.info('alarms.alarmstorage-init-successful!', true);
                 resolve();
             }).catch(function (err) {
@@ -502,7 +504,7 @@ function AlarmsManager(_runtime) {
     var _loadAlarms = function () {
         return new Promise(function (resolve, reject) {
             if (clearAlarms) {
-                alarmstorage.clearAlarms().then(result => {
+                store.clearAlarms().then(result => {
                     resolve();
                     clearAlarms = false;
                 }).catch(function (err) {
@@ -510,7 +512,7 @@ function AlarmsManager(_runtime) {
                     reject(err);
                 });
             } else {
-                alarmstorage.getAlarms().then(result => {
+                store.getAlarms().then(result => {
                     Object.keys(alarms).forEach(alrkey => {
                         var groupalarms = alarms[alrkey];
                         groupalarms.forEach(alr => {
@@ -631,6 +633,10 @@ function AlarmsManager(_runtime) {
 module.exports = {
     create: function (runtime) {
         return new AlarmsManager(runtime);
+    },
+    // the alarm storage of one project, for the managers of a project runtime (spec 021 stage 4)
+    storeOf: function (projectId) {
+        return alarmstorage.forProject(projectId);
     }
 }
 

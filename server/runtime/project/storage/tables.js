@@ -44,9 +44,23 @@ const AlarmTableType = {
     META: 'alarmmeta',
 };
 
+/**
+ * Scheduler state (spec 021, ADR-009): one row per scheduler and project (id, data, last_run).
+ * Outside TableType like the alarm tables: clearProject never empties it, it travels with the
+ * alarm tables (exportAlarmTables / exportAlarmProject) and is deleted with its project.
+ */
+const SchedulerTableType = {
+    STATE: 'schedulerstate',
+};
+
+/** storemeta marker of the one-time copy of scheduler.db (spec 021, data-model §2) */
+const SCHEDULER_COPIED_MARKER = 'scheduler-copied';
+
 module.exports = {
     TableType: TableType,
     ScopedTables: ScopedTables,
     ClearableTables: ClearableTables,
     AlarmTableType: AlarmTableType,
+    SchedulerTableType: SchedulerTableType,
+    SCHEDULER_COPIED_MARKER: SCHEDULER_COPIED_MARKER,
 };

@@ -165,15 +165,6 @@ function init(_io, _api, _settings, _log, eventsMain) {
 
     daqstorage.init(settings, logger, runtime);
 
-    // Initialize scheduler services
-    schedulerInitPromise = schedulerStorage.init(settings, logger, runtime).then(() => {
-        return schedulerService.init(settings, logger, runtime);
-    }).then(() => {
-        logger.info('runtime init scheduler services successful!', true);
-    }).catch(err => {
-        logger.error('runtime.failed-to-init scheduler services: ' + err);
-    });
-
     // Initialize recipe services
     recipeStorage.init(settings, logger, runtime).then(() => {
         return recipeService.init(settings, logger, runtime);
@@ -200,13 +191,25 @@ function init(_io, _api, _settings, _log, eventsMain) {
         logger.error('runtime.failed-to-init users');
     });
 
-    project.init(settings, logger, runtime).then(result => {
+    const projectInitPromise = project.init(settings, logger, runtime);
+    projectInitPromise.then(result => {
         logger.info('runtime init project successful!', true);
         events.emit('init-project-ok');
         _initPlugins(true);
     }).catch(function (err) {
         logger.error('runtime.failed-to-init project');
         _initPlugins(false);
+    });
+
+    // scheduler services: the schedulers live in the project store (spec 021, ADR-009)
+    schedulerInitPromise = Promise.resolve(projectInitPromise).catch(() => {}).then(() => {
+        return schedulerStorage.init(settings, logger, runtime);
+    }).then(() => {
+        return schedulerService.init(settings, logger, runtime);
+    }).then(() => {
+        logger.info('runtime init scheduler services successful!', true);
+    }).catch(err => {
+        logger.error('runtime.failed-to-init scheduler services: ' + err);
     });
     alarmsMgr = alarms.create(runtime);
     notificatorMgr = notificator.create(runtime);
@@ -281,7 +284,17 @@ function init(_io, _api, _settings, _log, eventsMain) {
             devicesFactory: devices.create,
             daqFactory: daqstorage.create,
             sendValues: sendDeviceValuesTo,
-            sendStatus: (pid, event) => live.emitToProject(pid, Events.IoEventTypes.DEVICE_STATUS, event)
+            sendStatus: (pid, event) => live.emitToProject(pid, Events.IoEventTypes.DEVICE_STATUS, event),
+            // alarms, notifications and scripts of the project (spec 021 stage 4)
+            managers: { alarms: alarms.create, notificator: notificator.create, scripts: scripts.create },
+            alarmStoreOf: (pid) => (typeof alarms.storeOf === 'function' ? alarms.storeOf(pid) : undefined),
+            sendAlarmsStatus: (pid) => updateAlarmsStatusOf(pid),
+            sendScriptConsole: (pid, output) => live.emitToProject(pid, Events.IoEventTypes.SCRIPT_CONSOLE, output),
+            sendScriptCommand: (pid, command) => live.emitToProject(pid, Events.IoEventTypes.SCRIPT_COMMAND, command),
+            scheduler: (typeof schedulerService.create === 'function' && typeof schedulerStorage.forProject === 'function')
+                ? { create: schedulerService.create, storageOf: (pid) => schedulerStorage.forProject(pid) } : undefined,
+            io: io,
+            live: live
         })
     });
 
@@ -1409,6 +1422,28 @@ function updateAlarmsStatus(socket) {
     } catch (err) {
         logger.error('runtime.failed-to-update-alarms: ' + err);
     }
+}
+
+/**
+ * The alarms status of a project runtime to the sockets of its room (spec 021 stage 4); the open
+ * project goes through updateAlarmsStatus
+ * @param {*} projectId
+ */
+function updateAlarmsStatusOf(projectId) {
+    const prt = projectRuntimes && projectRuntimes.get(projectId);
+    const mgr = prt && prt.alarmsMgr;
+    if (!mgr) {
+        return;
+    }
+    live.forEachSocketInProject(projectId, (clientSocket) => {
+        mgr.getAlarmsStatus(getSocketPermission(clientSocket)).then(function (result) {
+            clientSocket.emit(Events.IoEventTypes.ALARMS_STATUS, result);
+        }).catch(function (err) {
+            if (err) {
+                logger.error('runtime.failed-to-update-alarms: ' + err);
+            }
+        });
+    });
 }
 
 /**

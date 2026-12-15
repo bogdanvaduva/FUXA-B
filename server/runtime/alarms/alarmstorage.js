@@ -160,37 +160,37 @@ async function init(_settings, _log) {
 /**
  * Clear all Alarms from table (state only, or state and history when all)
  */
-function clearAlarms(all) {
-    return prjstorage.clearAlarms(all);
+function clearAlarms(all, pid) {
+    return prjstorage.clearAlarms(all, pid);
 }
 
 /**
  * Clear Alarms history before the given date
  */
-function clearAlarmsHistory(dtlimit) {
-    return prjstorage.clearAlarmsHistoryBefore(dtlimit.getTime());
+function clearAlarmsHistory(dtlimit, pid) {
+    return prjstorage.clearAlarmsHistoryBefore(dtlimit.getTime(), pid);
 }
 
 /**
  * Return the Alarms list
  */
-function getAlarms() {
-    if (!ready) {
+function getAlarms(pid) {
+    if (!ready && pid === undefined) {
         return Promise.reject(false);
     }
-    return prjstorage.getAlarmState();
+    return prjstorage.getAlarmState(pid);
 }
 
 /**
  * Return the Alarms history
  */
-function getAlarmsHistory(from, to) {
-    if (!ready) {
+function getAlarmsHistory(from, to, pid) {
+    if (!ready && pid === undefined) {
         return Promise.reject(false);
     }
     var start = from || 0;
     var end = (to || to === 0) ? to : Number.MAX_SAFE_INTEGER;
-    return prjstorage.getAlarmHistory(start, end);
+    return prjstorage.getAlarmHistory(start, end, pid);
 }
 
 function _normalizeValue(value) {
@@ -209,7 +209,7 @@ function _normalizeValue(value) {
 /**
  * Set alarm value in database
  */
-async function setAlarms(alarms) {
+async function setAlarms(alarms, pid) {
     if (!alarms || !alarms.length) {
         return;
     }
@@ -227,7 +227,7 @@ async function setAlarms(alarms) {
             value: _normalizeValue(alr.value),
             toremove: !!alr.toremove
         }));
-        await prjstorage.setAlarmRows(rows);
+        await prjstorage.setAlarmRows(rows, pid);
     } catch (err) {
         logger.error('alarmsstorage.failed-to-set: ' + err);
         throw undefined;
@@ -237,9 +237,9 @@ async function setAlarms(alarms) {
 /**
  * Remove alarm from database
  */
-async function removeAlarm(alarm) {
+async function removeAlarm(alarm, pid) {
     try {
-        await prjstorage.removeAlarmState(alarm.getId());
+        await prjstorage.removeAlarmState(alarm.getId(), pid);
     } catch (err) {
         logger.error('alarmsstorage.failed-to-remove: ' + err);
         throw undefined;
@@ -256,7 +256,31 @@ function close() {
     return Promise.resolve();
 }
 
+/**
+ * The alarm storage of one project of the store (spec 021 stage 4): the same functions, every query
+ * bound to that project_id instead of the open project. init waits for the store (no legacy copy:
+ * that is the open project's job); close does not close the shared store.
+ * @param {*} projectId id of the project in the store
+ */
+function forProject(projectId) {
+    if (projectId === undefined || projectId === null) {
+        throw new Error('alarmstorage.forProject: a project id is required');
+    }
+    return {
+        projectId: projectId,
+        init: () => Promise.resolve(prjstorage.whenReady()).then(() => false),
+        close: () => Promise.resolve(),
+        getAlarms: () => getAlarms(projectId),
+        getAlarmsHistory: (from, to) => getAlarmsHistory(from, to, projectId),
+        setAlarms: (alarms) => setAlarms(alarms, projectId),
+        clearAlarms: (all) => clearAlarms(all, projectId),
+        clearAlarmsHistory: (dtlimit) => clearAlarmsHistory(dtlimit, projectId),
+        removeAlarm: (alarm) => removeAlarm(alarm, projectId)
+    };
+}
+
 module.exports = {
+    forProject: forProject,
     init: init,
     close: close,
     getAlarms: getAlarms,

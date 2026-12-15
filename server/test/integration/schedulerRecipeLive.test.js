@@ -17,8 +17,8 @@ const quiet = { info() {}, warn() {}, error() {}, debug() {} };
  */
 function loadScheduler() {
     const filename = path.join(__dirname, '../../runtime/scheduler/scheduler-service.js');
-    const source = fs.readFileSync(filename, 'utf8') +
-        '\nmodule.exports.__test = { activeEventModeSchedules, checkAndNotifyEventState, handleSetValue, handleToggleValue, removeOneTimeEvent };';
+    // the internal functions are exposed as __test by each service (spec 021: a factory per project)
+    const source = fs.readFileSync(filename, 'utf8');
     const context = {
         module: { exports: {} }, console, setTimeout, clearTimeout, setInterval, clearInterval, Date,
         require: createRequire(filename)

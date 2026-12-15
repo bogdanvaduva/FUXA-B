@@ -48,11 +48,16 @@ The editor always works on the open project. To edit another project, open it in
 | History (DAQ) | Yes | Yes, in the project's own history scope |
 | Live values and device status in the views | Yes | Yes |
 | Writing tags, history charts | Yes | Yes |
-| Alarms, notifications | Yes | No |
-| Scripts, scheduler, recipes, reports | Yes | No |
+| Alarms, notifications, scripts | Yes | Yes: own managers, alarm state and history stored under the project (spec 021) |
+| Scheduler | Yes | Yes: own schedulers, stored under the project (spec 021) |
+| Recipes, reports | Yes | No |
 | Editing with live values | Yes | No |
 
-Alarms, scripts, scheduler, recipes, notifications and reports run only for the open project. A project that needs them must be the open project of a server.
+Each running project checks its own alarms, sends its own notifications and runs its own scripts (with its own tags);
+its alarm status and script console output go only to the views of that project. Its schedulers run their slots with
+its own tags and actions, and their states go only to its views. The alarm list, acknowledgement and history
+requests of a view and the REST alarm, script and scheduler endpoints still act on the open project (spec 021
+TASK-013). Recipes and reports run only for the open project.
 
 ## Changes
 

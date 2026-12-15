@@ -608,6 +608,14 @@ module.exports = {
     importAlarmTables: (data) => _alarmForward('importAlarmTables', [data]),
     exportAlarmProject: (pid, options) => _alarmForward('exportAlarmProject', [pid, options]),
     importAlarmProject: (data, pid) => _alarmForward('importAlarmProject', [data, pid]),
+    // scheduler state (spec 021, ADR-009): per project (pid optional = open project), copied with the alarm tables
+    getSchedulers: (pid) => _alarmForward('getSchedulers', [pid]),
+    getScheduler: (id, pid) => _alarmForward('getScheduler', [id, pid]),
+    setScheduler: (id, data, pid) => _alarmForward('setScheduler', [id, data, pid]),
+    deleteScheduler: (id, pid) => _alarmForward('deleteScheduler', [id, pid]),
+    getStoreMeta: (name) => _alarmForward('getStoreMeta', [name]),
+    claimSchedulerSlot: (id, key, slotMs, pid) => _alarmForward('claimSchedulerSlot', [id, key, slotMs, pid]),
+    importLegacySchedulers: (rows, pid) => _alarmForward('importLegacySchedulers', [rows, pid]),
     // plugin list of the store (spec 018): store-wide, not per project
     getPluginList: getPluginList,
     setPluginEntry: (entry) => backend && backend.setPluginEntry ? backend.setPluginEntry(entry) : Promise.resolve(),

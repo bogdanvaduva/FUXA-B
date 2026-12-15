@@ -30,13 +30,27 @@ script list, and the runtime header shadow fix.
     change; a tag whose value and time did not change since it was sent to a view is not sent again.
   - **History written in batches**: a bounded queue per DAQ storage (`daqQueue`) writes the samples in
     batches: SQLite in one transaction, PostgreSQL in one `unnest` insert per table, InfluxDB and QuestDB in one
-    write (TDengine keeps one write per device call: its sub-tables key the rows by time).
+    write (TDengine keeps one write per device call: its sub-tables key the rows by time). Live values never
+    wait for the history; a full queue drops the oldest samples (counted in the health), a failed batch is retried.
   - **Alarms checked on change**: at each tick only the alarms whose tag changed, and the ones waiting on a
     delay or an acknowledgement, are checked (before: every alarm every second), with the same results.
   - **Load test**: `npm run loadtest` (`tools/loadtest`) plays simulated gateways and views against a
     server, measures the delay from the gateway to the view, reads the server health and writes
-    `report.json` / `report.md` with a pass/fail verdict against the targets. Live values never wait for the history; a full queue
-    drops the oldest samples (counted in the health), a failed batch is retried.
+    `report.json` / `report.md` with a pass/fail verdict against the targets. A run fails when the load was
+    not applied (less than 90 % of the target changes sent), no delay was measured, a view or gateway
+    dropped, or the server did not answer its health within 5 s.
+  - **Schedulers in the project store**: the schedulers are kept per project in the table `schedulerstate`
+    of the project store (SQLite or PostgreSQL) instead of the local file `scheduler.db`, so every server of
+    a PostgreSQL store sees the same schedulers. The first start copies `scheduler.db` once under the
+    running project (the file is left untouched). A project delete removes its schedulers; a copy to a new
+    project, a storage switch and `npm run migrate-storage` carry them.
+  - **Alarms, notifications and scripts in every running project**: a project of `runtimeProjects` checks its own
+    alarms (state and history stored under it), sends its notifications and runs its scripts with its own tags; its
+    alarm status and script console go only to its views. A manager that fails to start puts the project runtime in
+    the `error` state (the others keep running) until the next reload. The scheduler runs per project too.
+  - **A scheduler slot runs once**: each start and end of a schedule records its time in the scheduler's `last_run`
+    in the project store before it acts; a slot already recorded (by another server on the same PostgreSQL store,
+    or a server that took over) is skipped. If the store cannot be reached the slot runs (logged).
 - **Plugins installed locally on a gateway (spec 020)**: a gateway no longer depends on the main
   server and the public npm registry for its plugins.
   - **Local list**: `gateway.plugins` / `FUXA_GATEWAY_PLUGINS` (`name@version`), installed at start
