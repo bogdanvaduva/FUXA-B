@@ -1,6 +1,11 @@
 # Tasks 024
 
-Design: [design.md](design.md). Status: approved 2026-12-15.
+Design: [design.md](design.md). Status: **implemented and verified** 2026-12-15 (see [verify-report.md](verify-report.md)).
+
+| Task | Status | Commit |
+|---|---|---|
+| TASK-001 | Done | `a5dfe23c`, `c4b7fff4`, Build `401fb95d` |
+| TASK-002 | Done | docs commit |
 
 ## TASK-001 Document-level drag for every dialog (FR-1 … FR-9; AC-1 … AC-7)
 

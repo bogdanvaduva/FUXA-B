@@ -25,6 +25,12 @@ script list, and the runtime header shadow fix.
   /api/server-settings` (administrators) save them in `mysettings.json` `serverSettings`, read at the next start over
   `settings.js`, with a check per field and the list of settings waiting for a restart. See
   `docs/specs/023-server-settings-editor` and Settings › From the editor.
+- **Every dialog can be moved (spec 024)**: in the editor and at runtime, by its title, its header or close bar, or
+  the uncovered edge of its container, never by its content (fields, drawings, a runtime view, video); with the mouse,
+  touch or a pen; at least 48 px always stays on screen, also after the window gets smaller. One document-level
+  handler (`_services/dialog-drag.service.ts`) replaces the `mat-dialog-draggable` directive, so new dialogs need no
+  attribute; the date range picker and the user information popup get a thin drag bar. A regression test fails for a
+  dialog without something to hold. See `docs/specs/024-draggable-dialogs` and Using the SCADA features › Moving dialogs.
 - **The Settings dialog fits every screen (spec 023)**: from phones to desktops, rows wrap, fields shrink to the room
   left, labels wrap, long tabs scroll inside the dialog with OK / Cancel in view, the tab bar scrolls.
 - **Scaling settings in the editor (spec 022)**: **Settings → Scaling** sets the scaled mode, role, node name,
@@ -315,6 +321,10 @@ script list, and the runtime header shadow fix.
   They are server settings now, saved for the next start.
 - **A setting could stop FUXA-B from starting (spec 023)**: OK could turn off the authentication or the refresh-cookie
   sign-in while single sign-on was on, and the next start failed the OIDC check. OK now refuses it with the reason.
+- **Dialogs that could not be moved or could be lost (spec 024)**: six dialogs with a title (EtherNet/IP module and
+  tag, projects, info, sign-in, recipe progress) and five without one (view dialog, date range, user information,
+  scheduler confirmation; the webcam player moved by its video) could not be moved by a title; no dialog moved on a
+  touch screen; a dialog dragged past the edge of the window could only be closed with Escape or a reload.
 - **OK / Cancel off-screen (spec 023)**: long tabs of the Settings dialog (Scaling) pushed the buttons below the
   screen; the content now scrolls inside the dialog.
 - **Redis password in the settings (spec 022)**: `GET /api/settings` returned `scale.redis.password` to

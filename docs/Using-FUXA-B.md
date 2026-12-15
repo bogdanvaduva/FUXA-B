@@ -97,6 +97,18 @@ Run two (or more) servers on the same PostgreSQL store. One is **active** and pr
 
 Details and limits: [High availability](HowTo-High-Availability.md).
 
+## Moving dialogs
+
+Every dialog, in the editor and in the running views, can be moved out of the way of what it covers:
+
+- hold its **title** (or, for a dialog without one, its top bar: the bar of the close button, the header, or the thin
+  bar at the top of the date range picker and of the user information popup) and drag, with the mouse, a finger or a
+  pen; the free edge of the dialog's frame, where there is one, works too;
+- the content never moves a dialog: fields, lists, drawings, a view opened as a dialog and video keep their own use,
+  and the close icon and buttons in a title just do their job;
+- a dialog can't be lost: at least 48 px of it stays on screen, also when the window gets smaller;
+- a dialog opens at its usual place every time; positions are not remembered.
+
 ## Check that everything works
 
 | Check | Where |
