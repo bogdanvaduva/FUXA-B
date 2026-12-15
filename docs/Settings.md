@@ -78,6 +78,12 @@ standby and take over within `leaseSeconds` when it stops. `node` is the unique 
 ha: { enabled: true, node: 'scada-a', leaseSeconds: 15 },
 ```
 
+### Load and health
+The health of a server is read by an administrator with `GET /api/scale/health`: values received and sent per
+second, value delay to the views (p50/p95/p99), connected views, history queue length, dropped and written
+history samples, event-loop delay and memory. `GET /api/scale/status` lists the servers (only this one without the
+scaled mode). See [Horizontal scaling (spec 021)](specs/021-horizontal-scaling/prd.md).
+
 ### Project storage
 The project (views, devices, scripts, alarms, ...) is saved by default in the SQLite file `_appdata/project.fuxap.db`.
 To save it in a PostgreSQL database:

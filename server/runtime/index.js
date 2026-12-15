@@ -33,6 +33,7 @@ const presenceModule = require('./live/presence');
 const haModule = require('./ha');
 const pgLeaseModule = require('./ha/pg-lease');
 const tagPermission = require('./devices/tag-permission');
+const metrics = require('./metrics');
 
 var api;
 var settings
@@ -316,7 +317,9 @@ function init(_io, _api, _settings, _log, eventsMain) {
             }
         }
 
+        metrics.gauge('sockets').add(1);
         socket.on('disconnect', (reason) => {
+            metrics.gauge('sockets').add(-1);
             logger.info('socket.io disconnection:', socket.id, 'reason', reason);
             presence.leave(socket, socket.projectId);
         });
@@ -1216,6 +1219,7 @@ function sendDeviceValues(event) {
  * else a project runtime (docs/specs/002-project-runtimes)
  */
 function sendDeviceValuesTo(projectId, event) {
+    metrics.counter('values.in').inc(event && event.values ? Object.keys(event.values).length : 0);
     const forEachSocket = (projectId === undefined) ? live.forEachSocketInRunning : (fn) => live.forEachSocketInProject(projectId, fn);
     const emit = (projectId === undefined) ? live.emitToRunning : (name, data) => live.emitToProject(projectId, name, data);
     try {
@@ -1543,6 +1547,8 @@ var runtime = module.exports = {
     get live() { return live },
     get projectRuntimes() { return projectRuntimes },
     get ha() { return ha },
+    get metrics() { return metrics },
+    get scale() { return null },
     isProcessing: () => processing,
     shutdown: shutdown,
     emitDeviceValues: sendDeviceValues,

@@ -79,6 +79,7 @@ function registerRuntime(io, log, settings) {
         './project-runtime': require('../../runtime/project-runtime'),
         './project-runtime/manager': require('../../runtime/project-runtime/manager'),
         './live/presence': require('../../runtime/live/presence'),
+        './metrics': require('../../runtime/metrics'),
         './ha': require('../../runtime/ha'),
         './ha/pg-lease': require('../../runtime/ha/pg-lease'),
         './project/external-change': { applyExternalChange: async () => ({ devices: { updated: [], removed: [] }, reset: [] }) },

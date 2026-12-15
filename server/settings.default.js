@@ -1,7 +1,7 @@
 
 module.exports = {
     // Version to manage update
-    version: 1.8,
+    version: 1.9,
 
     // Standard language (editor)
     language: 'en',
@@ -124,6 +124,31 @@ module.exports = {
     // project), the others standby. node: unique name of this server (default <hostname>:<pid>);
     // leaseSeconds: takeover time. Env: FUXA_HA_ENABLED, FUXA_HA_NODE. See docs/HowTo-High-Availability.md
     ha: { enabled: false, node: '', leaseSeconds: 15 },
+
+    // Live values to the views: changes are grouped for windowMs and sent as one message per view,
+    // with the latest value of each tag (history, alarms and scripts still see every value).
+    // windowMs: 0 sends every change at once. See docs/specs/021-horizontal-scaling
+    liveValues: { windowMs: 100 },
+
+    // History (DAQ) write queue: samples are written in batches. maxSamples: bound of the queue per
+    // DAQ node (the oldest are dropped beyond it, counted in GET /api/scale/health); flushMs: write at
+    // least this often; batchSize: write when this many samples are queued
+    daqQueue: { maxSamples: 100000, flushMs: 500, batchSize: 5000 },
+
+    // Scaled mode: one project spread over several servers (front servers and workers) with Redis
+    // Streams and the PostgreSQL project store. role: 'front' | 'worker' | 'both' (env FUXA_ROLE);
+    // node: unique name (env FUXA_NODE, default ha.node, then <hostname>:<port>). See docs/HowTo-Scaling.md
+    scale: {
+        enabled: false,
+        role: 'both',
+        node: '',
+        redis: { url: 'redis://127.0.0.1:6379', sentinels: null, name: 'mymaster', password: '', tls: false, prefix: 'fuxa' },
+        heartbeatMs: 2000,
+        commandTimeoutMs: 5000,
+        shardLeaseSeconds: 15,
+        rebalanceMinIntervalSec: 60,
+        streamMaxLen: { values: 100000, events: 10000, commands: 10000 }
+    },
 
     // Load HMI views on demand in the frontend.
     // if false the whole project, including every view, is sent at startup

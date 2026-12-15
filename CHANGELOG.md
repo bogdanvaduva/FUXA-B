@@ -17,6 +17,12 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Horizontal scaling (spec 021, in progress)**: capacity for large projects (target 100 000 tags in one
+  project), see `docs/specs/021-horizontal-scaling`.
+  - **Health**: `GET /api/scale/health` (admin) gives the load of the server (values in/out per second,
+    value delay, views, history queue and dropped samples, event-loop delay); `GET /api/scale/status`
+    lists the servers. Settings version 1.9 adds `liveValues`, `daqQueue` and `scale` (merged from
+    the defaults).
 - **Plugins installed locally on a gateway (spec 020)**: a gateway no longer depends on the main
   server and the public npm registry for its plugins.
   - **Local list**: `gateway.plugins` / `FUXA_GATEWAY_PLUGINS` (`name@version`), installed at start
