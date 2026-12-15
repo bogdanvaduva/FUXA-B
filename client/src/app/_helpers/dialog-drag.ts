@@ -4,9 +4,12 @@
 /** A dialog's container. */
 export const DIALOG_CONTAINER = '.mat-mdc-dialog-container, mat-dialog-container';
 
-/** The container's own frame: a press on one of these elements themselves (not inside the dialog component). */
+/**
+ * The container's frame: a press on one of these elements themselves, never on something inside the dialog
+ * component. The surface has no padding, so in practice the uncovered edge of the component host is the frame.
+ */
 export const DIALOG_FRAME = '.mat-mdc-dialog-container, mat-dialog-container, .mdc-dialog__container, ' +
-    '.mat-mdc-dialog-surface';
+    '.mat-mdc-dialog-surface, .mat-mdc-dialog-component-host';
 
 /** What can be held inside a dialog (ADR-002). */
 export const DRAG_HANDLES = '[mat-dialog-title], [matDialogTitle], .mat-mdc-dialog-title, [mat-dialog-draggable], ' +

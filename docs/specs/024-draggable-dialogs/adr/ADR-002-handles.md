@@ -17,8 +17,11 @@ control inside a handle (`button`, `a[href]`, `input`, `textarea`, `select`, `ma
 loses its whole-body drag: the attribute moves from the body to the close bar.
 
 The dialog container itself is also a handle, but only where the press lands on its own frame: the
-`mat-dialog-container` element, its inner `.mdc-dialog__container` and the `.mat-mdc-dialog-surface`
-(the event target is one of these elements, not something inside the dialog component). A press on
+`mat-dialog-container` element, its inner `.mdc-dialog__container`, the `.mat-mdc-dialog-surface` and the
+dialog component's host `.mat-mdc-dialog-component-host` (the event target is one of these elements
+itself, never something inside the dialog component). Material's surface has no padding, so the host
+covers it: in Chromium the only uncovered frame is the host's own edge (e.g. the gap below the Settings
+dialog's buttons), found during TASK-001. A press on
 the dialog's content, even on an empty area between fields, never moves it (project owner: "never by
 its content").
 

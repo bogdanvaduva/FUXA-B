@@ -61,7 +61,7 @@ function dialog() {
     const container = el(['mat-dialog-container', '.mat-mdc-dialog-container']);
     const inner = el(['div', '.mdc-dialog__container'], container);
     const surface = el(['div', '.mat-mdc-dialog-surface'], inner);
-    const host = el(['app-tag-options'], surface);
+    const host = el(['app-tag-options', '.mat-mdc-dialog-component-host'], surface);
     const root = el(['div', '.container'], host);
     const title = el(['h1', '[mat-dialog-title]', '.mat-mdc-dialog-title'], root);
     const titleText = el(['span'], title);
@@ -83,11 +83,13 @@ test('a press on the title, the close bar or the container frame holds the dialo
     assert.equal(drag.findHandle(d.container), d.container);
     assert.equal(drag.findHandle(d.inner), d.inner);
     assert.equal(drag.findHandle(d.surface), d.surface);
+    // the uncovered edge of the dialog component's host (a press on the host itself)
+    assert.equal(drag.findHandle(d.host), d.host);
 });
 
 test('never by its content, nor by a control inside a handle, nor outside a dialog', () => {
     const d = dialog();
-    for (const target of [d.host, d.root, d.content, d.field, d.empty, d.titleButton, d.titleIcon, d.closeIcon]) {
+    for (const target of [d.root, d.content, d.field, d.empty, d.titleButton, d.titleIcon, d.closeIcon]) {
         assert.equal(drag.findHandle(target), null);
     }
     const outside = el(['h1', '[mat-dialog-title]'], el(['div']));

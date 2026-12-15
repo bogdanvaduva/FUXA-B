@@ -11,7 +11,7 @@ export const DRAG_HANDLES = '[mat-dialog-title], .mat-mdc-dialog-title, [mat-dia
 export const DRAG_IGNORE = 'button, a[href], input, textarea, select, mat-select, mat-icon, ' +
     '.material-icons, [contenteditable], [role="button"]';
 export const DIALOG_FRAME = '.mat-mdc-dialog-container, mat-dialog-container, .mdc-dialog__container, ' +
-    '.mat-mdc-dialog-surface';
+    '.mat-mdc-dialog-surface, .mat-mdc-dialog-component-host';
 export const KEEP_VISIBLE = 48;
 // handle element for a press on target, or null (inside a dialog, not on an ignored control)
 export function findHandle(target: Element | null): Element | null;
