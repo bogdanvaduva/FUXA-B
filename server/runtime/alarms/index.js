@@ -5,6 +5,7 @@
 'use strict';
 
 const alarmstorage = require('./alarmstorage');
+const metrics = require('../metrics');
 var utils = require('./../utils');
 
 var ALARMS_CHECK_STATUS_INTERVAL = 1000;
@@ -25,6 +26,12 @@ function AlarmsManager(_runtime) {
     var status = AlarmsStatusEnum.INIT; // Current status (StateMachine)
     var clearAlarms = false;            // Flag to clear current alarms from DB
     var actionsProperty = {};           // Actions property list, key = alarm name + ^~^ + type
+    // checked on change (docs/specs/021-horizontal-scaling, design §2.5): only the alarms of the tags that changed
+    // (dirty) and the ones waiting on a time condition or an acknowledgement (pending) are checked at each tick
+    var dirty = new Set();              // alarm keys (tag ids) whose value changed since the last check
+    var pending = new Set();            // alarm keys to check at every tick until they are idle
+    var fullScan = true;                // check every alarm at the next tick (after a load)
+    var onValues = null;                // listener of device-value:changed
 
 
     /**
@@ -33,6 +40,19 @@ function AlarmsManager(_runtime) {
     this.start = function () {
         return new Promise(function (resolve, reject) {
             logger.info('alarms check start', true);
+            if (!onValues && events && events.on) {
+                onValues = function (event) {
+                    if (event && event.values) {
+                        for (const id in event.values) {
+                            if (alarms[id]) {
+                                dirty.add(id);
+                            }
+                        }
+                    }
+                };
+                events.on('device-value:changed', onValues);
+            }
+            fullScan = true;
             if (!alarmsCheckStatus) {
                 alarmsCheckStatus = setInterval(function () {
                     _checkStatus();
@@ -48,6 +68,10 @@ function AlarmsManager(_runtime) {
     this.stop = function () {
         return new Promise(function (resolve, reject) {
             logger.info('alarms.stop-checkstatus!', true);
+            if (onValues && events && events.removeListener) {
+                events.removeListener('device-value:changed', onValues);
+            }
+            onValues = null;
             if (alarmsCheckStatus) {
                 clearInterval(alarmsCheckStatus);
                 alarmsCheckStatus = null;
@@ -201,6 +225,7 @@ function AlarmsManager(_runtime) {
                         if (alrPermission.enabled) {
                             if (alr.isToAck() > 0) {
                                 changed.push(alr);
+                                pending.add(alrkey);        // the acknowledgement changes the state at the next check
                             }
                         } else {
                             authError = true;
@@ -307,24 +332,47 @@ function AlarmsManager(_runtime) {
         return new Promise(function (resolve, reject) {
             var time = new Date().getTime();
             var changed = [];
-            Object.keys(alarms).forEach(alrkey => {
+            // the alarms to check: all after a load, else the changed tags and the pending alarms
+            var keys = fullScan ? Object.keys(alarms) : Array.from(new Set([...dirty, ...pending]));
+            fullScan = false;
+            dirty.clear();
+            pending.clear();
+            var checked = 0;
+            keys.forEach(alrkey => {
                 var groupalarms = alarms[alrkey];
+                if (!groupalarms) {
+                    return;
+                }
                 var tag = devices.getDeviceValue(alarms[alrkey]['variableSource'], alrkey);
                 if (tag !== null) {
                     groupalarms.forEach(alr => {
                         var value = _checkBitmask(alr, tag.value);
+                        checked++;
                         if (alr.check(time, tag.ts, value, tag.value)) {
                             changed.push(alr);
                         }
+                        if (!_isIdle(alr, time)) {
+                            pending.add(alrkey);
+                        }
                     });
+                } else {
+                    pending.add(alrkey);        // no value yet: checked again at the next tick, as before
                 }
             });
+            metrics.counter('alarms.checked').inc(checked);
             if (changed.length) {
                 _checkActions(changed);
                 alarmstorage.setAlarms(changed).then(function (result) {
                     changed.forEach(alr => {
                         if (alr.toremove) {
                             alr.init();
+                            // back to void: the value may still be in range
+                            const key = alr.tagproperty && alr.tagproperty.variableId;
+                            if (key && alarms[key]) {
+                                pending.add(key);
+                            } else {
+                                fullScan = true;
+                            }
                         }
                     });
                     resolve(true);
@@ -335,6 +383,31 @@ function AlarmsManager(_runtime) {
                 resolve(false);
             }
         });
+    }
+
+    /**
+     * True when the alarm can only change with a new value of its tag: then it leaves the pending set.
+     * An alarm with a check delay longer than the tick stays pending (checked every tick as before),
+     * so its sampling is the same as with the full scan.
+     */
+    var _isIdle = function (alr, time) {
+        if (alr.lastcheck !== time) {
+            return false;                   // throttled by its check delay
+        }
+        if (alr.subproperty && alr.subproperty.checkdelay * TimeMultiplier > ALARMS_CHECK_STATUS_INTERVAL) {
+            return false;
+        }
+        switch (alr.status) {
+            case AlarmStatusEnum.VOID:
+                return !alr.ontime;         // not waiting for the activation delay
+            case AlarmStatusEnum.ON:
+                return !alr.acktime;
+            case AlarmStatusEnum.ACK:
+                return true;
+            case AlarmStatusEnum.OFF:
+                return !alr.acktime && alr.type !== AlarmsTypes.ACTION && !alr.toremove;
+        }
+        return false;
     }
 
     var _checkBitmask = function(alarm, value) {
@@ -365,6 +438,7 @@ function AlarmsManager(_runtime) {
     var _loadProperty = function () {
         return new Promise(function (resolve, reject) {
             alarms = {};
+            fullScan = true;
             alarmsProperty = {};
             actionsProperty = {};
             runtime.project.getAlarms().then(function (result) {

@@ -29,7 +29,9 @@ script list, and the runtime header shadow fix.
     view as one message with the latest value of each tag.
   - **History written in batches**: a bounded queue per DAQ storage (`daqQueue`) writes the samples in
     batches: SQLite in one transaction, PostgreSQL in one `unnest` insert per table, InfluxDB and QuestDB in one
-    write (TDengine keeps one write per device call: its sub-tables key the rows by time). Live values never wait for the history; a full queue
+    write (TDengine keeps one write per device call: its sub-tables key the rows by time).
+  - **Alarms checked on change**: at each tick only the alarms whose tag changed, and the ones waiting on a
+    delay or an acknowledgement, are checked (before: every alarm every second), with the same results. Live values never wait for the history; a full queue
     drops the oldest samples (counted in the health), a failed batch is retried.
 - **Plugins installed locally on a gateway (spec 020)**: a gateway no longer depends on the main
   server and the public npm registry for its plugins.
