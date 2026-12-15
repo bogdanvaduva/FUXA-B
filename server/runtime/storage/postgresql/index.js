@@ -265,6 +265,75 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
     };
 
     /**
+     * Write a batch of the DAQ write queue (docs/specs/021-horizontal-scaling, design §2.4): one
+     * INSERT … SELECT FROM unnest(…) per DAQ table for all the entries. Rejects when the database is not
+     * open or the insert fails, so the queue keeps the samples.
+     * @param {*} entries [{ tags, deviceName, deviceId, ts }]
+     * @returns {Promise<number>} rows written
+     */
+    this.addDaqBatch = async function (entries) {
+        if (!client || status !== PostgreSQLStatusEnum.OPEN) {
+            throw new Error('postgresql DAQ not open');
+        }
+        const byTable = new Map();          // table -> { index, columns: [6 arrays] }
+        const dataToRestore = [];
+        for (const entry of entries) {
+            let target = null;
+            for (const tagid in entry.tags) {
+                const tag = entry.tags[tagid];
+                if (!tag || !tag.daq) {
+                    continue;
+                }
+                if (tag.daq.restored) {
+                    dataToRestore.push({ id: tag.id, deviceId: entry.deviceId, value: tag.value });
+                }
+                if (!tag.daq.enabled || utils.isNullOrUndefined(tag.value) || Number.isNaN(tag.value)) {
+                    continue;
+                }
+                if (!target) {
+                    const base = tableNames.getDeviceTableName(runtime, entry.deviceId, logger) || appBase;
+                    const table = tableForBase(base);
+                    target = byTable.get(table);
+                    if (!target) {
+                        target = { table: table, index: indexFor(base, table), columns: [[], [], [], [], [], []] };
+                        byTable.set(table, target);
+                    }
+                }
+                const value = utils.isBoolean(tag.value) ? tag.value * 1 : tag.value;
+                const c = target.columns;
+                c[0].push(tag.id);
+                c[1].push(tag.tagref?.name || utils.getTagName(tag) || null);
+                c[2].push(entry.deviceId);
+                c[3].push(entry.deviceName);
+                c[4].push(typeof value === 'object' ? JSON.stringify(value) : String(value));
+                c[5].push(String(tag.timestamp || entry.ts || new Date().getTime()));
+            }
+        }
+        let written = 0;
+        for (const target of byTable.values()) {
+            const sql = `INSERT INTO ${target.table} (tagId, tagName, deviceId, deviceName, value, dt, time) ` +
+                'SELECT t, n, d, dn, v, dt::numeric, CURRENT_TIMESTAMP FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) AS x(t, n, d, dn, v, dt)';
+            const insert = () => client.query(sql, target.columns);
+            try {
+                await ensureTable(target.table, target.index);
+                await insert();
+            } catch (err) {
+                if (!isMissingTableError(err)) {
+                    throw err;
+                }
+                delete ensuredTables[target.table];
+                await ensureTable(target.table, target.index);
+                await insert();
+            }
+            written += target.columns[0].length;
+        }
+        if (dataToRestore.length && currentStorage) {
+            currentStorage.setValues(dataToRestore);
+        }
+        return written;
+    };
+
+    /**
      * Run a SQL query (Repeater DB line) in a read-only transaction, the extended protocol allows a single statement only.
      * With settings.daqstore.reader { user, password } the query runs with that login (own pool), else with the DAQ login.
      * Refused when the login can read the FUXA project tables (credentials, e.g. DAQ and project storage in the same

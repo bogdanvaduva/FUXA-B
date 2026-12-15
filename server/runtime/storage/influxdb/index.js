@@ -100,8 +100,47 @@ function Influx(_settings, _log, _currentStorate) {
     }
 
     this.addDaqValues = function (tagsValues, deviceName, deviceId) {
-        var dataToWrite = [];
         var dataToRestore = [];
+        var dataToWrite = _pointsOf(tagsValues, deviceName, deviceId, dataToRestore);
+        if (dataToWrite.length) {
+            writePoints(dataToWrite);
+        }
+        if (dataToRestore.length && currentStorage) {
+            currentStorage.setValues(dataToRestore);
+        }
+    }
+
+    /**
+     * Write a batch of the DAQ write queue (docs/specs/021-horizontal-scaling): the points of all the
+     * entries in one write. Rejects when the write fails, so the queue keeps the samples.
+     */
+    this.addDaqBatch = async function (entries) {
+        const dataToRestore = [];
+        const points = [];
+        for (const entry of entries) {
+            points.push(..._pointsOf(entry.tags, entry.deviceName, entry.deviceId, dataToRestore, entry.ts));
+        }
+        if (points.length) {
+            if (influxdbVersion === VERSION_18_FLUX) {
+                await client.writePoints(points);
+            } else {
+                writeApi.writePoints(points);
+                try {
+                    await writeApi.flush(true);
+                } catch (err) {
+                    setError(err);
+                    throw err;
+                }
+            }
+        }
+        if (dataToRestore.length && currentStorage) {
+            currentStorage.setValues(dataToRestore);
+        }
+        return points.length;
+    }
+
+    function _pointsOf(tagsValues, deviceName, deviceId, dataToRestore, defaultTs) {
+        var dataToWrite = [];
         for (var tagid in tagsValues) {
             let tag = tagsValues[tagid];
             if (tag.daq && !(utils.isNullOrUndefined(tag.value) || Number.isNaN(tag.value))) {
@@ -133,14 +172,14 @@ function Influx(_settings, _log, _currentStorate) {
                     measurement: tag.id,
                     tags,
                     fields,
-                    timestamp: new Date(tag.timestamp ?? new Date().getTime())
+                    timestamp: new Date(tag.timestamp ?? defaultTs ?? new Date().getTime())
                 });
             } else {
                 const point = new Point(tag.id)
                     .tag('id', tag.id)
                     .tag('name', utils.getTagName(tag))
                     .tag('type', tag.type)
-                    .timestamp(new Date(tag.timestamp ?? new Date().getTime()));
+                    .timestamp(new Date(tag.timestamp ?? defaultTs ?? new Date().getTime()));
                 if (deviceName) {
                     point.tag('device', deviceName);
                 }
@@ -152,12 +191,7 @@ function Influx(_settings, _log, _currentStorate) {
                 dataToWrite.push(point);
             }
         }
-        if (dataToWrite.length) {
-            writePoints(dataToWrite);
-        }
-        if (dataToRestore.length && currentStorage) {
-            currentStorage.setValues(dataToRestore);
-        }
+        return dataToWrite;
     }
 
     this.getDaqMap = function (tagid) {

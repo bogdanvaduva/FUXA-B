@@ -36,8 +36,69 @@ function QuestDB(_settings, _log, _currentStorage, _runtime) {
 
     this.addDaqValues = function (tagsValues, deviceName, deviceId) {
         var dataToRestore = [];
-        var rowsToWrite = [];
+        var rowsToWrite = _rowsOf(tagsValues, deviceName, deviceId, dataToRestore);
 
+        if (rowsToWrite.length) {
+            // table for this device (per-device `daqSettings.tableName`, else app-level table)
+            const tableName = tableFor(deviceId);
+            writeQueue = writeQueue.then(async () => {
+                await initPromise;
+                if (!sender) {
+                    return;
+                }
+                await _writeRows(tableName, rowsToWrite);
+                await sender.flush();
+            }).catch((error) => {
+                logger.error(`questdb-addDaqValues failed! ${error}`);
+            });
+        }
+
+        if (dataToRestore.length && currentStorage) {
+            currentStorage.setValues(dataToRestore);
+        }
+    }
+
+    /**
+     * Write a batch of the DAQ write queue (docs/specs/021-horizontal-scaling): the rows of all the entries,
+     * one flush. Rejects when QuestDB is not connected or the write fails, so the queue keeps the samples.
+     */
+    this.addDaqBatch = function (entries) {
+        const dataToRestore = [];
+        const byTable = new Map();
+        let count = 0;
+        for (const entry of entries) {
+            const rows = _rowsOf(entry.tags, entry.deviceName, entry.deviceId, dataToRestore, entry.ts);
+            if (rows.length) {
+                const tableName = tableFor(entry.deviceId);
+                if (!byTable.has(tableName)) {
+                    byTable.set(tableName, []);
+                }
+                byTable.get(tableName).push(...rows);
+                count += rows.length;
+            }
+        }
+        const done = writeQueue.then(async () => {
+            await initPromise;
+            if (count) {
+                if (!sender) {
+                    throw new Error('questdb not connected');
+                }
+                for (const [tableName, rows] of byTable) {
+                    await _writeRows(tableName, rows);
+                }
+                await sender.flush();
+            }
+            if (dataToRestore.length && currentStorage) {
+                currentStorage.setValues(dataToRestore);
+            }
+            return count;
+        });
+        writeQueue = done.catch(() => {});
+        return done;
+    }
+
+    function _rowsOf(tagsValues, deviceName, deviceId, dataToRestore, defaultTs) {
+        const rows = [];
         for (const tagid in tagsValues) {
             let tag = tagsValues[tagid];
             if (!tag.daq) {
@@ -49,63 +110,46 @@ function QuestDB(_settings, _log, _currentStorage, _runtime) {
             if (!tag.daq.enabled || utils.isNullOrUndefined(tag.value) || Number.isNaN(tag.value)) {
                 continue;
             }
-
-            rowsToWrite.push({
+            rows.push({
                 tagid,
                 deviceId,
                 deviceName: deviceName || '',
                 unsPath: normalizeSymbolValue(tag.unsPath === undefined ? tag.tagref?.unsPath : tag.unsPath),
                 tagName: utils.getTagName(tag) || null,
                 value: tag.value,
-                timestamp: tag.timestamp || Date.now(),
+                timestamp: tag.timestamp || defaultTs || Date.now(),
             });
         }
+        return rows;
+    }
 
-        if (rowsToWrite.length) {
-            // table for this device (per-device `daqSettings.tableName`, else app-level table)
-            const tableName = tableFor(deviceId);
-            writeQueue = writeQueue.then(async () => {
-                await initPromise;
-                if (!sender) {
-                    return;
-                }
-
-                // create the per-device table if missing
-                if (!ensuredTables.has(tableName)) {
-                    await ensureSchema(tableName);
-                    ensuredTables.add(tableName);
-                }
-
-                for (const row of rowsToWrite) {
-                    const parsedValue = normalizeValue(row.value);
-                    let line = sender
-                        .table(tableName)
-                        .symbol('tag_id', row.tagid)
-                        .symbol('device_id', row.deviceId);
-                    if (!utils.isNullOrUndefined(row.unsPath)) {
-                        line = line.symbol('uns_path', row.unsPath);
-                    }
-                    if (!utils.isNullOrUndefined(row.tagName)) {
-                        line = line.symbol('tag_name', row.tagName);
-                    }
-                    line = line.stringColumn('device_name', row.deviceName);
-
-                    if (!utils.isNullOrUndefined(parsedValue.numberValue)) {
-                        line = line.floatColumn('number_value', parsedValue.numberValue);
-                    }
-                    if (!utils.isNullOrUndefined(parsedValue.stringValue)) {
-                        line = line.stringColumn('string_value', parsedValue.stringValue);
-                    }
-                    await line.at(Number(row.timestamp), 'ms');
-                }
-                await sender.flush();
-            }).catch((error) => {
-                logger.error(`questdb-addDaqValues failed! ${error}`);
-            });
+    async function _writeRows(tableName, rowsToWrite) {
+        // create the per-device table if missing
+        if (!ensuredTables.has(tableName)) {
+            await ensureSchema(tableName);
+            ensuredTables.add(tableName);
         }
+        for (const row of rowsToWrite) {
+            const parsedValue = normalizeValue(row.value);
+            let line = sender
+                .table(tableName)
+                .symbol('tag_id', row.tagid)
+                .symbol('device_id', row.deviceId);
+            if (!utils.isNullOrUndefined(row.unsPath)) {
+                line = line.symbol('uns_path', row.unsPath);
+            }
+            if (!utils.isNullOrUndefined(row.tagName)) {
+                line = line.symbol('tag_name', row.tagName);
+            }
+            line = line.stringColumn('device_name', row.deviceName);
 
-        if (dataToRestore.length && currentStorage) {
-            currentStorage.setValues(dataToRestore);
+            if (!utils.isNullOrUndefined(parsedValue.numberValue)) {
+                line = line.floatColumn('number_value', parsedValue.numberValue);
+            }
+            if (!utils.isNullOrUndefined(parsedValue.stringValue)) {
+                line = line.stringColumn('string_value', parsedValue.stringValue);
+            }
+            await line.at(Number(row.timestamp), 'ms');
         }
     }
 

@@ -12,7 +12,7 @@
 | TASK-002 | Value dispatcher (server): index, window, batch, permissions | FR-3, FR-4, AC-2, AC-3, AC-19 | Done |
 | TASK-003 | Client: batched `device-values` (`vb=1`), build | FR-4, AC-3 | Done |
 | TASK-004 | DAQ write queue, fallback, SQLite `addDaqBatch` | FR-5, FR-6, AC-4 | Done |
-| TASK-005 | `addDaqBatch` for PostgreSQL, InfluxDB, QuestDB, TDengine | FR-5, AC-4 | |
+| TASK-005 | `addDaqBatch` for PostgreSQL, InfluxDB, QuestDB, TDengine | FR-5, AC-4 | Done (TDengine: fallback, see below) |
 | TASK-006 | Alarms checked on change | FR-7, AC-5 | |
 | TASK-007 | Load test (`tools/loadtest`) | FR-1, FR-2, AC-1, AC-20 | |
 | TASK-008 | Stage 1 docs and benchmark page | AC-1 | |
@@ -62,7 +62,9 @@
 
 ## TASK-005
 1. PostgreSQL (`FUXA_TEST_PG`): one insert per batch, rows equal to the old path.
-2. InfluxDB, QuestDB, TDengine: one write per batch (client stubs).
+2. InfluxDB, QuestDB: one write per batch (client stubs).
+3. Deviation from design §2.4: TDengine has no `addDaqBatch`; the queue calls its `addDaqValues` per entry. Its
+   sub-table per device keys the rows by timestamp, so a multi-row insert with one time per batch would overwrite rows.
 
 ## TASK-006
 1. **Given** recorded value sequences (levels, delays, bitmask, ack timeouts). **When** played to the old and the new check. **Then** identical states, history writes and actions.
