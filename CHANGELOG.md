@@ -460,6 +460,12 @@ script list, and the runtime header shadow fix.
   skipped when the file is read.
 
 ### Docs
+- **High availability and scaled mode, step by step** (HowTo-High-Availability, HowTo-Scaling): the database, putting
+  the project in PostgreSQL and opening it on the other servers, the files each server keeps (API keys, images,
+  uploads, history), the settings per server, the log lines and health checks to verify, an HAProxy configuration
+  (health check, sticky sessions for the fronts), the gateways, failure tests, adding and removing workers, updates,
+  a Docker Compose trial cluster and troubleshooting tables. `GET /api/scale/status` no longer claims to list each
+  server's version (use `GET /api/version`). Known limitations: the data that stays on each server.
 - **Every option of the editor's new Settings tabs** (Settings › From the editor): System (refresh-cookie sign-in),
   Server, Single sign-on, Availability and Scaling, each field with its settings key, default, allowed values, what it
   does and whether it applies at once or at the next start.

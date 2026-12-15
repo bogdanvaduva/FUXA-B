@@ -95,7 +95,9 @@ Run two (or more) servers on the same PostgreSQL store. One is **active** and pr
 4. Put a load balancer in front of the servers, with a health check on `GET /api/ha/health`. It answers `200` on the active server and `503` on a standby.
 5. Test it: stop the active server (`Ctrl+C` or `systemctl stop`). The other one answers `200` on `/api/ha/health` within a few seconds, and its log shows `ha: this server (...) is now active`.
 
-Details and limits: [High availability](HowTo-High-Availability.md).
+Detailed steps (database, second server, files to copy, HAProxy, takeover tests, troubleshooting) and limits:
+[High availability › Setup, step by step](HowTo-High-Availability.md#setup-step-by-step). To share the load over
+several servers instead, see [Scaling out › Set up a cluster, step by step](HowTo-Scaling.md#set-up-a-cluster-step-by-step).
 
 ## Moving dialogs
 
