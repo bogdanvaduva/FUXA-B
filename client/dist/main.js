@@ -102,114 +102,6 @@ const THEMES = {
 
 /***/ }),
 
-/***/ 79937:
-/*!***********************************************************!*\
-  !*** ./src/app/_directives/dialog-draggable.directive.ts ***!
-  \***********************************************************/
-/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
-
-"use strict";
-__webpack_require__.r(__webpack_exports__);
-/* harmony export */ __webpack_require__.d(__webpack_exports__, {
-/* harmony export */   DialogDraggableDirective: () => (/* binding */ DialogDraggableDirective)
-/* harmony export */ });
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! @angular/core */ 37580);
-/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! rxjs */ 18537);
-/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! rxjs/operators */ 33900);
-var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
-  var c = arguments.length,
-    r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
-    d;
-  if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-  return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-var __metadata = undefined && undefined.__metadata || function (k, v) {
-  if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-
-
-
-
-let DialogDraggableDirective = class DialogDraggableDirective {
-  matDialogRef;
-  container;
-  // private _subscription: Subscription;
-  mouseStart;
-  mouseDelta;
-  offset;
-  constructor(matDialogRef, container) {
-    this.matDialogRef = matDialogRef;
-    this.container = container;
-  }
-  ngAfterViewInit() {
-    const dialogType = this.matDialogRef.componentInstance.constructor;
-    // const cachedValue = this.positionCache.get(dialogType);
-    this.offset = this._getOffset();
-    // this._updatePosition(this.offset.y, this.offset.x);
-    // this.matDialogRef.beforeClose().pipe(take(1))
-    //   .subscribe(() => this.positionCache.set(dialogType, this.offset));
-  }
-  onMouseDown(event) {
-    this.offset = this._getOffset();
-    this.mouseStart = {
-      x: event.pageX,
-      y: event.pageY
-    };
-    const mouseup$ = (0,rxjs__WEBPACK_IMPORTED_MODULE_0__.fromEvent)(document, 'mouseup');
-    // this._subscription = mouseup$.subscribe(() => this.onMouseup());
-    const mousemove$ = (0,rxjs__WEBPACK_IMPORTED_MODULE_0__.fromEvent)(document, 'mousemove').pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_1__.takeUntil)(mouseup$)).subscribe(e => this.onMouseMove(e));
-    // this._subscription.add(mousemove$);
-  }
-  onMouseMove(event) {
-    this.mouseDelta = {
-      x: event.pageX - this.mouseStart.x,
-      y: event.pageY - this.mouseStart.y
-    };
-    this._updatePosition(this.offset.y + this.mouseDelta.y, this.offset.x + this.mouseDelta.x);
-  }
-  onMouseup() {
-    // if (this._subscription) {
-    //   this._subscription.unsubscribe();
-    //   this._subscription = undefined;
-    // }
-    if (this.mouseDelta) {
-      this.offset.x += this.mouseDelta.x;
-      this.offset.y += this.mouseDelta.y;
-    }
-  }
-  _updatePosition(top, left) {
-    this.matDialogRef.updatePosition({
-      top: top + 'px',
-      left: left + 'px'
-    });
-  }
-  _getOffset() {
-    const box = this.container['_elementRef'].nativeElement.getBoundingClientRect();
-    return {
-      x: box.left + pageXOffset,
-      y: box.top + pageYOffset
-    };
-  }
-  static ctorParameters = () => [{
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_2__.MatDialogRef
-  }, {
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_2__.MatDialogContainer
-  }];
-  static propDecorators = {
-    onMouseDown: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_3__.HostListener,
-      args: ['mousedown', ['$event']]
-    }]
-  };
-};
-DialogDraggableDirective = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_3__.Directive)({
-  selector: '[mat-dialog-draggable]'
-}), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_2__.MatDialogRef, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_2__.MatDialogContainer])], DialogDraggableDirective);
-
-
-/***/ }),
-
 /***/ 86136:
 /*!**************************************************!*\
   !*** ./src/app/_directives/lazyFor.directive.ts ***!
@@ -3382,6 +3274,67 @@ function deviceValuesOf(message) {
     return result;
   }
   return Array.isArray(message.values) ? message.values : [];
+}
+
+/***/ }),
+
+/***/ 1912:
+/*!*****************************************!*\
+  !*** ./src/app/_helpers/dialog-drag.ts ***!
+  \*****************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   DIALOG_CONTAINER: () => (/* binding */ DIALOG_CONTAINER),
+/* harmony export */   DIALOG_FRAME: () => (/* binding */ DIALOG_FRAME),
+/* harmony export */   DRAG_HANDLES: () => (/* binding */ DRAG_HANDLES),
+/* harmony export */   DRAG_IGNORE: () => (/* binding */ DRAG_IGNORE),
+/* harmony export */   KEEP_VISIBLE: () => (/* binding */ KEEP_VISIBLE),
+/* harmony export */   clampPosition: () => (/* binding */ clampPosition),
+/* harmony export */   findHandle: () => (/* binding */ findHandle)
+/* harmony export */ });
+// Rules of the dialog drag (docs/specs/024-draggable-dialogs): what a press may hold, and where a dialog
+// may go. No Angular and no DOM globals, so that `node --test` can load it.
+/** A dialog's container. */
+const DIALOG_CONTAINER = '.mat-mdc-dialog-container, mat-dialog-container';
+/**
+ * The container's frame: a press on one of these elements themselves, never on something inside the dialog
+ * component. The surface has no padding, so in practice the uncovered edge of the component host is the frame.
+ */
+const DIALOG_FRAME = '.mat-mdc-dialog-container, mat-dialog-container, .mdc-dialog__container, ' + '.mat-mdc-dialog-surface, .mat-mdc-dialog-component-host';
+/** What can be held inside a dialog (ADR-002). */
+const DRAG_HANDLES = '[mat-dialog-title], [matDialogTitle], .mat-mdc-dialog-title, [mat-dialog-draggable], ' + '.dialog-header, .dialog-modal-close, .dialog-drag-handle';
+/** Controls inside a handle that keep their own job. */
+const DRAG_IGNORE = 'button, a[href], input, textarea, select, mat-select, mat-icon, ' + '.material-icons, [contenteditable], [role="button"]';
+/** Pixels of a dialog that always stay on screen (ADR-003). */
+const KEEP_VISIBLE = 48;
+/** The element to hold for a press on `target`, or null when the press must not move a dialog. */
+function findHandle(target) {
+  if (!target || typeof target.closest !== 'function') {
+    return null;
+  }
+  if (target.matches(DIALOG_FRAME)) {
+    return target.closest(DIALOG_CONTAINER) ? target : null;
+  }
+  const handle = target.closest(DRAG_HANDLES);
+  if (!handle || !handle.closest(DIALOG_CONTAINER)) {
+    return null;
+  }
+  const control = target.closest(DRAG_IGNORE);
+  if (control && control !== handle && handle.contains(control)) {
+    return null;
+  }
+  return handle;
+}
+/** Left/top for a dialog box so that it stays reachable in a viewWidth × viewHeight window. */
+function clampPosition(box, viewWidth, viewHeight, keep = KEEP_VISIBLE) {
+  const between = (value, min, max) => Math.max(min, Math.min(value, Math.max(min, max)));
+  return {
+    left: between(box.left, Math.min(0, keep - box.width), viewWidth - keep),
+    top: between(box.top, 0, viewHeight - keep)
+  };
 }
 
 /***/ }),
@@ -10148,6 +10101,171 @@ let DiagnoseService = class DiagnoseService {
 DiagnoseService = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_4__.Injectable)({
   providedIn: 'root'
 }), __metadata("design:paramtypes", [_angular_common_http__WEBPACK_IMPORTED_MODULE_2__.HttpClient])], DiagnoseService);
+
+
+/***/ }),
+
+/***/ 13676:
+/*!**************************************************!*\
+  !*** ./src/app/_services/dialog-drag.service.ts ***!
+  \**************************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   DialogDragService: () => (/* binding */ DialogDragService)
+/* harmony export */ });
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_common__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! @angular/common */ 60316);
+/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
+/* harmony import */ var _helpers_dialog_drag__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ../_helpers/dialog-drag */ 1912);
+var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
+  var c = arguments.length,
+    r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
+    d;
+  if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+  return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = undefined && undefined.__metadata || function (k, v) {
+  if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+
+
+
+
+/**
+ * Moves every dialog by its title, header, close bar or container frame, with mouse, touch or pen,
+ * and keeps it on screen (docs/specs/024-draggable-dialogs). One listener on the document, so a
+ * dialog needs no attribute and no module declaration.
+ */
+let DialogDragService = class DialogDragService {
+  dialog;
+  zone;
+  document;
+  started = false;
+  moved = new WeakSet();
+  drag = null;
+  onDown = event => this.pointerDown(event);
+  onMove = event => this.pointerMove(event);
+  onUp = event => this.pointerUp(event);
+  onResize = () => this.keepOnScreen();
+  constructor(dialog, zone, document) {
+    this.dialog = dialog;
+    this.zone = zone;
+    this.document = document;
+  }
+  start() {
+    if (this.started) {
+      return;
+    }
+    this.started = true;
+    this.zone.runOutsideAngular(() => {
+      this.document.addEventListener('pointerdown', this.onDown, true);
+      this.document.defaultView?.addEventListener('resize', this.onResize);
+    });
+  }
+  stop() {
+    this.started = false;
+    this.endDrag();
+    this.document.removeEventListener('pointerdown', this.onDown, true);
+    this.document.defaultView?.removeEventListener('resize', this.onResize);
+  }
+  pointerDown(event) {
+    if (this.drag || !event.isPrimary || event.button !== 0) {
+      return;
+    }
+    const handle = (0,_helpers_dialog_drag__WEBPACK_IMPORTED_MODULE_0__.findHandle)(event.target);
+    const container = handle?.closest(_helpers_dialog_drag__WEBPACK_IMPORTED_MODULE_0__.DIALOG_CONTAINER);
+    const ref = container && this.dialog.openDialogs.find(r => r.id === container.id);
+    const pane = container?.closest('.cdk-overlay-pane');
+    if (!ref || !pane) {
+      return;
+    }
+    event.preventDefault();
+    const box = pane.getBoundingClientRect();
+    this.drag = {
+      ref,
+      pane,
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      left: box.left,
+      top: box.top,
+      width: box.width,
+      height: box.height
+    };
+    this.document.addEventListener('pointermove', this.onMove, true);
+    this.document.addEventListener('pointerup', this.onUp, true);
+    this.document.addEventListener('pointercancel', this.onUp, true);
+  }
+  pointerMove(event) {
+    const drag = this.drag;
+    if (!drag || event.pointerId !== drag.pointerId) {
+      return;
+    }
+    event.preventDefault();
+    const view = this.document.documentElement;
+    const position = (0,_helpers_dialog_drag__WEBPACK_IMPORTED_MODULE_0__.clampPosition)({
+      left: drag.left + event.clientX - drag.x,
+      top: drag.top + event.clientY - drag.y,
+      width: drag.width,
+      height: drag.height
+    }, view.clientWidth, view.clientHeight);
+    drag.ref.updatePosition({
+      left: position.left + 'px',
+      top: position.top + 'px'
+    });
+    this.moved.add(drag.ref);
+  }
+  pointerUp(event) {
+    if (this.drag && event.pointerId === this.drag.pointerId) {
+      this.endDrag();
+    }
+  }
+  endDrag() {
+    this.drag = null;
+    this.document.removeEventListener('pointermove', this.onMove, true);
+    this.document.removeEventListener('pointerup', this.onUp, true);
+    this.document.removeEventListener('pointercancel', this.onUp, true);
+  }
+  /** After the window changed size, bring moved dialogs back inside. */
+  keepOnScreen() {
+    const view = this.document.documentElement;
+    for (const ref of this.dialog.openDialogs) {
+      if (!this.moved.has(ref)) {
+        continue;
+      }
+      const container = this.document.getElementById(ref.id);
+      const pane = container?.closest('.cdk-overlay-pane');
+      if (!pane) {
+        continue;
+      }
+      const box = pane.getBoundingClientRect();
+      const position = (0,_helpers_dialog_drag__WEBPACK_IMPORTED_MODULE_0__.clampPosition)(box, view.clientWidth, view.clientHeight);
+      if (position.left !== box.left || position.top !== box.top) {
+        ref.updatePosition({
+          left: position.left + 'px',
+          top: position.top + 'px'
+        });
+      }
+    }
+  }
+  static ctorParameters = () => [{
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_1__.MatDialog
+  }, {
+    type: _angular_core__WEBPACK_IMPORTED_MODULE_2__.NgZone
+  }, {
+    type: Document,
+    decorators: [{
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_2__.Inject,
+      args: [_angular_common__WEBPACK_IMPORTED_MODULE_3__.DOCUMENT]
+    }]
+  }];
+};
+DialogDragService = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_2__.Injectable)({
+  providedIn: 'root'
+}), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_1__.MatDialog, _angular_core__WEBPACK_IMPORTED_MODULE_2__.NgZone, Document])], DialogDragService);
 
 
 /***/ }),
@@ -17412,21 +17530,21 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _app_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./app.component.html?ngResource */ 61584);
 /* harmony import */ var _app_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./app.component.scss?ngResource */ 37282);
 /* harmony import */ var _app_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_app_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__);
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! @angular/core */ 37580);
-/* harmony import */ var _angular_common__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! @angular/common */ 60316);
-/* harmony import */ var _angular_router__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! @angular/router */ 95072);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(/*! @ngx-translate/core */ 597);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! rxjs */ 10819);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! rxjs */ 63617);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! rxjs */ 18537);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! rxjs */ 33900);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! rxjs */ 51567);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! rxjs */ 19999);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! rxjs */ 36647);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! rxjs */ 59452);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(/*! rxjs */ 14876);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! rxjs */ 70271);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! rxjs */ 63037);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_common__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(/*! @angular/common */ 60316);
+/* harmony import */ var _angular_router__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! @angular/router */ 95072);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_26__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! rxjs */ 10819);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! rxjs */ 63617);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! rxjs */ 18537);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! rxjs */ 33900);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! rxjs */ 51567);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! rxjs */ 19999);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! rxjs */ 36647);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(/*! rxjs */ 59452);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! rxjs */ 14876);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! rxjs */ 70271);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! rxjs */ 63037);
 /* harmony import */ var _environments_environment__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../environments/environment */ 45312);
 /* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./_services/project.service */ 27324);
 /* harmony import */ var _services_auth_service__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ./_services/auth.service */ 14205);
@@ -17435,7 +17553,8 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _services_app_service__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ./_services/app.service */ 4910);
 /* harmony import */ var _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ./_services/heartbeat.service */ 72329);
 /* harmony import */ var _services_hmi_service__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ./_services/hmi.service */ 83131);
-/* harmony import */ var _models_hmi__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ./_models/hmi */ 53276);
+/* harmony import */ var _services_dialog_drag_service__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ./_services/dialog-drag.service */ 13676);
+/* harmony import */ var _models_hmi__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ./_models/hmi */ 53276);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -17446,6 +17565,7 @@ var __decorate = undefined && undefined.__decorate || function (decorators, targ
 var __metadata = undefined && undefined.__metadata || function (k, v) {
   if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+
 
 
 
@@ -17483,9 +17603,9 @@ let AppComponent = class AppComponent {
   fabmenu;
   subscriptionLoad;
   subscriptionShowLoading;
-  destroy$ = new rxjs__WEBPACK_IMPORTED_MODULE_11__.Subject();
+  destroy$ = new rxjs__WEBPACK_IMPORTED_MODULE_12__.Subject();
   securityEnabled = false;
-  constructor(document, router, appService, projectService, settingsService, translateService, authService, heartbeatService, cdr, hmiService, location) {
+  constructor(document, router, appService, projectService, settingsService, translateService, authService, heartbeatService, cdr, hmiService, dialogDrag, location) {
     this.document = document;
     this.router = router;
     this.appService = appService;
@@ -17497,20 +17617,22 @@ let AppComponent = class AppComponent {
     this.cdr = cdr;
     this.hmiService = hmiService;
     this.location = location;
+    // every dialog moves by its title, header or frame (docs/specs/024-draggable-dialogs)
+    dialogDrag.start();
   }
   ngOnInit() {
     console.log(`FUXA v${_environments_environment__WEBPACK_IMPORTED_MODULE_2__.environment.version}`);
     this.heartbeatService.startHeartbeatPolling();
     // capture events for the token refresh
-    const activity$ = (0,rxjs__WEBPACK_IMPORTED_MODULE_12__.merge)((0,rxjs__WEBPACK_IMPORTED_MODULE_13__.fromEvent)(document, 'click'), (0,rxjs__WEBPACK_IMPORTED_MODULE_13__.fromEvent)(document, 'touchstart'));
-    activity$.pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_14__.takeUntil)(this.destroy$)).subscribe(() => this.heartbeatService.setActivity(true));
+    const activity$ = (0,rxjs__WEBPACK_IMPORTED_MODULE_13__.merge)((0,rxjs__WEBPACK_IMPORTED_MODULE_14__.fromEvent)(document, 'click'), (0,rxjs__WEBPACK_IMPORTED_MODULE_14__.fromEvent)(document, 'touchstart'));
+    activity$.pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_15__.takeUntil)(this.destroy$)).subscribe(() => this.heartbeatService.setActivity(true));
     const urlWithoutParams = this.router.url.split('?')[0];
-    this.editorMode = editorModeRouteKey.includes(urlWithoutParams) && this.router.url.indexOf(_models_hmi__WEBPACK_IMPORTED_MODULE_10__.DEVICE_READONLY) < 0;
-    this.router.events.pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_15__.filter)(val => val instanceof _angular_router__WEBPACK_IMPORTED_MODULE_16__.NavigationEnd), (0,rxjs__WEBPACK_IMPORTED_MODULE_14__.takeUntil)(this.destroy$)).subscribe(routeKey => {
+    this.editorMode = editorModeRouteKey.includes(urlWithoutParams) && this.router.url.indexOf(_models_hmi__WEBPACK_IMPORTED_MODULE_11__.DEVICE_READONLY) < 0;
+    this.router.events.pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_16__.filter)(val => val instanceof _angular_router__WEBPACK_IMPORTED_MODULE_17__.NavigationEnd), (0,rxjs__WEBPACK_IMPORTED_MODULE_15__.takeUntil)(this.destroy$)).subscribe(routeKey => {
       const url = routeKey.url.split('?')[0];
-      this.editorMode = editorModeRouteKey.includes(url) && routeKey.url.indexOf(_models_hmi__WEBPACK_IMPORTED_MODULE_10__.DEVICE_READONLY) < 0;
+      this.editorMode = editorModeRouteKey.includes(url) && routeKey.url.indexOf(_models_hmi__WEBPACK_IMPORTED_MODULE_11__.DEVICE_READONLY) < 0;
     });
-    this.serverErrorBanner$ = (0,rxjs__WEBPACK_IMPORTED_MODULE_17__.combineLatest)([this.hmiService.onServerConnection$, this.authService.currentUser$]).pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_18__.switchMap)(([connectionStatus, userProfile]) => (0,rxjs__WEBPACK_IMPORTED_MODULE_12__.merge)((0,rxjs__WEBPACK_IMPORTED_MODULE_19__.of)(false), (0,rxjs__WEBPACK_IMPORTED_MODULE_20__.timer)(35000).pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_21__.map)(() => this.securityEnabled && !userProfile ? false : true))).pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_22__.startWith)(false))), (0,rxjs__WEBPACK_IMPORTED_MODULE_14__.takeUntil)(this.destroy$));
+    this.serverErrorBanner$ = (0,rxjs__WEBPACK_IMPORTED_MODULE_18__.combineLatest)([this.hmiService.onServerConnection$, this.authService.currentUser$]).pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_19__.switchMap)(([connectionStatus, userProfile]) => (0,rxjs__WEBPACK_IMPORTED_MODULE_13__.merge)((0,rxjs__WEBPACK_IMPORTED_MODULE_20__.of)(false), (0,rxjs__WEBPACK_IMPORTED_MODULE_21__.timer)(35000).pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_22__.map)(() => this.securityEnabled && !userProfile ? false : true))).pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_23__.startWith)(false))), (0,rxjs__WEBPACK_IMPORTED_MODULE_15__.takeUntil)(this.destroy$));
   }
   ngAfterViewInit() {
     try {
@@ -17621,11 +17743,11 @@ let AppComponent = class AppComponent {
   static ctorParameters = () => [{
     type: Document,
     decorators: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_23__.Inject,
-      args: [_angular_common__WEBPACK_IMPORTED_MODULE_24__.DOCUMENT]
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_24__.Inject,
+      args: [_angular_common__WEBPACK_IMPORTED_MODULE_25__.DOCUMENT]
     }]
   }, {
-    type: _angular_router__WEBPACK_IMPORTED_MODULE_16__.Router
+    type: _angular_router__WEBPACK_IMPORTED_MODULE_17__.Router
   }, {
     type: _services_app_service__WEBPACK_IMPORTED_MODULE_7__.AppService
   }, {
@@ -17633,32 +17755,34 @@ let AppComponent = class AppComponent {
   }, {
     type: _services_settings_service__WEBPACK_IMPORTED_MODULE_5__.SettingsService
   }, {
-    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_25__.TranslateService
+    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_26__.TranslateService
   }, {
     type: _services_auth_service__WEBPACK_IMPORTED_MODULE_4__.AuthService
   }, {
     type: _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_8__.HeartbeatService
   }, {
-    type: _angular_core__WEBPACK_IMPORTED_MODULE_23__.ChangeDetectorRef
+    type: _angular_core__WEBPACK_IMPORTED_MODULE_24__.ChangeDetectorRef
   }, {
     type: _services_hmi_service__WEBPACK_IMPORTED_MODULE_9__.HmiService
   }, {
-    type: _angular_common__WEBPACK_IMPORTED_MODULE_24__.Location
+    type: _services_dialog_drag_service__WEBPACK_IMPORTED_MODULE_10__.DialogDragService
+  }, {
+    type: _angular_common__WEBPACK_IMPORTED_MODULE_25__.Location
   }];
   static propDecorators = {
     fabmenu: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_23__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_24__.ViewChild,
       args: ['fabmenu', {
         static: false
       }]
     }]
   };
 };
-AppComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_23__.Component)({
+AppComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_24__.Component)({
   selector: 'app-root',
   template: _app_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__,
   styles: [(_app_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
-}), __metadata("design:paramtypes", [Document, _angular_router__WEBPACK_IMPORTED_MODULE_16__.Router, _services_app_service__WEBPACK_IMPORTED_MODULE_7__.AppService, _services_project_service__WEBPACK_IMPORTED_MODULE_3__.ProjectService, _services_settings_service__WEBPACK_IMPORTED_MODULE_5__.SettingsService, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_25__.TranslateService, _services_auth_service__WEBPACK_IMPORTED_MODULE_4__.AuthService, _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_8__.HeartbeatService, _angular_core__WEBPACK_IMPORTED_MODULE_23__.ChangeDetectorRef, _services_hmi_service__WEBPACK_IMPORTED_MODULE_9__.HmiService, _angular_common__WEBPACK_IMPORTED_MODULE_24__.Location])], AppComponent);
+}), __metadata("design:paramtypes", [Document, _angular_router__WEBPACK_IMPORTED_MODULE_17__.Router, _services_app_service__WEBPACK_IMPORTED_MODULE_7__.AppService, _services_project_service__WEBPACK_IMPORTED_MODULE_3__.ProjectService, _services_settings_service__WEBPACK_IMPORTED_MODULE_5__.SettingsService, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_26__.TranslateService, _services_auth_service__WEBPACK_IMPORTED_MODULE_4__.AuthService, _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_8__.HeartbeatService, _angular_core__WEBPACK_IMPORTED_MODULE_24__.ChangeDetectorRef, _services_hmi_service__WEBPACK_IMPORTED_MODULE_9__.HmiService, _services_dialog_drag_service__WEBPACK_IMPORTED_MODULE_10__.DialogDragService, _angular_common__WEBPACK_IMPORTED_MODULE_25__.Location])], AppComponent);
 
 
 /***/ }),
@@ -17676,18 +17800,18 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   createTranslateLoader: () => (/* binding */ createTranslateLoader),
 /* harmony export */   myCustomTooltipDefaults: () => (/* binding */ myCustomTooltipDefaults)
 /* harmony export */ });
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_235__ = __webpack_require__(/*! @angular/core */ 37580);
-/* harmony import */ var _angular_platform_browser__WEBPACK_IMPORTED_MODULE_234__ = __webpack_require__(/*! @angular/platform-browser */ 80436);
-/* harmony import */ var _angular_forms__WEBPACK_IMPORTED_MODULE_236__ = __webpack_require__(/*! @angular/forms */ 34456);
-/* harmony import */ var _angular_common_http__WEBPACK_IMPORTED_MODULE_242__ = __webpack_require__(/*! @angular/common/http */ 46443);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_234__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_platform_browser__WEBPACK_IMPORTED_MODULE_233__ = __webpack_require__(/*! @angular/platform-browser */ 80436);
+/* harmony import */ var _angular_forms__WEBPACK_IMPORTED_MODULE_235__ = __webpack_require__(/*! @angular/forms */ 34456);
+/* harmony import */ var _angular_common_http__WEBPACK_IMPORTED_MODULE_241__ = __webpack_require__(/*! @angular/common/http */ 46443);
 /* harmony import */ var _material_module__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./material.module */ 89439);
-/* harmony import */ var _angular_platform_browser_animations__WEBPACK_IMPORTED_MODULE_237__ = __webpack_require__(/*! @angular/platform-browser/animations */ 43835);
-/* harmony import */ var ngx_color_picker__WEBPACK_IMPORTED_MODULE_238__ = __webpack_require__(/*! ngx-color-picker */ 47183);
-/* harmony import */ var ngx_toastr__WEBPACK_IMPORTED_MODULE_240__ = __webpack_require__(/*! ngx-toastr */ 96371);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_241__ = __webpack_require__(/*! @ngx-translate/core */ 597);
-/* harmony import */ var _ngx_translate_http_loader__WEBPACK_IMPORTED_MODULE_232__ = __webpack_require__(/*! @ngx-translate/http-loader */ 15101);
-/* harmony import */ var angular2_draggable__WEBPACK_IMPORTED_MODULE_239__ = __webpack_require__(/*! angular2-draggable */ 45109);
-/* harmony import */ var _ctrl_ngx_codemirror__WEBPACK_IMPORTED_MODULE_245__ = __webpack_require__(/*! @ctrl/ngx-codemirror */ 88391);
+/* harmony import */ var _angular_platform_browser_animations__WEBPACK_IMPORTED_MODULE_236__ = __webpack_require__(/*! @angular/platform-browser/animations */ 43835);
+/* harmony import */ var ngx_color_picker__WEBPACK_IMPORTED_MODULE_237__ = __webpack_require__(/*! ngx-color-picker */ 47183);
+/* harmony import */ var ngx_toastr__WEBPACK_IMPORTED_MODULE_239__ = __webpack_require__(/*! ngx-toastr */ 96371);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_240__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var _ngx_translate_http_loader__WEBPACK_IMPORTED_MODULE_231__ = __webpack_require__(/*! @ngx-translate/http-loader */ 15101);
+/* harmony import */ var angular2_draggable__WEBPACK_IMPORTED_MODULE_238__ = __webpack_require__(/*! angular2-draggable */ 45109);
+/* harmony import */ var _ctrl_ngx_codemirror__WEBPACK_IMPORTED_MODULE_244__ = __webpack_require__(/*! @ctrl/ngx-codemirror */ 88391);
 /* harmony import */ var _gui_helpers_daterangepicker__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./gui-helpers/daterangepicker */ 43806);
 /* harmony import */ var _app_component__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./app.component */ 20092);
 /* harmony import */ var _app_routing__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./app.routing */ 36009);
@@ -17760,169 +17884,168 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _gui_helpers_bitmask_bitmask_component__WEBPACK_IMPORTED_MODULE_70__ = __webpack_require__(/*! ./gui-helpers/bitmask/bitmask.component */ 55376);
 /* harmony import */ var _gui_helpers_range_number_range_number_component__WEBPACK_IMPORTED_MODULE_71__ = __webpack_require__(/*! ./gui-helpers/range-number/range-number.component */ 58032);
 /* harmony import */ var _resources_lib_images_lib_images_component__WEBPACK_IMPORTED_MODULE_72__ = __webpack_require__(/*! ./resources/lib-images/lib-images.component */ 93824);
-/* harmony import */ var _directives_dialog_draggable_directive__WEBPACK_IMPORTED_MODULE_73__ = __webpack_require__(/*! ./_directives/dialog-draggable.directive */ 79937);
-/* harmony import */ var _directives_modal_position_cache__WEBPACK_IMPORTED_MODULE_74__ = __webpack_require__(/*! ./_directives/modal-position.cache */ 22891);
-/* harmony import */ var _directives_ngx_draggable_directive__WEBPACK_IMPORTED_MODULE_75__ = __webpack_require__(/*! ./_directives/ngx-draggable.directive */ 15254);
-/* harmony import */ var _directives_number_directive__WEBPACK_IMPORTED_MODULE_76__ = __webpack_require__(/*! ./_directives/number.directive */ 48302);
-/* harmony import */ var _directives_lazyFor_directive__WEBPACK_IMPORTED_MODULE_77__ = __webpack_require__(/*! ./_directives/lazyFor.directive */ 86136);
-/* harmony import */ var _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_78__ = __webpack_require__(/*! ./gauges/gauges.component */ 83790);
-/* harmony import */ var _gauges_gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_79__ = __webpack_require__(/*! ./gauges/gauge-base/gauge-base.component */ 71457);
-/* harmony import */ var _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_80__ = __webpack_require__(/*! ./gauges/controls/value/value.component */ 68872);
-/* harmony import */ var _gauges_gauge_property_flex_variables_mapping_flex_variables_mapping_component__WEBPACK_IMPORTED_MODULE_81__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variables-mapping/flex-variables-mapping.component */ 77991);
-/* harmony import */ var _gauges_gauge_property_flex_variable_map_flex_variable_map_component__WEBPACK_IMPORTED_MODULE_82__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variable-map/flex-variable-map.component */ 75309);
-/* harmony import */ var _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_83__ = __webpack_require__(/*! ./gauges/gauge-property/gauge-property.component */ 9161);
-/* harmony import */ var _gauges_controls_html_chart_chart_property_chart_property_component__WEBPACK_IMPORTED_MODULE_84__ = __webpack_require__(/*! ./gauges/controls/html-chart/chart-property/chart-property.component */ 33455);
-/* harmony import */ var _gauges_gauge_property_flex_input_flex_input_component__WEBPACK_IMPORTED_MODULE_85__ = __webpack_require__(/*! ./gauges/gauge-property/flex-input/flex-input.component */ 70771);
-/* harmony import */ var _gauges_gauge_property_flex_auth_flex_auth_component__WEBPACK_IMPORTED_MODULE_86__ = __webpack_require__(/*! ./gauges/gauge-property/flex-auth/flex-auth.component */ 30785);
-/* harmony import */ var _gauges_gauge_property_flex_head_flex_head_component__WEBPACK_IMPORTED_MODULE_87__ = __webpack_require__(/*! ./gauges/gauge-property/flex-head/flex-head.component */ 81193);
-/* harmony import */ var _gauges_gauge_property_flex_event_flex_event_component__WEBPACK_IMPORTED_MODULE_88__ = __webpack_require__(/*! ./gauges/gauge-property/flex-event/flex-event.component */ 54979);
-/* harmony import */ var _gauges_gauge_property_flex_action_flex_action_component__WEBPACK_IMPORTED_MODULE_89__ = __webpack_require__(/*! ./gauges/gauge-property/flex-action/flex-action.component */ 59489);
-/* harmony import */ var _gauges_gauge_property_flex_actions_standalone_flex_actions_standalone_component__WEBPACK_IMPORTED_MODULE_90__ = __webpack_require__(/*! ./gauges/gauge-property/flex-actions-standalone/flex-actions-standalone.component */ 42045);
-/* harmony import */ var _gauges_gauge_property_flex_variable_flex_variable_component__WEBPACK_IMPORTED_MODULE_91__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variable/flex-variable.component */ 11393);
-/* harmony import */ var _gui_helpers_mat_select_search_mat_select_search_module__WEBPACK_IMPORTED_MODULE_92__ = __webpack_require__(/*! ./gui-helpers/mat-select-search/mat-select-search.module */ 3611);
-/* harmony import */ var _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_93__ = __webpack_require__(/*! ./gauges/controls/html-input/html-input.component */ 37850);
-/* harmony import */ var _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_94__ = __webpack_require__(/*! ./gauges/controls/html-button/html-button.component */ 98296);
-/* harmony import */ var _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_95__ = __webpack_require__(/*! ./gauges/controls/html-select/html-select.component */ 37916);
-/* harmony import */ var _gauges_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_96__ = __webpack_require__(/*! ./gauges/controls/html-chart/html-chart.component */ 31262);
-/* harmony import */ var _gauges_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_97__ = __webpack_require__(/*! ./gauges/controls/html-graph/html-graph.component */ 96286);
-/* harmony import */ var _gauges_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_98__ = __webpack_require__(/*! ./gauges/controls/html-iframe/html-iframe.component */ 13368);
-/* harmony import */ var _gauges_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_99__ = __webpack_require__(/*! ./gauges/controls/html-bag/html-bag.component */ 498);
-/* harmony import */ var _gauges_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_100__ = __webpack_require__(/*! ./gauges/controls/html-table/html-table.component */ 9702);
-/* harmony import */ var _gauges_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_101__ = __webpack_require__(/*! ./gauges/controls/html-switch/html-switch.component */ 63472);
-/* harmony import */ var _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_102__ = __webpack_require__(/*! ./gauges/controls/gauge-progress/gauge-progress.component */ 36444);
-/* harmony import */ var _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_103__ = __webpack_require__(/*! ./gauges/controls/gauge-semaphore/gauge-semaphore.component */ 73032);
-/* harmony import */ var _users_users_component__WEBPACK_IMPORTED_MODULE_104__ = __webpack_require__(/*! ./users/users.component */ 66300);
-/* harmony import */ var _login_login_component__WEBPACK_IMPORTED_MODULE_105__ = __webpack_require__(/*! ./login/login.component */ 3644);
-/* harmony import */ var _gauges_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_106__ = __webpack_require__(/*! ./gauges/shapes/shapes.component */ 77131);
-/* harmony import */ var _gauges_shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_107__ = __webpack_require__(/*! ./gauges/shapes/proc-eng/proc-eng.component */ 39108);
-/* harmony import */ var _gauges_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_108__ = __webpack_require__(/*! ./gauges/shapes/ape-shapes/ape-shapes.component */ 74644);
-/* harmony import */ var _gui_helpers_ngx_gauge_ngx_gauge_component__WEBPACK_IMPORTED_MODULE_109__ = __webpack_require__(/*! ./gui-helpers/ngx-gauge/ngx-gauge.component */ 67880);
-/* harmony import */ var _gui_helpers_ngx_nouislider_ngx_nouislider_component__WEBPACK_IMPORTED_MODULE_110__ = __webpack_require__(/*! ./gui-helpers/ngx-nouislider/ngx-nouislider.component */ 75482);
-/* harmony import */ var _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_111__ = __webpack_require__(/*! ./gauges/controls/html-bag/bag-property/bag-property.component */ 26525);
-/* harmony import */ var _gauges_controls_pipe_pipe_property_pipe_property_component__WEBPACK_IMPORTED_MODULE_112__ = __webpack_require__(/*! ./gauges/controls/pipe/pipe-property/pipe-property.component */ 45701);
-/* harmony import */ var _gauges_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_113__ = __webpack_require__(/*! ./gauges/controls/pipe/pipe.component */ 29426);
-/* harmony import */ var _gauges_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_114__ = __webpack_require__(/*! ./gauges/controls/slider/slider.component */ 18764);
-/* harmony import */ var _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_115__ = __webpack_require__(/*! ./gauges/controls/slider/slider-property/slider-property.component */ 89484);
-/* harmony import */ var _gauges_controls_html_button_button_action_property_button_action_property_component__WEBPACK_IMPORTED_MODULE_116__ = __webpack_require__(/*! ./gauges/controls/html-button/button-action-property/button-action-property.component */ 57635);
-/* harmony import */ var _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_117__ = __webpack_require__(/*! ./gauges/controls/html-switch/html-switch-property/html-switch-property.component */ 58145);
-/* harmony import */ var _gui_helpers_ngx_uplot_ngx_uplot_component__WEBPACK_IMPORTED_MODULE_118__ = __webpack_require__(/*! ./gui-helpers/ngx-uplot/ngx-uplot.component */ 61988);
-/* harmony import */ var _gauges_controls_html_chart_chart_uplot_chart_uplot_component__WEBPACK_IMPORTED_MODULE_119__ = __webpack_require__(/*! ./gauges/controls/html-chart/chart-uplot/chart-uplot.component */ 28817);
-/* harmony import */ var angular_gridster2__WEBPACK_IMPORTED_MODULE_243__ = __webpack_require__(/*! angular-gridster2 */ 48657);
-/* harmony import */ var _helpers_auth_interceptor__WEBPACK_IMPORTED_MODULE_120__ = __webpack_require__(/*! ./_helpers/auth-interceptor */ 63653);
-/* harmony import */ var _gauges_controls_html_graph_graph_bar_graph_bar_component__WEBPACK_IMPORTED_MODULE_121__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-bar/graph-bar.component */ 62613);
-/* harmony import */ var _gauges_controls_html_graph_graph_pie_graph_pie_component__WEBPACK_IMPORTED_MODULE_122__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-pie/graph-pie.component */ 19265);
-/* harmony import */ var _gauges_controls_html_graph_graph_property_graph_property_component__WEBPACK_IMPORTED_MODULE_123__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-property/graph-property.component */ 9739);
-/* harmony import */ var _gauges_controls_html_graph_graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_124__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-base/graph-base.component */ 18435);
-/* harmony import */ var ng2_charts__WEBPACK_IMPORTED_MODULE_244__ = __webpack_require__(/*! ng2-charts */ 57839);
-/* harmony import */ var _gauges_controls_html_iframe_iframe_property_iframe_property_component__WEBPACK_IMPORTED_MODULE_125__ = __webpack_require__(/*! ./gauges/controls/html-iframe/iframe-property/iframe-property.component */ 27859);
-/* harmony import */ var _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_126__ = __webpack_require__(/*! ./gauges/controls/repeater/repeater.component */ 16174);
-/* harmony import */ var _gauges_controls_repeater_repeater_property_repeater_property_component__WEBPACK_IMPORTED_MODULE_127__ = __webpack_require__(/*! ./gauges/controls/repeater/repeater-property/repeater-property.component */ 95469);
-/* harmony import */ var _gauges_controls_html_table_table_property_table_property_component__WEBPACK_IMPORTED_MODULE_128__ = __webpack_require__(/*! ./gauges/controls/html-table/table-property/table-property.component */ 58611);
-/* harmony import */ var _gauges_controls_html_table_table_customizer_table_customizer_component__WEBPACK_IMPORTED_MODULE_129__ = __webpack_require__(/*! ./gauges/controls/html-table/table-customizer/table-customizer.component */ 14123);
-/* harmony import */ var _gauges_controls_html_table_data_table_data_table_component__WEBPACK_IMPORTED_MODULE_130__ = __webpack_require__(/*! ./gauges/controls/html-table/data-table/data-table.component */ 18253);
-/* harmony import */ var _gauges_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_131__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/html-scheduler.component */ 77020);
-/* harmony import */ var _gauges_controls_html_scheduler_scheduler_scheduler_component__WEBPACK_IMPORTED_MODULE_132__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler/scheduler.component */ 5572);
-/* harmony import */ var _gauges_controls_html_scheduler_scheduler_property_scheduler_property_component__WEBPACK_IMPORTED_MODULE_133__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler-property/scheduler-property.component */ 10168);
-/* harmony import */ var _reports_report_list_report_list_component__WEBPACK_IMPORTED_MODULE_134__ = __webpack_require__(/*! ./reports/report-list/report-list.component */ 81064);
-/* harmony import */ var _reports_report_editor_report_editor_component__WEBPACK_IMPORTED_MODULE_135__ = __webpack_require__(/*! ./reports/report-editor/report-editor.component */ 20260);
-/* harmony import */ var _services_data_converter_service__WEBPACK_IMPORTED_MODULE_136__ = __webpack_require__(/*! ./_services/data-converter.service */ 42258);
-/* harmony import */ var _reports_report_editor_report_item_text_report_item_text_component__WEBPACK_IMPORTED_MODULE_137__ = __webpack_require__(/*! ./reports/report-editor/report-item-text/report-item-text.component */ 43725);
-/* harmony import */ var _reports_report_editor_report_item_table_report_item_table_component__WEBPACK_IMPORTED_MODULE_138__ = __webpack_require__(/*! ./reports/report-editor/report-item-table/report-item-table.component */ 4003);
-/* harmony import */ var _services_command_service__WEBPACK_IMPORTED_MODULE_139__ = __webpack_require__(/*! ./_services/command.service */ 5052);
-/* harmony import */ var _reports_report_editor_report_item_alarms_report_item_alarms_component__WEBPACK_IMPORTED_MODULE_140__ = __webpack_require__(/*! ./reports/report-editor/report-item-alarms/report-item-alarms.component */ 6603);
-/* harmony import */ var _reports_report_editor_report_item_chart_report_item_chart_component__WEBPACK_IMPORTED_MODULE_141__ = __webpack_require__(/*! ./reports/report-editor/report-item-chart/report-item-chart.component */ 51403);
-/* harmony import */ var _scripts_script_mode_script_mode_component__WEBPACK_IMPORTED_MODULE_142__ = __webpack_require__(/*! ./scripts/script-mode/script-mode.component */ 91163);
-/* harmony import */ var _device_device_map_device_webapi_property_dialog_device_webapi_property_dialog_component__WEBPACK_IMPORTED_MODULE_143__ = __webpack_require__(/*! ./device/device-map/device-webapi-property-dialog/device-webapi-property-dialog.component */ 78629);
-/* harmony import */ var _editor_svg_selector_svg_selector_component__WEBPACK_IMPORTED_MODULE_144__ = __webpack_require__(/*! ./editor/svg-selector/svg-selector.component */ 60902);
-/* harmony import */ var _framework_framework_module__WEBPACK_IMPORTED_MODULE_145__ = __webpack_require__(/*! ./framework/framework.module */ 55715);
-/* harmony import */ var _directives_stop_input_propagation_directive__WEBPACK_IMPORTED_MODULE_146__ = __webpack_require__(/*! ./_directives/stop-input-propagation.directive */ 65657);
-/* harmony import */ var _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_147__ = __webpack_require__(/*! ./_services/heartbeat.service */ 72329);
-/* harmony import */ var _services_rcgi_rcgi_service__WEBPACK_IMPORTED_MODULE_148__ = __webpack_require__(/*! ./_services/rcgi/rcgi.service */ 86838);
-/* harmony import */ var _services_toast_notifier_service__WEBPACK_IMPORTED_MODULE_149__ = __webpack_require__(/*! ./_services/toast-notifier.service */ 70935);
-/* harmony import */ var _services_my_file_service__WEBPACK_IMPORTED_MODULE_150__ = __webpack_require__(/*! ./_services/my-file.service */ 65466);
-/* harmony import */ var _editor_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_151__ = __webpack_require__(/*! ./editor/tags-ids-config/tags-ids-config.component */ 66672);
-/* harmony import */ var _angular_material_tooltip__WEBPACK_IMPORTED_MODULE_246__ = __webpack_require__(/*! @angular/material/tooltip */ 80640);
-/* harmony import */ var _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_152__ = __webpack_require__(/*! ./gauges/controls/html-image/html-image.component */ 29324);
-/* harmony import */ var _gui_helpers_ngx_scheduler_ngx_scheduler_component__WEBPACK_IMPORTED_MODULE_153__ = __webpack_require__(/*! ./gui-helpers/ngx-scheduler/ngx-scheduler.component */ 78156);
-/* harmony import */ var _gauges_gauge_property_flex_device_tag_flex_device_tag_component__WEBPACK_IMPORTED_MODULE_154__ = __webpack_require__(/*! ./gauges/gauge-property/flex-device-tag/flex-device-tag.component */ 83445);
-/* harmony import */ var _gauges_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_155__ = __webpack_require__(/*! ./gauges/controls/panel/panel.component */ 16880);
-/* harmony import */ var _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_156__ = __webpack_require__(/*! ./gauges/controls/panel/panel-property/panel-property.component */ 14327);
-/* harmony import */ var _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_157__ = __webpack_require__(/*! ./users/user-edit/user-edit.component */ 11183);
-/* harmony import */ var _fuxa_view_fuxa_view_dialog_fuxa_view_dialog_component__WEBPACK_IMPORTED_MODULE_158__ = __webpack_require__(/*! ./fuxa-view/fuxa-view-dialog/fuxa-view-dialog.component */ 52399);
-/* harmony import */ var _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_159__ = __webpack_require__(/*! ./device/device-tag-selection/device-tag-selection.component */ 67437);
-/* harmony import */ var _gui_helpers_webcam_player_webcam_player_component__WEBPACK_IMPORTED_MODULE_160__ = __webpack_require__(/*! ./gui-helpers/webcam-player/webcam-player.component */ 90512);
-/* harmony import */ var _gui_helpers_webcam_player_webcam_player_dialog_webcam_player_dialog_component__WEBPACK_IMPORTED_MODULE_161__ = __webpack_require__(/*! ./gui-helpers/webcam-player/webcam-player-dialog/webcam-player-dialog.component */ 82348);
-/* harmony import */ var _scripts_script_editor_script_editor_param_script_editor_param_component__WEBPACK_IMPORTED_MODULE_162__ = __webpack_require__(/*! ./scripts/script-editor/script-editor-param/script-editor-param.component */ 1255);
-/* harmony import */ var _device_tag_property_tag_property_edit_s7_tag_property_edit_s7_component__WEBPACK_IMPORTED_MODULE_163__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-s7/tag-property-edit-s7.component */ 41644);
-/* harmony import */ var _device_tag_property_tag_property_edit_server_tag_property_edit_server_component__WEBPACK_IMPORTED_MODULE_164__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-server/tag-property-edit-server.component */ 75886);
-/* harmony import */ var _device_tag_property_tag_property_edit_modbus_tag_property_edit_modbus_component__WEBPACK_IMPORTED_MODULE_165__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-modbus/tag-property-edit-modbus.component */ 29504);
-/* harmony import */ var _device_tag_property_tag_property_edit_internal_tag_property_edit_internal_component__WEBPACK_IMPORTED_MODULE_166__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-internal/tag-property-edit-internal.component */ 79370);
-/* harmony import */ var _device_tag_property_tag_property_edit_opcua_tag_property_edit_opcua_component__WEBPACK_IMPORTED_MODULE_167__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-opcua/tag-property-edit-opcua.component */ 61606);
-/* harmony import */ var _device_tag_property_tag_property_edit_bacnet_tag_property_edit_bacnet_component__WEBPACK_IMPORTED_MODULE_168__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-bacnet/tag-property-edit-bacnet.component */ 25434);
-/* harmony import */ var _device_tag_property_tag_property_edit_fuxaremote_tag_property_edit_fuxaremote_component__WEBPACK_IMPORTED_MODULE_169__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-fuxaremote/tag-property-edit-fuxaremote.component */ 55820);
-/* harmony import */ var _device_tag_property_tag_property_edit_webapi_tag_property_edit_webapi_component__WEBPACK_IMPORTED_MODULE_170__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-webapi/tag-property-edit-webapi.component */ 76672);
-/* harmony import */ var _device_tag_property_tag_property_edit_iothttp_tag_property_edit_iothttp_component__WEBPACK_IMPORTED_MODULE_171__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-iothttp/tag-property-edit-iothttp.component */ 78986);
-/* harmony import */ var _device_tag_property_tag_property_edit_ethernetip_tag_property_edit_ethernetip_component__WEBPACK_IMPORTED_MODULE_172__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-ethernetip/tag-property-edit-ethernetip.component */ 85476);
-/* harmony import */ var _device_tag_property_tag_property_edit_generic_ethernetip_tag_property_edit_generic_ethernetip_component__WEBPACK_IMPORTED_MODULE_173__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-generic-ethernetip/tag-property-edit-generic-ethernetip.component */ 36300);
-/* harmony import */ var _editor_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_174__ = __webpack_require__(/*! ./editor/view-property/view-property.component */ 5036);
-/* harmony import */ var _directives_resize_directive__WEBPACK_IMPORTED_MODULE_175__ = __webpack_require__(/*! ./_directives/resize.directive */ 62419);
-/* harmony import */ var _editor_editor_views_list_editor_views_list_component__WEBPACK_IMPORTED_MODULE_176__ = __webpack_require__(/*! ./editor/editor-views-list/editor-views-list.component */ 32680);
-/* harmony import */ var _helpers_svg_utils__WEBPACK_IMPORTED_MODULE_177__ = __webpack_require__(/*! ./_helpers/svg-utils */ 16415);
-/* harmony import */ var _gauges_gauge_property_flex_widget_property_flex_widget_property_component__WEBPACK_IMPORTED_MODULE_178__ = __webpack_require__(/*! ./gauges/gauge-property/flex-widget-property/flex-widget-property.component */ 58663);
-/* harmony import */ var _editor_graph_config_graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_179__ = __webpack_require__(/*! ./editor/graph-config/graph-source-edit/graph-source-edit.component */ 75960);
-/* harmony import */ var _resources_lib_widgets_lib_widgets_component__WEBPACK_IMPORTED_MODULE_180__ = __webpack_require__(/*! ./resources/lib-widgets/lib-widgets.component */ 11522);
-/* harmony import */ var _gauges_controls_html_table_table_customizer_table_customizer_cell_edit_table_customizer_cell_edit_component__WEBPACK_IMPORTED_MODULE_181__ = __webpack_require__(/*! ./gauges/controls/html-table/table-customizer/table-customizer-cell-edit/table-customizer-cell-edit.component */ 17900);
-/* harmony import */ var _gauges_controls_html_table_table_alarms_table_alarms_component__WEBPACK_IMPORTED_MODULE_182__ = __webpack_require__(/*! ./gauges/controls/html-table/table-alarms/table-alarms.component */ 30333);
-/* harmony import */ var _gauges_controls_html_table_table_reports_table_reports_component__WEBPACK_IMPORTED_MODULE_183__ = __webpack_require__(/*! ./gauges/controls/html-table/table-reports/table-reports.component */ 35189);
-/* harmony import */ var _services_reports_service__WEBPACK_IMPORTED_MODULE_184__ = __webpack_require__(/*! ./_services/reports.service */ 45130);
-/* harmony import */ var _editor_chart_config_chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_185__ = __webpack_require__(/*! ./editor/chart-config/chart-line-property/chart-line-property.component */ 59652);
-/* harmony import */ var _editor_layout_property_layout_menu_item_property_layout_menu_item_property_component__WEBPACK_IMPORTED_MODULE_186__ = __webpack_require__(/*! ./editor/layout-property/layout-menu-item-property/layout-menu-item-property.component */ 5403);
-/* harmony import */ var _editor_layout_property_layout_header_item_property_layout_header_item_property_component__WEBPACK_IMPORTED_MODULE_187__ = __webpack_require__(/*! ./editor/layout-property/layout-header-item-property/layout-header-item-property.component */ 3967);
-/* harmony import */ var _gauges_gauge_property_permission_dialog_permission_dialog_component__WEBPACK_IMPORTED_MODULE_188__ = __webpack_require__(/*! ./gauges/gauge-property/permission-dialog/permission-dialog.component */ 80053);
-/* harmony import */ var _users_users_role_edit_users_role_edit_component__WEBPACK_IMPORTED_MODULE_189__ = __webpack_require__(/*! ./users/users-role-edit/users-role-edit.component */ 84315);
-/* harmony import */ var _users_users_roles_users_roles_component__WEBPACK_IMPORTED_MODULE_190__ = __webpack_require__(/*! ./users/users-roles/users-roles.component */ 42543);
-/* harmony import */ var _gauges_gauge_property_action_properties_dialog_action_properties_dialog_component__WEBPACK_IMPORTED_MODULE_191__ = __webpack_require__(/*! ./gauges/gauge-property/action-properties-dialog/action-properties-dialog.component */ 27261);
-/* harmony import */ var _gauges_gauge_property_action_properties_dialog_action_property_service__WEBPACK_IMPORTED_MODULE_192__ = __webpack_require__(/*! ./gauges/gauge-property/action-properties-dialog/action-property.service */ 19130);
-/* harmony import */ var _maps_maps_location_list_maps_location_list_component__WEBPACK_IMPORTED_MODULE_193__ = __webpack_require__(/*! ./maps/maps-location-list/maps-location-list.component */ 89824);
-/* harmony import */ var _services_maps_locations_service__WEBPACK_IMPORTED_MODULE_194__ = __webpack_require__(/*! ./_services/maps-locations.service */ 92481);
-/* harmony import */ var _maps_maps_location_property_maps_location_property_component__WEBPACK_IMPORTED_MODULE_195__ = __webpack_require__(/*! ./maps/maps-location-property/maps-location-property.component */ 97214);
-/* harmony import */ var _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_196__ = __webpack_require__(/*! ./maps/maps-view/maps-view.component */ 66310);
-/* harmony import */ var _maps_maps_location_import_maps_location_import_component__WEBPACK_IMPORTED_MODULE_197__ = __webpack_require__(/*! ./maps/maps-location-import/maps-location-import.component */ 52142);
-/* harmony import */ var _maps_maps_view_maps_fab_button_menu_maps_fab_button_menu_component__WEBPACK_IMPORTED_MODULE_198__ = __webpack_require__(/*! ./maps/maps-view/maps-fab-button-menu/maps-fab-button-menu.component */ 80528);
-/* harmony import */ var _device_tag_property_tag_property_edit_adsclient_tag_property_edit_adsclient_component__WEBPACK_IMPORTED_MODULE_199__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-adsclient/tag-property-edit-adsclient.component */ 43558);
-/* harmony import */ var _device_tag_property_tag_property_edit_gpio_tag_property_edit_gpio_component__WEBPACK_IMPORTED_MODULE_200__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-gpio/tag-property-edit-gpio.component */ 15198);
-/* harmony import */ var _language_language_type_property_language_type_property_component__WEBPACK_IMPORTED_MODULE_201__ = __webpack_require__(/*! ./language/language-type-property/language-type-property.component */ 7591);
-/* harmony import */ var _language_language_text_property_language_text_property_component__WEBPACK_IMPORTED_MODULE_202__ = __webpack_require__(/*! ./language/language-text-property/language-text-property.component */ 15437);
-/* harmony import */ var _services_language_service__WEBPACK_IMPORTED_MODULE_203__ = __webpack_require__(/*! ./_services/language.service */ 28645);
-/* harmony import */ var _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_204__ = __webpack_require__(/*! ./resources/kiosk-widgets/kiosk-widgets.component */ 76706);
-/* harmony import */ var _editor_client_script_access_client_script_access_component__WEBPACK_IMPORTED_MODULE_205__ = __webpack_require__(/*! ./editor/client-script-access/client-script-access.component */ 58930);
-/* harmony import */ var _device_tag_property_tag_property_edit_webcam_tag_property_edit_webcam_component__WEBPACK_IMPORTED_MODULE_206__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-webcam/tag-property-edit-webcam.component */ 32874);
-/* harmony import */ var _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_207__ = __webpack_require__(/*! ./gui-helpers/edit-placeholder/edit-placeholder.component */ 29022);
-/* harmony import */ var _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_208__ = __webpack_require__(/*! ./device-adapter/device-adapter.service */ 46174);
-/* harmony import */ var _gauges_controls_html_video_video_property_video_property_component__WEBPACK_IMPORTED_MODULE_209__ = __webpack_require__(/*! ./gauges/controls/html-video/video-property/video-property.component */ 74894);
-/* harmony import */ var _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_210__ = __webpack_require__(/*! ./gauges/controls/html-input/input-property/input-property.component */ 29267);
-/* harmony import */ var _device_tag_property_tag_property_edit_melsec_tag_property_edit_melsec_component__WEBPACK_IMPORTED_MODULE_211__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-melsec/tag-property-edit-melsec.component */ 37894);
-/* harmony import */ var _gauges_controls_html_scheduler_scheduler_confirm_dialog_scheduler_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_212__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler-confirm-dialog/scheduler-confirm-dialog.component */ 88164);
-/* harmony import */ var _angular_material_icon__WEBPACK_IMPORTED_MODULE_233__ = __webpack_require__(/*! @angular/material/icon */ 93840);
-/* harmony import */ var _integrations_node_red_node_red_flows_node_red_flows_component__WEBPACK_IMPORTED_MODULE_213__ = __webpack_require__(/*! ./integrations/node-red/node-red-flows/node-red-flows.component */ 42455);
-/* harmony import */ var _apikeys_api_keys_list_api_keys_list_component__WEBPACK_IMPORTED_MODULE_214__ = __webpack_require__(/*! ./apikeys/api-keys-list/api-keys-list.component */ 67035);
-/* harmony import */ var _apikeys_api_key_property_api_key_property_component__WEBPACK_IMPORTED_MODULE_215__ = __webpack_require__(/*! ./apikeys/api-key-property/api-key-property.component */ 28957);
-/* harmony import */ var _device_tag_property_tag_property_edit_redis_tag_property_edit_redis_component__WEBPACK_IMPORTED_MODULE_216__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-redis/tag-property-edit-redis.component */ 9154);
-/* harmony import */ var _device_tag_property_tag_property_edit_redis_tag_property_redis_scan_tag_property_redis_scan_component__WEBPACK_IMPORTED_MODULE_217__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-redis/tag-property-redis-scan/tag-property-redis-scan.component */ 68050);
-/* harmony import */ var _device_tag_property_tag_property_edit_snmp_tag_property_edit_snmp_component__WEBPACK_IMPORTED_MODULE_218__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-snmp/tag-property-edit-snmp.component */ 54156);
-/* harmony import */ var _device_tag_property_tag_property_edit_snmp_tag_property_snmp_scan_tag_property_snmp_scan_component__WEBPACK_IMPORTED_MODULE_219__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-snmp/tag-property-snmp-scan/tag-property-snmp-scan.component */ 85891);
-/* harmony import */ var _editor_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_220__ = __webpack_require__(/*! ./editor/onboarding-wizard/onboarding-wizard.component */ 85624);
-/* harmony import */ var _plugins_plugins_list_plugins_list_component__WEBPACK_IMPORTED_MODULE_221__ = __webpack_require__(/*! ./plugins/plugins-list/plugins-list.component */ 66643);
-/* harmony import */ var _editor_section_message_dialog_section_message_dialog_component__WEBPACK_IMPORTED_MODULE_222__ = __webpack_require__(/*! ./editor/section-message-dialog/section-message-dialog.component */ 73990);
-/* harmony import */ var _ar_ar_marker_list_ar_marker_list_component__WEBPACK_IMPORTED_MODULE_223__ = __webpack_require__(/*! ./ar/ar-marker-list/ar-marker-list.component */ 14114);
-/* harmony import */ var _ar_ar_marker_property_ar_marker_property_component__WEBPACK_IMPORTED_MODULE_224__ = __webpack_require__(/*! ./ar/ar-marker-property/ar-marker-property.component */ 98916);
-/* harmony import */ var _ar_ar_view_ar_view_component__WEBPACK_IMPORTED_MODULE_225__ = __webpack_require__(/*! ./ar/ar-view/ar-view.component */ 21826);
-/* harmony import */ var _recipes_recipe_list_recipe_list_component__WEBPACK_IMPORTED_MODULE_226__ = __webpack_require__(/*! ./recipes/recipe-list/recipe-list.component */ 11864);
-/* harmony import */ var _recipes_recipe_editor_recipe_editor_component__WEBPACK_IMPORTED_MODULE_227__ = __webpack_require__(/*! ./recipes/recipe-editor/recipe-editor.component */ 90336);
-/* harmony import */ var _recipes_recipe_progress_recipe_progress_component__WEBPACK_IMPORTED_MODULE_228__ = __webpack_require__(/*! ./recipes/recipe-progress/recipe-progress.component */ 21108);
-/* harmony import */ var _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_229__ = __webpack_require__(/*! ./gauges/controls/html-recipe/html-recipe.component */ 25584);
-/* harmony import */ var _gauges_controls_html_recipe_html_recipe_new_dialog_html_recipe_new_dialog_component__WEBPACK_IMPORTED_MODULE_230__ = __webpack_require__(/*! ./gauges/controls/html-recipe/html-recipe-new-dialog/html-recipe-new-dialog.component */ 43551);
-/* harmony import */ var _gauges_controls_html_recipe_recipe_property_recipe_property_component__WEBPACK_IMPORTED_MODULE_231__ = __webpack_require__(/*! ./gauges/controls/html-recipe/recipe-property/recipe-property.component */ 46653);
+/* harmony import */ var _directives_modal_position_cache__WEBPACK_IMPORTED_MODULE_73__ = __webpack_require__(/*! ./_directives/modal-position.cache */ 22891);
+/* harmony import */ var _directives_ngx_draggable_directive__WEBPACK_IMPORTED_MODULE_74__ = __webpack_require__(/*! ./_directives/ngx-draggable.directive */ 15254);
+/* harmony import */ var _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__ = __webpack_require__(/*! ./_directives/number.directive */ 48302);
+/* harmony import */ var _directives_lazyFor_directive__WEBPACK_IMPORTED_MODULE_76__ = __webpack_require__(/*! ./_directives/lazyFor.directive */ 86136);
+/* harmony import */ var _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_77__ = __webpack_require__(/*! ./gauges/gauges.component */ 83790);
+/* harmony import */ var _gauges_gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_78__ = __webpack_require__(/*! ./gauges/gauge-base/gauge-base.component */ 71457);
+/* harmony import */ var _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_79__ = __webpack_require__(/*! ./gauges/controls/value/value.component */ 68872);
+/* harmony import */ var _gauges_gauge_property_flex_variables_mapping_flex_variables_mapping_component__WEBPACK_IMPORTED_MODULE_80__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variables-mapping/flex-variables-mapping.component */ 77991);
+/* harmony import */ var _gauges_gauge_property_flex_variable_map_flex_variable_map_component__WEBPACK_IMPORTED_MODULE_81__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variable-map/flex-variable-map.component */ 75309);
+/* harmony import */ var _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_82__ = __webpack_require__(/*! ./gauges/gauge-property/gauge-property.component */ 9161);
+/* harmony import */ var _gauges_controls_html_chart_chart_property_chart_property_component__WEBPACK_IMPORTED_MODULE_83__ = __webpack_require__(/*! ./gauges/controls/html-chart/chart-property/chart-property.component */ 33455);
+/* harmony import */ var _gauges_gauge_property_flex_input_flex_input_component__WEBPACK_IMPORTED_MODULE_84__ = __webpack_require__(/*! ./gauges/gauge-property/flex-input/flex-input.component */ 70771);
+/* harmony import */ var _gauges_gauge_property_flex_auth_flex_auth_component__WEBPACK_IMPORTED_MODULE_85__ = __webpack_require__(/*! ./gauges/gauge-property/flex-auth/flex-auth.component */ 30785);
+/* harmony import */ var _gauges_gauge_property_flex_head_flex_head_component__WEBPACK_IMPORTED_MODULE_86__ = __webpack_require__(/*! ./gauges/gauge-property/flex-head/flex-head.component */ 81193);
+/* harmony import */ var _gauges_gauge_property_flex_event_flex_event_component__WEBPACK_IMPORTED_MODULE_87__ = __webpack_require__(/*! ./gauges/gauge-property/flex-event/flex-event.component */ 54979);
+/* harmony import */ var _gauges_gauge_property_flex_action_flex_action_component__WEBPACK_IMPORTED_MODULE_88__ = __webpack_require__(/*! ./gauges/gauge-property/flex-action/flex-action.component */ 59489);
+/* harmony import */ var _gauges_gauge_property_flex_actions_standalone_flex_actions_standalone_component__WEBPACK_IMPORTED_MODULE_89__ = __webpack_require__(/*! ./gauges/gauge-property/flex-actions-standalone/flex-actions-standalone.component */ 42045);
+/* harmony import */ var _gauges_gauge_property_flex_variable_flex_variable_component__WEBPACK_IMPORTED_MODULE_90__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variable/flex-variable.component */ 11393);
+/* harmony import */ var _gui_helpers_mat_select_search_mat_select_search_module__WEBPACK_IMPORTED_MODULE_91__ = __webpack_require__(/*! ./gui-helpers/mat-select-search/mat-select-search.module */ 3611);
+/* harmony import */ var _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_92__ = __webpack_require__(/*! ./gauges/controls/html-input/html-input.component */ 37850);
+/* harmony import */ var _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_93__ = __webpack_require__(/*! ./gauges/controls/html-button/html-button.component */ 98296);
+/* harmony import */ var _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_94__ = __webpack_require__(/*! ./gauges/controls/html-select/html-select.component */ 37916);
+/* harmony import */ var _gauges_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_95__ = __webpack_require__(/*! ./gauges/controls/html-chart/html-chart.component */ 31262);
+/* harmony import */ var _gauges_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_96__ = __webpack_require__(/*! ./gauges/controls/html-graph/html-graph.component */ 96286);
+/* harmony import */ var _gauges_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_97__ = __webpack_require__(/*! ./gauges/controls/html-iframe/html-iframe.component */ 13368);
+/* harmony import */ var _gauges_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_98__ = __webpack_require__(/*! ./gauges/controls/html-bag/html-bag.component */ 498);
+/* harmony import */ var _gauges_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_99__ = __webpack_require__(/*! ./gauges/controls/html-table/html-table.component */ 9702);
+/* harmony import */ var _gauges_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_100__ = __webpack_require__(/*! ./gauges/controls/html-switch/html-switch.component */ 63472);
+/* harmony import */ var _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_101__ = __webpack_require__(/*! ./gauges/controls/gauge-progress/gauge-progress.component */ 36444);
+/* harmony import */ var _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_102__ = __webpack_require__(/*! ./gauges/controls/gauge-semaphore/gauge-semaphore.component */ 73032);
+/* harmony import */ var _users_users_component__WEBPACK_IMPORTED_MODULE_103__ = __webpack_require__(/*! ./users/users.component */ 66300);
+/* harmony import */ var _login_login_component__WEBPACK_IMPORTED_MODULE_104__ = __webpack_require__(/*! ./login/login.component */ 3644);
+/* harmony import */ var _gauges_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_105__ = __webpack_require__(/*! ./gauges/shapes/shapes.component */ 77131);
+/* harmony import */ var _gauges_shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_106__ = __webpack_require__(/*! ./gauges/shapes/proc-eng/proc-eng.component */ 39108);
+/* harmony import */ var _gauges_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_107__ = __webpack_require__(/*! ./gauges/shapes/ape-shapes/ape-shapes.component */ 74644);
+/* harmony import */ var _gui_helpers_ngx_gauge_ngx_gauge_component__WEBPACK_IMPORTED_MODULE_108__ = __webpack_require__(/*! ./gui-helpers/ngx-gauge/ngx-gauge.component */ 67880);
+/* harmony import */ var _gui_helpers_ngx_nouislider_ngx_nouislider_component__WEBPACK_IMPORTED_MODULE_109__ = __webpack_require__(/*! ./gui-helpers/ngx-nouislider/ngx-nouislider.component */ 75482);
+/* harmony import */ var _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_110__ = __webpack_require__(/*! ./gauges/controls/html-bag/bag-property/bag-property.component */ 26525);
+/* harmony import */ var _gauges_controls_pipe_pipe_property_pipe_property_component__WEBPACK_IMPORTED_MODULE_111__ = __webpack_require__(/*! ./gauges/controls/pipe/pipe-property/pipe-property.component */ 45701);
+/* harmony import */ var _gauges_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_112__ = __webpack_require__(/*! ./gauges/controls/pipe/pipe.component */ 29426);
+/* harmony import */ var _gauges_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_113__ = __webpack_require__(/*! ./gauges/controls/slider/slider.component */ 18764);
+/* harmony import */ var _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_114__ = __webpack_require__(/*! ./gauges/controls/slider/slider-property/slider-property.component */ 89484);
+/* harmony import */ var _gauges_controls_html_button_button_action_property_button_action_property_component__WEBPACK_IMPORTED_MODULE_115__ = __webpack_require__(/*! ./gauges/controls/html-button/button-action-property/button-action-property.component */ 57635);
+/* harmony import */ var _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_116__ = __webpack_require__(/*! ./gauges/controls/html-switch/html-switch-property/html-switch-property.component */ 58145);
+/* harmony import */ var _gui_helpers_ngx_uplot_ngx_uplot_component__WEBPACK_IMPORTED_MODULE_117__ = __webpack_require__(/*! ./gui-helpers/ngx-uplot/ngx-uplot.component */ 61988);
+/* harmony import */ var _gauges_controls_html_chart_chart_uplot_chart_uplot_component__WEBPACK_IMPORTED_MODULE_118__ = __webpack_require__(/*! ./gauges/controls/html-chart/chart-uplot/chart-uplot.component */ 28817);
+/* harmony import */ var angular_gridster2__WEBPACK_IMPORTED_MODULE_242__ = __webpack_require__(/*! angular-gridster2 */ 48657);
+/* harmony import */ var _helpers_auth_interceptor__WEBPACK_IMPORTED_MODULE_119__ = __webpack_require__(/*! ./_helpers/auth-interceptor */ 63653);
+/* harmony import */ var _gauges_controls_html_graph_graph_bar_graph_bar_component__WEBPACK_IMPORTED_MODULE_120__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-bar/graph-bar.component */ 62613);
+/* harmony import */ var _gauges_controls_html_graph_graph_pie_graph_pie_component__WEBPACK_IMPORTED_MODULE_121__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-pie/graph-pie.component */ 19265);
+/* harmony import */ var _gauges_controls_html_graph_graph_property_graph_property_component__WEBPACK_IMPORTED_MODULE_122__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-property/graph-property.component */ 9739);
+/* harmony import */ var _gauges_controls_html_graph_graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_123__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-base/graph-base.component */ 18435);
+/* harmony import */ var ng2_charts__WEBPACK_IMPORTED_MODULE_243__ = __webpack_require__(/*! ng2-charts */ 57839);
+/* harmony import */ var _gauges_controls_html_iframe_iframe_property_iframe_property_component__WEBPACK_IMPORTED_MODULE_124__ = __webpack_require__(/*! ./gauges/controls/html-iframe/iframe-property/iframe-property.component */ 27859);
+/* harmony import */ var _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_125__ = __webpack_require__(/*! ./gauges/controls/repeater/repeater.component */ 16174);
+/* harmony import */ var _gauges_controls_repeater_repeater_property_repeater_property_component__WEBPACK_IMPORTED_MODULE_126__ = __webpack_require__(/*! ./gauges/controls/repeater/repeater-property/repeater-property.component */ 95469);
+/* harmony import */ var _gauges_controls_html_table_table_property_table_property_component__WEBPACK_IMPORTED_MODULE_127__ = __webpack_require__(/*! ./gauges/controls/html-table/table-property/table-property.component */ 58611);
+/* harmony import */ var _gauges_controls_html_table_table_customizer_table_customizer_component__WEBPACK_IMPORTED_MODULE_128__ = __webpack_require__(/*! ./gauges/controls/html-table/table-customizer/table-customizer.component */ 14123);
+/* harmony import */ var _gauges_controls_html_table_data_table_data_table_component__WEBPACK_IMPORTED_MODULE_129__ = __webpack_require__(/*! ./gauges/controls/html-table/data-table/data-table.component */ 18253);
+/* harmony import */ var _gauges_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_130__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/html-scheduler.component */ 77020);
+/* harmony import */ var _gauges_controls_html_scheduler_scheduler_scheduler_component__WEBPACK_IMPORTED_MODULE_131__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler/scheduler.component */ 5572);
+/* harmony import */ var _gauges_controls_html_scheduler_scheduler_property_scheduler_property_component__WEBPACK_IMPORTED_MODULE_132__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler-property/scheduler-property.component */ 10168);
+/* harmony import */ var _reports_report_list_report_list_component__WEBPACK_IMPORTED_MODULE_133__ = __webpack_require__(/*! ./reports/report-list/report-list.component */ 81064);
+/* harmony import */ var _reports_report_editor_report_editor_component__WEBPACK_IMPORTED_MODULE_134__ = __webpack_require__(/*! ./reports/report-editor/report-editor.component */ 20260);
+/* harmony import */ var _services_data_converter_service__WEBPACK_IMPORTED_MODULE_135__ = __webpack_require__(/*! ./_services/data-converter.service */ 42258);
+/* harmony import */ var _reports_report_editor_report_item_text_report_item_text_component__WEBPACK_IMPORTED_MODULE_136__ = __webpack_require__(/*! ./reports/report-editor/report-item-text/report-item-text.component */ 43725);
+/* harmony import */ var _reports_report_editor_report_item_table_report_item_table_component__WEBPACK_IMPORTED_MODULE_137__ = __webpack_require__(/*! ./reports/report-editor/report-item-table/report-item-table.component */ 4003);
+/* harmony import */ var _services_command_service__WEBPACK_IMPORTED_MODULE_138__ = __webpack_require__(/*! ./_services/command.service */ 5052);
+/* harmony import */ var _reports_report_editor_report_item_alarms_report_item_alarms_component__WEBPACK_IMPORTED_MODULE_139__ = __webpack_require__(/*! ./reports/report-editor/report-item-alarms/report-item-alarms.component */ 6603);
+/* harmony import */ var _reports_report_editor_report_item_chart_report_item_chart_component__WEBPACK_IMPORTED_MODULE_140__ = __webpack_require__(/*! ./reports/report-editor/report-item-chart/report-item-chart.component */ 51403);
+/* harmony import */ var _scripts_script_mode_script_mode_component__WEBPACK_IMPORTED_MODULE_141__ = __webpack_require__(/*! ./scripts/script-mode/script-mode.component */ 91163);
+/* harmony import */ var _device_device_map_device_webapi_property_dialog_device_webapi_property_dialog_component__WEBPACK_IMPORTED_MODULE_142__ = __webpack_require__(/*! ./device/device-map/device-webapi-property-dialog/device-webapi-property-dialog.component */ 78629);
+/* harmony import */ var _editor_svg_selector_svg_selector_component__WEBPACK_IMPORTED_MODULE_143__ = __webpack_require__(/*! ./editor/svg-selector/svg-selector.component */ 60902);
+/* harmony import */ var _framework_framework_module__WEBPACK_IMPORTED_MODULE_144__ = __webpack_require__(/*! ./framework/framework.module */ 55715);
+/* harmony import */ var _directives_stop_input_propagation_directive__WEBPACK_IMPORTED_MODULE_145__ = __webpack_require__(/*! ./_directives/stop-input-propagation.directive */ 65657);
+/* harmony import */ var _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_146__ = __webpack_require__(/*! ./_services/heartbeat.service */ 72329);
+/* harmony import */ var _services_rcgi_rcgi_service__WEBPACK_IMPORTED_MODULE_147__ = __webpack_require__(/*! ./_services/rcgi/rcgi.service */ 86838);
+/* harmony import */ var _services_toast_notifier_service__WEBPACK_IMPORTED_MODULE_148__ = __webpack_require__(/*! ./_services/toast-notifier.service */ 70935);
+/* harmony import */ var _services_my_file_service__WEBPACK_IMPORTED_MODULE_149__ = __webpack_require__(/*! ./_services/my-file.service */ 65466);
+/* harmony import */ var _editor_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_150__ = __webpack_require__(/*! ./editor/tags-ids-config/tags-ids-config.component */ 66672);
+/* harmony import */ var _angular_material_tooltip__WEBPACK_IMPORTED_MODULE_245__ = __webpack_require__(/*! @angular/material/tooltip */ 80640);
+/* harmony import */ var _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_151__ = __webpack_require__(/*! ./gauges/controls/html-image/html-image.component */ 29324);
+/* harmony import */ var _gui_helpers_ngx_scheduler_ngx_scheduler_component__WEBPACK_IMPORTED_MODULE_152__ = __webpack_require__(/*! ./gui-helpers/ngx-scheduler/ngx-scheduler.component */ 78156);
+/* harmony import */ var _gauges_gauge_property_flex_device_tag_flex_device_tag_component__WEBPACK_IMPORTED_MODULE_153__ = __webpack_require__(/*! ./gauges/gauge-property/flex-device-tag/flex-device-tag.component */ 83445);
+/* harmony import */ var _gauges_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_154__ = __webpack_require__(/*! ./gauges/controls/panel/panel.component */ 16880);
+/* harmony import */ var _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_155__ = __webpack_require__(/*! ./gauges/controls/panel/panel-property/panel-property.component */ 14327);
+/* harmony import */ var _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_156__ = __webpack_require__(/*! ./users/user-edit/user-edit.component */ 11183);
+/* harmony import */ var _fuxa_view_fuxa_view_dialog_fuxa_view_dialog_component__WEBPACK_IMPORTED_MODULE_157__ = __webpack_require__(/*! ./fuxa-view/fuxa-view-dialog/fuxa-view-dialog.component */ 52399);
+/* harmony import */ var _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_158__ = __webpack_require__(/*! ./device/device-tag-selection/device-tag-selection.component */ 67437);
+/* harmony import */ var _gui_helpers_webcam_player_webcam_player_component__WEBPACK_IMPORTED_MODULE_159__ = __webpack_require__(/*! ./gui-helpers/webcam-player/webcam-player.component */ 90512);
+/* harmony import */ var _gui_helpers_webcam_player_webcam_player_dialog_webcam_player_dialog_component__WEBPACK_IMPORTED_MODULE_160__ = __webpack_require__(/*! ./gui-helpers/webcam-player/webcam-player-dialog/webcam-player-dialog.component */ 82348);
+/* harmony import */ var _scripts_script_editor_script_editor_param_script_editor_param_component__WEBPACK_IMPORTED_MODULE_161__ = __webpack_require__(/*! ./scripts/script-editor/script-editor-param/script-editor-param.component */ 1255);
+/* harmony import */ var _device_tag_property_tag_property_edit_s7_tag_property_edit_s7_component__WEBPACK_IMPORTED_MODULE_162__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-s7/tag-property-edit-s7.component */ 41644);
+/* harmony import */ var _device_tag_property_tag_property_edit_server_tag_property_edit_server_component__WEBPACK_IMPORTED_MODULE_163__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-server/tag-property-edit-server.component */ 75886);
+/* harmony import */ var _device_tag_property_tag_property_edit_modbus_tag_property_edit_modbus_component__WEBPACK_IMPORTED_MODULE_164__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-modbus/tag-property-edit-modbus.component */ 29504);
+/* harmony import */ var _device_tag_property_tag_property_edit_internal_tag_property_edit_internal_component__WEBPACK_IMPORTED_MODULE_165__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-internal/tag-property-edit-internal.component */ 79370);
+/* harmony import */ var _device_tag_property_tag_property_edit_opcua_tag_property_edit_opcua_component__WEBPACK_IMPORTED_MODULE_166__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-opcua/tag-property-edit-opcua.component */ 61606);
+/* harmony import */ var _device_tag_property_tag_property_edit_bacnet_tag_property_edit_bacnet_component__WEBPACK_IMPORTED_MODULE_167__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-bacnet/tag-property-edit-bacnet.component */ 25434);
+/* harmony import */ var _device_tag_property_tag_property_edit_fuxaremote_tag_property_edit_fuxaremote_component__WEBPACK_IMPORTED_MODULE_168__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-fuxaremote/tag-property-edit-fuxaremote.component */ 55820);
+/* harmony import */ var _device_tag_property_tag_property_edit_webapi_tag_property_edit_webapi_component__WEBPACK_IMPORTED_MODULE_169__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-webapi/tag-property-edit-webapi.component */ 76672);
+/* harmony import */ var _device_tag_property_tag_property_edit_iothttp_tag_property_edit_iothttp_component__WEBPACK_IMPORTED_MODULE_170__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-iothttp/tag-property-edit-iothttp.component */ 78986);
+/* harmony import */ var _device_tag_property_tag_property_edit_ethernetip_tag_property_edit_ethernetip_component__WEBPACK_IMPORTED_MODULE_171__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-ethernetip/tag-property-edit-ethernetip.component */ 85476);
+/* harmony import */ var _device_tag_property_tag_property_edit_generic_ethernetip_tag_property_edit_generic_ethernetip_component__WEBPACK_IMPORTED_MODULE_172__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-generic-ethernetip/tag-property-edit-generic-ethernetip.component */ 36300);
+/* harmony import */ var _editor_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_173__ = __webpack_require__(/*! ./editor/view-property/view-property.component */ 5036);
+/* harmony import */ var _directives_resize_directive__WEBPACK_IMPORTED_MODULE_174__ = __webpack_require__(/*! ./_directives/resize.directive */ 62419);
+/* harmony import */ var _editor_editor_views_list_editor_views_list_component__WEBPACK_IMPORTED_MODULE_175__ = __webpack_require__(/*! ./editor/editor-views-list/editor-views-list.component */ 32680);
+/* harmony import */ var _helpers_svg_utils__WEBPACK_IMPORTED_MODULE_176__ = __webpack_require__(/*! ./_helpers/svg-utils */ 16415);
+/* harmony import */ var _gauges_gauge_property_flex_widget_property_flex_widget_property_component__WEBPACK_IMPORTED_MODULE_177__ = __webpack_require__(/*! ./gauges/gauge-property/flex-widget-property/flex-widget-property.component */ 58663);
+/* harmony import */ var _editor_graph_config_graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_178__ = __webpack_require__(/*! ./editor/graph-config/graph-source-edit/graph-source-edit.component */ 75960);
+/* harmony import */ var _resources_lib_widgets_lib_widgets_component__WEBPACK_IMPORTED_MODULE_179__ = __webpack_require__(/*! ./resources/lib-widgets/lib-widgets.component */ 11522);
+/* harmony import */ var _gauges_controls_html_table_table_customizer_table_customizer_cell_edit_table_customizer_cell_edit_component__WEBPACK_IMPORTED_MODULE_180__ = __webpack_require__(/*! ./gauges/controls/html-table/table-customizer/table-customizer-cell-edit/table-customizer-cell-edit.component */ 17900);
+/* harmony import */ var _gauges_controls_html_table_table_alarms_table_alarms_component__WEBPACK_IMPORTED_MODULE_181__ = __webpack_require__(/*! ./gauges/controls/html-table/table-alarms/table-alarms.component */ 30333);
+/* harmony import */ var _gauges_controls_html_table_table_reports_table_reports_component__WEBPACK_IMPORTED_MODULE_182__ = __webpack_require__(/*! ./gauges/controls/html-table/table-reports/table-reports.component */ 35189);
+/* harmony import */ var _services_reports_service__WEBPACK_IMPORTED_MODULE_183__ = __webpack_require__(/*! ./_services/reports.service */ 45130);
+/* harmony import */ var _editor_chart_config_chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_184__ = __webpack_require__(/*! ./editor/chart-config/chart-line-property/chart-line-property.component */ 59652);
+/* harmony import */ var _editor_layout_property_layout_menu_item_property_layout_menu_item_property_component__WEBPACK_IMPORTED_MODULE_185__ = __webpack_require__(/*! ./editor/layout-property/layout-menu-item-property/layout-menu-item-property.component */ 5403);
+/* harmony import */ var _editor_layout_property_layout_header_item_property_layout_header_item_property_component__WEBPACK_IMPORTED_MODULE_186__ = __webpack_require__(/*! ./editor/layout-property/layout-header-item-property/layout-header-item-property.component */ 3967);
+/* harmony import */ var _gauges_gauge_property_permission_dialog_permission_dialog_component__WEBPACK_IMPORTED_MODULE_187__ = __webpack_require__(/*! ./gauges/gauge-property/permission-dialog/permission-dialog.component */ 80053);
+/* harmony import */ var _users_users_role_edit_users_role_edit_component__WEBPACK_IMPORTED_MODULE_188__ = __webpack_require__(/*! ./users/users-role-edit/users-role-edit.component */ 84315);
+/* harmony import */ var _users_users_roles_users_roles_component__WEBPACK_IMPORTED_MODULE_189__ = __webpack_require__(/*! ./users/users-roles/users-roles.component */ 42543);
+/* harmony import */ var _gauges_gauge_property_action_properties_dialog_action_properties_dialog_component__WEBPACK_IMPORTED_MODULE_190__ = __webpack_require__(/*! ./gauges/gauge-property/action-properties-dialog/action-properties-dialog.component */ 27261);
+/* harmony import */ var _gauges_gauge_property_action_properties_dialog_action_property_service__WEBPACK_IMPORTED_MODULE_191__ = __webpack_require__(/*! ./gauges/gauge-property/action-properties-dialog/action-property.service */ 19130);
+/* harmony import */ var _maps_maps_location_list_maps_location_list_component__WEBPACK_IMPORTED_MODULE_192__ = __webpack_require__(/*! ./maps/maps-location-list/maps-location-list.component */ 89824);
+/* harmony import */ var _services_maps_locations_service__WEBPACK_IMPORTED_MODULE_193__ = __webpack_require__(/*! ./_services/maps-locations.service */ 92481);
+/* harmony import */ var _maps_maps_location_property_maps_location_property_component__WEBPACK_IMPORTED_MODULE_194__ = __webpack_require__(/*! ./maps/maps-location-property/maps-location-property.component */ 97214);
+/* harmony import */ var _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_195__ = __webpack_require__(/*! ./maps/maps-view/maps-view.component */ 66310);
+/* harmony import */ var _maps_maps_location_import_maps_location_import_component__WEBPACK_IMPORTED_MODULE_196__ = __webpack_require__(/*! ./maps/maps-location-import/maps-location-import.component */ 52142);
+/* harmony import */ var _maps_maps_view_maps_fab_button_menu_maps_fab_button_menu_component__WEBPACK_IMPORTED_MODULE_197__ = __webpack_require__(/*! ./maps/maps-view/maps-fab-button-menu/maps-fab-button-menu.component */ 80528);
+/* harmony import */ var _device_tag_property_tag_property_edit_adsclient_tag_property_edit_adsclient_component__WEBPACK_IMPORTED_MODULE_198__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-adsclient/tag-property-edit-adsclient.component */ 43558);
+/* harmony import */ var _device_tag_property_tag_property_edit_gpio_tag_property_edit_gpio_component__WEBPACK_IMPORTED_MODULE_199__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-gpio/tag-property-edit-gpio.component */ 15198);
+/* harmony import */ var _language_language_type_property_language_type_property_component__WEBPACK_IMPORTED_MODULE_200__ = __webpack_require__(/*! ./language/language-type-property/language-type-property.component */ 7591);
+/* harmony import */ var _language_language_text_property_language_text_property_component__WEBPACK_IMPORTED_MODULE_201__ = __webpack_require__(/*! ./language/language-text-property/language-text-property.component */ 15437);
+/* harmony import */ var _services_language_service__WEBPACK_IMPORTED_MODULE_202__ = __webpack_require__(/*! ./_services/language.service */ 28645);
+/* harmony import */ var _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_203__ = __webpack_require__(/*! ./resources/kiosk-widgets/kiosk-widgets.component */ 76706);
+/* harmony import */ var _editor_client_script_access_client_script_access_component__WEBPACK_IMPORTED_MODULE_204__ = __webpack_require__(/*! ./editor/client-script-access/client-script-access.component */ 58930);
+/* harmony import */ var _device_tag_property_tag_property_edit_webcam_tag_property_edit_webcam_component__WEBPACK_IMPORTED_MODULE_205__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-webcam/tag-property-edit-webcam.component */ 32874);
+/* harmony import */ var _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_206__ = __webpack_require__(/*! ./gui-helpers/edit-placeholder/edit-placeholder.component */ 29022);
+/* harmony import */ var _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_207__ = __webpack_require__(/*! ./device-adapter/device-adapter.service */ 46174);
+/* harmony import */ var _gauges_controls_html_video_video_property_video_property_component__WEBPACK_IMPORTED_MODULE_208__ = __webpack_require__(/*! ./gauges/controls/html-video/video-property/video-property.component */ 74894);
+/* harmony import */ var _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_209__ = __webpack_require__(/*! ./gauges/controls/html-input/input-property/input-property.component */ 29267);
+/* harmony import */ var _device_tag_property_tag_property_edit_melsec_tag_property_edit_melsec_component__WEBPACK_IMPORTED_MODULE_210__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-melsec/tag-property-edit-melsec.component */ 37894);
+/* harmony import */ var _gauges_controls_html_scheduler_scheduler_confirm_dialog_scheduler_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_211__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler-confirm-dialog/scheduler-confirm-dialog.component */ 88164);
+/* harmony import */ var _angular_material_icon__WEBPACK_IMPORTED_MODULE_232__ = __webpack_require__(/*! @angular/material/icon */ 93840);
+/* harmony import */ var _integrations_node_red_node_red_flows_node_red_flows_component__WEBPACK_IMPORTED_MODULE_212__ = __webpack_require__(/*! ./integrations/node-red/node-red-flows/node-red-flows.component */ 42455);
+/* harmony import */ var _apikeys_api_keys_list_api_keys_list_component__WEBPACK_IMPORTED_MODULE_213__ = __webpack_require__(/*! ./apikeys/api-keys-list/api-keys-list.component */ 67035);
+/* harmony import */ var _apikeys_api_key_property_api_key_property_component__WEBPACK_IMPORTED_MODULE_214__ = __webpack_require__(/*! ./apikeys/api-key-property/api-key-property.component */ 28957);
+/* harmony import */ var _device_tag_property_tag_property_edit_redis_tag_property_edit_redis_component__WEBPACK_IMPORTED_MODULE_215__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-redis/tag-property-edit-redis.component */ 9154);
+/* harmony import */ var _device_tag_property_tag_property_edit_redis_tag_property_redis_scan_tag_property_redis_scan_component__WEBPACK_IMPORTED_MODULE_216__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-redis/tag-property-redis-scan/tag-property-redis-scan.component */ 68050);
+/* harmony import */ var _device_tag_property_tag_property_edit_snmp_tag_property_edit_snmp_component__WEBPACK_IMPORTED_MODULE_217__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-snmp/tag-property-edit-snmp.component */ 54156);
+/* harmony import */ var _device_tag_property_tag_property_edit_snmp_tag_property_snmp_scan_tag_property_snmp_scan_component__WEBPACK_IMPORTED_MODULE_218__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-snmp/tag-property-snmp-scan/tag-property-snmp-scan.component */ 85891);
+/* harmony import */ var _editor_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_219__ = __webpack_require__(/*! ./editor/onboarding-wizard/onboarding-wizard.component */ 85624);
+/* harmony import */ var _plugins_plugins_list_plugins_list_component__WEBPACK_IMPORTED_MODULE_220__ = __webpack_require__(/*! ./plugins/plugins-list/plugins-list.component */ 66643);
+/* harmony import */ var _editor_section_message_dialog_section_message_dialog_component__WEBPACK_IMPORTED_MODULE_221__ = __webpack_require__(/*! ./editor/section-message-dialog/section-message-dialog.component */ 73990);
+/* harmony import */ var _ar_ar_marker_list_ar_marker_list_component__WEBPACK_IMPORTED_MODULE_222__ = __webpack_require__(/*! ./ar/ar-marker-list/ar-marker-list.component */ 14114);
+/* harmony import */ var _ar_ar_marker_property_ar_marker_property_component__WEBPACK_IMPORTED_MODULE_223__ = __webpack_require__(/*! ./ar/ar-marker-property/ar-marker-property.component */ 98916);
+/* harmony import */ var _ar_ar_view_ar_view_component__WEBPACK_IMPORTED_MODULE_224__ = __webpack_require__(/*! ./ar/ar-view/ar-view.component */ 21826);
+/* harmony import */ var _recipes_recipe_list_recipe_list_component__WEBPACK_IMPORTED_MODULE_225__ = __webpack_require__(/*! ./recipes/recipe-list/recipe-list.component */ 11864);
+/* harmony import */ var _recipes_recipe_editor_recipe_editor_component__WEBPACK_IMPORTED_MODULE_226__ = __webpack_require__(/*! ./recipes/recipe-editor/recipe-editor.component */ 90336);
+/* harmony import */ var _recipes_recipe_progress_recipe_progress_component__WEBPACK_IMPORTED_MODULE_227__ = __webpack_require__(/*! ./recipes/recipe-progress/recipe-progress.component */ 21108);
+/* harmony import */ var _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_228__ = __webpack_require__(/*! ./gauges/controls/html-recipe/html-recipe.component */ 25584);
+/* harmony import */ var _gauges_controls_html_recipe_html_recipe_new_dialog_html_recipe_new_dialog_component__WEBPACK_IMPORTED_MODULE_229__ = __webpack_require__(/*! ./gauges/controls/html-recipe/html-recipe-new-dialog/html-recipe-new-dialog.component */ 43551);
+/* harmony import */ var _gauges_controls_html_recipe_recipe_property_recipe_property_component__WEBPACK_IMPORTED_MODULE_230__ = __webpack_require__(/*! ./gauges/controls/html-recipe/recipe-property/recipe-property.component */ 46653);
 // the start/root module that tells Angular how to assemble the application.
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
@@ -18181,9 +18304,8 @@ var __metadata = undefined && undefined.__metadata || function (k, v) {
 
 
 
-
 function createTranslateLoader(http) {
-  return new _ngx_translate_http_loader__WEBPACK_IMPORTED_MODULE_232__.TranslateHttpLoader(http, './assets/i18n/', '.json');
+  return new _ngx_translate_http_loader__WEBPACK_IMPORTED_MODULE_231__.TranslateHttpLoader(http, './assets/i18n/', '.json');
 }
 const myCustomTooltipDefaults = {
   showDelay: 2000,
@@ -18198,32 +18320,32 @@ let AppModule = class AppModule {
     iconReg.addSvgIcon('nodered-flows', sanitizer.bypassSecurityTrustResourceUrl('assets/images/nodered-icon.svg'));
   }
   static ctorParameters = () => [{
-    type: _angular_material_icon__WEBPACK_IMPORTED_MODULE_233__.MatIconRegistry
+    type: _angular_material_icon__WEBPACK_IMPORTED_MODULE_232__.MatIconRegistry
   }, {
-    type: _angular_platform_browser__WEBPACK_IMPORTED_MODULE_234__.DomSanitizer
+    type: _angular_platform_browser__WEBPACK_IMPORTED_MODULE_233__.DomSanitizer
   }];
 };
-AppModule = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_235__.NgModule)({
-  declarations: [_home_home_component__WEBPACK_IMPORTED_MODULE_5__.HomeComponent, _editor_editor_component__WEBPACK_IMPORTED_MODULE_11__.EditorComponent, _header_header_component__WEBPACK_IMPORTED_MODULE_6__.HeaderComponent, _sidenav_sidenav_component__WEBPACK_IMPORTED_MODULE_10__.SidenavComponent, _iframe_iframe_component__WEBPACK_IMPORTED_MODULE_7__.IframeComponent, _app_component__WEBPACK_IMPORTED_MODULE_2__.AppComponent, _lab_lab_component__WEBPACK_IMPORTED_MODULE_30__.LabComponent, _device_device_component__WEBPACK_IMPORTED_MODULE_31__.DeviceComponent, _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_159__.DeviceTagSelectionComponent, _device_tag_property_tag_property_edit_s7_tag_property_edit_s7_component__WEBPACK_IMPORTED_MODULE_163__.TagPropertyEditS7Component, _device_tag_property_tag_property_edit_server_tag_property_edit_server_component__WEBPACK_IMPORTED_MODULE_164__.TagPropertyEditServerComponent, _device_tag_property_tag_property_edit_modbus_tag_property_edit_modbus_component__WEBPACK_IMPORTED_MODULE_165__.TagPropertyEditModbusComponent, _device_tag_property_tag_property_edit_internal_tag_property_edit_internal_component__WEBPACK_IMPORTED_MODULE_166__.TagPropertyEditInternalComponent, _device_tag_property_tag_property_edit_opcua_tag_property_edit_opcua_component__WEBPACK_IMPORTED_MODULE_167__.TagPropertyEditOpcuaComponent, _device_tag_property_tag_property_edit_bacnet_tag_property_edit_bacnet_component__WEBPACK_IMPORTED_MODULE_168__.TagPropertyEditBacnetComponent, _device_tag_property_tag_property_edit_fuxaremote_tag_property_edit_fuxaremote_component__WEBPACK_IMPORTED_MODULE_169__.TagPropertyEditFuxaRemoteComponent, _device_tag_property_tag_property_edit_webapi_tag_property_edit_webapi_component__WEBPACK_IMPORTED_MODULE_170__.TagPropertyEditWebapiComponent, _device_tag_property_tag_property_edit_iothttp_tag_property_edit_iothttp_component__WEBPACK_IMPORTED_MODULE_171__.TagPropertyEditIothttpComponent, _device_tag_property_tag_property_edit_ethernetip_tag_property_edit_ethernetip_component__WEBPACK_IMPORTED_MODULE_172__.TagPropertyEditEthernetipComponent, _device_tag_property_tag_property_edit_generic_ethernetip_tag_property_edit_generic_ethernetip_component__WEBPACK_IMPORTED_MODULE_173__.TagPropertyEditGenericEthernetIPComponent, _device_tag_property_tag_property_edit_adsclient_tag_property_edit_adsclient_component__WEBPACK_IMPORTED_MODULE_199__.TagPropertyEditADSclientComponent, _device_tag_property_tag_property_edit_gpio_tag_property_edit_gpio_component__WEBPACK_IMPORTED_MODULE_200__.TagPropertyEditGpioComponent, _device_tag_property_tag_property_edit_melsec_tag_property_edit_melsec_component__WEBPACK_IMPORTED_MODULE_211__.TagPropertyEditMelsecComponent, _device_device_component__WEBPACK_IMPORTED_MODULE_31__.DeviceAlarmDialog, _device_tag_options_tag_options_component__WEBPACK_IMPORTED_MODULE_34__.TagOptionsComponent, _device_topic_property_topic_property_component__WEBPACK_IMPORTED_MODULE_35__.TopicPropertyComponent, _device_device_property_device_property_component__WEBPACK_IMPORTED_MODULE_32__.DevicePropertyComponent, _device_device_enipmodule_device_enipmodule_component__WEBPACK_IMPORTED_MODULE_33__.DeviceEnipmoduleComponent, _device_device_map_device_webapi_property_dialog_device_webapi_property_dialog_component__WEBPACK_IMPORTED_MODULE_143__.DeviceWebapiPropertyDialogComponent, _editor_layout_property_layout_property_component__WEBPACK_IMPORTED_MODULE_12__.LayoutPropertyComponent, _editor_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_151__.TagsIdsConfigComponent, _editor_app_settings_app_settings_component__WEBPACK_IMPORTED_MODULE_13__.AppSettingsComponent, _editor_setup_setup_component__WEBPACK_IMPORTED_MODULE_14__.SetupComponent, _editor_layout_property_layout_menu_item_property_layout_menu_item_property_component__WEBPACK_IMPORTED_MODULE_186__.LayoutMenuItemPropertyComponent, _editor_layout_property_layout_header_item_property_layout_header_item_property_component__WEBPACK_IMPORTED_MODULE_187__.LayoutHeaderItemPropertyComponent, _device_device_list_device_list_component__WEBPACK_IMPORTED_MODULE_36__.DeviceListComponent, _device_device_map_device_map_component__WEBPACK_IMPORTED_MODULE_37__.DeviceMapComponent, _fuxa_view_fuxa_view_component__WEBPACK_IMPORTED_MODULE_38__.FuxaViewComponent, _fuxa_view_fuxa_view_dialog_fuxa_view_dialog_component__WEBPACK_IMPORTED_MODULE_158__.FuxaViewDialogComponent, _editor_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_174__.ViewPropertyComponent, _editor_editor_component__WEBPACK_IMPORTED_MODULE_11__.DialogLinkProperty, _gui_helpers_edit_name_edit_name_component__WEBPACK_IMPORTED_MODULE_67__.EditNameComponent, _gui_helpers_projects_dialog_projects_dialog_component__WEBPACK_IMPORTED_MODULE_68__.ProjectsDialogComponent, _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_207__.EditPlaceholderComponent, _gui_helpers_confirm_dialog_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_64__.ConfirmDialogComponent, _header_header_component__WEBPACK_IMPORTED_MODULE_6__.DialogInfo, _gui_helpers_daterange_dialog_daterange_dialog_component__WEBPACK_IMPORTED_MODULE_69__.DaterangeDialogComponent, _gauges_gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_79__.GaugeBaseComponent, _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_93__.HtmlInputComponent, _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_94__.HtmlButtonComponent, _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_210__.InputPropertyComponent, _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_95__.HtmlSelectComponent, _gauges_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_96__.HtmlChartComponent, _gauges_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_97__.HtmlGraphComponent, _gauges_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_98__.HtmlIframeComponent, _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_152__.HtmlImageComponent, _gauges_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_99__.HtmlBagComponent, _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_102__.GaugeProgressComponent, _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_103__.GaugeSemaphoreComponent, _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_83__.GaugePropertyComponent, _gauges_gauge_property_permission_dialog_permission_dialog_component__WEBPACK_IMPORTED_MODULE_188__.PermissionDialogComponent, _gauges_gauge_property_action_properties_dialog_action_properties_dialog_component__WEBPACK_IMPORTED_MODULE_191__.ActionPropertiesDialogComponent, _editor_svg_selector_svg_selector_component__WEBPACK_IMPORTED_MODULE_144__.SvgSelectorComponent, _gauges_controls_html_chart_chart_property_chart_property_component__WEBPACK_IMPORTED_MODULE_84__.ChartPropertyComponent, _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_111__.BagPropertyComponent, _gauges_controls_pipe_pipe_property_pipe_property_component__WEBPACK_IMPORTED_MODULE_112__.PipePropertyComponent, _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_115__.SliderPropertyComponent, _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_117__.HtmlSwitchPropertyComponent, _gauges_controls_html_button_button_action_property_button_action_property_component__WEBPACK_IMPORTED_MODULE_116__.ButtonActionPropertyComponent, _gauges_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_106__.ShapesComponent, _gauges_shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_107__.ProcEngComponent, _gauges_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_108__.ApeShapesComponent, _tester_tester_component__WEBPACK_IMPORTED_MODULE_40__.TesterComponent, _help_tutorial_tutorial_component__WEBPACK_IMPORTED_MODULE_55__.TutorialComponent, _gauges_gauge_property_flex_input_flex_input_component__WEBPACK_IMPORTED_MODULE_85__.FlexInputComponent, _gauges_gauge_property_flex_device_tag_flex_device_tag_component__WEBPACK_IMPORTED_MODULE_154__.FlexDeviceTagComponent, _gauges_gauge_property_flex_auth_flex_auth_component__WEBPACK_IMPORTED_MODULE_86__.FlexAuthComponent, _gauges_gauge_property_flex_head_flex_head_component__WEBPACK_IMPORTED_MODULE_87__.FlexHeadComponent, _gauges_gauge_property_flex_event_flex_event_component__WEBPACK_IMPORTED_MODULE_88__.FlexEventComponent, _gauges_gauge_property_flex_action_flex_action_component__WEBPACK_IMPORTED_MODULE_89__.FlexActionComponent, _gauges_gauge_property_flex_actions_standalone_flex_actions_standalone_component__WEBPACK_IMPORTED_MODULE_90__.FlexActionsStandaloneComponent, _gauges_gauge_property_flex_variable_flex_variable_component__WEBPACK_IMPORTED_MODULE_91__.FlexVariableComponent, _gauges_gauge_property_flex_variables_mapping_flex_variables_mapping_component__WEBPACK_IMPORTED_MODULE_81__.FlexVariablesMappingComponent, _gauges_gauge_property_flex_variable_map_flex_variable_map_component__WEBPACK_IMPORTED_MODULE_82__.FlexVariableMapComponent, _gauges_gauge_property_flex_widget_property_flex_widget_property_component__WEBPACK_IMPORTED_MODULE_178__.FlexWidgetPropertyComponent, _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_80__.ValueComponent, _directives_dialog_draggable_directive__WEBPACK_IMPORTED_MODULE_73__.DialogDraggableDirective, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.EnumToArrayPipe, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.EscapeHtmlPipe, _directives_ngx_draggable_directive__WEBPACK_IMPORTED_MODULE_75__.DraggableDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_76__.NumberOnlyDirective, _directives_stop_input_propagation_directive__WEBPACK_IMPORTED_MODULE_146__.StopInputPropagationDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_76__.NumberOrNullOnlyDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_76__.NonNegativeIntegerOnlyDirective, _gui_helpers_fab_button_ngx_fab_button_component__WEBPACK_IMPORTED_MODULE_61__.NgxFabButtonComponent, _gui_helpers_fab_button_ngx_fab_item_button_component__WEBPACK_IMPORTED_MODULE_62__.NgxFabItemButtonComponent, _gui_helpers_treetable_treetable_component__WEBPACK_IMPORTED_MODULE_63__.TreetableComponent, _gui_helpers_bitmask_bitmask_component__WEBPACK_IMPORTED_MODULE_70__.BitmaskComponent, _gui_helpers_sel_options_sel_options_component__WEBPACK_IMPORTED_MODULE_65__.SelOptionsComponent, _directives_lazyFor_directive__WEBPACK_IMPORTED_MODULE_77__.LazyForDirective, _gui_helpers_ngx_switch_ngx_switch_component__WEBPACK_IMPORTED_MODULE_66__.NgxSwitchComponent, _editor_chart_config_chart_config_component__WEBPACK_IMPORTED_MODULE_15__.ChartConfigComponent, _editor_graph_config_graph_config_component__WEBPACK_IMPORTED_MODULE_16__.GraphConfigComponent, _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_17__.RepeaterConfigComponent, _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_17__.DialogRepeaterDataLine, _editor_card_config_card_config_component__WEBPACK_IMPORTED_MODULE_18__.CardConfigComponent, _alarms_alarm_list_alarm_list_component__WEBPACK_IMPORTED_MODULE_20__.AlarmListComponent, _alarms_alarm_list_alarm_import_dialog_alarm_import_dialog_component__WEBPACK_IMPORTED_MODULE_21__.AlarmImportDialogComponent, _alarms_alarm_view_alarm_view_component__WEBPACK_IMPORTED_MODULE_19__.AlarmViewComponent, _alarms_alarm_property_alarm_property_component__WEBPACK_IMPORTED_MODULE_22__.AlarmPropertyComponent, _notifications_notification_list_notification_list_component__WEBPACK_IMPORTED_MODULE_23__.NotificationListComponent, _notifications_notification_property_notification_property_component__WEBPACK_IMPORTED_MODULE_24__.NotificationPropertyComponent, _scripts_script_list_script_list_component__WEBPACK_IMPORTED_MODULE_25__.ScriptListComponent, _scripts_script_editor_script_editor_component__WEBPACK_IMPORTED_MODULE_26__.ScriptEditorComponent, _scripts_script_scheduling_script_scheduling_component__WEBPACK_IMPORTED_MODULE_27__.ScriptSchedulingComponent, _scripts_script_permission_script_permission_component__WEBPACK_IMPORTED_MODULE_28__.ScriptPermissionComponent, _scripts_script_mode_script_mode_component__WEBPACK_IMPORTED_MODULE_142__.ScriptModeComponent, _reports_report_list_report_list_component__WEBPACK_IMPORTED_MODULE_134__.ReportListComponent, _reports_report_editor_report_editor_component__WEBPACK_IMPORTED_MODULE_135__.ReportEditorComponent, _scripts_script_editor_script_editor_param_script_editor_param_component__WEBPACK_IMPORTED_MODULE_162__.ScriptEditorParamComponent, _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_29__.LanguageTextListComponent, _logs_view_logs_view_component__WEBPACK_IMPORTED_MODULE_9__.LogsViewComponent, _gui_helpers_ngx_gauge_ngx_gauge_component__WEBPACK_IMPORTED_MODULE_109__.NgxGaugeComponent, _gui_helpers_ngx_nouislider_ngx_nouislider_component__WEBPACK_IMPORTED_MODULE_110__.NgxNouisliderComponent, _gui_helpers_ngx_scheduler_ngx_scheduler_component__WEBPACK_IMPORTED_MODULE_153__.NgxSchedulerComponent, _editor_chart_config_chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_185__.ChartLinePropertyComponent, _editor_graph_config_graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_179__.GraphSourceEditComponent, _users_users_component__WEBPACK_IMPORTED_MODULE_104__.UsersComponent, _users_users_roles_users_roles_component__WEBPACK_IMPORTED_MODULE_190__.UsersRolesComponent, _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_157__.UserEditComponent, _users_users_role_edit_users_role_edit_component__WEBPACK_IMPORTED_MODULE_189__.UsersRoleEditComponent, _login_login_component__WEBPACK_IMPORTED_MODULE_105__.LoginComponent, _home_home_component__WEBPACK_IMPORTED_MODULE_5__.DialogUserInfo, _view_view_component__WEBPACK_IMPORTED_MODULE_8__.ViewComponent, _gui_helpers_ngx_uplot_ngx_uplot_component__WEBPACK_IMPORTED_MODULE_118__.NgxUplotComponent, _gauges_controls_html_chart_chart_uplot_chart_uplot_component__WEBPACK_IMPORTED_MODULE_119__.ChartUplotComponent, _cards_view_cards_view_component__WEBPACK_IMPORTED_MODULE_39__.CardsViewComponent, _gauges_controls_html_graph_graph_bar_graph_bar_component__WEBPACK_IMPORTED_MODULE_121__.GraphBarComponent, _gauges_controls_html_graph_graph_pie_graph_pie_component__WEBPACK_IMPORTED_MODULE_122__.GraphPieComponent, _gauges_controls_html_graph_graph_property_graph_property_component__WEBPACK_IMPORTED_MODULE_123__.GraphPropertyComponent, _gauges_controls_html_graph_graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_124__.GraphBaseComponent, _gauges_controls_html_iframe_iframe_property_iframe_property_component__WEBPACK_IMPORTED_MODULE_125__.IframePropertyComponent, _gauges_controls_html_table_table_property_table_property_component__WEBPACK_IMPORTED_MODULE_128__.TablePropertyComponent, _gauges_controls_html_table_table_customizer_table_customizer_component__WEBPACK_IMPORTED_MODULE_129__.TableCustomizerComponent, _gauges_controls_html_table_table_customizer_table_customizer_cell_edit_table_customizer_cell_edit_component__WEBPACK_IMPORTED_MODULE_181__.TableCustomizerCellEditComponent, _gauges_controls_html_table_table_alarms_table_alarms_component__WEBPACK_IMPORTED_MODULE_182__.TableAlarmsComponent, _gauges_controls_html_table_table_reports_table_reports_component__WEBPACK_IMPORTED_MODULE_183__.TableReportsComponent, _gauges_controls_html_table_data_table_data_table_component__WEBPACK_IMPORTED_MODULE_130__.DataTableComponent, _gui_helpers_range_number_range_number_component__WEBPACK_IMPORTED_MODULE_71__.RangeNumberComponent, _resources_lib_images_lib_images_component__WEBPACK_IMPORTED_MODULE_72__.LibImagesComponent, _resources_lib_widgets_lib_widgets_component__WEBPACK_IMPORTED_MODULE_180__.LibWidgetsComponent, _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_204__.KioskWidgetsComponent, _reports_report_editor_report_item_text_report_item_text_component__WEBPACK_IMPORTED_MODULE_137__.ReportItemTextComponent, _reports_report_editor_report_item_table_report_item_table_component__WEBPACK_IMPORTED_MODULE_138__.ReportItemTableComponent, _reports_report_editor_report_item_alarms_report_item_alarms_component__WEBPACK_IMPORTED_MODULE_140__.ReportItemAlarmsComponent, _reports_report_editor_report_item_chart_report_item_chart_component__WEBPACK_IMPORTED_MODULE_141__.ReportItemChartComponent, _gauges_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_155__.PanelComponent, _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_156__.PanelPropertyComponent, _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_126__.RepeaterComponent, _gauges_controls_repeater_repeater_property_repeater_property_component__WEBPACK_IMPORTED_MODULE_127__.RepeaterPropertyComponent, _gui_helpers_webcam_player_webcam_player_component__WEBPACK_IMPORTED_MODULE_160__.WebcamPlayerComponent, _gui_helpers_webcam_player_webcam_player_dialog_webcam_player_dialog_component__WEBPACK_IMPORTED_MODULE_161__.WebcamPlayerDialogComponent, _directives_resize_directive__WEBPACK_IMPORTED_MODULE_175__.ResizeDirective, _editor_editor_views_list_editor_views_list_component__WEBPACK_IMPORTED_MODULE_176__.EditorViewsListComponent, _maps_maps_location_list_maps_location_list_component__WEBPACK_IMPORTED_MODULE_193__.MapsLocationListComponent, _maps_maps_location_property_maps_location_property_component__WEBPACK_IMPORTED_MODULE_195__.MapsLocationPropertyComponent, _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_196__.MapsViewComponent, _maps_maps_location_import_maps_location_import_component__WEBPACK_IMPORTED_MODULE_197__.MapsLocationImportComponent, _maps_maps_view_maps_fab_button_menu_maps_fab_button_menu_component__WEBPACK_IMPORTED_MODULE_198__.MapsFabButtonMenuComponent, _language_language_type_property_language_type_property_component__WEBPACK_IMPORTED_MODULE_201__.LanguageTypePropertyComponent, _language_language_text_property_language_text_property_component__WEBPACK_IMPORTED_MODULE_202__.LanguageTextPropertyComponent, _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_29__.LanguageTextListComponent, _editor_client_script_access_client_script_access_component__WEBPACK_IMPORTED_MODULE_205__.ClientScriptAccessComponent, _device_tag_property_tag_property_edit_webcam_tag_property_edit_webcam_component__WEBPACK_IMPORTED_MODULE_206__.TagPropertyEditWebcamComponent, _gauges_controls_html_video_video_property_video_property_component__WEBPACK_IMPORTED_MODULE_209__.VideoPropertyComponent, _gauges_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_131__.HtmlSchedulerComponent, _gauges_controls_html_scheduler_scheduler_scheduler_component__WEBPACK_IMPORTED_MODULE_132__.SchedulerComponent, _gauges_controls_html_scheduler_scheduler_property_scheduler_property_component__WEBPACK_IMPORTED_MODULE_133__.SchedulerPropertyComponent, _gauges_controls_html_scheduler_scheduler_confirm_dialog_scheduler_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_212__.SchedulerConfirmDialogComponent, _integrations_node_red_node_red_flows_node_red_flows_component__WEBPACK_IMPORTED_MODULE_213__.NodeRedFlowsComponent, _apikeys_api_keys_list_api_keys_list_component__WEBPACK_IMPORTED_MODULE_214__.ApiKeysListComponent, _apikeys_api_key_property_api_key_property_component__WEBPACK_IMPORTED_MODULE_215__.ApiKeyPropertyComponent, _device_tag_property_tag_property_edit_redis_tag_property_edit_redis_component__WEBPACK_IMPORTED_MODULE_216__.TagPropertyEditRedisComponent, _device_tag_property_tag_property_edit_redis_tag_property_redis_scan_tag_property_redis_scan_component__WEBPACK_IMPORTED_MODULE_217__.TagPropertyRedisScanComponent, _device_tag_property_tag_property_edit_snmp_tag_property_edit_snmp_component__WEBPACK_IMPORTED_MODULE_218__.TagPropertyEditSnmpComponent, _device_tag_property_tag_property_edit_snmp_tag_property_snmp_scan_tag_property_snmp_scan_component__WEBPACK_IMPORTED_MODULE_219__.TagPropertySnmpScanComponent, _editor_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_220__.OnboardingWizardComponent, _plugins_plugins_list_plugins_list_component__WEBPACK_IMPORTED_MODULE_221__.PluginsListComponent, _editor_section_message_dialog_section_message_dialog_component__WEBPACK_IMPORTED_MODULE_222__.SectionMessageDialogComponent, _ar_ar_marker_list_ar_marker_list_component__WEBPACK_IMPORTED_MODULE_223__.ArMarkerListComponent, _ar_ar_marker_property_ar_marker_property_component__WEBPACK_IMPORTED_MODULE_224__.ArMarkerPropertyComponent, _ar_ar_view_ar_view_component__WEBPACK_IMPORTED_MODULE_225__.ArViewComponent, _recipes_recipe_list_recipe_list_component__WEBPACK_IMPORTED_MODULE_226__.RecipeListComponent, _recipes_recipe_editor_recipe_editor_component__WEBPACK_IMPORTED_MODULE_227__.RecipeEditorComponent, _recipes_recipe_progress_recipe_progress_component__WEBPACK_IMPORTED_MODULE_228__.RecipeProgressComponent, _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_229__.HtmlRecipeViewComponent, _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_229__.HtmlRecipeComponent, _gauges_controls_html_recipe_html_recipe_new_dialog_html_recipe_new_dialog_component__WEBPACK_IMPORTED_MODULE_230__.HtmlRecipeNewDialogComponent, _gauges_controls_html_recipe_recipe_property_recipe_property_component__WEBPACK_IMPORTED_MODULE_231__.RecipePropertyComponent],
+AppModule = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_234__.NgModule)({
+  declarations: [_home_home_component__WEBPACK_IMPORTED_MODULE_5__.HomeComponent, _editor_editor_component__WEBPACK_IMPORTED_MODULE_11__.EditorComponent, _header_header_component__WEBPACK_IMPORTED_MODULE_6__.HeaderComponent, _sidenav_sidenav_component__WEBPACK_IMPORTED_MODULE_10__.SidenavComponent, _iframe_iframe_component__WEBPACK_IMPORTED_MODULE_7__.IframeComponent, _app_component__WEBPACK_IMPORTED_MODULE_2__.AppComponent, _lab_lab_component__WEBPACK_IMPORTED_MODULE_30__.LabComponent, _device_device_component__WEBPACK_IMPORTED_MODULE_31__.DeviceComponent, _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_158__.DeviceTagSelectionComponent, _device_tag_property_tag_property_edit_s7_tag_property_edit_s7_component__WEBPACK_IMPORTED_MODULE_162__.TagPropertyEditS7Component, _device_tag_property_tag_property_edit_server_tag_property_edit_server_component__WEBPACK_IMPORTED_MODULE_163__.TagPropertyEditServerComponent, _device_tag_property_tag_property_edit_modbus_tag_property_edit_modbus_component__WEBPACK_IMPORTED_MODULE_164__.TagPropertyEditModbusComponent, _device_tag_property_tag_property_edit_internal_tag_property_edit_internal_component__WEBPACK_IMPORTED_MODULE_165__.TagPropertyEditInternalComponent, _device_tag_property_tag_property_edit_opcua_tag_property_edit_opcua_component__WEBPACK_IMPORTED_MODULE_166__.TagPropertyEditOpcuaComponent, _device_tag_property_tag_property_edit_bacnet_tag_property_edit_bacnet_component__WEBPACK_IMPORTED_MODULE_167__.TagPropertyEditBacnetComponent, _device_tag_property_tag_property_edit_fuxaremote_tag_property_edit_fuxaremote_component__WEBPACK_IMPORTED_MODULE_168__.TagPropertyEditFuxaRemoteComponent, _device_tag_property_tag_property_edit_webapi_tag_property_edit_webapi_component__WEBPACK_IMPORTED_MODULE_169__.TagPropertyEditWebapiComponent, _device_tag_property_tag_property_edit_iothttp_tag_property_edit_iothttp_component__WEBPACK_IMPORTED_MODULE_170__.TagPropertyEditIothttpComponent, _device_tag_property_tag_property_edit_ethernetip_tag_property_edit_ethernetip_component__WEBPACK_IMPORTED_MODULE_171__.TagPropertyEditEthernetipComponent, _device_tag_property_tag_property_edit_generic_ethernetip_tag_property_edit_generic_ethernetip_component__WEBPACK_IMPORTED_MODULE_172__.TagPropertyEditGenericEthernetIPComponent, _device_tag_property_tag_property_edit_adsclient_tag_property_edit_adsclient_component__WEBPACK_IMPORTED_MODULE_198__.TagPropertyEditADSclientComponent, _device_tag_property_tag_property_edit_gpio_tag_property_edit_gpio_component__WEBPACK_IMPORTED_MODULE_199__.TagPropertyEditGpioComponent, _device_tag_property_tag_property_edit_melsec_tag_property_edit_melsec_component__WEBPACK_IMPORTED_MODULE_210__.TagPropertyEditMelsecComponent, _device_device_component__WEBPACK_IMPORTED_MODULE_31__.DeviceAlarmDialog, _device_tag_options_tag_options_component__WEBPACK_IMPORTED_MODULE_34__.TagOptionsComponent, _device_topic_property_topic_property_component__WEBPACK_IMPORTED_MODULE_35__.TopicPropertyComponent, _device_device_property_device_property_component__WEBPACK_IMPORTED_MODULE_32__.DevicePropertyComponent, _device_device_enipmodule_device_enipmodule_component__WEBPACK_IMPORTED_MODULE_33__.DeviceEnipmoduleComponent, _device_device_map_device_webapi_property_dialog_device_webapi_property_dialog_component__WEBPACK_IMPORTED_MODULE_142__.DeviceWebapiPropertyDialogComponent, _editor_layout_property_layout_property_component__WEBPACK_IMPORTED_MODULE_12__.LayoutPropertyComponent, _editor_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_150__.TagsIdsConfigComponent, _editor_app_settings_app_settings_component__WEBPACK_IMPORTED_MODULE_13__.AppSettingsComponent, _editor_setup_setup_component__WEBPACK_IMPORTED_MODULE_14__.SetupComponent, _editor_layout_property_layout_menu_item_property_layout_menu_item_property_component__WEBPACK_IMPORTED_MODULE_185__.LayoutMenuItemPropertyComponent, _editor_layout_property_layout_header_item_property_layout_header_item_property_component__WEBPACK_IMPORTED_MODULE_186__.LayoutHeaderItemPropertyComponent, _device_device_list_device_list_component__WEBPACK_IMPORTED_MODULE_36__.DeviceListComponent, _device_device_map_device_map_component__WEBPACK_IMPORTED_MODULE_37__.DeviceMapComponent, _fuxa_view_fuxa_view_component__WEBPACK_IMPORTED_MODULE_38__.FuxaViewComponent, _fuxa_view_fuxa_view_dialog_fuxa_view_dialog_component__WEBPACK_IMPORTED_MODULE_157__.FuxaViewDialogComponent, _editor_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_173__.ViewPropertyComponent, _editor_editor_component__WEBPACK_IMPORTED_MODULE_11__.DialogLinkProperty, _gui_helpers_edit_name_edit_name_component__WEBPACK_IMPORTED_MODULE_67__.EditNameComponent, _gui_helpers_projects_dialog_projects_dialog_component__WEBPACK_IMPORTED_MODULE_68__.ProjectsDialogComponent, _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_206__.EditPlaceholderComponent, _gui_helpers_confirm_dialog_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_64__.ConfirmDialogComponent, _header_header_component__WEBPACK_IMPORTED_MODULE_6__.DialogInfo, _gui_helpers_daterange_dialog_daterange_dialog_component__WEBPACK_IMPORTED_MODULE_69__.DaterangeDialogComponent, _gauges_gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_78__.GaugeBaseComponent, _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_92__.HtmlInputComponent, _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_93__.HtmlButtonComponent, _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_209__.InputPropertyComponent, _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_94__.HtmlSelectComponent, _gauges_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_95__.HtmlChartComponent, _gauges_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_96__.HtmlGraphComponent, _gauges_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_97__.HtmlIframeComponent, _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_151__.HtmlImageComponent, _gauges_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_98__.HtmlBagComponent, _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_101__.GaugeProgressComponent, _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_102__.GaugeSemaphoreComponent, _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_82__.GaugePropertyComponent, _gauges_gauge_property_permission_dialog_permission_dialog_component__WEBPACK_IMPORTED_MODULE_187__.PermissionDialogComponent, _gauges_gauge_property_action_properties_dialog_action_properties_dialog_component__WEBPACK_IMPORTED_MODULE_190__.ActionPropertiesDialogComponent, _editor_svg_selector_svg_selector_component__WEBPACK_IMPORTED_MODULE_143__.SvgSelectorComponent, _gauges_controls_html_chart_chart_property_chart_property_component__WEBPACK_IMPORTED_MODULE_83__.ChartPropertyComponent, _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_110__.BagPropertyComponent, _gauges_controls_pipe_pipe_property_pipe_property_component__WEBPACK_IMPORTED_MODULE_111__.PipePropertyComponent, _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_114__.SliderPropertyComponent, _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_116__.HtmlSwitchPropertyComponent, _gauges_controls_html_button_button_action_property_button_action_property_component__WEBPACK_IMPORTED_MODULE_115__.ButtonActionPropertyComponent, _gauges_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_105__.ShapesComponent, _gauges_shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_106__.ProcEngComponent, _gauges_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_107__.ApeShapesComponent, _tester_tester_component__WEBPACK_IMPORTED_MODULE_40__.TesterComponent, _help_tutorial_tutorial_component__WEBPACK_IMPORTED_MODULE_55__.TutorialComponent, _gauges_gauge_property_flex_input_flex_input_component__WEBPACK_IMPORTED_MODULE_84__.FlexInputComponent, _gauges_gauge_property_flex_device_tag_flex_device_tag_component__WEBPACK_IMPORTED_MODULE_153__.FlexDeviceTagComponent, _gauges_gauge_property_flex_auth_flex_auth_component__WEBPACK_IMPORTED_MODULE_85__.FlexAuthComponent, _gauges_gauge_property_flex_head_flex_head_component__WEBPACK_IMPORTED_MODULE_86__.FlexHeadComponent, _gauges_gauge_property_flex_event_flex_event_component__WEBPACK_IMPORTED_MODULE_87__.FlexEventComponent, _gauges_gauge_property_flex_action_flex_action_component__WEBPACK_IMPORTED_MODULE_88__.FlexActionComponent, _gauges_gauge_property_flex_actions_standalone_flex_actions_standalone_component__WEBPACK_IMPORTED_MODULE_89__.FlexActionsStandaloneComponent, _gauges_gauge_property_flex_variable_flex_variable_component__WEBPACK_IMPORTED_MODULE_90__.FlexVariableComponent, _gauges_gauge_property_flex_variables_mapping_flex_variables_mapping_component__WEBPACK_IMPORTED_MODULE_80__.FlexVariablesMappingComponent, _gauges_gauge_property_flex_variable_map_flex_variable_map_component__WEBPACK_IMPORTED_MODULE_81__.FlexVariableMapComponent, _gauges_gauge_property_flex_widget_property_flex_widget_property_component__WEBPACK_IMPORTED_MODULE_177__.FlexWidgetPropertyComponent, _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_79__.ValueComponent, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.EnumToArrayPipe, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.EscapeHtmlPipe, _directives_ngx_draggable_directive__WEBPACK_IMPORTED_MODULE_74__.DraggableDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__.NumberOnlyDirective, _directives_stop_input_propagation_directive__WEBPACK_IMPORTED_MODULE_145__.StopInputPropagationDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__.NumberOrNullOnlyDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__.NonNegativeIntegerOnlyDirective, _gui_helpers_fab_button_ngx_fab_button_component__WEBPACK_IMPORTED_MODULE_61__.NgxFabButtonComponent, _gui_helpers_fab_button_ngx_fab_item_button_component__WEBPACK_IMPORTED_MODULE_62__.NgxFabItemButtonComponent, _gui_helpers_treetable_treetable_component__WEBPACK_IMPORTED_MODULE_63__.TreetableComponent, _gui_helpers_bitmask_bitmask_component__WEBPACK_IMPORTED_MODULE_70__.BitmaskComponent, _gui_helpers_sel_options_sel_options_component__WEBPACK_IMPORTED_MODULE_65__.SelOptionsComponent, _directives_lazyFor_directive__WEBPACK_IMPORTED_MODULE_76__.LazyForDirective, _gui_helpers_ngx_switch_ngx_switch_component__WEBPACK_IMPORTED_MODULE_66__.NgxSwitchComponent, _editor_chart_config_chart_config_component__WEBPACK_IMPORTED_MODULE_15__.ChartConfigComponent, _editor_graph_config_graph_config_component__WEBPACK_IMPORTED_MODULE_16__.GraphConfigComponent, _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_17__.RepeaterConfigComponent, _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_17__.DialogRepeaterDataLine, _editor_card_config_card_config_component__WEBPACK_IMPORTED_MODULE_18__.CardConfigComponent, _alarms_alarm_list_alarm_list_component__WEBPACK_IMPORTED_MODULE_20__.AlarmListComponent, _alarms_alarm_list_alarm_import_dialog_alarm_import_dialog_component__WEBPACK_IMPORTED_MODULE_21__.AlarmImportDialogComponent, _alarms_alarm_view_alarm_view_component__WEBPACK_IMPORTED_MODULE_19__.AlarmViewComponent, _alarms_alarm_property_alarm_property_component__WEBPACK_IMPORTED_MODULE_22__.AlarmPropertyComponent, _notifications_notification_list_notification_list_component__WEBPACK_IMPORTED_MODULE_23__.NotificationListComponent, _notifications_notification_property_notification_property_component__WEBPACK_IMPORTED_MODULE_24__.NotificationPropertyComponent, _scripts_script_list_script_list_component__WEBPACK_IMPORTED_MODULE_25__.ScriptListComponent, _scripts_script_editor_script_editor_component__WEBPACK_IMPORTED_MODULE_26__.ScriptEditorComponent, _scripts_script_scheduling_script_scheduling_component__WEBPACK_IMPORTED_MODULE_27__.ScriptSchedulingComponent, _scripts_script_permission_script_permission_component__WEBPACK_IMPORTED_MODULE_28__.ScriptPermissionComponent, _scripts_script_mode_script_mode_component__WEBPACK_IMPORTED_MODULE_141__.ScriptModeComponent, _reports_report_list_report_list_component__WEBPACK_IMPORTED_MODULE_133__.ReportListComponent, _reports_report_editor_report_editor_component__WEBPACK_IMPORTED_MODULE_134__.ReportEditorComponent, _scripts_script_editor_script_editor_param_script_editor_param_component__WEBPACK_IMPORTED_MODULE_161__.ScriptEditorParamComponent, _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_29__.LanguageTextListComponent, _logs_view_logs_view_component__WEBPACK_IMPORTED_MODULE_9__.LogsViewComponent, _gui_helpers_ngx_gauge_ngx_gauge_component__WEBPACK_IMPORTED_MODULE_108__.NgxGaugeComponent, _gui_helpers_ngx_nouislider_ngx_nouislider_component__WEBPACK_IMPORTED_MODULE_109__.NgxNouisliderComponent, _gui_helpers_ngx_scheduler_ngx_scheduler_component__WEBPACK_IMPORTED_MODULE_152__.NgxSchedulerComponent, _editor_chart_config_chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_184__.ChartLinePropertyComponent, _editor_graph_config_graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_178__.GraphSourceEditComponent, _users_users_component__WEBPACK_IMPORTED_MODULE_103__.UsersComponent, _users_users_roles_users_roles_component__WEBPACK_IMPORTED_MODULE_189__.UsersRolesComponent, _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_156__.UserEditComponent, _users_users_role_edit_users_role_edit_component__WEBPACK_IMPORTED_MODULE_188__.UsersRoleEditComponent, _login_login_component__WEBPACK_IMPORTED_MODULE_104__.LoginComponent, _home_home_component__WEBPACK_IMPORTED_MODULE_5__.DialogUserInfo, _view_view_component__WEBPACK_IMPORTED_MODULE_8__.ViewComponent, _gui_helpers_ngx_uplot_ngx_uplot_component__WEBPACK_IMPORTED_MODULE_117__.NgxUplotComponent, _gauges_controls_html_chart_chart_uplot_chart_uplot_component__WEBPACK_IMPORTED_MODULE_118__.ChartUplotComponent, _cards_view_cards_view_component__WEBPACK_IMPORTED_MODULE_39__.CardsViewComponent, _gauges_controls_html_graph_graph_bar_graph_bar_component__WEBPACK_IMPORTED_MODULE_120__.GraphBarComponent, _gauges_controls_html_graph_graph_pie_graph_pie_component__WEBPACK_IMPORTED_MODULE_121__.GraphPieComponent, _gauges_controls_html_graph_graph_property_graph_property_component__WEBPACK_IMPORTED_MODULE_122__.GraphPropertyComponent, _gauges_controls_html_graph_graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_123__.GraphBaseComponent, _gauges_controls_html_iframe_iframe_property_iframe_property_component__WEBPACK_IMPORTED_MODULE_124__.IframePropertyComponent, _gauges_controls_html_table_table_property_table_property_component__WEBPACK_IMPORTED_MODULE_127__.TablePropertyComponent, _gauges_controls_html_table_table_customizer_table_customizer_component__WEBPACK_IMPORTED_MODULE_128__.TableCustomizerComponent, _gauges_controls_html_table_table_customizer_table_customizer_cell_edit_table_customizer_cell_edit_component__WEBPACK_IMPORTED_MODULE_180__.TableCustomizerCellEditComponent, _gauges_controls_html_table_table_alarms_table_alarms_component__WEBPACK_IMPORTED_MODULE_181__.TableAlarmsComponent, _gauges_controls_html_table_table_reports_table_reports_component__WEBPACK_IMPORTED_MODULE_182__.TableReportsComponent, _gauges_controls_html_table_data_table_data_table_component__WEBPACK_IMPORTED_MODULE_129__.DataTableComponent, _gui_helpers_range_number_range_number_component__WEBPACK_IMPORTED_MODULE_71__.RangeNumberComponent, _resources_lib_images_lib_images_component__WEBPACK_IMPORTED_MODULE_72__.LibImagesComponent, _resources_lib_widgets_lib_widgets_component__WEBPACK_IMPORTED_MODULE_179__.LibWidgetsComponent, _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_203__.KioskWidgetsComponent, _reports_report_editor_report_item_text_report_item_text_component__WEBPACK_IMPORTED_MODULE_136__.ReportItemTextComponent, _reports_report_editor_report_item_table_report_item_table_component__WEBPACK_IMPORTED_MODULE_137__.ReportItemTableComponent, _reports_report_editor_report_item_alarms_report_item_alarms_component__WEBPACK_IMPORTED_MODULE_139__.ReportItemAlarmsComponent, _reports_report_editor_report_item_chart_report_item_chart_component__WEBPACK_IMPORTED_MODULE_140__.ReportItemChartComponent, _gauges_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_154__.PanelComponent, _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_155__.PanelPropertyComponent, _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_125__.RepeaterComponent, _gauges_controls_repeater_repeater_property_repeater_property_component__WEBPACK_IMPORTED_MODULE_126__.RepeaterPropertyComponent, _gui_helpers_webcam_player_webcam_player_component__WEBPACK_IMPORTED_MODULE_159__.WebcamPlayerComponent, _gui_helpers_webcam_player_webcam_player_dialog_webcam_player_dialog_component__WEBPACK_IMPORTED_MODULE_160__.WebcamPlayerDialogComponent, _directives_resize_directive__WEBPACK_IMPORTED_MODULE_174__.ResizeDirective, _editor_editor_views_list_editor_views_list_component__WEBPACK_IMPORTED_MODULE_175__.EditorViewsListComponent, _maps_maps_location_list_maps_location_list_component__WEBPACK_IMPORTED_MODULE_192__.MapsLocationListComponent, _maps_maps_location_property_maps_location_property_component__WEBPACK_IMPORTED_MODULE_194__.MapsLocationPropertyComponent, _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_195__.MapsViewComponent, _maps_maps_location_import_maps_location_import_component__WEBPACK_IMPORTED_MODULE_196__.MapsLocationImportComponent, _maps_maps_view_maps_fab_button_menu_maps_fab_button_menu_component__WEBPACK_IMPORTED_MODULE_197__.MapsFabButtonMenuComponent, _language_language_type_property_language_type_property_component__WEBPACK_IMPORTED_MODULE_200__.LanguageTypePropertyComponent, _language_language_text_property_language_text_property_component__WEBPACK_IMPORTED_MODULE_201__.LanguageTextPropertyComponent, _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_29__.LanguageTextListComponent, _editor_client_script_access_client_script_access_component__WEBPACK_IMPORTED_MODULE_204__.ClientScriptAccessComponent, _device_tag_property_tag_property_edit_webcam_tag_property_edit_webcam_component__WEBPACK_IMPORTED_MODULE_205__.TagPropertyEditWebcamComponent, _gauges_controls_html_video_video_property_video_property_component__WEBPACK_IMPORTED_MODULE_208__.VideoPropertyComponent, _gauges_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_130__.HtmlSchedulerComponent, _gauges_controls_html_scheduler_scheduler_scheduler_component__WEBPACK_IMPORTED_MODULE_131__.SchedulerComponent, _gauges_controls_html_scheduler_scheduler_property_scheduler_property_component__WEBPACK_IMPORTED_MODULE_132__.SchedulerPropertyComponent, _gauges_controls_html_scheduler_scheduler_confirm_dialog_scheduler_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_211__.SchedulerConfirmDialogComponent, _integrations_node_red_node_red_flows_node_red_flows_component__WEBPACK_IMPORTED_MODULE_212__.NodeRedFlowsComponent, _apikeys_api_keys_list_api_keys_list_component__WEBPACK_IMPORTED_MODULE_213__.ApiKeysListComponent, _apikeys_api_key_property_api_key_property_component__WEBPACK_IMPORTED_MODULE_214__.ApiKeyPropertyComponent, _device_tag_property_tag_property_edit_redis_tag_property_edit_redis_component__WEBPACK_IMPORTED_MODULE_215__.TagPropertyEditRedisComponent, _device_tag_property_tag_property_edit_redis_tag_property_redis_scan_tag_property_redis_scan_component__WEBPACK_IMPORTED_MODULE_216__.TagPropertyRedisScanComponent, _device_tag_property_tag_property_edit_snmp_tag_property_edit_snmp_component__WEBPACK_IMPORTED_MODULE_217__.TagPropertyEditSnmpComponent, _device_tag_property_tag_property_edit_snmp_tag_property_snmp_scan_tag_property_snmp_scan_component__WEBPACK_IMPORTED_MODULE_218__.TagPropertySnmpScanComponent, _editor_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_219__.OnboardingWizardComponent, _plugins_plugins_list_plugins_list_component__WEBPACK_IMPORTED_MODULE_220__.PluginsListComponent, _editor_section_message_dialog_section_message_dialog_component__WEBPACK_IMPORTED_MODULE_221__.SectionMessageDialogComponent, _ar_ar_marker_list_ar_marker_list_component__WEBPACK_IMPORTED_MODULE_222__.ArMarkerListComponent, _ar_ar_marker_property_ar_marker_property_component__WEBPACK_IMPORTED_MODULE_223__.ArMarkerPropertyComponent, _ar_ar_view_ar_view_component__WEBPACK_IMPORTED_MODULE_224__.ArViewComponent, _recipes_recipe_list_recipe_list_component__WEBPACK_IMPORTED_MODULE_225__.RecipeListComponent, _recipes_recipe_editor_recipe_editor_component__WEBPACK_IMPORTED_MODULE_226__.RecipeEditorComponent, _recipes_recipe_progress_recipe_progress_component__WEBPACK_IMPORTED_MODULE_227__.RecipeProgressComponent, _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_228__.HtmlRecipeViewComponent, _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_228__.HtmlRecipeComponent, _gauges_controls_html_recipe_html_recipe_new_dialog_html_recipe_new_dialog_component__WEBPACK_IMPORTED_MODULE_229__.HtmlRecipeNewDialogComponent, _gauges_controls_html_recipe_recipe_property_recipe_property_component__WEBPACK_IMPORTED_MODULE_230__.RecipePropertyComponent],
   bootstrap: [_app_component__WEBPACK_IMPORTED_MODULE_2__.AppComponent],
-  imports: [_angular_platform_browser__WEBPACK_IMPORTED_MODULE_234__.BrowserModule, _angular_forms__WEBPACK_IMPORTED_MODULE_236__.FormsModule, _angular_forms__WEBPACK_IMPORTED_MODULE_236__.ReactiveFormsModule, _app_routing__WEBPACK_IMPORTED_MODULE_3__.routing, _material_module__WEBPACK_IMPORTED_MODULE_0__.MaterialModule, _angular_platform_browser_animations__WEBPACK_IMPORTED_MODULE_237__.BrowserAnimationsModule, ngx_color_picker__WEBPACK_IMPORTED_MODULE_238__.ColorPickerModule, angular2_draggable__WEBPACK_IMPORTED_MODULE_239__.AngularDraggableModule, _gui_helpers_mat_select_search_mat_select_search_module__WEBPACK_IMPORTED_MODULE_92__.MatSelectSearchModule, ngx_toastr__WEBPACK_IMPORTED_MODULE_240__.ToastrModule.forRoot({
+  imports: [_angular_platform_browser__WEBPACK_IMPORTED_MODULE_233__.BrowserModule, _angular_forms__WEBPACK_IMPORTED_MODULE_235__.FormsModule, _angular_forms__WEBPACK_IMPORTED_MODULE_235__.ReactiveFormsModule, _app_routing__WEBPACK_IMPORTED_MODULE_3__.routing, _material_module__WEBPACK_IMPORTED_MODULE_0__.MaterialModule, _angular_platform_browser_animations__WEBPACK_IMPORTED_MODULE_236__.BrowserAnimationsModule, ngx_color_picker__WEBPACK_IMPORTED_MODULE_237__.ColorPickerModule, angular2_draggable__WEBPACK_IMPORTED_MODULE_238__.AngularDraggableModule, _gui_helpers_mat_select_search_mat_select_search_module__WEBPACK_IMPORTED_MODULE_91__.MatSelectSearchModule, ngx_toastr__WEBPACK_IMPORTED_MODULE_239__.ToastrModule.forRoot({
     timeOut: 3000,
     positionClass: 'toast-bottom-right',
     preventDuplicates: false
-  }), _ngx_translate_core__WEBPACK_IMPORTED_MODULE_241__.TranslateModule.forRoot({
+  }), _ngx_translate_core__WEBPACK_IMPORTED_MODULE_240__.TranslateModule.forRoot({
     loader: {
-      provide: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_241__.TranslateLoader,
+      provide: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_240__.TranslateLoader,
       useFactory: createTranslateLoader,
-      deps: [_angular_common_http__WEBPACK_IMPORTED_MODULE_242__.HttpClient]
+      deps: [_angular_common_http__WEBPACK_IMPORTED_MODULE_241__.HttpClient]
     }
-  }), angular_gridster2__WEBPACK_IMPORTED_MODULE_243__.GridsterModule, ng2_charts__WEBPACK_IMPORTED_MODULE_244__.NgChartsModule, _ctrl_ngx_codemirror__WEBPACK_IMPORTED_MODULE_245__.CodemirrorModule, _gui_helpers_daterangepicker__WEBPACK_IMPORTED_MODULE_1__.NgxDaterangepickerMd.forRoot(), _framework_framework_module__WEBPACK_IMPORTED_MODULE_145__.FrameworkModule],
+  }), angular_gridster2__WEBPACK_IMPORTED_MODULE_242__.GridsterModule, ng2_charts__WEBPACK_IMPORTED_MODULE_243__.NgChartsModule, _ctrl_ngx_codemirror__WEBPACK_IMPORTED_MODULE_244__.CodemirrorModule, _gui_helpers_daterangepicker__WEBPACK_IMPORTED_MODULE_1__.NgxDaterangepickerMd.forRoot(), _framework_framework_module__WEBPACK_IMPORTED_MODULE_144__.FrameworkModule],
   providers: [
   // providersResourceService,
-  _services_rcgi_resclient_service__WEBPACK_IMPORTED_MODULE_51__.ResClientService, _services_rcgi_reswebapi_service__WEBPACK_IMPORTED_MODULE_49__.ResWebApiService, _services_rcgi_resdemo_service__WEBPACK_IMPORTED_MODULE_50__.ResDemoService, _services_hmi_service__WEBPACK_IMPORTED_MODULE_53__.HmiService, _services_rcgi_rcgi_service__WEBPACK_IMPORTED_MODULE_148__.RcgiService, _services_app_service__WEBPACK_IMPORTED_MODULE_54__.AppService, _services_project_service__WEBPACK_IMPORTED_MODULE_52__.ProjectService, _services_user_service__WEBPACK_IMPORTED_MODULE_42__.UserService, _services_diagnose_service__WEBPACK_IMPORTED_MODULE_46__.DiagnoseService, _services_command_service__WEBPACK_IMPORTED_MODULE_139__.CommandService, _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_147__.HeartbeatService, _services_data_converter_service__WEBPACK_IMPORTED_MODULE_136__.DataConverterService, _services_script_service__WEBPACK_IMPORTED_MODULE_47__.ScriptService, _services_resources_service__WEBPACK_IMPORTED_MODULE_48__.ResourcesService, _services_plugin_service__WEBPACK_IMPORTED_MODULE_44__.PluginService, _services_settings_service__WEBPACK_IMPORTED_MODULE_43__.SettingsService, _tester_tester_service__WEBPACK_IMPORTED_MODULE_41__.TesterService, _helpers_auth_interceptor__WEBPACK_IMPORTED_MODULE_120__.httpInterceptorProviders, _services_auth_service__WEBPACK_IMPORTED_MODULE_45__.AuthService, _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_78__.GaugesManager, _helpers_windowref__WEBPACK_IMPORTED_MODULE_56__.WindowRef, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.Utils, _helpers_svg_utils__WEBPACK_IMPORTED_MODULE_177__.SvgUtils, _helpers_calc__WEBPACK_IMPORTED_MODULE_58__.Calc, _gauges_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_101__.HtmlSwitchComponent, _gauges_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_113__.PipeComponent, _gauges_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_114__.SliderComponent, _gauges_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_100__.HtmlTableComponent, _helpers_dictionary__WEBPACK_IMPORTED_MODULE_60__.Dictionary, _directives_modal_position_cache__WEBPACK_IMPORTED_MODULE_74__.ModalPositionCache, _helpers_define__WEBPACK_IMPORTED_MODULE_59__.Define, _auth_guard__WEBPACK_IMPORTED_MODULE_4__.AuthGuard, _services_toast_notifier_service__WEBPACK_IMPORTED_MODULE_149__.ToastNotifierService, _services_my_file_service__WEBPACK_IMPORTED_MODULE_150__.MyFileService, _services_reports_service__WEBPACK_IMPORTED_MODULE_184__.ReportsService, _gauges_gauge_property_action_properties_dialog_action_property_service__WEBPACK_IMPORTED_MODULE_192__.ActionPropertyService, _services_maps_locations_service__WEBPACK_IMPORTED_MODULE_194__.MapsLocationsService, _services_language_service__WEBPACK_IMPORTED_MODULE_203__.LanguageService, _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_208__.DeviceAdapterService, {
-    provide: _angular_material_tooltip__WEBPACK_IMPORTED_MODULE_246__.MAT_TOOLTIP_DEFAULT_OPTIONS,
+  _services_rcgi_resclient_service__WEBPACK_IMPORTED_MODULE_51__.ResClientService, _services_rcgi_reswebapi_service__WEBPACK_IMPORTED_MODULE_49__.ResWebApiService, _services_rcgi_resdemo_service__WEBPACK_IMPORTED_MODULE_50__.ResDemoService, _services_hmi_service__WEBPACK_IMPORTED_MODULE_53__.HmiService, _services_rcgi_rcgi_service__WEBPACK_IMPORTED_MODULE_147__.RcgiService, _services_app_service__WEBPACK_IMPORTED_MODULE_54__.AppService, _services_project_service__WEBPACK_IMPORTED_MODULE_52__.ProjectService, _services_user_service__WEBPACK_IMPORTED_MODULE_42__.UserService, _services_diagnose_service__WEBPACK_IMPORTED_MODULE_46__.DiagnoseService, _services_command_service__WEBPACK_IMPORTED_MODULE_138__.CommandService, _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_146__.HeartbeatService, _services_data_converter_service__WEBPACK_IMPORTED_MODULE_135__.DataConverterService, _services_script_service__WEBPACK_IMPORTED_MODULE_47__.ScriptService, _services_resources_service__WEBPACK_IMPORTED_MODULE_48__.ResourcesService, _services_plugin_service__WEBPACK_IMPORTED_MODULE_44__.PluginService, _services_settings_service__WEBPACK_IMPORTED_MODULE_43__.SettingsService, _tester_tester_service__WEBPACK_IMPORTED_MODULE_41__.TesterService, _helpers_auth_interceptor__WEBPACK_IMPORTED_MODULE_119__.httpInterceptorProviders, _services_auth_service__WEBPACK_IMPORTED_MODULE_45__.AuthService, _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_77__.GaugesManager, _helpers_windowref__WEBPACK_IMPORTED_MODULE_56__.WindowRef, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.Utils, _helpers_svg_utils__WEBPACK_IMPORTED_MODULE_176__.SvgUtils, _helpers_calc__WEBPACK_IMPORTED_MODULE_58__.Calc, _gauges_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_100__.HtmlSwitchComponent, _gauges_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_112__.PipeComponent, _gauges_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_113__.SliderComponent, _gauges_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_99__.HtmlTableComponent, _helpers_dictionary__WEBPACK_IMPORTED_MODULE_60__.Dictionary, _directives_modal_position_cache__WEBPACK_IMPORTED_MODULE_73__.ModalPositionCache, _helpers_define__WEBPACK_IMPORTED_MODULE_59__.Define, _auth_guard__WEBPACK_IMPORTED_MODULE_4__.AuthGuard, _services_toast_notifier_service__WEBPACK_IMPORTED_MODULE_148__.ToastNotifierService, _services_my_file_service__WEBPACK_IMPORTED_MODULE_149__.MyFileService, _services_reports_service__WEBPACK_IMPORTED_MODULE_183__.ReportsService, _gauges_gauge_property_action_properties_dialog_action_property_service__WEBPACK_IMPORTED_MODULE_191__.ActionPropertyService, _services_maps_locations_service__WEBPACK_IMPORTED_MODULE_193__.MapsLocationsService, _services_language_service__WEBPACK_IMPORTED_MODULE_202__.LanguageService, _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_207__.DeviceAdapterService, {
+    provide: _angular_material_tooltip__WEBPACK_IMPORTED_MODULE_245__.MAT_TOOLTIP_DEFAULT_OPTIONS,
     useValue: myCustomTooltipDefaults
-  }, (0,_angular_common_http__WEBPACK_IMPORTED_MODULE_242__.provideHttpClient)((0,_angular_common_http__WEBPACK_IMPORTED_MODULE_242__.withInterceptorsFromDi)())]
-}), __metadata("design:paramtypes", [_angular_material_icon__WEBPACK_IMPORTED_MODULE_233__.MatIconRegistry, _angular_platform_browser__WEBPACK_IMPORTED_MODULE_234__.DomSanitizer])], AppModule);
+  }, (0,_angular_common_http__WEBPACK_IMPORTED_MODULE_241__.provideHttpClient)((0,_angular_common_http__WEBPACK_IMPORTED_MODULE_241__.withInterceptorsFromDi)())]
+}), __metadata("design:paramtypes", [_angular_material_icon__WEBPACK_IMPORTED_MODULE_232__.MatIconRegistry, _angular_platform_browser__WEBPACK_IMPORTED_MODULE_233__.DomSanitizer])], AppModule);
 
 
 /***/ }),
@@ -91216,7 +91338,7 @@ module.exports = "<div [style.backgroundColor]=\"data.backgroundColor\" [style.c
 /***/ ((module) => {
 
 "use strict";
-module.exports = "<div class=\"container\">\r\n    <ngx-daterangepicker-material #dtrange [autoApply]=\"true\" [locale]=\"options\" class=\"custom-datapicker\">\r\n    </ngx-daterangepicker-material>\r\n    \r\n    <div class=\"action-panel\">\r\n        <button mat-raised-button class=\"btn-cancel\" (click)=\"onNoClick()\">{{'dlg.cancel' | translate}}</button>\r\n        <button mat-raised-button color=\"primary\" (click)=\"onOkClick()\" cdkFocusInitial>{{'dlg.ok' | translate}}</button>\r\n    </div>\r\n</div>";
+module.exports = "<div class=\"container\">\r\n    <div class=\"dialog-drag-handle\"></div>\r\n    <ngx-daterangepicker-material #dtrange [autoApply]=\"true\" [locale]=\"options\" class=\"custom-datapicker\">\r\n    </ngx-daterangepicker-material>\r\n    \r\n    <div class=\"action-panel\">\r\n        <button mat-raised-button class=\"btn-cancel\" (click)=\"onNoClick()\">{{'dlg.cancel' | translate}}</button>\r\n        <button mat-raised-button color=\"primary\" (click)=\"onOkClick()\" cdkFocusInitial>{{'dlg.ok' | translate}}</button>\r\n    </div>\r\n</div>";
 
 /***/ }),
 
@@ -91370,7 +91492,7 @@ module.exports = "<div #treetable class=\"container\" [style.height]=\"container
 /***/ ((module) => {
 
 "use strict";
-module.exports = "<div class=\"webcam-player-dialog\" mat-dialog-draggable>\r\n    <a class=\"dialog-modal-close\">\r\n        <i (click)=\"onCloseDialog()\"\r\n           class=\"material-icons\"\r\n           style=\"font-size: 22px; cursor: pointer;\">close</i>\r\n    </a>\r\n    <app-webcam-player (onclose)=\"onCloseDialog()\" [data]=\"data\" ></app-webcam-player>\r\n</div>\r\n";
+module.exports = "<div class=\"webcam-player-dialog\">\r\n    <a class=\"dialog-modal-close\" mat-dialog-draggable>\r\n        <i (click)=\"onCloseDialog()\"\r\n           class=\"material-icons\"\r\n           style=\"font-size: 22px; cursor: pointer;\">close</i>\r\n    </a>\r\n    <app-webcam-player (onclose)=\"onCloseDialog()\" [data]=\"data\" ></app-webcam-player>\r\n</div>\r\n";
 
 /***/ }),
 
@@ -91436,7 +91558,7 @@ module.exports = "<div *ngIf=\"isLoading\" style=\"position:absolute;top:0px;lef
 /***/ ((module) => {
 
 "use strict";
-module.exports = "<div style=\"display:block; text-align: center;padding-top: 20px; padding-bottom: 10px;width: 220px\">\r\n\t<div style=\"display: block; margin: auto\">\r\n\t\t<mat-icon [style.color]=\"'rgb(59, 144, 255)'\">account_circle</mat-icon>\r\n\t</div>\r\n\t<div style=\"font-size: 14px;display: block;padding-top: 10px;padding-bottom: 10px;\">\r\n\t\t{{data.username}}\r\n\t</div>\r\n\t<div style=\"font-size: 14px;display: block;padding-top: 10px;padding-bottom: 10px;\">\r\n\t\t{{data.fullname}}\r\n\t</div>\r\n\t<div style=\"display: block; padding-bottom:20px; padding-top: 20px; border-top: 1px solid rgba(0,0,0,0.1);\">\r\n\t\t<button mat-raised-button [mat-dialog-close]=\"true\">{{'dlg.logout-btn' | translate}}</button>\r\n\t</div>\r\n\t<div style=\"display: block; font-size: 10px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.1);\">\r\n\t\tFUXA powered by <span><b>frango</b>team</span>\r\n\t</div>\r\n</div>";
+module.exports = "<div style=\"display:block; text-align: center;padding-top: 20px; padding-bottom: 10px;width: 220px\">\r\n\t<div class=\"dialog-drag-handle\" style=\"margin: -14px 0 0\"></div>\r\n\t<div style=\"display: block; margin: auto\">\r\n\t\t<mat-icon [style.color]=\"'rgb(59, 144, 255)'\">account_circle</mat-icon>\r\n\t</div>\r\n\t<div style=\"font-size: 14px;display: block;padding-top: 10px;padding-bottom: 10px;\">\r\n\t\t{{data.username}}\r\n\t</div>\r\n\t<div style=\"font-size: 14px;display: block;padding-top: 10px;padding-bottom: 10px;\">\r\n\t\t{{data.fullname}}\r\n\t</div>\r\n\t<div style=\"display: block; padding-bottom:20px; padding-top: 20px; border-top: 1px solid rgba(0,0,0,0.1);\">\r\n\t\t<button mat-raised-button [mat-dialog-close]=\"true\">{{'dlg.logout-btn' | translate}}</button>\r\n\t</div>\r\n\t<div style=\"display: block; font-size: 10px; padding-top: 10px; border-top: 1px solid rgba(0,0,0,0.1);\">\r\n\t\tFUXA powered by <span><b>frango</b>team</span>\r\n\t</div>\r\n</div>";
 
 /***/ }),
 
@@ -91898,7 +92020,7 @@ module.exports = "<div id=\"container\"  class=\"view-container\" #container>\r\
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"fuxa","version":"1.3.7-3523","keywords":[],"author":"frangoteam <info@frangoteam.org>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/FUXA-B.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"fuxa","version":"1.3.7-3528","keywords":[],"author":"frangoteam <info@frangoteam.org>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/FUXA-B.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
 
 /***/ })
 
