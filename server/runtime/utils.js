@@ -168,6 +168,10 @@ var utils = module.exports = {
         if (tosend.oidc) {
             delete tosend.oidc.clientSecret;
         }
+        if (tosend.scale) {
+            // Redis passwords and TLS material stay on the server (spec 022)
+            tosend.scale = require('./scale/settings').sanitizeScale(tosend.scale);
+        }
         return tosend;
     },
 

@@ -212,6 +212,8 @@ try {
         if (mysettings.nodeRedEnabled === true && utils.isNullOrUndefined(mysettings.nodeRedAuthMode)) {
             settings.nodeRedAuthMode = 'legacy-open';
         }
+        // scaling settings saved from the editor (spec 022): scale, liveValues, daqQueue over settings.js
+        require('./runtime/scale/settings').fromUser(settings, mysettings);
     }
 } catch (err) {
     logger.error('Error loading user settings file: ' + userSettingsFile)

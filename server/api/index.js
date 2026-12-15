@@ -20,6 +20,7 @@ var gatewaysApi = require('./gateways');
 var liveApi = require('./live');
 var haApi = require('./ha');
 var scaleApi = require('./scale');
+const scaleSettings = require('../runtime/scale/settings');
 var alarmsApi = require('./alarms');
 var pluginsApi = require('./plugins');
 var diagnoseApi = require('./diagnose');
@@ -188,14 +189,21 @@ function init(_server, _runtime) {
                                 delete req.body.daqstore.credentials;
                             }
                         }
-                        // the project storage is changed only with /api/project-storage/switch (copy of the project)
+                        // the project storage is changed only with /api/project-storage/switch (copy of the project),
+                        // the scaling settings only with /api/scale/settings (spec 022)
                         delete req.body.storage;
+                        scaleSettings.KEYS.forEach(key => delete req.body[key]);
                         try {
                             if (fs.existsSync(runtime.settings.userSettingsFile)) {
                                 const saved = JSON.parse(fs.readFileSync(runtime.settings.userSettingsFile, 'utf8'));
                                 if (saved.storage) {
                                     req.body.storage = saved.storage;
                                 }
+                                scaleSettings.KEYS.forEach(key => {
+                                    if (saved[key] !== undefined) {
+                                        req.body[key] = saved[key];
+                                    }
+                                });
                             }
                         } catch (err) {
                             runtime.logger.warn(`api post settings: cannot read the saved storage settings ${err}`);
@@ -337,6 +345,8 @@ function getPublicSettings(settings) {
         // the login dialog uses /api/auth/oidc/metadata
         tosend.oidc = { enabled: tosend.oidc.enabled === true };
     }
+    // the scaling settings are for administrators only (spec 022)
+    delete tosend.scale;
     return tosend;
 }
 
