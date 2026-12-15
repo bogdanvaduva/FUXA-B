@@ -1,6 +1,8 @@
 /**
  * 'api/ha': high availability (docs/specs/004-high-availability)
- *  GET /api/ha/health   no authentication, for load balancers: 200 { role: 'active' } | 503 { role: 'standby' }
+ *  GET /api/ha/health   no authentication, for load balancers: 200 { role: 'active' } | 503 { role: 'standby' };
+ *                        in scaled mode (spec 021) 200 on a ready front node { role: 'front'|'both', node, ready },
+ *                        503 on a worker or while the checks fail
  *  GET /api/ha/status   admin: { enabled, node, role, projectId, owner, expiresAt }
  */
 
@@ -27,6 +29,10 @@ module.exports = {
         const haApp = express();
 
         haApp.get('/api/ha/health', function (req, res) {
+            if (runtime.scale && runtime.scale.enabled) {
+                const health = runtime.scale.health();
+                return res.status(health.status).json(health.body);
+            }
             const value = role();
             res.status(value === 'active' ? 200 : 503).json({ role: value });
         });

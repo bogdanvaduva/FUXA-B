@@ -22,8 +22,8 @@
 | TASK-012 | Scheduler per project with `last_run` guard | FR-24, FR-25, AC-17 | Done |
 | TASK-013 | REST and socket routing of alarms, scripts, scheduler by project | FR-23, FR-24, AC-16 | Done |
 | TASK-014 | Stage 4 docs | — | Done |
-| TASK-015 | Scaled mode init: roles, node id, checks, HA health in scaled mode | FR-9, FR-10, AC-7 | |
-| TASK-016 | Bus (`ioredis`) and `memory-bus` test helper, `compose.redis.yml` | ADR-001 | |
+| TASK-015 | Scaled mode init: roles, node id, checks, HA health in scaled mode | FR-9, FR-10, AC-7 | Done |
+| TASK-016 | Bus (`ioredis`) and `memory-bus` test helper, `compose.redis.yml` | ADR-001 | Done |
 | TASK-017 | Values on the bus: publish (worker), cache and dispatch (front), outage | FR-11, FR-15, AC-8, AC-11 | |
 | TASK-018 | Commands and bus devices facade | FR-13, AC-9 | |
 | TASK-019 | Live bridge and bus alarms facade, `run-script` | FR-11, AC-8 | |
@@ -130,11 +130,20 @@ limits), Known limitations (recipes and reports only for the open project), CHAN
 `HowTo-Project-Runtimes.md`, Architecture (phase 3 limits), Known limitations, CHANGELOG.
 
 ## TASK-015
+`runtime/scale/index.js` (config, checks, `health()`) and `runtime/scale/redis.js` (`ioredis` client, `ping`),
+loaded only in scaled mode. The project store type is `postgres` (the value of `storage.type`). Until TASK-020 a
+server whose checks pass processes the project whatever its role. `docs/HowTo-Scaling.md` starts here (status
+table) and is completed by TASK-028.
 1. Scaled mode off: nothing of `runtime/scale` loaded beyond the check.
 2. **Given** scaled mode with SQLite or Redis unreachable. **Then** logged, no processing, retried.
 3. Role from settings and `FUXA_ROLE`; node id rules; `/api/ha/health` 200 on fronts.
 
 ## TASK-016
+`test/helpers/memory-bus.js` is an in-memory Redis (the few ioredis calls the bus uses) under the real
+`runtime/scale/bus.js`, rather than a second implementation of the bus interface: the contract tests then check the
+same code on both, and the outage is simulated on the connection (`hub.down()` / `up()`). Readers return
+`{ ready, stop }`; `serveCommands` and the reply reader start from the end of their stream. Beyond design §4.2:
+`getAlarms(projectId)` (the kept snapshot) and `setGateway` / `getGateways` (the `gw` hash of data-model §3).
 1. `memory-bus` and the Redis bus pass the same contract tests (values, last, events, commands with deadline, reply).
 2. Redis down: commands reject at once; `up`/`down` events.
 

@@ -51,6 +51,18 @@ script list, and the runtime header shadow fix.
   - **A scheduler slot runs once**: each start and end of a schedule records its time in the scheduler's `last_run`
     in the project store before it acts; a slot already recorded (by another server on the same PostgreSQL store,
     or a server that took over) is skipped. If the store cannot be reached the slot runs (logged).
+  - **Scaled mode start**: `scale.enabled` with `scale.role` / `FUXA_ROLE` (`front`, `worker`, `both`, read only in
+    scaled mode) and the node name (`FUXA_NODE`, `scale.node`, the high availability node, then `<hostname>:<port>`).
+    A server in scaled mode checks that the project store is PostgreSQL and that Redis answers (`ioredis`, URL or
+    Sentinel, password, TLS) before it processes anything; a failed check is logged once and retried every 10 s,
+    and processing starts once it passes. `ha.enabled` is ignored in scaled mode. `GET /api/ha/health` answers 200
+    on a ready `front`/`both` server, 503 on a worker. Values, commands and workers follow (see
+    `docs/HowTo-Scaling.md`).
+  - **Bus over Redis Streams** (`runtime/scale/bus.js`, not used yet): live values with the last value of each
+    tag, project events (the last alarms snapshot kept), commands to a node with a deadline (a command past its
+    deadline is never run) and their replies, the front server of each gateway. While Redis is down every call
+    rejects at once with `bus-unavailable` and the readers resume where they stopped. Tests run on an in-memory
+    Redis and, with `FUXA_TEST_REDIS` (`test/compose.redis.yml`), on a real one.
   - **Alarm, script and scheduler requests of a running project**: the views opened with `?project=<name>` send
     their alarm list, acknowledgement and history, script, system function and scheduler requests with
     `?project=<name>`, and the server answers them with that project's managers; the alarm status asked over the

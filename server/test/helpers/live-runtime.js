@@ -54,6 +54,7 @@ function token(id, groups) {
 
 /**
  * @param {*} options { settings, projects: { name: { id, permission } }, current, leaseStore (high availability),
+ *                  scalePing, scaleRetryMs (scaled mode),
  *                  users, authJwt (merged into their stubs), api (other members of the api object),
  *                  events (called with the name of every runtime event) }
  */
@@ -132,6 +133,10 @@ async function createLiveRuntime(options = {}) {
         './metrics': require('../../runtime/metrics'),
         './live/value-dispatcher': require('../../runtime/live/value-dispatcher'),
         './ha': require('../../runtime/ha'),
+        // scaled mode: options.scalePing replaces the Redis PING, options.scaleRetryMs the retry period
+        './scale': Object.assign({}, require('../../runtime/scale'), {
+            create: (o) => require('../../runtime/scale').create(Object.assign({ ping: options.scalePing, retryMs: options.scaleRetryMs }, o))
+        }),
         './ha/pg-lease': options.leaseStore ? { create: () => options.leaseStore } : require('../../runtime/ha/pg-lease'),
         './project': {
             init, load: resolved('project.load'),

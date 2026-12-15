@@ -61,6 +61,7 @@ function registerRuntime(io, log) {
         './metrics': require('../../runtime/metrics'),
         './live/value-dispatcher': require('../../runtime/live/value-dispatcher'),
         './ha': require('../../runtime/ha'),
+        './scale': require('../../runtime/scale'),
         './ha/pg-lease': require('../../runtime/ha/pg-lease'),
         './project/external-change': { applyExternalChange: async () => ({ devices: { updated: [], removed: [] }, reset: [] }) },
         './gateway/hub': { create: () => ({ init() {}, notifyChanged() {}, close() {} }) },

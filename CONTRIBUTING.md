@@ -34,6 +34,18 @@ npm install
 npm start
 ```
 
+### Server tests
+`npm test` in `server` (Node 22). The tests that need a database or Redis are skipped unless they are given one:
+
+```bash
+docker compose -f test/compose.postgres.yml up -d    # PostgreSQL project store tests
+docker compose -f test/compose.redis.yml up -d       # scaled-mode bus tests (spec 021)
+FUXA_TEST_PG=postgres://fuxa:fuxa@127.0.0.1:55432/fuxa FUXA_TEST_REDIS=redis://127.0.0.1:56379 npm test
+```
+
+The scaled-mode code is tested without Redis too: `test/helpers/memory-bus.js` runs the real bus over an in-memory
+Redis (`hub.down()` / `hub.up()` simulate an outage).
+
 ### Load test
 A change on the path of the live values, the history or the alarms should keep the stage 1 targets of spec 021.
 `npm run loadtest` in `server` (`tools/loadtest`) plays simulated gateways and views against a running server and

@@ -31,6 +31,7 @@ const projectRuntimeModule = require('./project-runtime');
 const projectRuntimeManager = require('./project-runtime/manager');
 const presenceModule = require('./live/presence');
 const haModule = require('./ha');
+const scaleModule = require('./scale');
 const pgLeaseModule = require('./ha/pg-lease');
 const tagPermission = require('./devices/tag-permission');
 const metrics = require('./metrics');
@@ -55,6 +56,7 @@ var presence = presenceModule.create({
     publish: (message) => (prjstorage.notifyPresence ? prjstorage.notifyPresence(message) : false)
 });
 var ha = null;                   // high availability: is this server the active one (lease)
+var scale = null;                // scaled mode (docs/specs/021-horizontal-scaling): role, node, start checks
 var processing = false;          // the open project is processed here (devices, alarms, scripts, ...)
 var processingReady = null;
 var schedulerInitPromise = Promise.resolve();
@@ -223,7 +225,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
         gatewayHub.init(runtime, {
             server: io.httpServer, basePath: settings.basePath || '',
             // high availability: only the active server takes the gateways
-            accepts: () => !ha || ha.role() === haModule.Role.active
+            accepts: () => (scale && scale.enabled) ? scale.isReady() : (!ha || ha.role() === haModule.Role.active)
         });
     }
 
@@ -296,6 +298,15 @@ function init(_io, _api, _settings, _log, eventsMain) {
             io: io,
             live: live
         })
+    });
+
+    // scaled mode: checks the store and Redis before anything is processed (spec 021 design §4.1);
+    // when it is on, high availability is not used
+    scale = scaleModule.create({ settings: settings, logger: logger });
+    scale.onReady(() => {
+        if (runtimeStarted) {
+            return startProcessing().catch(err => logger.error(`runtime: start in scaled mode failed: ${err && err.message || err}`));
+        }
     });
 
     // high availability: one active server per project on a PostgreSQL store (docs/specs/004-high-availability)
@@ -846,6 +857,17 @@ function start() {
     runtimeStarted = true;
     gatewayHub && gatewayHub.notifyChanged();
     return project.load().then(async () => {
+        if (scale.enabled) {
+            // scaled mode: processing starts once the checks pass (scale.onReady), retried meanwhile
+            await scale.start();
+            if (scale.isReady()) {
+                await startProcessing();
+            } else {
+                await live.reattachAll();
+                logger.warn('runtime: scaled mode, waiting for the PostgreSQL project store and Redis', true);
+            }
+            return true;
+        }
         // high availability: the first claim of the lease decides if this server processes the project
         await ha.start();
         if (ha.role() === haModule.Role.active) {
@@ -950,7 +972,7 @@ function stop() {
  */
 function shutdown() {
     // the other servers drop the editors of this one at once
-    return Promise.resolve(presence.stop()).catch(() => {}).then(() => ha.stop());
+    return Promise.resolve(presence.stop()).catch(() => {}).then(() => Promise.all([ha.stop(), scale && scale.stop()]));
 }
 
 function update(cmd, data) {
@@ -1587,8 +1609,8 @@ var runtime = module.exports = {
     get live() { return live },
     get projectRuntimes() { return projectRuntimes },
     get ha() { return ha },
+    get scale() { return scale },
     get metrics() { return metrics },
-    get scale() { return null },
     isProcessing: () => processing,
     shutdown: shutdown,
     emitDeviceValues: sendDeviceValues,

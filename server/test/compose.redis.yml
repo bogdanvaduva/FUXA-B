@@ -1,0 +1,10 @@
+# Disposable Redis for the scaled-mode bus tests (spec 021)
+#   docker compose -f test/compose.redis.yml up -d
+#   FUXA_TEST_REDIS=redis://127.0.0.1:56379 npm test
+#   docker compose -f test/compose.redis.yml down
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:56379:6379"
