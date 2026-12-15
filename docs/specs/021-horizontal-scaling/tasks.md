@@ -26,7 +26,7 @@
 | TASK-016 | Bus (`ioredis`) and `memory-bus` test helper, `compose.redis.yml` | ADR-001 | Done |
 | TASK-017 | Values on the bus: publish (worker), cache and dispatch (front), outage | FR-11, FR-15, AC-8, AC-11 | Done |
 | TASK-018 | Commands and bus devices facade | FR-13, AC-9 | Done |
-| TASK-019 | Live bridge and bus alarms facade, `run-script` | FR-11, AC-8 | |
+| TASK-019 | Live bridge and bus alarms facade, `run-script` | FR-11, AC-8 | Done |
 | TASK-020 | Role wiring in the runtime (front without devices, worker without views) | FR-10, FR-11, FR-26 | |
 | TASK-021 | Node registry (`fuxa_nodes`), `/api/scale/status` in scaled mode | FR-21, AC-6 | |
 | TASK-022 | Shard leases, worker device filter, fencing | FR-16, FR-17, FR-19, AC-12, AC-13 | |
@@ -169,6 +169,15 @@ and `owns` are injected (shard cache, stage 3); `local` runs a device owned by t
 3. The facade has exactly the devices exports.
 
 ## TASK-019
+`runtime/scale/live-bridge.js` (`createWorker`: `attach(projectId, events)`, `publishAlarms`, `publishScriptCommand`;
+`createFront`: `follow` / `reconcile`, loads the kept snapshot on follow and on `up`) and `runtime/scale/bus-alarms.js`
+(`createAlarms`, `createScripts`, `registerHandlers` on the worker's commands). The snapshot is
+`alarmsMgr.getSnapshot()` (active alarms and actions with their permission resources); `alarms.snapshotView`
+(values, status, string) gives from it the manager's answers (checked against a real manager). Deviations from
+design §4.6: the alarm history is a command (`alarm-history`) to the worker, which has the alarm definitions needed to
+filter and colour it, rather than a read of the store on the front; system functions have their own command
+`run-sys-function`; the scripts facade checks `isAuthorised` on the project definition and sends the user's
+tag-permission context with the command.
 1. Alarm status, device status, script console and `$setView` from a worker reach the views on the fronts, per project.
 2. Alarm ack and run script from a front reach the project worker.
 

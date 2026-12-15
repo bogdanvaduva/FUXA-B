@@ -71,6 +71,12 @@ script list, and the runtime header shadow fix.
     definition, writes, browse, node attributes and the other device calls sent to the server that runs the device
     (answered `no-owner`, `timeout` or `bus-unavailable` when it can't be reached). A device's driver object
     (`$getDevice`) is not available on a front.
+  - **Live bridge, alarms and scripts over the bus** (`runtime/scale/live-bridge.js`, `bus-alarms.js`): the device
+    status, alarms, script console and script commands (`$setView`, ...) of a project run on a worker reach the views
+    of that project on every front server; a front that starts later gets the last alarms at once. On a front the
+    alarms manager answers from the worker's last alarms snapshot, filtered per user like the manager does (the
+    alarms manager gained `getSnapshot()`); acknowledgements, clear, alarm history, scripts and system functions
+    run on the worker, scripts in the user's tag-permission context.
   - **Alarm, script and scheduler requests of a running project**: the views opened with `?project=<name>` send
     their alarm list, acknowledgement and history, script, system function and scheduler requests with
     `?project=<name>`, and the server answers them with that project's managers; the alarm status asked over the

@@ -152,6 +152,40 @@ function AlarmsManager(_runtime) {
         return result;
     }
 
+    /**
+     * The active alarms and actions with what the views need to filter them per user (spec 021 design §4.6):
+     * published on the bus as alarms-snapshot, read on the front servers by snapshotView
+     */
+    this.getSnapshot = function () {
+        var result = [];
+        Object.keys(alarms).forEach(alrkey => {
+            alarms[alrkey].forEach(alr => {
+                if (!alr.status) {
+                    return;
+                }
+                var item = { name: alr.getId(), nametype: alr.getId(), type: alr.type, ontime: alr.ontime, offtime: alr.offtime,
+                    acktime: alr.acktime, status: alr.status, text: alr.subproperty && alr.subproperty.text,
+                    group: alr.subproperty && alr.subproperty.group, bkcolor: alr.subproperty && alr.subproperty.bkcolor,
+                    color: alr.subproperty && alr.subproperty.color, toack: alr.isToAck(), value: alr.value,
+                    variableId: alr.tagproperty ? alr.tagproperty.variableId : undefined,
+                    permission: alr.tagproperty || null, action: null };
+                if (alr.type === AlarmsTypes.ACTION) {
+                    var action = actionsProperty[alr.getId()];
+                    item.permission = (action && action.tagproperty) || null;
+                    if (!alr.offtime && action && action.subproperty && (action.subproperty.type === ActionsTypes.POPUP ||
+                        action.subproperty.type === ActionsTypes.SET_VIEW || action.subproperty.type === ActionsTypes.TOAST_MESSAGE)) {
+                        item.action = { type: action.subproperty.type, params: action.subproperty.actparam, options: action.subproperty.actoptions };
+                    }
+                } else {
+                    var property = alarmsProperty[alr.name];
+                    item.statusPermission = (property && property.property) || null;
+                }
+                result.push(item);
+            });
+        });
+        return result;
+    }
+
     this.getAlarmsString = function (type) {
         var result = '';
         Object.keys(alarms).forEach(alrkey => {
@@ -596,21 +630,7 @@ function AlarmsManager(_runtime) {
         events.emit('alarms-status:changed');
     }
 
-    var _filterAlarm = function (alarmType, alarmText, alarmGroup, alarmTagId, filter) {
-        var available = true;
-        if (filter) {
-            if (filter.priority && filter.priority.length && filter.priority.indexOf(alarmType) === -1) {
-                available = false;
-            } else if (filter.text && (!alarmText || alarmText.toLowerCase().indexOf(filter.text.toLowerCase()) === -1)) {
-                available = false;
-            } else if (filter.group && (!alarmGroup || alarmGroup.toLowerCase().indexOf(filter.group.toLowerCase()) === -1)) {
-                available = false;
-            } else if (filter.tagIds && filter.tagIds.length && alarmTagId && filter.tagIds.indexOf(alarmTagId) === -1) {
-                available = false;
-            }
-        }
-        return available;
-    }
+    var _filterAlarm = filterAlarm;
 
     var _canShowAlarmStatus = function (alarm, permission) {
         var property = null;
@@ -630,10 +650,79 @@ function AlarmsManager(_runtime) {
     }
 }
 
+/**
+ * Alarm filter of the views (type, text, group, tags)
+ */
+function filterAlarm(alarmType, alarmText, alarmGroup, alarmTagId, filter) {
+    var available = true;
+    if (filter) {
+        if (filter.priority && filter.priority.length && filter.priority.indexOf(alarmType) === -1) {
+            available = false;
+        } else if (filter.text && (!alarmText || alarmText.toLowerCase().indexOf(filter.text.toLowerCase()) === -1)) {
+            available = false;
+        } else if (filter.group && (!alarmGroup || alarmGroup.toLowerCase().indexOf(filter.group.toLowerCase()) === -1)) {
+            available = false;
+        } else if (filter.tagIds && filter.tagIds.length && alarmTagId && filter.tagIds.indexOf(alarmTagId) === -1) {
+            available = false;
+        }
+    }
+    return available;
+}
+
+/**
+ * The views of an alarms snapshot (getSnapshot) for a user, as the manager gives them
+ * (front servers of the scaled mode, spec 021 design §4.6)
+ */
+var snapshotView = {
+    values: function (snapshot, filter, permission, checkPermission) {
+        var result = [];
+        (snapshot || []).forEach(item => {
+            if (item.type === AlarmsTypes.ACTION) {
+                return;
+            }
+            var alrPermission = item.permission ? checkPermission(permission, item.permission) : { show: true, enabled: true };
+            if (alrPermission.show && (!filter || filterAlarm(item.type, item.text, item.group, item.variableId, filter))) {
+                result.push({ name: item.name, type: item.type, ontime: item.ontime, offtime: item.offtime, acktime: item.acktime,
+                    status: item.status, text: item.text, group: item.group, bkcolor: item.bkcolor, color: item.color,
+                    toack: alrPermission.enabled ? item.toack : 0, value: item.value });
+            }
+        });
+        return result;
+    },
+    status: function (snapshot, permission, checkPermission) {
+        var result = { highhigh: 0, high: 0, low: 0, info: 0, actions: [] };
+        (snapshot || []).forEach(item => {
+            var property = item.type === AlarmsTypes.ACTION ? item.permission : item.statusPermission;
+            var alrPermission = property ? checkPermission(permission, property) : { show: true, enabled: true };
+            if (!alrPermission.show) {
+                return;
+            }
+            if (Object.prototype.hasOwnProperty.call(result, item.type)) {
+                result[item.type]++;
+            }
+            if (item.action) {
+                result.actions.push(item.action);
+            }
+        });
+        return result;
+    },
+    string: function (snapshot, type) {
+        var result = '';
+        (snapshot || []).forEach(item => {
+            if (item.type === type && item.ontime) {
+                result += `${new Date(item.ontime).toLocaleString()} - ${item.type} - ${item.text || ''} - ${item.status} - ${item.group || ''}\n`;
+            }
+        });
+        return result;
+    }
+};
+
 module.exports = {
     create: function (runtime) {
         return new AlarmsManager(runtime);
     },
+    snapshotView: snapshotView,
+    filterAlarm: filterAlarm,
     // the alarm storage of one project, for the managers of a project runtime (spec 021 stage 4)
     storeOf: function (projectId) {
         return alarmstorage.forProject(projectId);

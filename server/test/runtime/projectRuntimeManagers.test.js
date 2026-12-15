@@ -221,7 +221,16 @@ describe('Project runtime managers (spec 021 TASK-011)', function () {
                     break;
                 }
             }
-            await prt.stop();
+            // spec 021 TASK-019: the snapshot a worker publishes gives the front the manager's own answers
+            const allowed = () => ({ show: true, enabled: true });
+            const json = (v) => JSON.parse(JSON.stringify(v));      // as the bus carries it
+            try {
+                const snap = json(prt.alarmsMgr.getSnapshot());
+                assert.deepStrictEqual(json(alarms.snapshotView.values(snap, null, -1, allowed)), json(prt.alarmsMgr.getAlarmsValues(null, -1)));
+                assert.deepStrictEqual(alarms.snapshotView.status(snap, -1, allowed), await prt.alarmsMgr.getAlarmsStatus(-1));
+            } finally {
+                await prt.stop();
+            }
 
             assert.ok(state.some(r => r.nametype === 'hot-b^~^highhigh'), JSON.stringify(state));
             assert.deepStrictEqual(ran, ['script-b']);
