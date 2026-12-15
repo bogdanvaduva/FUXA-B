@@ -13,6 +13,8 @@ import { APP_LANGUAGES } from '../../_models/language';
 import { EndPointApi } from '../../_helpers/endpointapi';
 import { ConfirmDialogComponent } from '../../gui-helpers/confirm-dialog/confirm-dialog.component';
 import { environment } from '../../../environments/environment';
+import { ScaleSettingsService } from '../../_services/scale-settings.service';
+import { ScaleFieldError, ScaleSettingsForm, SCALE_ROLES, checkScaleForm, toRedisBody, toScaleBody, toScaleForm } from '../../_helpers/scale-settings';
 
 /** Project storage of the server (/api/project-storage) */
 interface ProjectStorageSettings {
@@ -68,12 +70,39 @@ export class AppSettingsComponent implements OnInit {
     prjReader = { user: '', password: '' };
     prjReaderPasswordSet = false;
 
+    // Scaling tab (spec 022): own Save, not sent by OK
+    scaleRoles = SCALE_ROLES;
+    scaleForm: ScaleSettingsForm = toScaleForm({});
+    scaleInfo: any = null;
+    scaleErrors: ScaleFieldError[] = [];
+    scaleBusy = false;
+    scaleLoadError = '';
+    scaleTestResult: { ok: boolean, text: string } = null;
+    readonly scaleClusterFields = [
+        { key: 'heartbeatMs', path: 'scale.heartbeatMs', label: 'dlg.app-settings-scale-heartbeat' },
+        { key: 'commandTimeoutMs', path: 'scale.commandTimeoutMs', label: 'dlg.app-settings-scale-command-timeout' },
+        { key: 'shardLeaseSeconds', path: 'scale.shardLeaseSeconds', label: 'dlg.app-settings-scale-shard-lease' },
+        { key: 'rebalanceMinIntervalSec', path: 'scale.rebalanceMinIntervalSec', label: 'dlg.app-settings-scale-rebalance' }
+    ];
+    readonly scaleStreamFields = [
+        { key: 'streamValues', path: 'scale.streamMaxLen.values', label: 'dlg.app-settings-scale-stream-values' },
+        { key: 'streamEvents', path: 'scale.streamMaxLen.events', label: 'dlg.app-settings-scale-stream-events' },
+        { key: 'streamCommands', path: 'scale.streamMaxLen.commands', label: 'dlg.app-settings-scale-stream-commands' }
+    ];
+    readonly scalePerfFields = [
+        { key: 'windowMs', path: 'liveValues.windowMs', label: 'dlg.app-settings-scale-window' },
+        { key: 'maxSamples', path: 'daqQueue.maxSamples', label: 'dlg.app-settings-scale-daq-max' },
+        { key: 'flushMs', path: 'daqQueue.flushMs', label: 'dlg.app-settings-scale-daq-flush' },
+        { key: 'batchSize', path: 'daqQueue.batchSize', label: 'dlg.app-settings-scale-daq-batch' }
+    ];
+
     constructor(private settingsService: SettingsService,
         private diagnoseService: DiagnoseService,
         private translateService: TranslateService,
         private toastr: ToastrService,
         private http: HttpClient,
         private dialog: MatDialog,
+        private scaleSettingsService: ScaleSettingsService,
         public dialogRef: MatDialogRef<AppSettingsComponent>) { }
 
     ngOnInit() {
@@ -134,6 +163,73 @@ export class AppSettingsComponent implements OnInit {
         }
         this.originalSwaggerEnabled = this.settings.swaggerEnabled;
         this.loadPrjStorage();
+        this.loadScale();
+    }
+
+    private loadScale() {
+        if (!environment.serverEnabled) {
+            return;
+        }
+        this.scaleSettingsService.get().subscribe(result => {
+            this.applyScaleAnswer(result);
+            this.scaleLoadError = '';
+        }, err => {
+            this.scaleInfo = null;
+            this.scaleLoadError = err?.error?.message || err?.message || 'Not available';
+        });
+    }
+
+    private applyScaleAnswer(result: any) {
+        this.scaleInfo = result;
+        this.scaleForm = toScaleForm(result?.settings);
+        this.scaleErrors = [];
+    }
+
+    /** message of a field of the Scaling tab, from the checks of the form or the answer of the server */
+    scaleError(field: string): string {
+        return this.scaleErrors.filter(e => e.field === field).map(e => e.message).join('; ');
+    }
+
+    scaleEnvText(): string {
+        const env = this.scaleInfo?.env || {};
+        return Object.keys(env).map(key => `${key}=${env[key]}`).join(', ');
+    }
+
+    onScaleTestRedis() {
+        this.scaleErrors = checkScaleForm(this.scaleForm, true);
+        this.scaleTestResult = null;
+        if (this.scaleErrors.length) {
+            return;
+        }
+        this.scaleBusy = true;
+        this.scaleSettingsService.testRedis(toRedisBody(this.scaleForm)).subscribe(result => {
+            this.scaleBusy = false;
+            this.scaleTestResult = { ok: true, text: this.translateService.instant('msg.scale-redis-test-ok', { value: result?.redis || '', ms: result?.ms ?? 0 }) };
+        }, err => {
+            this.scaleBusy = false;
+            this.scaleErrors = err?.error?.errors || [];
+            this.scaleTestResult = { ok: false, text: err?.error?.message || err?.message || 'Redis test failed' };
+        });
+    }
+
+    onScaleSave() {
+        this.scaleErrors = checkScaleForm(this.scaleForm);
+        this.scaleTestResult = null;
+        if (this.scaleErrors.length) {
+            this.notifyError(this.translateService.instant('msg.scale-settings-invalid'));
+            return;
+        }
+        this.scaleBusy = true;
+        this.scaleSettingsService.save(toScaleBody(this.scaleForm)).subscribe(result => {
+            this.scaleBusy = false;
+            this.applyScaleAnswer(result);
+            const key = result?.restartRequired ? 'msg.scale-settings-saved-restart' : 'msg.scale-settings-saved';
+            this.toastr.success(this.translateService.instant(key), '', { timeOut: 8000, closeButton: true });
+        }, err => {
+            this.scaleBusy = false;
+            this.scaleErrors = err?.error?.errors || [];
+            this.notifyError(err?.error?.message || err?.message || 'Save failed');
+        });
     }
 
     private loadPrjStorage() {

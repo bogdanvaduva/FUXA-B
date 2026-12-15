@@ -377,6 +377,137 @@
                     </div>
                 </div>
             </mat-tab>
+            <mat-tab label="{{'dlg.app-settings-scale' | translate}}">
+                <div class="block mt20 tab-scale">
+                    <div *ngIf="scaleLoadError" class="scale-error">{{ scaleLoadError }}</div>
+                    <div *ngIf="scaleInfo">
+                        <div class="my-form-field block">
+                            <span>{{'dlg.app-settings-scale-running' | translate}}</span>
+                            <div class="scale-state">
+                                <ng-container *ngIf="scaleInfo.running?.enabled; else scaleOff">
+                                    {{'dlg.app-settings-scale-running-on' | translate: { role: scaleInfo.running.role, node: scaleInfo.running.node, state: scaleInfo.running.state } }}
+                                    <span *ngIf="scaleInfo.running.reason" class="scale-error"> {{ scaleInfo.running.reason }}</span>
+                                </ng-container>
+                                <ng-template #scaleOff>{{'dlg.app-settings-scale-running-off' | translate}}</ng-template>
+                            </div>
+                        </div>
+                        <div *ngIf="scaleInfo.restartRequired" class="scale-warning mt5">
+                            {{'dlg.app-settings-scale-restart' | translate: { value: scaleInfo.changes.join(', ') } }}
+                        </div>
+                        <div *ngIf="scaleForm.enabled && scaleInfo.storageType !== 'postgres'" class="scale-warning mt5">
+                            {{'dlg.app-settings-scale-storage' | translate}}
+                        </div>
+                        <div *ngIf="scaleEnvText()" class="scale-note mt5">
+                            {{'dlg.app-settings-scale-env' | translate: { value: scaleEnvText(), role: scaleInfo.next?.role, node: scaleInfo.next?.node } }}
+                        </div>
+
+                        <div class="block mt15">
+                            <div class="my-form-field inbk">
+                                <span>{{'dlg.app-settings-scale-enabled' | translate}}</span>
+                                <mat-slide-toggle color="primary" [(ngModel)]="scaleForm.enabled" [disabled]="scaleBusy"></mat-slide-toggle>
+                            </div>
+                            <div class="my-form-field inbk ml20">
+                                <span>{{'dlg.app-settings-scale-role' | translate}}</span>
+                                <mat-select [(value)]="scaleForm.role" [disabled]="scaleBusy" style="width: 200px">
+                                    <mat-option *ngFor="let role of scaleRoles" [value]="role">{{'dlg.app-settings-scale-role-' + role | translate}}</mat-option>
+                                </mat-select>
+                            </div>
+                            <div class="my-form-field inbk ml20">
+                                <span>{{'dlg.app-settings-scale-node' | translate}}</span>
+                                <input [(ngModel)]="scaleForm.node" [placeholder]="scaleInfo.running?.node || ''" style="width: 200px" type="text">
+                                <div class="scale-error" *ngIf="scaleError('scale.node')">{{ scaleError('scale.node') }}</div>
+                            </div>
+                        </div>
+
+                        <div class="scale-section mt15">{{'dlg.app-settings-scale-redis' | translate}}</div>
+                        <div class="block mt10">
+                            <div class="my-form-field inbk">
+                                <span>{{'dlg.app-settings-scale-redis-mode' | translate}}</span>
+                                <mat-select [(value)]="scaleForm.redisMode" [disabled]="scaleBusy" style="width: 160px">
+                                    <mat-option value="url">{{'dlg.app-settings-scale-redis-mode-url' | translate}}</mat-option>
+                                    <mat-option value="sentinel">{{'dlg.app-settings-scale-redis-mode-sentinel' | translate}}</mat-option>
+                                </mat-select>
+                            </div>
+                            <div *ngIf="scaleForm.redisMode === 'url'" class="my-form-field inbk ml20">
+                                <span>{{'dlg.app-settings-scale-redis-url' | translate}}</span>
+                                <input [(ngModel)]="scaleForm.url" placeholder="redis://127.0.0.1:6379" style="width: 300px" type="text">
+                                <div class="scale-error" *ngIf="scaleError('scale.redis.url')">{{ scaleError('scale.redis.url') }}</div>
+                            </div>
+                        </div>
+                        <div *ngIf="scaleForm.redisMode === 'sentinel'" class="block mt10">
+                            <div class="my-form-field inbk">
+                                <span>{{'dlg.app-settings-scale-redis-sentinels' | translate}}</span>
+                                <input [(ngModel)]="scaleForm.sentinels" placeholder="10.0.0.1:26379, 10.0.0.2:26379" style="width: 300px" type="text">
+                                <div class="scale-error" *ngIf="scaleError('scale.redis.sentinels')">{{ scaleError('scale.redis.sentinels') }}</div>
+                            </div>
+                            <div class="my-form-field inbk ml20">
+                                <span>{{'dlg.app-settings-scale-redis-name' | translate}}</span>
+                                <input [(ngModel)]="scaleForm.name" placeholder="mymaster" style="width: 140px" type="text">
+                                <div class="scale-error" *ngIf="scaleError('scale.redis.name')">{{ scaleError('scale.redis.name') }}</div>
+                            </div>
+                        </div>
+                        <div class="block mt10">
+                            <div class="my-form-field inbk">
+                                <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>
+                                <input autocomplete="new-password" (keydown)="keyDownStopPropagation($event)" [(ngModel)]="scaleForm.password" [disabled]="scaleForm.clearPassword"
+                                       [placeholder]="scaleForm.passwordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''" style="width: 170px" type="password">
+                                <mat-checkbox *ngIf="scaleForm.passwordSet" class="ml10" [(ngModel)]="scaleForm.clearPassword">{{'dlg.app-settings-scale-clear' | translate}}</mat-checkbox>
+                            </div>
+                            <div *ngIf="scaleForm.redisMode === 'sentinel'" class="my-form-field inbk ml20">
+                                <span>{{'dlg.app-settings-scale-redis-sentinel-password' | translate}}</span>
+                                <input autocomplete="new-password" (keydown)="keyDownStopPropagation($event)" [(ngModel)]="scaleForm.sentinelPassword" [disabled]="scaleForm.clearSentinelPassword"
+                                       [placeholder]="scaleForm.sentinelPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''" style="width: 170px" type="password">
+                                <mat-checkbox *ngIf="scaleForm.sentinelPasswordSet" class="ml10" [(ngModel)]="scaleForm.clearSentinelPassword">{{'dlg.app-settings-scale-clear' | translate}}</mat-checkbox>
+                            </div>
+                        </div>
+                        <div class="block mt10">
+                            <div class="my-form-field inbk">
+                                <span>TLS</span>
+                                <mat-slide-toggle color="primary" [(ngModel)]="scaleForm.tls"></mat-slide-toggle>
+                                <span *ngIf="scaleForm.tlsOptions && scaleForm.tls" class="scale-note ml10">{{'dlg.app-settings-scale-tls-options' | translate}}</span>
+                            </div>
+                            <div class="my-form-field inbk ml20">
+                                <span>{{'dlg.app-settings-scale-redis-prefix' | translate}}</span>
+                                <input [(ngModel)]="scaleForm.prefix" placeholder="fuxa" style="width: 140px" type="text">
+                                <div class="scale-error" *ngIf="scaleError('scale.redis.prefix')">{{ scaleError('scale.redis.prefix') }}</div>
+                            </div>
+                        </div>
+
+                        <div class="scale-section mt15">{{'dlg.app-settings-scale-cluster' | translate}}</div>
+                        <div class="block mt10">
+                            <div class="my-form-field inbk scale-number" *ngFor="let item of scaleClusterFields">
+                                <span>{{ item.label | translate }}</span>
+                                <input numberOnly [(ngModel)]="scaleForm[item.key]" style="width: 120px" type="text">
+                                <div class="scale-error" *ngIf="scaleError(item.path)">{{ scaleError(item.path) }}</div>
+                            </div>
+                        </div>
+                        <div class="block mt10">
+                            <div class="my-form-field inbk scale-number" *ngFor="let item of scaleStreamFields">
+                                <span>{{ item.label | translate }}</span>
+                                <input numberOnly [(ngModel)]="scaleForm[item.key]" style="width: 120px" type="text">
+                                <div class="scale-error" *ngIf="scaleError(item.path)">{{ scaleError(item.path) }}</div>
+                            </div>
+                        </div>
+                        <div class="scale-note mt5">{{'dlg.app-settings-scale-match-note' | translate}}</div>
+
+                        <div class="scale-section mt15">{{'dlg.app-settings-scale-performance' | translate}}</div>
+                        <div class="block mt10">
+                            <div class="my-form-field inbk scale-number" *ngFor="let item of scalePerfFields">
+                                <span>{{ item.label | translate }}</span>
+                                <input numberOnly [(ngModel)]="scaleForm[item.key]" style="width: 120px" type="text">
+                                <div class="scale-error" *ngIf="scaleError(item.path)">{{ scaleError(item.path) }}</div>
+                            </div>
+                        </div>
+                        <div class="scale-note mt10">{{'dlg.app-settings-scale-note' | translate}}</div>
+                        <div *ngIf="scaleTestResult" class="mt10" [class.scale-ok]="scaleTestResult.ok" [class.scale-error]="!scaleTestResult.ok">{{ scaleTestResult.text }}</div>
+                        <div class="block mt15 mb20">
+                            <button mat-raised-button color="basic" (click)="onScaleTestRedis()" [disabled]="scaleBusy">{{'dlg.app-settings-scale-test' | translate}}</button>
+                            <button mat-raised-button color="primary" class="ml10" (click)="onScaleSave()" [disabled]="scaleBusy">{{'dlg.app-settings-scale-save' | translate}}</button>
+                            <mat-spinner *ngIf="scaleBusy" diameter="20" class="inbk ml10" style="vertical-align: middle"></mat-spinner>
+                        </div>
+                    </div>
+                </div>
+            </mat-tab>
             <mat-tab label="{{'dlg.app-settings-logs' | translate}}">
                 <div class="block mt20 tab-logs">
                     <div class="my-form-field block">

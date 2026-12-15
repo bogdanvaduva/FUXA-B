@@ -141,3 +141,39 @@
     color: #ffb74d;
     margin-top: 4px;
 }
+
+.tab-scale {
+    .scale-state {
+        font-size: 13px;
+        padding: 4px 0;
+    }
+    .scale-section {
+        font-size: 13px;
+        font-weight: 600;
+    }
+    .scale-note {
+        font-size: 12px;
+        max-width: 620px;
+        opacity: 0.8;
+    }
+    .scale-warning {
+        font-size: 12px;
+        color: #e8a33d;
+    }
+    .scale-error {
+        font-size: 12px;
+        color: #f44336;
+        max-width: 300px;
+    }
+    .scale-ok {
+        font-size: 12px;
+        color: #4caf50;
+    }
+    .scale-number {
+        margin-right: 20px;
+        vertical-align: top;
+    }
+    .inbk {
+        display: inline-block;
+    }
+}
