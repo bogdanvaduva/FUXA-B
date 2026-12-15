@@ -89,7 +89,7 @@ function Report(_property, _runtime) {
             let pdfmake = new Pdfmake(fonts);
             await _getPdfContent(property).then(content => {
                 let docPath = path.join(runtime.settings.reportsDir,`${property.name}_${utils.getDate(new Date())}.pdf`);
-                pdfDoc = pdfmake.createPdfKitDocument(content, {});
+                const pdfDoc = pdfmake.createPdfKitDocument(content, {});
                 const stream = fs.createWriteStream(docPath);
                 pdfDoc.pipe(stream);
                 pdfDoc.end();
@@ -198,7 +198,7 @@ function Report(_property, _runtime) {
                     values = {};
                 });
                 await _getChartImage(itemChart, values).then((imageData) => {
-                    content = {
+                    const content = {
                         layout: 'lightHorizontalLines',
                         image: `data:image/png;base64,${imageData.toString('base64')}`,
                         // if you specify both width and height - image will be stretched

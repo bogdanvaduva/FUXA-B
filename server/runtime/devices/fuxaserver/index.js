@@ -297,7 +297,8 @@ function FuxaServer(_data, _logger, _events) {
             logger.warn(`'${data.name}' working (connection || polling) overload! ${overloading}`);
             // !The driver don't give the break connection
             if (overloading >= 3) {
-                disconnect();
+                // no connection to break: clear the values and poll again
+                _clearVarsValue();
             } else {
                 return false;
             }

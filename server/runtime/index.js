@@ -1616,13 +1616,14 @@ function scriptConsoleOutput(output) {
  */
 function checkPermissionEnabled(userPermission, contextPermission, type) {
     var admin = (userPermission === -1 || userPermission === 255) ? true : false;
-    if (userPermission.info && userPermission.info.roles) {
-        if (contextPermission[type]) {
+    if (userPermission && userPermission.info && userPermission.info.roles) {
+        if (contextPermission && contextPermission[type]) {
             return userPermission.info.roles.some(role => contextPermission[type].includes(role));
         }
-    } else if (admin || (st && (!contextPermission || contextPermission & userPermission))) {
+    } else if (admin || !contextPermission || (contextPermission & userPermission)) {
         return true;
     }
+    return false;
 }
 
 /**

@@ -1398,7 +1398,6 @@ const ProjectDataCmdType = {
     ClientAccess: 'client-access',
     Repeaters: 'repeaters',
     SetText: 'set-text',
-    SetText: 'set-text',
     DelText: 'del-text',
     SetAlarm: 'set-alarm',
     DelAlarm: 'del-alarm',
@@ -1534,5 +1533,5 @@ module.exports = {
     setProject: setProject,
     getProjectScoped: getProjectScoped,
     getProjectDemo: getProjectDemo,
-    ProjectDataCmdType, ProjectDataCmdType,
+    ProjectDataCmdType,
 };

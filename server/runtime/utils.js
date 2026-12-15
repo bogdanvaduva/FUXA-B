@@ -199,24 +199,15 @@ var utils = module.exports = {
         return (typeof value === 'boolean');
     },
 
+    /**
+     * true for an object created by {}, new Object() or Object.create(null)
+     */
     isPlainObject(value) {
-        var Ctor;
-        if (!(isObjectLike(value) && objToString.call(value) == objectTag && !isHostObject(value) && !isArguments(value)) ||
-            (!hasOwnProperty.call(value, 'constructor') && (Ctor = value.constructor, typeof Ctor == 'function' && !(Ctor instanceof Ctor)))) {
-          return false;
-        }
-        var result;
-        if (lodash.support.ownLast) {
-          baseForIn(value, function(subValue, key, object) {
-            result = hasOwnProperty.call(object, key);
+        if (value === null || typeof value !== 'object' || Object.prototype.toString.call(value) !== '[object Object]') {
             return false;
-          });
-          return result !== false;
         }
-        baseForIn(value, function(subValue, key) {
-          result = key;
-        });
-        return result === undefined || hasOwnProperty.call(value, result);
+        const proto = Object.getPrototypeOf(value);
+        return proto === null || proto === Object.prototype;
     },
 
     isNullOrUndefined: function (ele) {

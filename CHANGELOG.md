@@ -316,6 +316,14 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- **Code paths that referenced undefined names** (found with ESLint `no-undef` on the server, not reached by the
+  tests): the internal-tags device (`fuxaserver`) threw at its third overlapping poll instead of clearing its values;
+  `runtime.checkPermissionEnabled` threw for a user without roles (undefined `st`) and for a missing context
+  permission; `utils.isPlainObject` always threw (lodash internals that don't exist here); the S7 driver's bit helpers
+  were implicit globals and its unused `_writeDB` resolved an undefined name; the report job leaked `pdfDoc` and
+  `content` as globals. Also: unreachable code in the GPIO driver, duplicate keys in the project module, the BOOL
+  parsers of Modbus and S7 written with explicit precedence (same result), and the client's four lint errors (unused
+  imports, an empty `ngOnInit`). Regression tests in `test/runtime/latentReferenceErrors.test.js`.
 - **Settings saved but not used (spec 023)**: the dialog's OK applied the rate limits and the Node-RED unsafe modules
   only in memory, where they were unused until a restart, and the restart lost them (not read from `mysettings.json`).
   They are server settings now, saved for the next start.
@@ -460,6 +468,10 @@ script list, and the runtime header shadow fix.
   skipped when the file is read.
 
 ### Docs
+- New page **Code architecture** (docs/Code-Architecture.md): how the server (start sequence, runtime, events and
+  socket events, project, devices, live values, DAQ, managers, security, REST routers, several servers, files,
+  tests) and the client (start, routes, folders, services, how a view shows live values, how the editor saves,
+  tests and build) are organised.
 - **High availability and scaled mode, step by step** (HowTo-High-Availability, HowTo-Scaling): the database, putting
   the project in PostgreSQL and opening it on the other servers, the files each server keeps (API keys, images,
   uploads, history), the settings per server, the log lines and health checks to verify, an HAProxy configuration

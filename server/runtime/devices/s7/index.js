@@ -406,19 +406,19 @@ function S7client(_data, _logger, _events, _runtime) {
     }
 
     //#region Bit Manipolation
-    _getBit = function (number, bitPosition) {
+    var _getBit = function (number, bitPosition) {
         return ((number >> bitPosition) % 2 != 0)
     }
 
-    _setBit = function (number, bitPosition) {
+    var _setBit = function (number, bitPosition) {
         return number | 1 << bitPosition;
     }
 
-    _clearBit = function (number, bitPosition) {
+    var _clearBit = function (number, bitPosition) {
         return number & ~(1 << bitPosition);
     }
 
-    _toggleBit = function (number, bitPosition) {
+    var _toggleBit = function (number, bitPosition) {
         return _getBit(number, bitPosition) ? _clearBit(number, bitPosition) : _setBit(number, bitPosition);
     }
     //#endregion
@@ -554,7 +554,7 @@ function S7client(_data, _logger, _events, _runtime) {
             let buffer = datatypes[v.type].formatter(v.value)
             s7client.DBWrite(DBNr, offset, end - offset, buffer, (err, res) => {
                 if (err) return reject(_getErr(err));
-                resolve(changed);
+                resolve(vars);
             });
         });
     }

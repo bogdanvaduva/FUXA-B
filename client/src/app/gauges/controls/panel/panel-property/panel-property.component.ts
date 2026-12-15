@@ -1,4 +1,4 @@
-import { Component, Inject, OnInit } from '@angular/core';
+import { Component, Inject } from '@angular/core';
 import { MatDialogRef as MatDialogRef, MAT_DIALOG_DATA as MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { GaugePanelProperty, PropertyScaleModeType, View } from '../../../../_models/hmi';
 import { FlexDeviceTagValueType } from '../../../gauge-property/flex-device-tag/flex-device-tag.component';
@@ -8,7 +8,7 @@ import { FlexDeviceTagValueType } from '../../../gauge-property/flex-device-tag/
     templateUrl: './panel-property.component.html',
     styleUrls: ['./panel-property.component.scss']
 })
-export class PanelPropertyComponent implements OnInit {
+export class PanelPropertyComponent {
 
     property: GaugePanelProperty;
     scaleMode = PropertyScaleModeType;
@@ -23,8 +23,6 @@ export class PanelPropertyComponent implements OnInit {
             this.property.variablesMapping = [];
         }
     }
-
-    ngOnInit() { }
 
     onTagChanged(daveiceTag: FlexDeviceTagValueType) {
         this.property.variableId = daveiceTag.variableId;
