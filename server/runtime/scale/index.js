@@ -64,7 +64,9 @@ function config(settings, env) {
 
 /**
  * @param {*} options { settings, logger, ping: async (cfg) => void (default: Redis PING),
- *                      retryMs, env }
+ *                      retryMs, env,
+ *                      bus: (cfg, logger, metrics) => bus (default: runtime/scale/bus.js on ioredis; tests: memory bus),
+ *                      control: (settings, logger) => control plane (default: runtime/scale/control.js; tests: memory) }
  */
 function create(options) {
     const logger = options.logger || console;
@@ -156,6 +158,15 @@ function create(options) {
 
     function stop() {
         running = false;
+        const closing = stopNode().catch(() => {}).then(async () => {
+            if (nodeBus && nodeBus.close) {
+                await nodeBus.close();
+            }
+            if (nodeControl && nodeControl.close) {
+                await nodeControl.close();
+            }
+            nodeBus = nodeControl = null;
+        });
         if (timer) {
             clearTimeout(timer);
             timer = null;
@@ -166,7 +177,7 @@ function create(options) {
         const waiters = readyWaiters;
         readyWaiters = [];
         waiters.forEach(resolve => resolve(false));
-        return Promise.resolve();
+        return closing;
     }
 
     /**
@@ -206,6 +217,55 @@ function create(options) {
         return { enabled: cfg.enabled, role: cfg.role, node: cfg.node, state: state, reason: reason };
     }
 
+    var node = null;
+    var nodeBus = null;
+    var nodeControl = null;
+
+    /**
+     * Start the node of the open project (after the checks): roles, bus, shards, leases (runtime/scale/node.js)
+     * @param {*} hooks the runtime parts, see runtime/scale/node.js
+     */
+    async function startNode(hooks) {
+        if (node) {
+            return node;
+        }
+        nodeBus = nodeBus || (options.bus ? options.bus(cfg, logger, hooks.metrics)
+            : require('./bus').create({ config: cfg, logger: logger, metrics: hooks.metrics }));
+        nodeControl = nodeControl || (options.control ? options.control(options.settings, logger)
+            : require('./control').create({ settings: options.settings, logger: logger }));
+        const created = require('./node').create(Object.assign({}, hooks, {
+            config: cfg, bus: nodeBus, control: nodeControl, logger: logger, settings: options.settings,
+            intervals: options.intervals
+        }));
+        node = created;
+        try {
+            await created.start();
+        } catch (err) {
+            node = null;
+            await created.stop().catch(() => {});
+            throw err;
+        }
+        return created;
+    }
+
+    async function stopNode() {
+        const current = node;
+        node = null;
+        if (current) {
+            await current.stop();
+        }
+    }
+
+    /**
+     * GET /api/scale/status in scaled mode (data-model §1)
+     */
+    async function clusterStatus() {
+        if (node) {
+            return Object.assign(await node.status(), { role: cfg.role, state: state });
+        }
+        return { enabled: cfg.enabled, node: cfg.node, role: cfg.role, state: state, reason: reason, nodes: [], shards: [], projectLeases: [] };
+    }
+
     function _log(level, message) {
         if (logger && typeof logger[level] === 'function') {
             logger[level](message);
@@ -219,7 +279,8 @@ function create(options) {
         get config() { return cfg; },
         isFront: () => cfg.enabled ? cfg.role !== 'worker' : true,
         isWorker: () => cfg.enabled ? cfg.role !== 'front' : true,
-        start, stop, onReady, whenReady, isReady, health, status
+        get cluster() { return node; },
+        start, stop, onReady, whenReady, isReady, health, status, startNode, stopNode, clusterStatus
     };
 }
 

@@ -19,6 +19,11 @@ var activeDevices = {};             // Actives Devices list
 var failedDevices = {};             // Configured devices that could not be created
 var runtime;                        // Access to application resource like logger/settings
 var wokingStatus;                   // Current status (start/stop) to know if is working
+var deviceFilter = null;            // scaled mode: (device) => true for the devices this node runs (spec 021)
+
+function _runsHere(device) {
+    return !deviceFilter || !!deviceFilter(device);
+}
 
 const FuxaServerId = '0';
 /**
@@ -105,6 +110,11 @@ function update() {
  */
 function updateDevice(device) {
     tagPermission.updateDevice(device);
+    if (!_runsHere(device)) {
+        // scaled mode: run by another node
+        stopDevice(device);
+        return;
+    }
     if (!activeDevices[device.id]) {
         if (devices.loadDevice(device) && device.enabled) {
             activeDevices[device.id].start();
@@ -143,6 +153,23 @@ function removeDevice(device) {
 }
 
 /**
+ * Stop a device and forget it, without changing the tag permissions (scaled mode: its shard moved to another node)
+ * @param {*} device
+ */
+function stopDevice(device) {
+    delete failedDevices[device.id];
+    const active = activeDevices[device.id];
+    delete activeDevices[device.id];
+    if (!active) {
+        return Promise.resolve(false);
+    }
+    return active.stop().then(() => true).catch(function (err) {
+        runtime.logger.error('devices.stop-device ' + device.name + ': ' + err);
+        return true;
+    });
+}
+
+/**
  * Load the device from project and add or remove of active device for the management
  */
 function load() {
@@ -152,7 +179,7 @@ function load() {
     failedDevices = {};
     rebuildTagPermissions();
     runtime.daqStorage.reset();
-    if (serverDevice) {
+    if (serverDevice && _runsHere(serverDevice)) {
         devices.loadDevice(serverDevice);
     }
     // check existing or to add new
@@ -160,7 +187,7 @@ function load() {
         if (serverDevice && id === FuxaServerId) {
             continue;
         }
-        if (tempdevices[id].enabled) {
+        if (tempdevices[id].enabled && _runsHere(tempdevices[id])) {
             if(tempdevices[id].type == 'ModbusRTU'){
                 if(!(tempdevices[id].property.address in sharedDevices)){
                     sharedDevices[tempdevices[id].property.address] = [];
@@ -683,6 +710,11 @@ var devices = {
     getHistoricalTags: getHistoricalTags,
     tagPermission: tagPermission
 }
+
+// scaled mode (spec 021): not part of the devices interface (not enumerable, the bus devices facade has the same keys)
+Object.defineProperty(devices, 'setFilter', { value: (fn) => { deviceFilter = typeof fn === 'function' ? fn : null; }, enumerable: false });
+Object.defineProperty(devices, 'stopDevice', { value: stopDevice, enumerable: false });
+Object.defineProperty(devices, 'runs', { value: (deviceId) => !!activeDevices[deviceId], enumerable: false });
 
 return devices;
 }

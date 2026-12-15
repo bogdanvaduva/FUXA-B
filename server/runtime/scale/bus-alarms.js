@@ -27,11 +27,11 @@ function createAlarms(options) {
     var snapshot = [];
     const projectId = () => (typeof options.projectId === 'function' ? options.projectId() : options.projectId);
 
-    function _send(type, payload) {
+    async function _send(type, payload) {
         const pid = projectId();
-        const holder = options.holderOf ? options.holderOf(pid) : null;
+        const holder = await _holder(options, pid);
         if (!holder) {
-            return Promise.reject(busError('no-owner', `no server runs the alarms of the project ${pid}`));
+            throw busError('no-owner', `no server runs the alarms of the project ${pid}`);
         }
         return options.bus.sendCommand(holder, Object.assign({ type, projectId: pid }, payload), { timeoutMs: options.timeoutMs });
     }
@@ -65,11 +65,11 @@ function createAlarms(options) {
 function createScripts(options) {
     const projectId = () => (typeof options.projectId === 'function' ? options.projectId() : options.projectId);
 
-    function _send(type, payload) {
+    async function _send(type, payload) {
         const pid = projectId();
-        const holder = options.holderOf ? options.holderOf(pid) : null;
+        const holder = await _holder(options, pid);
         if (!holder) {
-            return Promise.reject(busError('no-owner', `no server runs the scripts of the project ${pid}`));
+            throw busError('no-owner', `no server runs the scripts of the project ${pid}`);
         }
         const ctx = options.tagPermission && options.tagPermission.getCurrentContext ? options.tagPermission.getCurrentContext() : null;
         return options.bus.sendCommand(holder, Object.assign({ type, projectId: pid, user: ctx ? ctx.permission : undefined }, payload),
@@ -151,6 +151,18 @@ function registerHandlers(commands, managersOf) {
         }
         return asUser(m, cmd.user, () => m.scriptsMgr.runSysFunction(cmd.name, cmd.params));
     });
+}
+
+/**
+ * The project worker; the owners are refreshed once when it is not known (refreshOwners)
+ */
+async function _holder(options, pid) {
+    let holder = options.holderOf ? options.holderOf(pid) : null;
+    if (!holder && options.refreshOwners) {
+        await options.refreshOwners();
+        holder = options.holderOf(pid);
+    }
+    return holder;
 }
 
 module.exports = { createAlarms, createScripts, registerHandlers, SYSTEM_FUNCTIONS };

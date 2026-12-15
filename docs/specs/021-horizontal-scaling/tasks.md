@@ -27,14 +27,14 @@
 | TASK-017 | Values on the bus: publish (worker), cache and dispatch (front), outage | FR-11, FR-15, AC-8, AC-11 | Done |
 | TASK-018 | Commands and bus devices facade | FR-13, AC-9 | Done |
 | TASK-019 | Live bridge and bus alarms facade, `run-script` | FR-11, AC-8 | Done |
-| TASK-020 | Role wiring in the runtime (front without devices, worker without views) | FR-10, FR-11, FR-26 | |
-| TASK-021 | Node registry (`fuxa_nodes`), `/api/scale/status` in scaled mode | FR-21, AC-6 | |
-| TASK-022 | Shard leases, worker device filter, fencing | FR-16, FR-17, FR-19, AC-12, AC-13 | |
-| TASK-023 | Coordinator | FR-18, FR-20, AC-12, AC-14 | |
-| TASK-024 | Project lease for alarms, scripts, scheduler in scaled mode | FR-25, AC-17 | |
-| TASK-025 | Gateways in scaled mode (forwarding, remote hub) | FR-14, AC-10 | |
-| TASK-026 | Project changes on workers | FR-22, AC-15 | |
-| TASK-027 | Scaled integration tests (PostgreSQL + Redis), upgrade HA ↔ scaled | AC-8…AC-18 | |
+| TASK-020 | Role wiring in the runtime (front without devices, worker without views) | FR-10, FR-11, FR-26 | Done |
+| TASK-021 | Node registry (`fuxa_nodes`), `/api/scale/status` in scaled mode | FR-21, AC-6 | Done |
+| TASK-022 | Shard leases, worker device filter, fencing | FR-16, FR-17, FR-19, AC-12, AC-13 | Done |
+| TASK-023 | Coordinator | FR-18, FR-20, AC-12, AC-14 | Done |
+| TASK-024 | Project lease for alarms, scripts, scheduler in scaled mode | FR-25, AC-17 | Done |
+| TASK-025 | Gateways in scaled mode (forwarding, remote hub) | FR-14, AC-10 | Done |
+| TASK-026 | Project changes on workers | FR-22, AC-15 | Done |
+| TASK-027 | Scaled integration tests (PostgreSQL + Redis), upgrade HA ↔ scaled | AC-8…AC-18 | Done |
 | TASK-028 | Scaling docs (`HowTo-Scaling.md`, Architecture, HA, Gateway, Settings, Known limitations) | — | |
 | TASK-029 | Verify report | all | |
 
@@ -182,30 +182,69 @@ tag-permission context with the command.
 2. Alarm ack and run script from a front reach the project worker.
 
 ## TASK-020
+Committed with TASK-021…027 (the wiring needs the shards and leases of stage 3, and their tests need the wiring).
+`runtime/scale/node.js` wires a node for the open project from the parts of TASK-016…019 and stage 3; `runtime/index.js`
+starts it in `startProcessing` (`scale.startNode(hooks)`, `scale.stopNode()`), and `runtime.devices`, `alarmsMgr`,
+`scriptsMgr`, `gatewayHub` return the node's facades while it runs. Values reach the views only through the bus, also on a
+`both` node; a local device's values go to the bus (`node.publishLocal`), its status through the live bridge. A worker
+refuses sockets, has no gateway hub, and its API answers 503 except `/api/ha/health`, `/api/scale/*`, `/api/version`
+(`api/index.js` `workerOnlyRoutes`). Deviation: scaled mode runs **only the open project**; `runtimeProjects` is ignored
+(logged), as the intent puts all tags in one project. Tests: `test/scale/roles.test.js` (live-runtime harness with
+`scaleBus` / `scaleControl` / `scaleIntervals`), `test/scale/cluster.test.js`.
 1. Role `front`: no devices started, facades in place; role `worker`: no socket.io, no gateway hub; role `both`: everything with local shortcuts.
 2. Scaled mode off: unchanged behaviour (existing suites).
 
 ## TASK-021
+`runtime/scale/control.js` (the PostgreSQL control plane of data-model §1, every table created at start) and
+`runtime/scale/nodes.js` (heartbeat every `heartbeatMs`, alive within 3 heartbeats, row deleted on a clean stop, settings
+key without secrets, `status()`). `GET /api/scale/status` uses `scale.clusterStatus()` and also gives the coordinator.
+`test/helpers/memory-control.js` passes the same contract tests (`test/scale/control.test.js`, PostgreSQL with `FUXA_TEST_PG`).
 1. Nodes upsert their rows; dead nodes are not alive; `/api/scale/status` lists nodes, shards, project leases, `settingsDiffer`.
 
 ## TASK-022
+`runtime/scale/shards.js`: `shardOf` / `shardsOf` (weight = tags, min 1), `createWorker` (renew all, release what moved,
+claim what is assigned, fencing checked every 500 ms: no renewal for `shardLeaseSeconds − 2 s` stops every shard),
+`createCache` (owners and project-lease holders, refreshed every 2 s and once before a no-owner answer: the facades call
+`refreshOwners`). A renewal does not extend an expired lease (`expires_at >= now()`): it is lost and stopped. The devices
+manager gets `setFilter`, `stopDevice`, `runs` (not enumerable): `load` / `updateDevice` run only the filtered
+devices, `stopDevice` stops one without touching the tag permissions.
 1. Claim, renew, release, epoch as data-model §1 (PostgreSQL).
 2. A worker that cannot renew stops its shards before expiry; never two owners (simulated devices).
 3. The worker loads only its devices.
 
 ## TASK-023
+`runtime/scale/coordinator.js`: `plan()` (pure) and the loop on the holder of the shard `coordinator` (project 0); it
+also logs the nodes whose settings key differs and deletes node rows not seen for 1 h. A shard moves at most once per
+round and per `rebalanceMinIntervalSec`; a move is made only when the shard is lighter than the gap.
 1. Assignment spreads by tags within ±20 %, fewest moves, moved at most once per `rebalanceMinIntervalSec`; dead worker's shards reassigned at once.
 
 ## TASK-024
+`runtime/scale/project-lease.js` on `fuxa_ha_lease` (through the control plane, same SQL as `ha/pg-lease`), with fencing.
+The holder runs a `ProjectRuntime` of the open project whose devices are a bus devices facade (local shortcut for its own
+shards) and whose values come from the bus; its alarms snapshot, script console and script commands go to the bus.
+Deviation: the spread rule (a worker holding another project lease waits) is not needed with one project in scaled mode.
+The scheduler's slot guard (`claimSchedulerSlot`, TASK-012) keeps a slot from running twice after a takeover.
 1. One worker per project runs its managers; on failure another takes over within the lease time; scheduler slot not run twice.
 
 ## TASK-025
+`runtime/scale/gateways.js`: `createFront` (gateways connected here in the bus hash `gw`, hub events of their devices
+forwarded as `gateway-in` to the owner of `gw:<id>`, backfill with a 30 s deadline; `gateway-out` answered on the hub) and
+`createRemoteHub` (the hub of the gateway proxies on a worker; a subscription loads the current entry from the front).
+Deviation: the hub acknowledges a backfill chunk when it hands it on, as before scaled mode; a chunk lost on the way is
+covered by the DAQ check of the proxy (spec 019) only when the gateway sends it again.
 1. A gateway connected to front A: values reach the owning worker and the views; backfill acked after storing; write from a view reaches the gateway.
 
 ## TASK-026
+`node.projectChanged()` (from `runtime.update` on the node where the editor saved, and from the external change of the
+store on the others): the facades rebuild, a worker starts the devices added to its shards, restarts its changed devices
+and stops the removed ones; the coordinator assigns new shards at its next round; the project worker reloads.
 1. Device added, changed, removed in the editor: the right worker starts, restarts, stops it; the others keep running.
 
 ## TASK-027
+`test/helpers/scale-cluster.js` (nodes of `runtime/scale/node.js` with simulated devices; memory, or Redis + PostgreSQL) and
+`test/scale/cluster.test.js` (2 fronts, 2 workers; the same suite on memory always and on `FUXA_TEST_REDIS` +
+`FUXA_TEST_PG`); AC-18 in `test/scale/control.test.js` (HA pair → scaled → HA pair on one store). The load criteria
+(AC-8 reconnection time, AC-13 under load, AC-14, AC-20) need the load test on several machines: see the verify report.
 Integration tests with `FUXA_TEST_PG` + `FUXA_TEST_REDIS` (2 fronts, 2 workers): AC-8, AC-9, AC-11 … AC-15, AC-17, AC-18.
 
 ## TASK-028

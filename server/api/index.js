@@ -75,6 +75,8 @@ function init(_server, _runtime) {
             // Apply before route handlers so sub-routers are covered too.
             apiApp.use(authLimiter);
             apiApp.use(limiter);
+            // scaled mode: a worker serves only its health and the scale status (spec 021 design §4.1)
+            apiApp.use(workerOnlyRoutes(runtime));
 
             prjApi.init(runtime, authMiddleware, verifyGroups);
             apiApp.use(prjApi.app());
@@ -299,6 +301,21 @@ function init(_server, _runtime) {
     });
 }
 
+/**
+ * Scaled mode, role worker (spec 021 FR-10): only /api/ha/health, /api/scale/* and /api/version answer,
+ * every other API route answers 503 (the views and the editor use the front servers)
+ */
+function workerOnlyRoutes(runtime) {
+    const allowed = /^\/api\/(ha\/health|scale\/|version$)/;
+    return function (req, res, next) {
+        const scale = runtime && runtime.scale;
+        if (scale && scale.enabled && !scale.isFront() && !allowed.test(req.path)) {
+            return res.status(503).json({ error: 'worker_node', message: 'This server is a worker of the scaled mode: use a front server' });
+        }
+        next();
+    };
+}
+
 function getPublicSettings(settings) {
     const tosend = getSanitizedSettings(settings);
     if (tosend.smtp) {
@@ -496,5 +513,6 @@ module.exports = {
     get authJwt() { return authJwt; },
     _getPublicSettings: getPublicSettings,
     _getSanitizedSettings: getSanitizedSettings,
-    _mergeDaqCredentials: mergeDaqCredentials
+    _mergeDaqCredentials: mergeDaqCredentials,
+    _workerOnlyRoutes: workerOnlyRoutes
 };

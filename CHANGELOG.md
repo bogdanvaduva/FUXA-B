@@ -58,13 +58,13 @@ script list, and the runtime header shadow fix.
     and processing starts once it passes. `ha.enabled` is ignored in scaled mode. `GET /api/ha/health` answers 200
     on a ready `front`/`both` server, 503 on a worker. Values, commands and workers follow (see
     `docs/HowTo-Scaling.md`).
-  - **Bus over Redis Streams** (`runtime/scale/bus.js`, not used yet): live values with the last value of each
+  - **Bus over Redis Streams** (`runtime/scale/bus.js`): live values with the last value of each
     tag, project events (the last alarms snapshot kept), commands to a node with a deadline (a command past its
     deadline is never run) and their replies, the front server of each gateway. While Redis is down every call
     rejects at once with `bus-unavailable` and the readers resume where they stopped. Tests run on an in-memory
     Redis and, with `FUXA_TEST_REDIS` (`test/compose.redis.yml`), on a real one.
-  - **Values and device commands over the bus** (`runtime/scale/values.js`, `bus-devices.js`, `commands.js`, wired
-    to the roles later): a worker publishes the values of its devices; a front loads the last value of every tag, then
+  - **Values and device commands over the bus** (`runtime/scale/values.js`, `bus-devices.js`, `commands.js`):
+    a worker publishes the values of its devices; a front loads the last value of every tag, then
     follows the stream (no gap, no value sent twice) and feeds its views; while the bus is down the views show the
     devices disconnected and the values bad, and the values flow again when it is back, without a restart. On a
     front the devices manager is a facade with the same functions: reads from the value cache and the project
@@ -82,6 +82,23 @@ script list, and the runtime header shadow fix.
     `?project=<name>`, and the server answers them with that project's managers; the alarm status asked over the
     socket is that of the view's project. Without `?project` they act on the open project, as before. A project that
     does not run on the server answers 409 `project_not_running`, an unknown one 404, one the user may not open 403.
+  - **Workers share the devices** (`runtime/scale/control.js`, `shards.js`, `coordinator.js`, `project-lease.js`,
+    `nodes.js`): in scaled mode the servers register in the project store (`fuxa_nodes`, a heartbeat every
+    `heartbeatMs`). The devices are grouped in shards (one per device, one per gateway with all its devices); one
+    worker, the coordinator, assigns them to the alive workers by tag count (within ±20 %, fewest moves, a shard moved
+    at most once per `rebalanceMinIntervalSec`, a dead worker's shards reassigned at once). A worker runs a shard only
+    while it holds its lease (`fuxa_shard_lease`, epoch per owner) and stops it before the lease can expire when the
+    store can't be reached, so a device is never read by two workers. One worker holds the project lease and runs the
+    alarms, notifications, scripts and schedulers. `GET /api/scale/status` lists the servers, the shards with owner and
+    target, the project lease and the servers whose shared settings differ.
+  - **Roles in the runtime**: with scaled mode on, a `front` runs no device and serves the views through the bus, a
+    `worker` refuses the views (sockets closed, API 503 except `/api/ha/health`, `/api/scale/*`, `/api/version`) and runs
+    its shards, `both` does both. The values reach the views only through the bus, so every front shows the same.
+    Gateways connect to the front servers; their values, backfill and status go to the worker that owns their shard,
+    and writes and browse go back through the front the gateway is connected to. A device added, changed or removed
+    in the editor is started, restarted or stopped by its worker only. Scaled mode runs the open project only
+    (`runtimeProjects` is ignored and logged). Tests run two fronts and two workers in one process, in memory and
+    on Redis + PostgreSQL.
 - **Plugins installed locally on a gateway (spec 020)**: a gateway no longer depends on the main
   server and the public npm registry for its plugins.
   - **Local list**: `gateway.plugins` / `FUXA_GATEWAY_PLUGINS` (`name@version`), installed at start

@@ -51,8 +51,8 @@ module.exports = {
                 return;
             }
             try {
-                if (runtime.scale && runtime.scale.enabled && runtime.scale.status) {
-                    res.json(await runtime.scale.status());
+                if (runtime.scale && runtime.scale.enabled && runtime.scale.clusterStatus) {
+                    res.json(await runtime.scale.clusterStatus());
                 } else {
                     const health = _health();
                     res.json({

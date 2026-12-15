@@ -91,6 +91,32 @@ async function requireProject(socket, event) {
 }
 
 /**
+ * Scaled mode (spec 021): the node of the open project while it runs, else null
+ */
+function cluster() {
+    return (scale && scale.enabled && scale.cluster) || null;
+}
+
+/**
+ * The open project's devices, alarms and scripts: the local managers, or in scaled mode the bus facades
+ * (runtime/scale/node.js: the devices run on the workers, alarms and scripts on the project worker)
+ */
+function devicesNow() {
+    const node = cluster();
+    return node ? node.devices : devices;
+}
+
+function alarmsNow() {
+    const node = cluster();
+    return node ? node.alarmsMgr : alarmsMgr;
+}
+
+function scriptsNow() {
+    const node = cluster();
+    return node ? node.scriptsMgr : scriptsMgr;
+}
+
+/**
  * The runtime that serves the requests of the socket: the open project or a project runtime
  * (docs/specs/002-project-runtimes). null if the socket's project has no runtime.
  * @returns { open, projectId, devices, daqStorage, sendValues(event) }
@@ -99,7 +125,7 @@ function scopeOf(socket) {
     const projectId = socket ? socket.projectId : null;
     const open = live.runningProject();
     if (projectId === null || projectId === undefined || (open && Number(open.id) === Number(projectId))) {
-        return { open: true, projectId: open ? open.id : null, devices: devices, daqStorage: daqstorage, tagPermission: tagPermission, sendValues: updateDeviceValues };
+        return { open: true, projectId: open ? open.id : null, devices: devicesNow(), daqStorage: daqstorage, tagPermission: tagPermission, sendValues: cluster() ? sendDeviceValues : updateDeviceValues };
     }
     const prt = projectRuntimes && projectRuntimes.get(projectId);
     if (!prt) {
@@ -219,8 +245,18 @@ function init(_io, _api, _settings, _log, eventsMain) {
     jobsMgr = jobs.create(runtime);
     devices.init(runtime);
 
-    // gateways: the devices with device.gateway are read by that gateway, which pushes the values here
-    if (io && io.httpServer) {
+    // scaled mode: checks the store and Redis before anything is processed (spec 021 design §4.1);
+    // when it is on, high availability is not used
+    scale = scaleModule.create({ settings: settings, logger: logger });
+    scale.onReady(() => {
+        if (runtimeStarted) {
+            return startProcessing().catch(err => logger.error(`runtime: start in scaled mode failed: ${err && err.message || err}`));
+        }
+    });
+
+    // gateways: the devices with device.gateway are read by that gateway, which pushes the values here.
+    // In scaled mode they connect to the front servers only (a worker has no gateway hub, spec 021 §5.5)
+    if (io && io.httpServer && !(scale.enabled && !scale.isFront())) {
         gatewayHub = gatewayHubModule.create();
         gatewayHub.init(runtime, {
             server: io.httpServer, basePath: settings.basePath || '',
@@ -300,15 +336,6 @@ function init(_io, _api, _settings, _log, eventsMain) {
         })
     });
 
-    // scaled mode: checks the store and Redis before anything is processed (spec 021 design §4.1);
-    // when it is on, high availability is not used
-    scale = scaleModule.create({ settings: settings, logger: logger });
-    scale.onReady(() => {
-        if (runtimeStarted) {
-            return startProcessing().catch(err => logger.error(`runtime: start in scaled mode failed: ${err && err.message || err}`));
-        }
-    });
-
     // high availability: one active server per project on a PostgreSQL store (docs/specs/004-high-availability)
     var leaseStore = null;
     const lease = () => leaseStore || (leaseStore = pgLeaseModule.create({ settings: settings, logger: logger }));
@@ -331,6 +358,11 @@ function init(_io, _api, _settings, _log, eventsMain) {
     events.on('script-console', scriptConsoleOutput);
 
     io.on('connection', async (socket) => {
+        if (scale.enabled && !scale.isFront()) {
+            // scaled mode: a worker serves no views (spec 021 FR-10)
+            socket.disconnect(true);
+            return;
+        }
         logger.info(`socket.io client connected ${socket.id}`);
         socket.tagsClientSubscriptions = [];
         // check authorizations
@@ -403,7 +435,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
                     return;
                 }
                 if (message && message.endpoint && message.type) {
-                    devices.getSupportedProperty(message.endpoint, message.type).then(result => {
+                    devicesNow().getSupportedProperty(message.endpoint, message.type).then(result => {
                         message.result = result;
                         socket.emit(Events.IoEventTypes.DEVICE_PROPERTY, message);
                     }).catch(function (err) {
@@ -467,7 +499,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
                 }
                 if (message) {
                     if (message.device) {
-                        devices.browseDevice(message.device, message.node, function (nodes) {
+                        devicesNow().browseDevice(message.device, message.node, function (nodes) {
                             socket.emit(Events.IoEventTypes.DEVICE_BROWSE, nodes);
                         }).then(result => {
                             message.result = result;
@@ -494,7 +526,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
             if (!message || !message.device) {
                 return;
             }
-            devices.browseForDevices(message.device, message.node).then(result => {
+            devicesNow().browseForDevices(message.device, message.node).then(result => {
                 socket.emit(Events.IoEventTypes.DEVICE_BROWSE_FOR_DEVICES, { ...message, result });
             }).catch(error => {
                 logger.error(`${Events.IoEventTypes.DEVICE_BROWSE_FOR_DEVICES}: ${error}`);
@@ -513,7 +545,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
                 }
                 if (message) {
                     if (message.device) {
-                        devices.readNodeAttribute(message.device, message.node).then(result => {
+                        devicesNow().readNodeAttribute(message.device, message.node).then(result => {
                             socket.emit(Events.IoEventTypes.DEVICE_NODE_ATTRIBUTE, message);
                         }).catch(function (err) {
                             logger.error(`${Events.IoEventTypes.DEVICE_NODE_ATTRIBUTE}: ${err}`);
@@ -647,7 +679,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
                     return;
                 }
                 if (message && message.property) {
-                    devices.getRequestResult(message.property).then(result => {
+                    devicesNow().getRequestResult(message.property).then(result => {
                         message.result = result;
                         socket.emit(Events.IoEventTypes.DEVICE_WEBAPI_REQUEST, message);
                     }).catch(function (err) {
@@ -676,7 +708,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
                     return;
                 }
                 if (message && message.deviceId) {
-                    devices.getDeviceTagsResult(message.deviceId).then(result => {
+                    devicesNow().getDeviceTagsResult(message.deviceId).then(result => {
                         message.result = result;
                         socket.emit(Events.IoEventTypes.DEVICE_TAGS_REQUEST, message);
                     }).catch(function (err) {
@@ -752,7 +784,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
                     logger.warn(`${Events.IoEventTypes.DEVICE_ENABLE}: device '${message.deviceName}' not authorized for ${socket.userId || 'guest'}`);
                     return;
                 }
-                devices.enableDevice(message.deviceName, message.enable);
+                devicesNow().enableDevice(message.deviceName, message.enable);
             } catch (err) {
                 logger.error(`${Events.IoEventTypes.DEVICE_ENABLE}: ${err}`);
             }
@@ -893,6 +925,15 @@ function startProcessing() {
         return processingReady;
     }
     processing = true;
+    if (scale.enabled) {
+        // a failed start is tried again when the checks pass again (scale.onReady)
+        processingReady = _startScaled().catch(err => {
+            processing = false;
+            processingReady = null;
+            throw err;
+        });
+        return processingReady;
+    }
     processingReady = (async () => {
         // the projects that run in addition to the open one, before the clients attach to them
         await projectRuntimes.reconcile();
@@ -915,6 +956,41 @@ function startProcessing() {
 }
 
 /**
+ * Scaled mode (spec 021 design §4–§5): the node of the open project with its role (runtime/scale/node.js).
+ * The projects of runtimeProjects are not run in scaled mode (one project spread over the nodes).
+ */
+async function _startScaled() {
+    if (Array.isArray(settings.runtimeProjects) && settings.runtimeProjects.length) {
+        logger.warn('runtime: scaled mode runs only the open project, runtimeProjects is ignored');
+    }
+    await live.reattachAll();
+    await schedulerInitPromise;
+    await scale.startNode({
+        runtime: runtime,
+        project: project,
+        projectSource: runningProjectSource,
+        devices: devices,
+        events: events,
+        tagPermission: tagPermission,
+        hub: gatewayHub,
+        metrics: metrics,
+        dispatch: (event) => sendDeviceValuesTo(undefined, event),
+        emitToRunning: (name, data) => live.emitToRunning(name, data),
+        alarmsStatusChanged: () => updateAlarmsStatus(),
+        holder: {
+            create: projectRuntimeModule.create,
+            daqFactory: daqstorage.create,
+            managers: { alarms: alarms.create, notificator: notificator.create, scripts: scripts.create },
+            alarmStoreOf: (pid) => (typeof alarms.storeOf === 'function' ? alarms.storeOf(pid) : undefined),
+            scheduler: (typeof schedulerService.create === 'function' && typeof schedulerStorage.forProject === 'function')
+                ? { create: schedulerService.create, storageOf: (pid) => schedulerStorage.forProject(pid) } : undefined,
+            getDeviceSecurity: (name, pid) => prjstorage.getSection(prjstorage.TableType.DEVICESSECURITY, name, pid).then(rows => rows && rows[0])
+        }
+    });
+    return true;
+}
+
+/**
  * Stop processing the open project (runtime stop, or this server became standby)
  */
 function stopProcessing() {
@@ -924,6 +1000,11 @@ function stopProcessing() {
     processing = false;
     const previous = processingReady || Promise.resolve();
     processingReady = null;
+    if (scale.enabled) {
+        return previous.catch(() => {}).then(() => scale.stopNode()).catch(err => {
+            logger.error('runtime.failed-to-stop-scaled-node: ' + (err && err.message || err));
+        }).then(() => true);
+    }
     return previous.catch(() => {}).then(() => Promise.all([
         devices.stop().catch(function (err) {
             logger.error('runtime.failed-to-stop-devices: ' + err);
@@ -982,6 +1063,15 @@ function update(cmd, data) {
             if (!processing) {
                 // standby: the active server applies the change (it is notified through the store)
                 resolve(true);
+                return;
+            }
+            const node = cluster();
+            if (node) {
+                // scaled mode: the owners of the changed devices restart them, the project worker reloads (FR-22)
+                node.projectChanged().then(() => resolve(true)).catch(err => {
+                    logger.error('runtime: scaled project change: ' + (err && err.message || err));
+                    reject(err);
+                });
                 return;
             }
             if (cmd === project.ProjectDataCmdType.SetDevice) {
@@ -1217,6 +1307,14 @@ async function _applyExternalChange() {
         } else if (!processing) {
             // standby: only the project data, for the editor and the views
             await project.load();
+        } else if (cluster()) {
+            // scaled mode: every node reloads the project, a worker restarts only the devices it runs (FR-22)
+            await project.load();
+            const applied = await cluster().projectChanged();
+            if (applied.updated.length || applied.removed.length) {
+                logger.info(`runtime: applied the external change, devices restarted: [${applied.updated.join(', ')}]` +
+                    `, stopped: [${applied.removed.join(', ')}]`, true);
+            }
         } else {
             const applied = await externalChangeApply.applyExternalChange(tables, {
                 project: project, devices: devices, alarmsMgr: alarmsMgr, notificatorMgr: notificatorMgr,
@@ -1250,6 +1348,12 @@ function updateDevice(event) {
  */
 function updateDeviceValues(event) {
     try {
+        const node = cluster();
+        if (node) {
+            // scaled mode: a local device's values go to the bus, the views get them from there
+            node.publishLocal(event);
+            return;
+        }
         sendDeviceValues(event);
         tagsSubscription.forEach((key, value) => {
             if (event.values[value]) {
@@ -1387,6 +1491,10 @@ function subscriptionTagChange(tagid) {
  */
 function updateDeviceStatus(event) {
     try {
+        if (scale && scale.enabled) {
+            // scaled mode: the status reaches the views through the bus (live bridge)
+            return;
+        }
         live.emitToRunning(Events.IoEventTypes.DEVICE_STATUS, event);
     } catch (err) {
     }
@@ -1426,7 +1534,7 @@ function updateAlarmsStatus(socket, scope) {
     try {
         if (socket) {
             const prt = scope && !scope.open && projectRuntimes ? projectRuntimes.get(scope.projectId) : null;
-            const mgr = scope && !scope.open ? (prt && prt.alarmsMgr) : alarmsMgr;
+            const mgr = scope && !scope.open ? (prt && prt.alarmsMgr) : alarmsNow();
             if (!mgr) {
                 return;
             }
@@ -1438,8 +1546,9 @@ function updateAlarmsStatus(socket, scope) {
                 }
             });
         } else {
+            const mgr = alarmsNow();
             live.forEachSocketInRunning((clientSocket) => {
-                alarmsMgr.getAlarmsStatus(getSocketPermission(clientSocket)).then(function (result) {
+                mgr.getAlarmsStatus(getSocketPermission(clientSocket)).then(function (result) {
                     clientSocket.emit(Events.IoEventTypes.ALARMS_STATUS, result);
                 }).catch(function (err) {
                     if (err) {
@@ -1595,17 +1704,18 @@ var runtime = module.exports = {
     get io() { return io },
     get logger() { return logger },
     get settings() { return settings },
-    get devices() { return devices },
+    get devices() { return devicesNow() },
     get daqStorage() { return daqstorage },
     get schedulerStorage() { return schedulerStorage },
     get schedulerService() { return schedulerService },
     get recipeStorage() { return recipeStorage },
     get recipeService() { return recipeService },
-    get alarmsMgr() { return alarmsMgr },
+    get alarmsMgr() { return alarmsNow() },
     get notificatorMgr() { return notificatorMgr },
-    get scriptsMgr() { return scriptsMgr },
+    get scriptsMgr() { return scriptsNow() },
     get jobsMgr() { return jobsMgr },
-    get gatewayHub() { return gatewayHub },
+    // scaled mode: on a worker the gateway proxies use the remote hub (spec 021 §5.5)
+    get gatewayHub() { const node = cluster(); return node ? node.gatewayHub : gatewayHub },
     get live() { return live },
     get projectRuntimes() { return projectRuntimes },
     get ha() { return ha },

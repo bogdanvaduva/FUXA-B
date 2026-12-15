@@ -11,6 +11,8 @@ const express = require('express');
 const scaleModule = require('../../runtime/scale');
 const haApi = require('../../api/ha');
 const { createLiveRuntime } = require('../helpers/live-runtime');
+const { createHub, createMemoryBus } = require('../helpers/memory-bus');
+const { memoryControl } = require('../helpers/memory-control');
 
 function logger() {
     const lines = { info: [], warn: [], error: [] };
@@ -168,14 +170,19 @@ describe('Scaled mode start (spec 021 TASK-015)', () => {
             fixture = await createLiveRuntime({
                 settings: { scale: { enabled: true, role: 'both' }, storage: pg },
                 scaleRetryMs: 20,
-                scalePing: () => (up ? Promise.resolve() : Promise.reject(new Error('down')))
+                scalePing: () => (up ? Promise.resolve() : Promise.reject(new Error('down'))),
+                scaleBus: (cfg) => createMemoryBus(createHub(), cfg),
+                scaleControl: memoryControl()
             });
             await fixture.runtime.start();
             assert.deepEqual(fixture.called('devices.start'), []);
             assert.ok(fixture.env.errors.some(m => m.includes('Redis is not reachable')));
             up = true;
             await fixture.runtime.scale.whenReady();
-            await wait(20);
+            for (let i = 0; i < 100 && !fixture.called('devices.start').length; i++) {
+                await wait(20);
+            }
+            assert.deepEqual(fixture.env.errors.filter(m => !m.includes('Redis is not reachable')), []);
             assert.equal(fixture.called('devices.start').length, 1);
             assert.equal(fixture.runtime.ha.status().enabled, false);
         });

@@ -19,6 +19,7 @@ const { busError } = require('./bus');
  *   projectId: number | () => number,
  *   values: front values (runtime/scale/values.js createFront),
  *   ownerOf: (projectId, deviceId) => node | null       // the shard owner (stage 3)
+ *   refreshOwners: async () => void                      // refresh the owners, once before a no-owner answer
  *   local: (projectId, deviceId) => devices manager | null  // this node owns the device (role both)
  *   fallback: devices manager of this node, not started  // probes without a device (security modes, Ethernet/IP)
  *   tagPermission: instance (default: a new one),
@@ -103,7 +104,12 @@ function create(options) {
         if (local && typeof local[fn] === 'function') {
             return local[fn](...args);
         }
-        const owner = options.ownerOf ? options.ownerOf(pid, deviceId) : null;
+        let owner = options.ownerOf ? options.ownerOf(pid, deviceId) : null;
+        if (!owner && options.refreshOwners) {
+            // the shard may have moved since the last refresh of the owners
+            await options.refreshOwners();
+            owner = options.ownerOf(pid, deviceId);
+        }
         if (!owner) {
             throw busError('no-owner', `no server runs the device ${deviceId}`);
         }

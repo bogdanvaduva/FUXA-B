@@ -94,7 +94,7 @@ describe('Scaling: settings, metrics, health API (021 TASK-001)', () => {
             const m = metricsModule.create({ eventLoop: false, node: 'front-a', role: 'server' });
             const runtime = {
                 metrics: m,
-                get scale() { return scaleStatus ? { enabled: true, status: async () => scaleStatus } : null; },
+                get scale() { return scaleStatus ? { enabled: true, clusterStatus: async () => scaleStatus } : null; },
                 logger: { error() {} }
             };
             scaleApi.init(runtime, (req, res, next) => next(), req => JSON.parse(req.headers['x-permission'] || '0'));

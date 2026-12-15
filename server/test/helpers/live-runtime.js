@@ -54,7 +54,8 @@ function token(id, groups) {
 
 /**
  * @param {*} options { settings, projects: { name: { id, permission } }, current, leaseStore (high availability),
- *                  scalePing, scaleRetryMs (scaled mode),
+ *                  scalePing, scaleRetryMs, scaleBus, scaleControl, scaleIntervals, scaleEnv (scaled mode:
+ *                  memory bus factory (cfg) => bus, memory control plane, test intervals, environment),
  *                  users, authJwt (merged into their stubs), api (other members of the api object),
  *                  events (called with the name of every runtime event) }
  */
@@ -135,13 +136,22 @@ async function createLiveRuntime(options = {}) {
         './ha': require('../../runtime/ha'),
         // scaled mode: options.scalePing replaces the Redis PING, options.scaleRetryMs the retry period
         './scale': Object.assign({}, require('../../runtime/scale'), {
-            create: (o) => require('../../runtime/scale').create(Object.assign({ ping: options.scalePing, retryMs: options.scaleRetryMs }, o))
+            create: (o) => require('../../runtime/scale').create(Object.assign({
+                ping: options.scalePing, retryMs: options.scaleRetryMs, bus: options.scaleBus,
+                control: options.scaleControl ? () => options.scaleControl : undefined,
+                intervals: options.scaleIntervals, env: options.scaleEnv || {}
+            }, o))
         }),
         './ha/pg-lease': options.leaseStore ? { create: () => options.leaseStore } : require('../../runtime/ha/pg-lease'),
         './project': {
             init, load: resolved('project.load'),
             ProjectDataCmdType: { SetDevice: 'set-device', DelDevice: 'del-device', SetView: 'set-view', DelView: 'del-view' },
-            readProject: async (pid) => { env.calls.push(['project.readProject', pid]); return env.definitions[pid] || { devices: {} }; }
+            readProject: async (pid) => { env.calls.push(['project.readProject', pid]); return env.definitions[pid] || { devices: {} }; },
+            // the open project's definition (scaled mode: env.devices)
+            getDevices: () => env.devices || {},
+            getServer: () => null,
+            getDevice: (name) => Object.values(env.devices || {}).find(d => d.name === name),
+            getScripts: async () => []
         },
         './devices': {
             create: devicesInstance,
@@ -159,7 +169,11 @@ async function createLiveRuntime(options = {}) {
             browseForDevices: record('devices.browseForDevices', () => Promise.resolve([])),
             readNodeAttribute: record('devices.readNodeAttribute', () => Promise.resolve({})),
             getRequestResult: record('devices.getRequestResult', () => Promise.resolve({})),
-            getDeviceTagsResult: record('devices.getDeviceTagsResult', () => Promise.resolve({}))
+            getDeviceTagsResult: record('devices.getDeviceTagsResult', () => Promise.resolve({})),
+            // scaled mode (spec 021): the shards this node runs
+            setFilter: (fn) => { env.deviceFilter = fn; },
+            stopDevice: record('devices.stopDevice', () => Promise.resolve(true)),
+            runs: () => false
         },
         './users': Object.assign({ init, reload: resolved('users.reload'), getUserCache: () => undefined }, options.users || {}),
         './scheduler/scheduler-service': {
