@@ -433,6 +433,8 @@ script list, and the runtime header shadow fix.
   skipped when the file is read.
 
 ### Docs
+- "Why FUXA-B" on the documentation home page and in the README: why the fork exists, with the quote on moving
+  from something that works for one to something that works for many.
 - New page "Using the SCADA features" (docs/Using-FUXA-B.md): first sign-in with the default account, and how to use
   gateways, several running projects, editing together and high availability step by step. Getting Started is in
   the docs menu.

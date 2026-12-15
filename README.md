@@ -10,6 +10,12 @@
 
 **Documentation:** [FUXA-B documentation](https://bogdanvaduva.github.io/FUXA-B/) — installation, devices and tags, Repeater, project storage (SQLite/PostgreSQL), OIDC, scheduler, remote FUXA servers and more.
 
+## Why FUXA-B
+
+FUXA works very well for one person at one editor. FUXA-B exists to make it work for many: many users, many projects, many servers, one shared store. The reason is less technical than it looks:
+
+> “Moving from something that works for one to something that works for many is less a change of tools than a change of heart: it asks us to loosen our grip on what we made, trust others to carry it, and believe that what we build together can outlast what we guard alone.”
+
 ## Multi-user by design
 
 FUXA-B is built for teams, not just a single local editor:

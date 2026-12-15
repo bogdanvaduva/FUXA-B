@@ -27,6 +27,12 @@ The items below are removed one by one as fixes land in later releases. Until th
 
 With FUXA-B you can create modern process visualizations with individual designs for your machines and real-time data display, as well as control instruments of automated industrial plants. A Node.js runtime serves the editor and the client visualizations to any web browser.
 
+## Why FUXA-B
+
+FUXA works very well for one person at one editor. FUXA-B exists to make it work for many: many users, many projects, many servers, one shared store. The reason is less technical than it looks:
+
+> “Moving from something that works for one to something that works for many is less a change of tools than a change of heart: it asks us to loosen our grip on what we made, trust others to carry it, and believe that what we build together can outlast what we guard alone.”
+
 ## What FUXA-B adds
 
 FUXA-B is compatible with FUXA projects and adds:
