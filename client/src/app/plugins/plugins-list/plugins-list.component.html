@@ -95,7 +95,7 @@
                         </div>
                         <div class="card-install-error" *ngFor="let failed of gateway.plugins.failed">
                             <mat-icon>warning_amber</mat-icon>
-                            <span>{{ failed.name }}@{{ failed.version }}: {{ failed.error }}</span>
+                            <span>{{ failed.name + '@' + failed.version }}: {{ failed.error }}</span>
                         </div>
                     </ng-container>
                     <ng-template #noReport>

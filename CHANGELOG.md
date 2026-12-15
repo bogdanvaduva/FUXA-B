@@ -270,6 +270,10 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- **The application stayed on "Loading..."**: the gateway panel of the Plugins dialog (spec 020) wrote a
+  failed plugin as `{{ name }}@{{ version }}`; since Angular 17 `@{` opens a control-flow block, the template
+  did not compile and the client never started. The `@` is now inside the expression, and a client test
+  (`template-control-flow.test.cjs`) fails on any `@{` in a template.
 - **Gateway backfill is stored once also after a main server restart or failover (spec 019)** — the
   main server asks DAQ which timestamps of a backfill chunk it already holds (one query per tag
   and chunk) and drops those samples, so a chunk sent again after a restart, or to the other server
