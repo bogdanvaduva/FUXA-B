@@ -4,16 +4,19 @@
 
 var express = require("express");
 const authJwt = require('../jwt-helper');
+const projectManagers = require('../project-managers');
 
 var runtime;
 var secureFnc;
 var checkGroupsFnc;
+var managersFnc;
 
 module.exports = {
     init: function (_runtime, _secureFnc, _checkGroupsFnc) {
         runtime = _runtime;
         secureFnc = _secureFnc;
         checkGroupsFnc = _checkGroupsFnc;
+        managersFnc = projectManagers.middleware(() => runtime, req => checkGroupsFnc(req));
     },
     app: function () {
         var schedulerApp = express();
@@ -26,14 +29,14 @@ module.exports = {
         });
         
         // GET scheduler data
-        schedulerApp.get("/api/scheduler", secureFnc, function(req, res) {
+        schedulerApp.get("/api/scheduler", secureFnc, managersFnc, function(req, res) {
             try {
                 if (req.query && req.query.id) {
                     var schedulerId = req.query.id;
                     const permission = checkGroupsFnc(req);
                     Promise.all([
-                        runtime.schedulerStorage.getSchedulerData(schedulerId),
-                        getSchedulerControl(schedulerId, permission)
+                        req.managers.schedulerStorage.getSchedulerData(schedulerId),
+                        getSchedulerControl(req.managers, schedulerId, permission)
                     ]).then(([result, control]) => {
                         const access = getResourcePermission(permission, control?.property);
                         if (!access.show) {
@@ -71,7 +74,7 @@ module.exports = {
         });
 
         // POST scheduler data
-        schedulerApp.post("/api/scheduler", secureFnc, function(req, res) {
+        schedulerApp.post("/api/scheduler", secureFnc, managersFnc, function(req, res) {
             if (res.statusCode === 403) {
                 runtime.logger.error("api post scheduler: Tocken Expired");
                 return;
@@ -95,8 +98,8 @@ module.exports = {
                     runtime.logger.info('[API POST SCHEDULER] Device Actions: ' + JSON.stringify(schedulerData.settings?.deviceActions, null, 2));
 
                     Promise.all([
-                        runtime.schedulerStorage.getSchedulerData(schedulerId),
-                        getSchedulerControl(schedulerId, permission)
+                        req.managers.schedulerStorage.getSchedulerData(schedulerId),
+                        getSchedulerControl(req.managers, schedulerId, permission)
                     ]).then(([oldData, control]) => {
                         const controlPermission = getResourcePermission(permission, control?.property);
                         if (runtime.settings?.secureEnabled && !isAdmin &&
@@ -138,11 +141,11 @@ module.exports = {
                             return null;
                         }
 
-                        return runtime.schedulerStorage.setSchedulerData(schedulerId, schedulerData).then(result => {
+                        return req.managers.schedulerStorage.setSchedulerData(schedulerId, schedulerData).then(result => {
                             runtime.logger.info('[API POST SCHEDULER] Data saved successfully to database');
                             res.json({ result: 'ok' });
-                            if (runtime.schedulerService) {
-                                runtime.schedulerService.updateScheduler(schedulerId, schedulerData, oldData);
+                            if (req.managers.schedulerService) {
+                                req.managers.schedulerService.updateScheduler(schedulerId, schedulerData, oldData);
                             }
                         });
                     }).catch(err => {
@@ -159,7 +162,7 @@ module.exports = {
         });
 
         // DELETE scheduler data
-        schedulerApp.delete("/api/scheduler", secureFnc, function(req, res) {
+        schedulerApp.delete("/api/scheduler", secureFnc, managersFnc, function(req, res) {
             if (res.statusCode === 403) {
                 runtime.logger.error("api delete scheduler: Tocken Expired");
                 return;
@@ -176,8 +179,8 @@ module.exports = {
                 if (req.query && req.query.id) {
                     var schedulerId = req.query.id;
                     Promise.all([
-                        getSchedulerControl(schedulerId, permission),
-                        runtime.schedulerStorage.getSchedulerData(schedulerId)
+                        getSchedulerControl(req.managers, schedulerId, permission),
+                        req.managers.schedulerStorage.getSchedulerData(schedulerId)
                     ]).then(async ([control, schedulerData]) => {
                         if (runtime.settings?.secureEnabled && !isAdmin) {
                             const access = getResourcePermission(permission, control?.property);
@@ -195,10 +198,10 @@ module.exports = {
                             }
                         }
 
-                        if (runtime.schedulerService && runtime.schedulerService.removeScheduler) {
-                            await runtime.schedulerService.removeScheduler(schedulerId);
+                        if (req.managers.schedulerService && req.managers.schedulerService.removeScheduler) {
+                            await req.managers.schedulerService.removeScheduler(schedulerId);
                         }
-                        const result = await runtime.schedulerStorage.deleteSchedulerData(schedulerId);
+                        const result = await req.managers.schedulerStorage.deleteSchedulerData(schedulerId);
                         res.json({ result: 'ok', deleted: result.changes });
                     }).catch(err => {
                         runtime.logger.error("delete scheduler error! " + err);
@@ -217,11 +220,20 @@ module.exports = {
     }
 };
 
-async function getSchedulerControl(schedulerId, permission) {
+async function getSchedulerControl(managers, schedulerId, permission) {
+    if (managers && !managers.open) {
+        // a project of runtimeProjects (spec 021 TASK-013): its own definitions
+        const project = await managers.getProject();
+        return _findItem(project, schedulerId);
+    }
     if (!runtime.project || typeof runtime.project.getProject !== 'function') {
         return null;
     }
     const project = await runtime.project.getProject(null, permission);
+    return _findItem(project, schedulerId);
+}
+
+function _findItem(project, schedulerId) {
     for (const view of project?.hmi?.views || []) {
         for (const item of Object.values(view.items || {})) {
             if (item?.id === schedulerId) {

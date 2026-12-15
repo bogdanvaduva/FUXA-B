@@ -21,6 +21,15 @@ export class RuntimeProject {
         return value && value.trim() ? value.trim() : null;
     }
 
+    /**
+     * Query of the alarm, script and scheduler requests of the views: they act on the project of the views
+     * (spec 021 TASK-013); empty for the open project
+     */
+    static query(): { [key: string]: string } {
+        const project = RuntimeProject.get();
+        return project ? { project } : {};
+    }
+
     /** for the tests */
     static reset() {
         RuntimeProject.value = undefined;

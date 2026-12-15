@@ -51,6 +51,11 @@ script list, and the runtime header shadow fix.
   - **A scheduler slot runs once**: each start and end of a schedule records its time in the scheduler's `last_run`
     in the project store before it acts; a slot already recorded (by another server on the same PostgreSQL store,
     or a server that took over) is skipped. If the store cannot be reached the slot runs (logged).
+  - **Alarm, script and scheduler requests of a running project**: the views opened with `?project=<name>` send
+    their alarm list, acknowledgement and history, script, system function and scheduler requests with
+    `?project=<name>`, and the server answers them with that project's managers; the alarm status asked over the
+    socket is that of the view's project. Without `?project` they act on the open project, as before. A project that
+    does not run on the server answers 409 `project_not_running`, an unknown one 404, one the user may not open 403.
 - **Plugins installed locally on a gateway (spec 020)**: a gateway no longer depends on the main
   server and the public npm registry for its plugins.
   - **Local list**: `gateway.plugins` / `FUXA_GATEWAY_PLUGINS` (`name@version`), installed at start

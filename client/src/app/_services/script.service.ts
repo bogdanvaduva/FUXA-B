@@ -3,6 +3,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, lastValueFrom } from 'rxjs';
 
 import { EndPointApi } from '../_helpers/endpointapi';
+import { RuntimeProject } from '../_helpers/runtime-project';
 import { environment } from '../../environments/environment';
 import { Script, ScriptMode, ScriptParamType, SystemFunctions } from '../_models/script';
 import { ProjectService } from './project.service';
@@ -68,7 +69,7 @@ export class ScriptService {
                 if (environment.serverEnabled) {
                     let header = new HttpHeaders({ 'Content-Type': 'application/json' });
                     let params = { script: script, toLogEvent: toLogEvent };
-                    this.http.post<any>(this.endPointConfig + '/api/runscript', { headers: header, params: params }).subscribe(result => {
+                    this.http.post<any>(this.endPointConfig + '/api/runscript', { headers: header, params: params }, { params: RuntimeProject.query() }).subscribe(result => {
                         observer.next(result);
                         observer.complete();
                     }, err => {

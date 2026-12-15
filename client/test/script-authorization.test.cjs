@@ -61,6 +61,7 @@ function createRuntime(groups, roles, userRole = true) {
         'rxjs/operators': require('rxjs/operators'),
         '../../environments/environment': { environment: { serverEnabled: true } },
         '../_helpers/endpointapi': { EndPointApi: { getURL: () => '' } },
+        '../_helpers/runtime-project': { RuntimeProject: { query: () => ({}) } },
         '../_helpers/utils': load('_helpers/utils.ts', { '@angular/core': angular }),
         '../_models/user': load('_models/user.ts'),
         '../_models/script': load('_models/script.ts')

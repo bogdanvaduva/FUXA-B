@@ -33,6 +33,7 @@ function runtime() {
         '../_models/script': models, '../../_models/script': models,
         '../../environments/environment': { environment: { serverEnabled: true } },
         '../_helpers/endpointapi': { EndPointApi: { getURL: () => '' } },
+        '../_helpers/runtime-project': { RuntimeProject: { query: () => ({}) } },
         '../_helpers/utils': load('_helpers/utils.ts', { '@angular/core': angular }),
         '../_models/device': { DeviceType: { internal: 'Internal' } }
     };

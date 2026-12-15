@@ -4,15 +4,18 @@
 
 var express = require("express");
 const authJwt = require('../jwt-helper');
+const projectManagers = require('../project-managers');
 var runtime;
 var secureFnc;
 var checkGroupsFnc;
+var managersFnc;
 
 module.exports = {
     init: function (_runtime, _secureFnc, _checkGroupsFnc) {
         runtime = _runtime;
         secureFnc = _secureFnc;
         checkGroupsFnc = _checkGroupsFnc;
+        managersFnc = projectManagers.middleware(() => runtime, req => checkGroupsFnc(req));
     },
     app: function() {
         var alarmsApp = express();
@@ -28,14 +31,14 @@ module.exports = {
          * GET current Alarms
          * Take from alarms storage and reply
          */
-        alarmsApp.get("/api/alarms", secureFnc, function(req, res) {
+        alarmsApp.get("/api/alarms", secureFnc, managersFnc, function(req, res) {
             const permission = checkGroupsFnc(req);
 			 if (res.statusCode === 403) {
                 runtime.logger.error("api get alarms: Tocken Expired");
             } else {
                 try {
                     var filter = req.query.filter ? JSON.parse(req.query.filter) : null;
-                    var result = runtime.alarmsMgr.getAlarmsValues(filter, permission);
+                    var result = req.managers.alarmsMgr.getAlarmsValues(filter, permission);
                     // res.header("Access-Control-Allow-Origin", "*");
                     // res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept");
                     if (result) {
@@ -58,12 +61,12 @@ module.exports = {
          * GET current Alarms
          * Take from alarms storage and reply
          */
-        alarmsApp.get("/api/alarmsHistory", secureFnc, function(req, res) {
+        alarmsApp.get("/api/alarmsHistory", secureFnc, managersFnc, function(req, res) {
             const permission = checkGroupsFnc(req);
 			if (res.statusCode === 403) {
                 runtime.logger.error("api get alarms: Tocken Expired");
             } else {
-                runtime.alarmsMgr.getAlarmsHistory(req.query, permission).then(result => {
+                req.managers.alarmsMgr.getAlarmsHistory(req.query, permission).then(result => {
                     // res.header("Access-Control-Allow-Origin", "*");
                     // res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept");
                     if (result) {
@@ -86,12 +89,12 @@ module.exports = {
          * POST Alarm ACK
          * Set alarm ack
          */
-        alarmsApp.post("/api/alarmack", secureFnc, function(req, res, next) {
+        alarmsApp.post("/api/alarmack", secureFnc, managersFnc, function(req, res, next) {
             const permission = checkGroupsFnc(req);
 			 if (res.statusCode === 403) {
                 runtime.logger.error("api post alarms: Tocken Expired");
             } else {
-                runtime.alarmsMgr.setAlarmAck(req.body.params, req.userId, permission).then(function(data) {
+                req.managers.alarmsMgr.setAlarmAck(req.body.params, req.userId, permission).then(function(data) {
                     res.end();
                 }).catch(function(err) {
                     if (err.code) {
@@ -107,7 +110,7 @@ module.exports = {
         /**
          * POST Alarms clear
          */
-        alarmsApp.post("/api/alarmsClear", secureFnc, function(req, res, next) {
+        alarmsApp.post("/api/alarmsClear", secureFnc, managersFnc, function(req, res, next) {
             const permission = checkGroupsFnc(req);
 			 if (res.statusCode === 403) {
                 runtime.logger.error("api post alarms: Tocken Expired");
@@ -115,8 +118,8 @@ module.exports = {
                 res.status(401).json({error:"unauthorized_error", message: "Unauthorized!"});
                 runtime.logger.error("api post alarms: Unauthorized");
             } else {
-            runtime.alarmsMgr.clearAlarms(req.body.params).then(function() {
-                runtime.alarmsMgr.reset();
+            req.managers.alarmsMgr.clearAlarms(req.body.params).then(function() {
+                req.managers.alarmsMgr.reset();
                 res.end();
             }).catch(function(err) {
                 if (err.code) {

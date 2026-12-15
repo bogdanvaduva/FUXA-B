@@ -159,7 +159,10 @@ export class ResWebApiService implements ResourceStorageService {
 
     getAlarmsValues(alarmFilter?: AlarmsFilter): Observable<AlarmBaseType[]> {
         let header = new HttpHeaders({ 'Content-Type': 'application/json' });
-        let params = alarmFilter ? new HttpParams().set('filter', JSON.stringify(alarmFilter)) : new HttpParams();
+        let params = new HttpParams({ fromObject: RuntimeProject.query() });
+        if (alarmFilter) {
+            params = params.set('filter', JSON.stringify(alarmFilter));
+        }
         return this.http.get<AlarmBaseType[]>(this.endPointConfig + '/api/alarms', { headers: header, params });
     }
 
@@ -170,7 +173,8 @@ export class ResWebApiService implements ResourceStorageService {
             headers: header,
             params: {
                 start: query.start.getTime(),
-                end: query.end.getTime()
+                end: query.end.getTime(),
+                ...RuntimeProject.query()
             },
             observe: 'response'
         };
@@ -191,7 +195,7 @@ export class ResWebApiService implements ResourceStorageService {
     setAlarmAck(name: string): Observable<any> {
         return new Observable((observer) => {
             let header = new HttpHeaders({ 'Content-Type': 'application/json' });
-            this.http.post<any>(this.endPointConfig + '/api/alarmack', { headers: header, params: name }).subscribe(result => {
+            this.http.post<any>(this.endPointConfig + '/api/alarmack', { headers: header, params: name }, { params: RuntimeProject.query() }).subscribe(result => {
                 observer.next(null);
             }, err => {
                 observer.error(err);
@@ -247,18 +251,18 @@ export class ResWebApiService implements ResourceStorageService {
 
     getSchedulerData(id: string): Observable<any> {
         let header = new HttpHeaders({ 'Content-Type': 'application/json' });
-        let params = { id: id };
+        let params = { id: id, ...RuntimeProject.query() };
         return this.http.get<any>(this.endPointConfig + '/api/scheduler', { headers: header, params });
     }
 
     setSchedulerData(id: string, data: any): Observable<any> {
         let header = new HttpHeaders({ 'Content-Type': 'application/json' });
-        return this.http.post<any>(this.endPointConfig + '/api/scheduler', { id: id, data: data }, { headers: header });
+        return this.http.post<any>(this.endPointConfig + '/api/scheduler', { id: id, data: data }, { headers: header, params: RuntimeProject.query() });
     }
 
     deleteSchedulerData(id: string): Observable<any> {
         let header = new HttpHeaders({ 'Content-Type': 'application/json' });
-        let params = { id: id };
+        let params = { id: id, ...RuntimeProject.query() };
         return this.http.delete<any>(this.endPointConfig + '/api/scheduler', { headers: header, params });
     }
 
@@ -274,7 +278,7 @@ export class ResWebApiService implements ResourceStorageService {
     runSysFunction(functionName: string, parameters?: any): Observable<any> {
         let header = new HttpHeaders({ 'Content-Type': 'application/json' });
         let params = { functionName: functionName, parameters: parameters };
-        return this.http.post<any>(this.endPointConfig + '/api/runSysFunction', { headers: header, params: params });
+        return this.http.post<any>(this.endPointConfig + '/api/runSysFunction', { headers: header, params: params }, { params: RuntimeProject.query() });
     }
 
     heartbeat(activity: boolean): Observable<any> {

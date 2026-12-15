@@ -55,9 +55,21 @@ The editor always works on the open project. To edit another project, open it in
 
 Each running project checks its own alarms, sends its own notifications and runs its own scripts (with its own tags);
 its alarm status and script console output go only to the views of that project. Its schedulers run their slots with
-its own tags and actions, and their states go only to its views. The alarm list, acknowledgement and history
-requests of a view and the REST alarm, script and scheduler endpoints still act on the open project (spec 021
-TASK-013). Recipes and reports run only for the open project.
+its own tags and actions, and their states go only to its views. Recipes and reports run only for the open project.
+
+The views of a running project send their alarm, script and scheduler requests with `?project=<name>`, so the
+alarm table, acknowledgements, alarm history, scripts, system functions and the scheduler control act on that
+project. The REST API takes the same query:
+
+| Endpoint | With `?project=<name>` |
+|---|---|
+| `GET /api/alarms`, `GET /api/alarmsHistory`, `POST /api/alarmack`, `POST /api/alarmsClear` | the alarms of that project |
+| `POST /api/runscript`, `POST /api/runSysFunction` | the scripts of that project; a non-admin may call the system functions listed in that project's Frontend Script Access |
+| `GET` / `POST` / `DELETE /api/scheduler` | the schedulers of that project |
+
+Without `?project`, or with the name of the open project, they act on the open project. The answer is 404
+`project_not_found` for an unknown name, 409 `project_not_running` for a project that does not run on this server,
+and 403 `project_forbidden` when the user may not open that project.
 
 ## Changes
 

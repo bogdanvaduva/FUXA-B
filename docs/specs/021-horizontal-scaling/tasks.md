@@ -20,8 +20,8 @@
 | TASK-010 | Alarm storage per project (`forProject`) | FR-23 | Done |
 | TASK-011 | Project runtimes run alarms, notifications, scripts | FR-23, FR-24, AC-16 | Done |
 | TASK-012 | Scheduler per project with `last_run` guard | FR-24, FR-25, AC-17 | Done |
-| TASK-013 | REST and socket routing of alarms, scripts, scheduler by project | FR-23, FR-24, AC-16 | |
-| TASK-014 | Stage 4 docs | — | |
+| TASK-013 | REST and socket routing of alarms, scripts, scheduler by project | FR-23, FR-24, AC-16 | Done |
+| TASK-014 | Stage 4 docs | — | Done |
 | TASK-015 | Scaled mode init: roles, node id, checks, HA health in scaled mode | FR-9, FR-10, AC-7 | |
 | TASK-016 | Bus (`ioredis`) and `memory-bus` test helper, `compose.redis.yml` | ADR-001 | |
 | TASK-017 | Values on the bus: publish (worker), cache and dispatch (front), outage | FR-11, FR-15, AC-8, AC-11 | |
@@ -116,10 +116,17 @@ scheduler subscribes to; `dispose()` on stop. Guard keys `<device>/<event id>/on
 2. **Given** `last_run` recorded for a slot. **When** another scheduler instance starts. **Then** that slot doesn't run again.
 
 ## TASK-013
+The query is `?project=<name>`, the name the views already use (`api/project-managers.js`, middleware after the token
+check; 404 unknown, 409 not running, 403 forbidden). The client adds it to the alarm, script and scheduler requests of
+the views (`RuntimeProject.query()`). The views acknowledge alarms over REST (`/api/alarmack`), not over the
+socket: on the socket only the alarm status (`alarms-status` `get`) is routed by the socket's project; the
+scheduler states were already sent per project (TASK-012).
 1. REST alarms, ack, history, run script, scheduler with `?project=B` act on B; without → open project.
 2. Sockets of a view with `?project=B` get B's alarms and ack B's alarms.
 
 ## TASK-014
+Done with TASK-013: `HowTo-Project-Runtimes.md` (table and the `?project` endpoints), Architecture (roadmap row 6,
+limits), Known limitations (recipes and reports only for the open project), CHANGELOG.
 `HowTo-Project-Runtimes.md`, Architecture (phase 3 limits), Known limitations, CHANGELOG.
 
 ## TASK-015

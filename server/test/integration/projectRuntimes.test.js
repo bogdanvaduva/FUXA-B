@@ -73,6 +73,19 @@ describe('Several projects running at once (002 acceptance)', () => {
         assert.equal(prt.alarmsMgr, null);
     });
 
+    it('spec 021 TASK-013: a browser of B asking the alarms status gets that of B', async () => {
+        await start();
+        const prt = fixture.runtime.projectRuntimes.get(4);
+        prt.alarmsMgr.getAlarmsStatus = () => Promise.resolve({ of: 'b' });
+        const onB = await fixture.attached(token('operator', 8), { project: 'b' });
+        const onA = await fixture.attached(token('operator', 8));
+        onB.emit('alarms-status', 'get');
+        assert.deepEqual(await fixture.waitFor(onB, 'alarms-status', (s) => s && s.of === 'b'), { of: 'b' });
+        onA.emit('alarms-status', 'get');
+        const statusA = await fixture.waitFor(onA, 'alarms-status');
+        assert.deepEqual(statusA, fixture.env.alarms);
+    });
+
     it('AC-3: a user outside the groups of B is denied and gets nothing', async () => {
         await start();
         const denied = await fixture.attached(token('visitor', 4), { project: 'b' });

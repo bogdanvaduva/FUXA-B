@@ -51,13 +51,17 @@ test('the value is read once, the router may drop the query later', () => {
 
 function webapi(project) {
     const calls = [];
-    const http = { get: (url, options) => { calls.push({ url, options }); return rxjs.of(null); } };
+    const http = {
+        get: (url, options) => { calls.push({ url, options }); return rxjs.of(null); },
+        post: (url, body, options) => { calls.push({ url, options }); return rxjs.of(null); },
+        delete: (url, options) => { calls.push({ url, options }); return rxjs.of(null); }
+    };
     const exports = load('_services/rcgi/reswebapi.service.ts', {
         '@angular/core': { Injectable: () => () => {} },
         '@angular/common/http': { HttpHeaders: function () {}, HttpParams: function () {} },
         rxjs,
         '../../_helpers/endpointapi': { EndPointApi: { getURL: () => '/srv', getAppPath: () => '/home' } },
-        '../../_helpers/runtime-project': { RuntimeProject: { get: () => project } }
+        '../../_helpers/runtime-project': { RuntimeProject: { get: () => project, query: () => (project ? { project } : {}) } }
     }, {});
     return { api: new exports.ResWebApiService(http, {}, {}), calls };
 }
@@ -78,6 +82,30 @@ test('the project REST calls are unchanged without a named project', () => {
     api.getStorageView('v1');
     assert.deepEqual({ ...calls[0].options.params }, { views: 'lazy' });
     assert.deepEqual({ ...calls[1].options }, {});
+});
+
+test('the alarm, script and scheduler REST calls of the views name their project (spec 021)', () => {
+    const { api, calls } = webapi('b');
+    api.getSchedulerData('s1');
+    api.setSchedulerData('s1', {});
+    api.deleteSchedulerData('s1');
+    api.runSysFunction('fn');
+    api.setAlarmAck('a1').subscribe();
+    api.getAlarmsHistory({ start: new Date(1), end: new Date(2) });
+    assert.deepEqual(calls.map(c => c.url), ['/srv/api/scheduler', '/srv/api/scheduler', '/srv/api/scheduler',
+        '/srv/api/runSysFunction', '/srv/api/alarmack', '/srv/api/alarmsHistory']);
+    assert.deepEqual(calls.map(c => c.options.params.project), ['b', 'b', 'b', 'b', 'b', 'b']);
+    assert.deepEqual({ ...calls[0].options.params }, { id: 's1', project: 'b' });
+    const open = webapi(null);
+    open.api.getSchedulerData('s1');
+    open.api.runSysFunction('fn');
+    assert.deepEqual({ ...open.calls[0].options.params }, { id: 's1' });
+    assert.deepEqual({ ...open.calls[1].options.params }, {});
+});
+
+test('RuntimeProject.query names the project of the views, empty for the open project', () => {
+    assert.deepEqual({ ...runtimeProject('?project=b', '/home').query() }, { project: 'b' });
+    assert.deepEqual({ ...runtimeProject('', '/home').query() }, {});
 });
 
 function hmiService(project) {

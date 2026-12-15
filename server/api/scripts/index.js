@@ -6,27 +6,38 @@ const fs = require('fs');
 const path = require('path');
 var express = require("express");
 const authJwt = require('../jwt-helper');
+const projectManagers = require('../project-managers');
 const tagPermission = require('../../runtime/devices/tag-permission');
 var runtime;
 var secureFnc;
 var checkGroupsFnc;
+var managersFnc;
 
 
 /**
  * Admins may call any system function. Other authenticated users may only call
  * functions explicitly enabled in Project > Frontend Script Access (clientAccess).
  */
-function isSysFunctionAuthorised(functionName, permission) {
+async function isSysFunctionAuthorised(functionName, permission, managers) {
     if (authJwt.haveAdminPermission(permission)) {
         return true;
     }
     if (permission === null || permission === undefined) {
         return false;
     }
-    if (typeof functionName !== 'string' || !functionName || !runtime.project || typeof runtime.project.getClientAccess !== 'function') {
+    if (typeof functionName !== 'string' || !functionName) {
         return false;
     }
-    const access = runtime.project.getClientAccess() || {};
+    let access;
+    if (managers && !managers.open) {
+        // a project of runtimeProjects (spec 021 TASK-013): its own Frontend Script Access
+        const project = await managers.getProject();
+        access = (project && project.clientAccess) || {};
+    } else if (!runtime.project || typeof runtime.project.getClientAccess !== 'function') {
+        return false;
+    } else {
+        access = runtime.project.getClientAccess() || {};
+    }
     const allowed = Array.isArray(access.scriptSystemFunctions) ? access.scriptSystemFunctions : [];
     // Ignore surrounding whitespace in configured names
     return allowed.some(name => typeof name === 'string' && name.trim() === functionName);
@@ -37,6 +48,7 @@ module.exports = {
         runtime = _runtime;
         secureFnc = _secureFnc;
         checkGroupsFnc = _checkGroupsFnc;
+        managersFnc = projectManagers.middleware(() => runtime, req => checkGroupsFnc(req));
     },
     app: function () {
         var scriptsApp = express();
@@ -52,7 +64,7 @@ module.exports = {
          * POST runscript
          * Run script, can be call with script id or script content as test
          */
-         scriptsApp.post("/api/runscript", secureFnc, function (req, res, next) {
+         scriptsApp.post("/api/runscript", secureFnc, managersFnc, function (req, res, next) {
             const permission = checkGroupsFnc(req);
             const script = req.body?.params?.script;
             if (res.statusCode === 403) {
@@ -65,20 +77,21 @@ module.exports = {
             } else if (!script?.test && !script?.id) {
                 res.status(400).json({ error: "invalid_request", message: "Script id is required!" });
                 runtime.logger.error("api post runscript: Missing script id");
-            } else if (!runtime.scriptsMgr.isAuthorised(script, permission)) {
+            } else if (!req.managers.scriptsMgr.isAuthorised(script, permission)) {
                 res.status(400).json({ error: "unauthorized_error", message: "Unauthorized!" });
                 runtime.logger.error("api post runscript: Unauthorized");
             } else {
                 //req.body.params.script.parameters.permission = groups;
                 // run with the user context, so the tag permissions are checked inside the script ($getTag/$setTag)
-                const denied = tagPermission.isActive() ? tagPermission.createDenied() : null;
-                tagPermission.runAsUser(permission, () => {
-                    return runtime.scriptsMgr.runScript(script, req.body.params.toLogEvent);
+                const tp = req.managers.tagPermission || tagPermission;
+                const denied = tp.isActive() ? tp.createDenied() : null;
+                tp.runAsUser(permission, () => {
+                    return req.managers.scriptsMgr.runScript(script, req.body.params.toLogEvent);
                 }, denied).then(function (result) {
-                    tagPermission.setResponseHeader(res, denied);
+                    tp.setResponseHeader(res, denied);
                     res.json(result);
                 }).catch(function (err) {
-                    tagPermission.setResponseHeader(res, denied);
+                    tp.setResponseHeader(res, denied);
                     if (err.code) {
                         res.status(400).json({ error: err.code, message: err.message });
                         runtime.logger.error("api post runscript: " + err.message);
@@ -93,24 +106,25 @@ module.exports = {
         /**
          * POST run server script and return result value
          */
-        scriptsApp.post("/api/runSysFunction", secureFnc, async function (req, res, next) {
+        scriptsApp.post("/api/runSysFunction", secureFnc, managersFnc, async function (req, res, next) {
             var groups = checkGroupsFnc(req);
             const rawName = req.body?.params?.functionName;
             const functionName = typeof rawName === 'string' ? rawName.trim() : rawName;
             if (res.statusCode === 403) {
                 runtime.logger.error("api post runSysFunction: Tocken Expired");
-            } else if (!isSysFunctionAuthorised(functionName, groups)) {
+            } else if (!(await isSysFunctionAuthorised(functionName, groups, req.managers))) {
                 res.status(400).json({error:"unauthorized_error", message: "Unauthorized!"});
                 runtime.logger.error("api post runSysFunction: Unauthorized");
             } else {
                 try {
-                    if (runtime.scriptsMgr.sysFunctionExist(functionName)) {
+                    if (req.managers.scriptsMgr.sysFunctionExist(functionName)) {
                         //req.body.params.parameters.permission = groups;
-                        const denied = tagPermission.isActive() ? tagPermission.createDenied() : null;
-                        const result = await tagPermission.runAsUser(groups, () => {
-                            return runtime.scriptsMgr.runSysFunction(functionName, req.body.params.parameters);
+                        const tp = req.managers.tagPermission || tagPermission;
+                        const denied = tp.isActive() ? tp.createDenied() : null;
+                        const result = await tp.runAsUser(groups, () => {
+                            return req.managers.scriptsMgr.runSysFunction(functionName, req.body.params.parameters);
                         }, denied);
-                        tagPermission.setResponseHeader(res, denied);
+                        tp.setResponseHeader(res, denied);
                         res.json(result);
                     } else {
                         res.status(400).json({ error: "not_found", message: 'script not found!'});

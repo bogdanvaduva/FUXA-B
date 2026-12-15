@@ -590,11 +590,13 @@ function init(_io, _api, _settings, _log, eventsMain) {
         });
         // client ask alarms status
         socket.on(Events.IoEventTypes.ALARMS_STATUS, async (message) => {
-            if (!(await requireOpenProject(socket, Events.IoEventTypes.ALARMS_STATUS))) {
+            // the alarms of the socket's project: the open project or a project runtime (spec 021 TASK-013)
+            const scope = await requireScope(socket, Events.IoEventTypes.ALARMS_STATUS);
+            if (!scope) {
                 return;
             }
             if (message === 'get') {
-                updateAlarmsStatus(socket);
+                updateAlarmsStatus(socket, scope);
             }
         });
         // client ask host interfaces
@@ -1398,10 +1400,15 @@ function getSocketPermission(socket) {
     return socket?.userGroups;
 }
 
-function updateAlarmsStatus(socket) {
+function updateAlarmsStatus(socket, scope) {
     try {
         if (socket) {
-            alarmsMgr.getAlarmsStatus(getSocketPermission(socket)).then(function (result) {
+            const prt = scope && !scope.open && projectRuntimes ? projectRuntimes.get(scope.projectId) : null;
+            const mgr = scope && !scope.open ? (prt && prt.alarmsMgr) : alarmsMgr;
+            if (!mgr) {
+                return;
+            }
+            mgr.getAlarmsStatus(getSocketPermission(socket)).then(function (result) {
                 socket.emit(Events.IoEventTypes.ALARMS_STATUS, result);
             }).catch(function (err) {
                 if (err) {
