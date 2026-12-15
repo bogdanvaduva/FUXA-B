@@ -130,6 +130,7 @@ async function createLiveRuntime(options = {}) {
         './project-runtime/manager': require('../../runtime/project-runtime/manager'),
         './live/presence': require('../../runtime/live/presence'),
         './metrics': require('../../runtime/metrics'),
+        './live/value-dispatcher': require('../../runtime/live/value-dispatcher'),
         './ha': require('../../runtime/ha'),
         './ha/pg-lease': options.leaseStore ? { create: () => options.leaseStore } : require('../../runtime/ha/pg-lease'),
         './project': {

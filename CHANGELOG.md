@@ -23,6 +23,10 @@ script list, and the runtime header shadow fix.
     value delay, views, history queue and dropped samples, event-loop delay); `GET /api/scale/status`
     lists the servers. Settings version 1.9 adds `liveValues`, `daqQueue` and `scale` (merged from
     the defaults).
+  - **Values only to subscribed views, grouped**: a changed value goes only to the views subscribed to
+    its tag (an index tag → views instead of filtering every view at every change; a view no longer gets
+    empty `device-values` messages), and the changes of `liveValues.windowMs` (default 100 ms) reach a
+    view as one message with the latest value of each tag.
 - **Plugins installed locally on a gateway (spec 020)**: a gateway no longer depends on the main
   server and the public npm registry for its plugins.
   - **Local list**: `gateway.plugins` / `FUXA_GATEWAY_PLUGINS` (`name@version`), installed at start

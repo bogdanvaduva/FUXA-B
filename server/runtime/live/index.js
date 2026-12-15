@@ -117,6 +117,14 @@ function LiveChannel() {
     };
 
     /**
+     * Room of the running project (null when none and secure): the value dispatcher compares it
+     * with socket.projectRoom (docs/specs/021-horizontal-scaling)
+     */
+    this.runningRoom = function () {
+        return _runningRoom();
+    };
+
+    /**
      * To every connected socket, attached or not: only for data that is not of a project (heartbeat)
      */
     this.emitToAll = function (event, data) {

@@ -104,7 +104,8 @@ describe('scheduler and recipe updates through the live channel', () => {
         await fixture.settle(subscribed, unsubscribed, denied);
         const values = fixture.receivedOf(subscribed, 'device-values').map(message => message.values.map(tag => [tag.id, tag.value]));
         assert.deepEqual(values, [[['t1', 12]], [['t1', 0]]]);
-        assert.deepEqual(fixture.receivedOf(unsubscribed, 'device-values').map(message => message.values), [[], []]);
+        // spec 021 FR-3: no message at all to the client not subscribed (before: two empty lists)
+        assert.deepEqual(fixture.receivedOf(unsubscribed, 'device-values'), []);
         nothingTo(denied, ['device-values']);
     });
 

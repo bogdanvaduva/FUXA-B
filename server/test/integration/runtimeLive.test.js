@@ -115,7 +115,8 @@ describe('runtime live updates to the project room', () => {
         await fixture.settle(granted);
         fixture.runtime.events.emit('device-value:changed', { id: 'd1', values: { t2: value('t2', 9) } });
         await fixture.settle(granted);
-        assert.deepEqual(fixture.receivedOf(granted, 'device-values'), [{ id: 'd1', values: [] }]);
+        // spec 021 FR-3: nothing is sent to a client for tags it did not subscribe to (before: an empty list)
+        assert.deepEqual(fixture.receivedOf(granted, 'device-values'), []);
     });
 
     it('has no direct io emit left in runtime/index.js', () => {

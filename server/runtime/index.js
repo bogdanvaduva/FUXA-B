@@ -34,6 +34,8 @@ const haModule = require('./ha');
 const pgLeaseModule = require('./ha/pg-lease');
 const tagPermission = require('./devices/tag-permission');
 const metrics = require('./metrics');
+const valueDispatcherModule = require('./live/value-dispatcher');
+var valueDispatcher = null;
 
 var api;
 var settings
@@ -250,6 +252,21 @@ function init(_io, _api, _settings, _log, eventsMain) {
         onLeave: (socket, projectId) => presence.leave(socket, projectId)
     });
 
+    // values to the views: only to the subscribed sockets, grouped in a window (spec 021, ADR-006).
+    // Without the liveValues setting (older settings not merged, tests) every change is sent at once.
+    if (valueDispatcher) {
+        valueDispatcher.close();
+    }
+    valueDispatcher = valueDispatcherModule.create({
+        windowMs: () => (settings && settings.liveValues && typeof settings.liveValues.windowMs === 'number') ? settings.liveValues.windowMs : 0,
+        deniedOf: (socket, projectId) => {
+            const tp = tagPermissionForProject(projectId);
+            return tp.isActive() ? getSocketReadFilter(socket, tp).denied : null;
+        },
+        logger: logger,
+        metrics: metrics
+    });
+
     // projects that run in addition to the open one: own devices and DAQ, values to their room
     projectRuntimes = projectRuntimeManager.create({
         logger: logger,
@@ -320,6 +337,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
         metrics.gauge('sockets').add(1);
         socket.on('disconnect', (reason) => {
             metrics.gauge('sockets').add(-1);
+            valueDispatcher && valueDispatcher.unsubscribe(socket);
             logger.info('socket.io disconnection:', socket.id, 'reason', reason);
             presence.leave(socket, socket.projectId);
         });
@@ -658,6 +676,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
                 socket.tagsClientSubscriptions = Array.isArray(tagsId)
                     ? tagsId.filter(id => typeof id === 'string')
                     : [];
+                valueDispatcher && valueDispatcher.subscribe(socket, socket.tagsClientSubscriptions);
                 // tag read permission: checked here, once for the subscription, the broadcast uses the result
                 socket.tagsReadFilter = null;
                 const tp = tagPermissionOf(socket);
@@ -1228,30 +1247,9 @@ function sendDeviceValuesTo(projectId, event) {
         const tp = tagPermissionForProject(projectId);
         const tagPermissionActive = tp.isActive();
         if (settings.broadcastAll === false) {
-            const allTags = Object.values(event.values);
-            forEachSocket((socket) => {
-                // One malformed subscription must not stop the broadcast for
-                // all the other connected clients.
-                try {
-                    let tags;
-                    if (tagPermissionActive) {
-                        // subscribed and readable tags
-                        const allowed = getSocketReadFilter(socket, tp).allowed;
-                        tags = allTags.filter((tag) => allowed.has(tag.id));
-                    } else {
-                        const subscriptions = Array.isArray(socket.tagsClientSubscriptions)
-                            ? socket.tagsClientSubscriptions
-                            : [];
-                        tags = allTags.filter((tag) => subscriptions.includes(tag.id));
-                    }
-                    socket.emit(Events.IoEventTypes.DEVICE_VALUES, {
-                        id: event.id,
-                        values: tagsToSend(tags)
-                    });
-                } catch (err) {
-                    logger.error(`${Events.IoEventTypes.DEVICE_VALUES}: ${err.message}`);
-                }
-            });
+            // only the subscribed and readable tags, to the sockets of the project room, grouped (spec 021)
+            const room = (projectId === undefined) ? live.runningRoom() : liveModule.roomOf(projectId);
+            valueDispatcher.push(room, projectId, event);
         } else if (tagPermissionActive && tp.hasRestrictedTags(event.id)) {
             // device with restricted tags: group the sockets with the same not readable tags
             // (same Set per user permission), one payload and one encoding per group

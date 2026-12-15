@@ -9,7 +9,7 @@
 | Task | Title | FR / AC | State |
 |---|---|---|---|
 | TASK-001 | Settings 1.9, metrics module, `GET /api/scale/health` and `/status` (one server) | FR-8, AC-6 | Done |
-| TASK-002 | Value dispatcher (server): index, window, batch, permissions | FR-3, FR-4, AC-2, AC-3, AC-19 | |
+| TASK-002 | Value dispatcher (server): index, window, batch, permissions | FR-3, FR-4, AC-2, AC-3, AC-19 | Done |
 | TASK-003 | Client: batched `device-values` (`vb=1`), build | FR-4, AC-3 | |
 | TASK-004 | DAQ write queue, fallback, SQLite `addDaqBatch` | FR-5, FR-6, AC-4 | |
 | TASK-005 | `addDaqBatch` for PostgreSQL, InfluxDB, QuestDB, TDengine | FR-5, AC-4 | |

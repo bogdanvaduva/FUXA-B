@@ -78,6 +78,16 @@ standby and take over within `leaseSeconds` when it stops. `node` is the unique 
 ha: { enabled: true, node: 'scada-a', leaseSeconds: 15 },
 ```
 
+### Live values to the views
+With `broadcastAll: false` (default) a changed value is sent only to the views that subscribed to its tag (and may
+read it). `liveValues.windowMs` (default `100`) groups the changes: during the window the latest value of each tag
+is kept, and each view then gets one message with the values of all devices. History, alarms and scripts still see
+every value. `0` sends every change at once, as before.
+
+```js
+liveValues: { windowMs: 100 },
+```
+
 ### Load and health
 The health of a server is read by an administrator with `GET /api/scale/health`: values received and sent per
 second, value delay to the views (p50/p95/p99), connected views, history queue length, dropped and written
