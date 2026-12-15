@@ -57,3 +57,7 @@ FUXA_GATEWAY_SERVER=https://scada-a.example.com,https://scada-b.example.com
 * **No backfill.** Values read while no server was active aren't recorded, so DAQ has a gap of up to the lease time.
 * **The lease is for the open project.** When a server opens another project, it claims the lease of that project at once and releases the lease of the old one. Switching the open project on one server doesn't move the others: keep the same open project on every server of the group.
 * **PostgreSQL itself** must be highly available on its own, for example with replication. FUXA-B doesn't manage it.
+
+To share the load instead of keeping standby servers, use the scaled mode: same store, all front servers active, the
+devices spread over workers. It is switched on and back off with a restart and leaves the project data unchanged;
+high availability is ignored while it is on. See [Scaling out](HowTo-Scaling.md#from-high-availability-to-scaled-mode-and-back).

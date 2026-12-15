@@ -109,7 +109,7 @@ scaled mode). See [Horizontal scaling (spec 021)](specs/021-horizontal-scaling/p
 
 ### Scaled mode
 `scale` spreads one project over front servers and workers sharing Redis and the PostgreSQL project store (off by
-default, in progress). `scale.role` / `FUXA_ROLE` (`front`, `worker`, `both`) and `scale.node` / `FUXA_NODE` name
+default). `scale.role` / `FUXA_ROLE` (`front`, `worker`, `both`) and `scale.node` / `FUXA_NODE` name
 the server; `scale.redis` the Redis server or Sentinel. With it on, the server checks the store and Redis at start and
 processes nothing until they answer. See [Scaling out](HowTo-Scaling.md).
 

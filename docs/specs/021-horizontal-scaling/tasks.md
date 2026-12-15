@@ -35,7 +35,7 @@
 | TASK-025 | Gateways in scaled mode (forwarding, remote hub) | FR-14, AC-10 | Done |
 | TASK-026 | Project changes on workers | FR-22, AC-15 | Done |
 | TASK-027 | Scaled integration tests (PostgreSQL + Redis), upgrade HA ↔ scaled | AC-8…AC-18 | Done |
-| TASK-028 | Scaling docs (`HowTo-Scaling.md`, Architecture, HA, Gateway, Settings, Known limitations) | — | |
+| TASK-028 | Scaling docs (`HowTo-Scaling.md`, Architecture, HA, Gateway, Settings, Known limitations) | — | Done |
 | TASK-029 | Verify report | all | |
 
 ## TASK-001
@@ -249,6 +249,11 @@ Integration tests with `FUXA_TEST_PG` + `FUXA_TEST_REDIS` (2 fronts, 2 workers):
 
 ## TASK-028
 `docs/HowTo-Scaling.md` (nav), Architecture (phase 6), HA, Gateway, Settings, Known limitations, CHANGELOG, AGENTS.md notes, CONTRIBUTING (`FUXA_TEST_REDIS`, load test).
+
+Done: `HowTo-Scaling.md` (roles and shards, gateways, project changes, HA ↔ scaled, status; open-project note and
+status table), Architecture phase 6 row, HA (pointer to the scaled mode), Gateway (section Scaled mode), Settings
+(no longer "in progress"), Known limitations (not yet measured on a cluster, open project only, `$getDevice` on fronts,
+backfill ack), CONTRIBUTING (memory control and the cluster harness), CHANGELOG, AGENTS.md notes.
 
 ## TASK-029
 `verify-report.md`: every AC with its evidence.

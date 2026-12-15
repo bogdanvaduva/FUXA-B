@@ -1,8 +1,8 @@
 # Scaling out (scaled mode)
 
-!!! warning "In progress"
-    The scaled mode (spec 021) is being built. This page describes what is available now; the parts
-    still missing are listed under [Status](#status). Until it is complete, keep `scale.enabled` off in production.
+!!! note "Open project only"
+    The scaled mode runs the **open project** (`storage.project`). The projects of `runtimeProjects`
+    ([Several projects running at once](HowTo-Project-Runtimes.md)) are not run in scaled mode; this is logged at start.
 
 One FUXA-B server carries about 30 000 tags (see [Scaling benchmarks](Scaling-Benchmarks.md)). For larger
 projects the **scaled mode** spreads one project over several servers:
@@ -66,12 +66,68 @@ authentication):
 | `front` or `both`, checks passed | 200 `{ role, node, ready: true }` |
 | `worker`, or checks failing | 503 `{ role, node, ready }` |
 
+## Roles and shards
+
+A server with the role `worker` (or `both`) takes part in the processing:
+
+* The devices are split into **shards**: one shard per device the servers read themselves, and one shard per
+  [gateway](HowTo-Gateway.md) (all the devices of that gateway). A worker reads only the devices of the shards it holds.
+* A shard is held through a **lease** in the PostgreSQL project store (`fuxa_shard_lease`), renewed every
+  `shardLeaseSeconds / 3`. A worker that could not renew its leases for `shardLeaseSeconds − 2` seconds stops
+  those devices by itself (fencing), so two workers never read the same device. Every claim increases the lease
+  epoch.
+* One worker is the **coordinator** (a lease of its own). It assigns the shards to the alive workers, weighted by
+  their number of tags, keeping the spread within ±20 % with the fewest moves; a shard is not moved more often than
+  every `rebalanceMinIntervalSec`. When a worker stops or dies, its shards go to the others once its leases expire
+  (at most `shardLeaseSeconds`). A new worker gets shards at the next rebalance.
+* One worker is the **project worker**: it holds the project lease (table `fuxa_ha_lease`, the one of
+  [High availability](HowTo-High-Availability.md)). It records the history and runs the alarms, notifications,
+  scripts and schedulers of the project, with the values of all the workers from Redis. When it dies another worker
+  takes over once the lease expires.
+
+The workers publish the values and the device statuses on Redis; the front servers send them to the views that
+show them. Writes, browse, alarm acknowledgements and script runs from a front go to the worker that holds the
+device or the project as **commands** with a deadline of `commandTimeoutMs`; when that worker doesn't answer, the
+request fails with an error instead of waiting.
+
+A worker-only server serves no views and no API: the REST API answers 503 except `/api/ha/health`,
+`/api/scale/*` and `/api/version`, and its sockets are disconnected.
+
+## Gateways
+
+The [gateways](HowTo-Gateway.md) connect to the front servers through the load balancer, as before. The front a
+gateway is connected to forwards its values and events to the worker that holds the shard of that gateway, and the
+writes and browse requests of that worker reach the gateway through the same front. When the front stops, the
+gateway reconnects to another one; it stays connected while its shard moves between workers.
+
+## Project changes
+
+A change saved in the editor (or by another server of the store) reaches every server: each worker starts and
+stops the devices of its shards, the coordinator assigns the new devices, and the front servers update their views.
+
+## From high availability to scaled mode and back
+
+The scaled mode uses the same PostgreSQL project store and only adds tables of its own (`fuxa_nodes`,
+`fuxa_shard_lease`, `fuxa_shard_assignment`); the project data is not changed. To switch, stop the servers, set
+`scale.enabled: true` with the Redis settings, and start them again (`ha.enabled` is then ignored). To go back,
+set `scale.enabled: false` and `ha.enabled: true` and restart: the scale tables are no longer used.
+
+## Status of the servers
+
+`GET /api/scale/status` (administrator) lists the servers of the store with their role, version and last
+heartbeat, and whether their shared settings differ from the coordinator's (`settingsDiffer`; secrets are not
+compared). It also gives the coordinator, the shards with their holder and epoch, and the project leases. A server
+counts as alive when it wrote a heartbeat within 3 × `heartbeatMs`; a server that stops cleanly removes itself from
+the list. `GET /api/scale/health` gives the counters of the server it is asked on.
+
 ## Status
 
 | Part | State |
 |---|---|
 | Settings, start checks, health check (stage 2) | Done |
-| Values and commands over Redis, front servers without devices (stage 2) | Not yet |
-| Workers sharing the devices, coordinator, takeover (stage 3) | Not yet |
+| Values and commands over Redis, front servers without devices (stage 2) | Done |
+| Workers sharing the devices, coordinator, takeover (stage 3) | Done |
+| Alarms, scripts and schedulers per project (stage 4) | Done |
+| Load measurements of the scaled mode on several machines | Not yet (see the verify report of spec 021) |
 
-Follow the progress in `docs/specs/021-horizontal-scaling/tasks.md`.
+The design and its verification are in `docs/specs/021-horizontal-scaling`.

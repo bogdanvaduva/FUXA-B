@@ -17,7 +17,7 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
-- **Horizontal scaling (spec 021, in progress)**: capacity for large projects (target 100 000 tags in one
+- **Horizontal scaling (spec 021)**: capacity for large projects (target 100 000 tags in one
   project), see `docs/specs/021-horizontal-scaling`.
   - **Health**: `GET /api/scale/health` (admin) gives the load of the server (values in/out per second,
     value delay, views, history queue and dropped samples, event-loop delay); `GET /api/scale/status`
@@ -99,6 +99,9 @@ script list, and the runtime header shadow fix.
     in the editor is started, restarted or stopped by its worker only. Scaled mode runs the open project only
     (`runtimeProjects` is ignored and logged). Tests run two fronts and two workers in one process, in memory and
     on Redis + PostgreSQL.
+  - **Docs**: `docs/HowTo-Scaling.md` describes the roles, shards, coordinator, gateways, project changes, the switch
+    from high availability and back, and `/api/scale/status`; Architecture, High availability, Gateways, Settings,
+    CONTRIBUTING and the known limitations are updated (the scaled mode is not yet measured on a real cluster).
 - **Plugins installed locally on a gateway (spec 020)**: a gateway no longer depends on the main
   server and the public npm registry for its plugins.
   - **Local list**: `gateway.plugins` / `FUXA_GATEWAY_PLUGINS` (`name@version`), installed at start

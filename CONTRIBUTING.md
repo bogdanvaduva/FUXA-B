@@ -44,7 +44,9 @@ FUXA_TEST_PG=postgres://fuxa:fuxa@127.0.0.1:55432/fuxa FUXA_TEST_REDIS=redis://1
 ```
 
 The scaled-mode code is tested without Redis too: `test/helpers/memory-bus.js` runs the real bus over an in-memory
-Redis (`hub.down()` / `hub.up()` simulate an outage).
+Redis (`hub.down()` / `hub.up()` simulate an outage), and `test/helpers/memory-control.js` the control plane of the
+PostgreSQL store. `test/helpers/scale-cluster.js` starts several front servers and workers in one process
+(`test/scale/cluster.test.js`): in memory always, and over real Redis and PostgreSQL when both variables are set.
 
 ### Load test
 A change on the path of the live values, the history or the alarms should keep the stage 1 targets of spec 021.

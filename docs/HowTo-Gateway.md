@@ -142,6 +142,13 @@ On reconnection the gateway sends the buffered samples first; the main server wr
 
 In Setup → API Keys, a key's optional **Bound gateway** field ties the key to one gateway id. The hub then accepts that key only from a connection presenting that id (a mismatch is refused with close code 4401 and logged); keys without a binding work for any gateway, as before. A bound key is the gateway's connection credential only: the REST API and the Node-RED editor refuse it (HTTP 403), so a key stored on an edge device does not give admin access to the main server. Keys without a binding still grant admin on the REST API, as every API key does. Recommended setup: one key per gateway, bound to its id, so a key can be disabled per gateway without touching the others.
 
+## Scaled mode
+
+With the [scaled mode](HowTo-Scaling.md#gateways) the gateways connect to the front servers through the load
+balancer, with the same settings. The front forwards the values to the worker that reads the gateway's devices,
+and that worker's writes and browse requests back to the gateway. All the devices of one gateway are read by one
+worker. The backfill is acknowledged when the front has received it.
+
 ## Projects that are not running
 
 A gateway also reads the devices of projects that aren't running. Their values are used only by the projects that run on the main server: the open project and the ones in `runtimeProjects` (see [Several projects running at once](HowTo-Project-Runtimes.md)).
