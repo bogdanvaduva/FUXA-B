@@ -292,6 +292,11 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- **Tag values stopped updating in the views and the device list** (spec 021 value dispatcher): most drivers
+  (Modbus, S7, EtherNet/IP, HTTP, IoT HTTP, GPIO, webcam, FUXA server) send their values in an array indexed by
+  tag id, whose length is 0; the dispatcher and the scaled-mode bus walked it as a list and sent nothing, without
+  an error. They now read the values with `Object.values` whatever their shape. Tests send values the way the
+  drivers do.
 - **The application stayed on "Loading..."**: the gateway panel of the Plugins dialog (spec 020) wrote a
   failed plugin as `{{ name }}@{{ version }}`; since Angular 17 `@{` opens a control-flow block, the template
   did not compile and the client never started. The `@` is now inside the expression, and a client test

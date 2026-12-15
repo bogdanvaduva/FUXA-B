@@ -36,6 +36,17 @@ describe('Grouped device values to the views (021 TASK-002)', () => {
         assert.equal(fixture.receivedOf(client, 'device-values').length, 1);
     });
 
+    it('the values of a driver kept in an array indexed by tag id reach the view', async () => {
+        const client = await fixture.attached(token('operator', 1), { vb: '1' });
+        client.emit('device-tags-subscribe', { tagsId: ['t1'] });
+        await fixture.settle(client);
+        const varsValue = [];                   // modbus, s7, ...: varsValue[tagId] = ..., length 0
+        varsValue['t1'] = value('t1', 1.65);
+        fixture.runtime.events.emit('device-value:changed', { id: 'd1', values: varsValue });
+        const message = await fixture.waitFor(client, 'device-values', () => true, 2000);
+        assert.deepEqual(message.batch.map(device => [device.id, device.values.map(v => [v.id, v.value])]), [['d1', [['t1', 1.65]]]]);
+    });
+
     it('an old client gets one { id, values } per device after the window', async () => {
         const client = await fixture.attached(token('operator', 1));
         client.emit('device-tags-subscribe', { tagsId: ['t1', 't2'] });

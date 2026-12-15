@@ -124,6 +124,13 @@ for (const makeBackend of backends) {
             assert.deepEqual(busModule.encodeValues([{ id: 't', value: Buffer.from([1, 2]), timestamp: 5 }]), [['t', [1, 2], 5, null]]);
         });
 
+        it('values: the array indexed by tag id of the drivers (length 0) is encoded', () => {
+            const varsValue = [];
+            varsValue['t_a'] = { id: 't_a', value: 1.65, timestamp: 5, quality: 'good' };
+            assert.equal(varsValue.length, 0);
+            assert.deepEqual(busModule.encodeValues(varsValue), [['t_a', 1.65, 5, 'good']]);
+        });
+
         it('events: in order to the readers of the project; the alarms snapshot is kept', async () => {
             const got = [];
             const reader = b.readEvents(7, '$', (event) => { got.push(event); });

@@ -54,6 +54,17 @@ describe('Value dispatcher (021 TASK-002)', () => {
         assert.equal(metrics.histogram('values.delayMs').percentiles().count, 3);
     });
 
+    it('sends the values of a driver that keeps them in an array indexed by tag id (modbus, s7, ...)', () => {
+        const a = socket('project:1');
+        d.subscribe(a, ['t1']);
+        const varsValue = [];                   // as the drivers do: length 0, the tags are string keys
+        varsValue['t1'] = value('t1', 1.65);
+        varsValue['t2'] = value('t2', 2);
+        d.push('project:1', undefined, { id: 'd1', values: varsValue });
+        assert.deepEqual(a.received, [{ event: 'device-values', data: { id: 'd1', values: [
+            { id: 't1', value: 1.65, timestamp: 1000, quality: 'good' }] } }]);
+    });
+
     it('AC-2: does no per-socket work for tags nobody subscribed to', () => {
         const sockets = [];
         for (let i = 0; i < 50; i++) {

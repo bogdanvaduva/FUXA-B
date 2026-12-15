@@ -77,7 +77,8 @@ function ValueDispatcher(options) {
         // receivers: socket -> [tags], only subscribed sockets of the room, readable tags
         const receivers = new Map();
         const deniedCache = new Map();
-        const tags = Array.isArray(event.values) ? event.values : Object.values(event.values);
+        // Object.values also for an array: most drivers emit an array indexed by tag id (length 0)
+        const tags = Object.values(event.values);
         for (const tag of tags) {
             if (!tag || tag.id === undefined) {
                 continue;

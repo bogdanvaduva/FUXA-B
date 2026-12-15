@@ -20,11 +20,21 @@ Recorded as notes in `tasks.md`:
   not when the worker has stored it.
 * **History by owner** (ADR-008): each worker writes the history of its devices; the bus carries live data only.
 
+## Defect found after the verification (2026-12-15)
+
+On a real project no tag value reached the views. The drivers emit `device-value:changed` with an array indexed
+by tag id (`varsValue = []; varsValue[tagId] = ...`, length 0). `value-dispatcher.js` and `bus.encodeValues`
+took an array as a list of values and sent nothing. The tests and the load test only emitted plain objects, so
+they passed. Fixed: both read the values with `Object.values`. Regression tests send the drivers' shape:
+`test/runtime/valueDispatcher.test.js`, `test/integration/valueWindow.test.js`, `test/scale/bus.test.js`.
+All three fail without the fix. Checked against a real Modbus TCP PLC: the value reaches a subscribed socket at
+every poll.
+
 ## Test runs
 
 | Suite | Result |
 |---|---|
-| Server, full suite with `FUXA_TEST_PG` and `FUXA_TEST_REDIS` (Windows, Node 22.23.3) | 2078 passing, 2 pending, 0 failing |
+| Server, full suite with `FUXA_TEST_PG` and `FUXA_TEST_REDIS` (Windows, Node 22.23.3) | 2083 passing, 2 pending, 0 failing (after the fix of 2026-12-15 below) |
 | `test/scale/cluster.test.js` (2 fronts, 2 workers, gateways), memory only, 5 runs in a row | 12 passing each time |
 | `test/scale/cluster.test.js` on Redis + PostgreSQL | 21 passing |
 | Client `node --test test/*.test.cjs` | 194 passing, 0 failing |

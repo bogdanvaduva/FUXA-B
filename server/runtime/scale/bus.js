@@ -26,10 +26,11 @@ function busError(code, message) {
 
 /**
  * Values of a device change ({ tagId: { id, value, timestamp, quality } } or an array of them) as
- * [[tagId, value, timestampMs, quality], ...]
+ * [[tagId, value, timestampMs, quality], ...]. Most drivers keep them in an array indexed by tag id
+ * (varsValue = []; varsValue[tagId] = ...): its length is 0, only Object.values sees them.
  */
 function encodeValues(values) {
-    const list = Array.isArray(values) ? values : Object.values(values || {});
+    const list = Object.values(values || {});
     const result = [];
     for (const tag of list) {
         if (!tag || tag.id === undefined || tag.id === null) {
