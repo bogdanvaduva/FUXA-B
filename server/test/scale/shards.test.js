@@ -153,6 +153,40 @@ describe('Scaled mode coordinator (spec 021 TASK-023)', () => {
         assert.ok(Math.max(...l) - Math.min(...l) <= 0.2 * avg, `spread ${l}`);
     });
 
+    it('AC-12: 4 workers and 100 devices within ±20 % each; a fifth worker gets devices until the spread is even', () => {
+        const weights = {};
+        for (let i = 0; i < 100; i++) {
+            weights[`d:${i}`] = 20 + (i * 37) % 180;
+        }
+        const total = Object.values(weights).reduce((a, b) => a + b, 0);
+        const shards = shardList(weights);
+        const withinTolerance = (load, workers) => workers.every(w => Math.abs((load.get(w) || 0) - total / workers.length) <= 0.2 * total / workers.length);
+        const toRows = (assignment, age) => Array.from(assignment.entries()).map(([k, target]) => {
+            const shard = k.slice(k.indexOf('|') + 1);
+            return { projectId: 1, shard, target, weight: weights[shard], ageSec: age(shard) };
+        });
+
+        const four = ['w1', 'w2', 'w3', 'w4'];
+        let result = coordinator.plan({ workers: four, shards, assignments: [] });
+        assert.equal(result.assignment.size, 100);
+        assert.ok(Array.from(result.assignment.values()).every(t => four.includes(t)));
+        assert.ok(withinTolerance(result.load, four), `spread ${Array.from(result.load.values())}`);
+
+        // a fifth worker joins; every round moves at most MAX_MOVES shards, and a moved shard is young for 60 s
+        const five = four.concat('w5');
+        let rows = toRows(result.assignment, () => 1000);
+        let rounds = 0;
+        do {
+            result = coordinator.plan({ workers: five, shards, assignments: rows, minIntervalSec: 60 });
+            const movedNow = new Set(result.rows.filter(r => r.moved).map(r => r.shard));
+            rows = toRows(result.assignment, (shard) => movedNow.has(shard) ? 0 : 1000);
+            rounds++;
+        } while (result.moves > 0 && rounds < 20);
+        assert.ok((result.load.get('w5') || 0) > 0);
+        assert.ok(withinTolerance(result.load, five), `spread ${Array.from(result.load.values())}`);
+        assert.equal(result.assignment.size, 100);
+    });
+
     it('keeps a balanced assignment (no move)', () => {
         const assignments = [
             { projectId: 1, shard: 'a', target: 'w1', weight: 100, ageSec: 1000 },

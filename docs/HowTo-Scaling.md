@@ -71,7 +71,8 @@ authentication):
 A server with the role `worker` (or `both`) takes part in the processing:
 
 * The devices are split into **shards**: one shard per device the servers read themselves, and one shard per
-  [gateway](HowTo-Gateway.md) (all the devices of that gateway). A worker reads only the devices of the shards it holds.
+  [gateway](HowTo-Gateway.md) (all the devices of that gateway). A worker reads only the devices of the shards it holds, and writes their
+  history directly to the DAQ storage (not through Redis), so a Redis outage does not stop the history.
 * A shard is held through a **lease** in the PostgreSQL project store (`fuxa_shard_lease`), renewed every
   `shardLeaseSeconds / 3`. A worker that could not renew its leases for `shardLeaseSeconds − 2` seconds stops
   those devices by itself (fencing), so two workers never read the same device. Every claim increases the lease
@@ -81,8 +82,8 @@ A server with the role `worker` (or `both`) takes part in the processing:
   every `rebalanceMinIntervalSec`. When a worker stops or dies, its shards go to the others once its leases expire
   (at most `shardLeaseSeconds`). A new worker gets shards at the next rebalance.
 * One worker is the **project worker**: it holds the project lease (table `fuxa_ha_lease`, the one of
-  [High availability](HowTo-High-Availability.md)). It records the history and runs the alarms, notifications,
-  scripts and schedulers of the project, with the values of all the workers from Redis. When it dies another worker
+  [High availability](HowTo-High-Availability.md)). It runs the alarms, notifications, scripts and schedulers of
+  the project, with the values of all the workers from Redis. When it dies another worker
   takes over once the lease expires.
 
 The workers publish the values and the device statuses on Redis; the front servers send them to the views that

@@ -102,6 +102,8 @@ script list, and the runtime header shadow fix.
   - **Docs**: `docs/HowTo-Scaling.md` describes the roles, shards, coordinator, gateways, project changes, the switch
     from high availability and back, and `/api/scale/status`; Architecture, High availability, Gateways, Settings,
     CONTRIBUTING and the known limitations are updated (the scaled mode is not yet measured on a real cluster).
+  - **Verification**: `docs/specs/021-horizontal-scaling/verify-report.md`; the load criteria that need a
+    multi-machine cluster are deferred as tech debt (ADR-010).
 - **Plugins installed locally on a gateway (spec 020)**: a gateway no longer depends on the main
   server and the public npm registry for its plugins.
   - **Local list**: `gateway.plugins` / `FUXA_GATEWAY_PLUGINS` (`name@version`), installed at start

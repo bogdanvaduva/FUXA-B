@@ -36,7 +36,7 @@
 | TASK-026 | Project changes on workers | FR-22, AC-15 | Done |
 | TASK-027 | Scaled integration tests (PostgreSQL + Redis), upgrade HA ↔ scaled | AC-8…AC-18 | Done |
 | TASK-028 | Scaling docs (`HowTo-Scaling.md`, Architecture, HA, Gateway, Settings, Known limitations) | — | Done |
-| TASK-029 | Verify report | all | |
+| TASK-029 | Verify report | all | Done (amber, ADR-010 proposed) |
 
 ## TASK-001
 1. **Given** settings without the new keys. **When** merged with the defaults. **Then** `liveValues`, `daqQueue`, `scale` have the defaults and the version is 1.9.
@@ -257,3 +257,7 @@ backfill ack), CONTRIBUTING (memory control and the cluster harness), CHANGELOG,
 
 ## TASK-029
 `verify-report.md`: every AC with its evidence.
+
+Done: the functional ACs pass; AC-2 (at 100 000 tags), AC-8, AC-10, AC-11, AC-13, AC-14 and AC-20 are partial
+because they need a multi-machine cluster, deferred by ADR-010 (proposed, awaiting approval). Added for AC-12 the
+coordinator test with 4 workers, 100 devices and a fifth worker joining.
