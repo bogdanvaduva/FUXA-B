@@ -550,8 +550,11 @@ export class SetupComponent implements OnInit, OnDestroy {
     }
 
     private onSettings() {
+        // fits any screen (spec 023 ADR-004): almost the whole width and closer to the top on a phone
+        const narrow = typeof window !== 'undefined' && window.innerWidth < 600;
         this.dialog.open(AppSettingsComponent, {
-            position: { top: '60px' },
+            position: { top: narrow ? '8px' : '60px' },
+            maxWidth: '96vw'
         });
     }
 

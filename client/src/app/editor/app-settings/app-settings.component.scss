@@ -1,9 +1,31 @@
 :host {
     display: block;
 
+    // as wide as before on a desktop, never wider than the screen (spec 023 ADR-004)
     .dialog-content {
         width: 810px;
+        max-width: 100%;
+        box-sizing: border-box;
+        // a long tab scrolls inside the dialog: the title and OK / Cancel stay on screen
+        max-height: calc(100vh - 210px) !important; // over the global unset of material-overrides.scss
+        max-height: calc(100dvh - 210px) !important;
+        overflow-y: auto;
+        overflow-x: hidden;
 
+        // labels wrap instead of being cut
+        .my-form-field > span {
+            white-space: normal;
+        }
+        .my-form-field {
+            max-width: 100%;
+        }
+    }
+
+    // preferred width of a field (style --w), capped by the room left
+    .fx {
+        width: var(--w);
+        max-width: 100%;
+        box-sizing: border-box;
     }
 
     ::ng-deep .mat-tab-label {
@@ -12,22 +34,29 @@
     }
 
     .tabs-container {
-        min-height: 530px;
-        min-width: 700px;
+        min-height: min(530px, calc(100vh - 230px));
+        min-width: 0;
+        max-width: 100%;
 
         .tab-system {
             min-width: 320px;
 
             .tab-system-columns {
                 display: flex;
-                flex-wrap: nowrap;
+                flex-wrap: wrap;
                 justify-content: space-between;
                 align-items: flex-start;
+                gap: 15px 20px;
                 width: 100%;
+            }
+
+            .tab-system-col {
+                max-width: 100%;
             }
 
             .tab-system-col-right {
                 width: 330px;
+                max-width: 100%;
             }
         }
 
@@ -46,6 +75,7 @@
 
     .system-input {
         width: 320px;
+        max-width: 100%;
     }
 
     .system-input mat-select {
@@ -66,12 +96,14 @@
 
     .auth-secret-row {
         display: flex;
+        flex-wrap: wrap;
         align-items: flex-start;
         gap: 10px;
     }
 
     .auth-secret-field {
         width: 190px;
+        max-width: 100%;
     }
 
     .auth-only-editor-field {
@@ -117,16 +149,13 @@
         font-size: 13px;
         padding: 4px 0;
     }
+    .prjstorage-current {
+        overflow-wrap: anywhere;
+    }
     .prjstorage-note {
         font-size: 12px;
         max-width: 520px;
         opacity: 0.8;
-    }
-    .inbk {
-        display: inline-block;
-    }
-    .ml10 {
-        margin-left: 10px;
     }
 }
 
@@ -164,17 +193,11 @@
         font-size: 12px;
         color: #f44336;
         max-width: 300px;
+        overflow-wrap: anywhere;
     }
     .scale-ok {
         font-size: 12px;
         color: #4caf50;
-    }
-    .scale-number {
-        margin-right: 20px;
-        vertical-align: top;
-    }
-    .inbk {
-        display: inline-block;
     }
 }
 
@@ -204,6 +227,36 @@
     textarea {
         resize: vertical;
         font-family: inherit;
+    }
+    // a button next to fields sits on their input line
+    .form-row > button {
+        align-self: flex-end;
+    }
+    .form-row > mat-spinner {
+        align-self: center;
+    }
+}
+
+// phones and narrow windows
+@media (max-width: 600px) {
+    :host {
+        .dialog-content {
+            padding-left: 12px;
+            padding-right: 12px;
+            max-height: calc(100vh - 150px) !important;
+            max-height: calc(100dvh - 150px) !important;
+        }
+        h1[mat-dialog-title] {
+            font-size: 18px;
+            padding-left: 12px;
+            padding-right: 40px;
+        }
+        .tabs-container {
+            min-height: 0;
+        }
+        .fw-xl, .system-input, .tab-system-col, .tab-system-col-right {
+            width: 100%;
+        }
     }
 }
 

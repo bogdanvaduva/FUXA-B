@@ -17,10 +17,10 @@
                             </div>
                             <div class="my-form-field block mt15 system-input">
                                 <span>{{'dlg.app-settings-server-port' | translate}}</span>
-                                <input numberOnly [(ngModel)]="settings.uiPort" style="width: 320px" type="text" disabled="true">
+                                <input numberOnly [(ngModel)]="settings.uiPort" class="fx" style="--w: 320px" type="text" disabled="true">
                             </div>
                             <div class="my-form-field block mt15">
-                                <div class="my-form-field system-input inbk">
+                                <div class="my-form-field system-input">
                                     <span style="display: inline-block;">{{'dlg.app-settings-auth-token' | translate}}</span>
                                     <mat-icon class="my-form-field-info" style="height: 16px" matTooltip="{{authenticationTooltip}}">error_outline</mat-icon>
                                     <mat-select [(value)]="authentication" style="display: block;">
@@ -33,7 +33,7 @@
                             <div class="auth-secret-row block mt15" *ngIf="authentication">
                                 <div class="my-form-field system-input auth-secret-field">
                                     <span>{{'dlg.app-settings-auth-secret' | translate}}</span>
-                                    <input autocomplete="off" (keydown)="keyDownStopPropagation($event)" [(ngModel)]="settings.secretCode" style="width: 180px" type="password">
+                                    <input autocomplete="off" (keydown)="keyDownStopPropagation($event)" [(ngModel)]="settings.secretCode" class="fx" style="--w: 180px" type="password">
                                 </div>
                                 <div class="my-form-field auth-only-editor-field">
                                     <div class="auth-only-editor-label">
@@ -333,14 +333,14 @@
             </mat-tab>
             <mat-tab label="{{'dlg.app-settings-smtp' | translate}}">
                 <div class="block mt20 tab-smtp">
-                    <div class="block">
+                    <div class="form-row">
                         <div class="my-form-field">
                             <span>{{'dlg.app-settings-smtp-host' | translate}}</span>
-                            <input [(ngModel)]="settings.smtp.host" placeholder="smtp.example.com" style="width: 320px" type="text">
+                            <input [(ngModel)]="settings.smtp.host" placeholder="smtp.example.com" class="fx" style="--w: 320px" type="text">
                         </div>
-                        <div class="my-form-field lbk ml10">
+                        <div class="my-form-field">
                             <span>{{'dlg.app-settings-smtp-port' | translate}}</span>
-                            <input numberOnly [(ngModel)]="settings.smtp.port" style="width: 80px" type="text">
+                            <input numberOnly [(ngModel)]="settings.smtp.port" class="fx" style="--w: 80px" type="text">
                         </div>
                     </div>
                     <div class="my-form-field block mt15 w100">
@@ -356,12 +356,12 @@
                         <input autocomplete="off" (keydown)="keyDownStopPropagation($event)" [type]="showPassword ? 'text' : 'password'" [(ngModel)]="settings.smtp.password" class="input-row">
                         <mat-icon matSuffix (click)="showPassword = !showPassword" class="show-password">{{showPassword ? 'visibility' : 'visibility_off'}}</mat-icon>
                     </div>
-                    <div class="block mt15 w100">
-                        <div class="my-form-field lbk">
+                    <div class="form-row mt15">
+                        <div class="my-form-field">
                             <span>{{'dlg.app-settings-smtp-testaddress' | translate}}</span>
-                            <input [(ngModel)]="smtpTestAddress" style="width: 320px" type="text">
+                            <input [(ngModel)]="smtpTestAddress" class="fx" style="--w: 320px" type="text">
                         </div>
-                        <div class="my-form-field lbk ml10">
+                        <div class="my-form-field">
                             <button mat-raised-button color="basic" (click)="onSmtpTest()" [disabled]="!isSmtpTestReady()">{{'dlg.app-settings-smtp-test' | translate}}</button>
                         </div>
                     </div>
@@ -371,7 +371,7 @@
                 <div class="block mt20 tab-daq">
                     <div class="my-form-field block">
                         <span>{{'dlg.app-settings-daqstore-type' | translate}}</span>
-                        <mat-select [(value)]="settings.daqstore.type" style="width: 200px">
+                        <mat-select [(value)]="settings.daqstore.type" class="fx" style="--w: 200px">
                             <mat-option *ngFor="let type of daqstoreType | enumToArray" [value]="type.key">
                                 {{ type.value }}
                             </mat-option>
@@ -381,7 +381,7 @@
                         <div [ngSwitch]="settings.daqstore.type">
                             <div *ngSwitchCase="daqstoreType.SQlite" class="my-form-field block mt15">
                                 <span>{{'dlg.app-settings-daqstore-retention' | translate}}</span>
-                                <mat-select [(value)]="settings.daqstore.retention" style="width: 200px">
+                                <mat-select [(value)]="settings.daqstore.retention" class="fx" style="--w: 200px">
                                     <mat-option *ngFor="let retation of retationType | enumToArray" [value]="retation.key">
                                         {{'store.retention-' + retation.value | translate}}
                                     </mat-option>
@@ -514,13 +514,13 @@
                 <div class="block mt20 tab-alarms">
                     <div class="my-form-field block">
                         <span>{{'dlg.app-settings-daqstore-retention' | translate}}</span>
-                        <mat-select [(value)]="settings.alarms.retention" style="width: 200px">
+                        <mat-select [(value)]="settings.alarms.retention" class="fx" style="--w: 200px">
                             <mat-option *ngFor="let retation of alarmsRetationType | enumToArray" [value]="retation.key">
                                 {{'store.retention-' + retation.value | translate}}
                             </mat-option>
                         </mat-select>
                     </div>
-                    <div class="block mt20 mb20">
+                    <div class="form-row mt20 mb20">
                         <button mat-raised-button color="basic" (click)="onAlarmsClear()">{{'dlg.app-settings-alarms-clear' | translate}}</button>
                     </div>
                 </div>
@@ -533,41 +533,41 @@
                     </div>
                     <div class="my-form-field block mt15">
                         <span>{{'dlg.app-settings-daqstore-type' | translate}}</span>
-                        <mat-select [(value)]="prjStorage.type" [disabled]="prjStorageBusy" style="width: 200px">
+                        <mat-select [(value)]="prjStorage.type" [disabled]="prjStorageBusy" class="fx" style="--w: 200px">
                             <mat-option value="sqlite">SQLite</mat-option>
                             <mat-option value="postgres">PostgreSQL</mat-option>
                         </mat-select>
                     </div>
                     <div *ngIf="prjStorage.type === 'postgres'">
-                        <div class="block mt15">
-                            <div class="my-form-field inbk">
+                        <div class="form-row mt15">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-prjstorage-host' | translate}}</span>
-                                <input [(ngModel)]="prjStorage.postgres.host" placeholder="localhost" style="width: 260px" type="text">
+                                <input [(ngModel)]="prjStorage.postgres.host" placeholder="localhost" class="fx" style="--w: 260px" type="text">
                             </div>
-                            <div class="my-form-field inbk ml10">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-smtp-port' | translate}}</span>
-                                <input numberOnly [(ngModel)]="prjStorage.postgres.port" placeholder="5432" style="width: 80px" type="text">
+                                <input numberOnly [(ngModel)]="prjStorage.postgres.port" placeholder="5432" class="fx" style="--w: 80px" type="text">
                             </div>
                         </div>
-                        <div class="block mt15">
-                            <div class="my-form-field inbk">
+                        <div class="form-row mt15">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-daqstore-database' | translate}}</span>
-                                <input [(ngModel)]="prjStorage.postgres.database" placeholder="fuxa" style="width: 170px" type="text">
+                                <input [(ngModel)]="prjStorage.postgres.database" placeholder="fuxa" class="fx" style="--w: 170px" type="text">
                             </div>
-                            <div class="my-form-field inbk ml10">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-daqstore-schema' | translate}}</span>
-                                <input [(ngModel)]="prjStorage.postgres.schema" placeholder="public" style="width: 170px" type="text">
+                                <input [(ngModel)]="prjStorage.postgres.schema" placeholder="public" class="fx" style="--w: 170px" type="text">
                             </div>
                         </div>
-                        <div class="block mt15">
-                            <div class="my-form-field inbk">
+                        <div class="form-row mt15">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>
-                                <input [(ngModel)]="prjStorage.postgres.user" placeholder="fuxa" style="width: 170px" type="text">
+                                <input [(ngModel)]="prjStorage.postgres.user" placeholder="fuxa" class="fx" style="--w: 170px" type="text">
                             </div>
-                            <div class="my-form-field inbk ml10">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>
                                 <input autocomplete="new-password" (keydown)="keyDownStopPropagation($event)" [(ngModel)]="prjStorage.postgres.password"
-                                       [placeholder]="prjStoragePasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''" style="width: 170px" type="password">
+                                       [placeholder]="prjStoragePasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''" class="fx" style="--w: 170px" type="password">
                             </div>
                         </div>
                         <div class="my-form-field block mt15">
@@ -578,25 +578,25 @@
                     <div class="prjstorage-note mt15">{{'dlg.app-settings-prjstorage-note' | translate}}</div>
                     <div *ngIf="prjStorageCurrent?.type === 'postgres'" class="block mt20">
                         <div class="my-form-field block"><span>{{'dlg.app-settings-prjstorage-reader' | translate}}</span></div>
-                        <div class="block">
-                            <div class="my-form-field inbk">
+                        <div class="form-row">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>
-                                <input [(ngModel)]="prjReader.user" placeholder="fuxa_reader" style="width: 170px" type="text">
+                                <input [(ngModel)]="prjReader.user" placeholder="fuxa_reader" class="fx" style="--w: 170px" type="text">
                             </div>
-                            <div class="my-form-field inbk ml10">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>
                                 <input autocomplete="new-password" (keydown)="keyDownStopPropagation($event)" [(ngModel)]="prjReader.password"
-                                       [placeholder]="prjReaderPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''" style="width: 170px" type="password">
+                                       [placeholder]="prjReaderPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''" class="fx" style="--w: 170px" type="password">
                             </div>
-                            <button mat-raised-button color="basic" class="ml10" (click)="onPrjReaderSave()" [disabled]="prjStorageBusy">{{'dlg.app-settings-prjstorage-reader-save' | translate}}</button>
+                            <button mat-raised-button color="basic" (click)="onPrjReaderSave()" [disabled]="prjStorageBusy">{{'dlg.app-settings-prjstorage-reader-save' | translate}}</button>
                         </div>
                         <div class="prjstorage-note mt5">{{'dlg.app-settings-prjstorage-reader-note' | translate}}</div>
                     </div>
-                    <div class="block mt15 mb20">
+                    <div class="form-row mt15 mb20">
                         <button mat-raised-button color="basic" (click)="onPrjStorageTest()" [disabled]="prjStorageBusy || prjStorage.type !== 'postgres'">{{'dlg.app-settings-prjstorage-test' | translate}}</button>
-                        <button mat-raised-button color="primary" class="ml10" (click)="onPrjStorageSwitch('copy')" [disabled]="!isPrjStorageSwitchReady()">{{'dlg.app-settings-prjstorage-switch' | translate}}</button>
-                        <button mat-raised-button color="basic" class="ml10" (click)="onPrjStorageSwitch('use')" [disabled]="!isPrjStorageSwitchReady()">{{'dlg.app-settings-prjstorage-use' | translate}}</button>
-                        <mat-spinner *ngIf="prjStorageBusy" diameter="20" class="inbk ml10" style="vertical-align: middle"></mat-spinner>
+                        <button mat-raised-button color="primary" (click)="onPrjStorageSwitch('copy')" [disabled]="!isPrjStorageSwitchReady()">{{'dlg.app-settings-prjstorage-switch' | translate}}</button>
+                        <button mat-raised-button color="basic" (click)="onPrjStorageSwitch('use')" [disabled]="!isPrjStorageSwitchReady()">{{'dlg.app-settings-prjstorage-use' | translate}}</button>
+                        <mat-spinner *ngIf="prjStorageBusy" diameter="20"></mat-spinner>
                     </div>
                 </div>
             </mat-tab>
@@ -673,109 +673,109 @@
                             {{'dlg.app-settings-scale-env' | translate: { value: scaleEnvText(), role: scaleInfo.next?.role, node: scaleInfo.next?.node } }}
                         </div>
 
-                        <div class="block mt15">
-                            <div class="my-form-field inbk">
+                        <div class="form-row mt15">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-scale-enabled' | translate}}</span>
                                 <mat-slide-toggle color="primary" [(ngModel)]="scaleForm.enabled" [disabled]="scaleBusy"></mat-slide-toggle>
                             </div>
-                            <div class="my-form-field inbk ml20">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-scale-role' | translate}}</span>
-                                <mat-select [(value)]="scaleForm.role" [disabled]="scaleBusy" style="width: 200px">
+                                <mat-select [(value)]="scaleForm.role" [disabled]="scaleBusy" class="fx" style="--w: 200px">
                                     <mat-option *ngFor="let role of scaleRoles" [value]="role">{{'dlg.app-settings-scale-role-' + role | translate}}</mat-option>
                                 </mat-select>
                             </div>
-                            <div class="my-form-field inbk ml20">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-scale-node' | translate}}</span>
-                                <input [(ngModel)]="scaleForm.node" [placeholder]="scaleInfo.running?.node || ''" style="width: 200px" type="text">
+                                <input [(ngModel)]="scaleForm.node" [placeholder]="scaleInfo.running?.node || ''" class="fx" style="--w: 200px" type="text">
                                 <div class="scale-error" *ngIf="scaleError('scale.node')">{{ scaleError('scale.node') }}</div>
                             </div>
                         </div>
 
                         <div class="scale-section mt15">{{'dlg.app-settings-scale-redis' | translate}}</div>
-                        <div class="block mt10">
-                            <div class="my-form-field inbk">
+                        <div class="form-row mt10">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-scale-redis-mode' | translate}}</span>
-                                <mat-select [(value)]="scaleForm.redisMode" [disabled]="scaleBusy" style="width: 160px">
+                                <mat-select [(value)]="scaleForm.redisMode" [disabled]="scaleBusy" class="fx" style="--w: 160px">
                                     <mat-option value="url">{{'dlg.app-settings-scale-redis-mode-url' | translate}}</mat-option>
                                     <mat-option value="sentinel">{{'dlg.app-settings-scale-redis-mode-sentinel' | translate}}</mat-option>
                                 </mat-select>
                             </div>
-                            <div *ngIf="scaleForm.redisMode === 'url'" class="my-form-field inbk ml20">
+                            <div *ngIf="scaleForm.redisMode === 'url'" class="my-form-field">
                                 <span>{{'dlg.app-settings-scale-redis-url' | translate}}</span>
-                                <input [(ngModel)]="scaleForm.url" placeholder="redis://127.0.0.1:6379" style="width: 300px" type="text">
+                                <input [(ngModel)]="scaleForm.url" placeholder="redis://127.0.0.1:6379" class="fx" style="--w: 300px" type="text">
                                 <div class="scale-error" *ngIf="scaleError('scale.redis.url')">{{ scaleError('scale.redis.url') }}</div>
                             </div>
                         </div>
-                        <div *ngIf="scaleForm.redisMode === 'sentinel'" class="block mt10">
-                            <div class="my-form-field inbk">
+                        <div *ngIf="scaleForm.redisMode === 'sentinel'" class="form-row mt10">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-scale-redis-sentinels' | translate}}</span>
-                                <input [(ngModel)]="scaleForm.sentinels" placeholder="10.0.0.1:26379, 10.0.0.2:26379" style="width: 300px" type="text">
+                                <input [(ngModel)]="scaleForm.sentinels" placeholder="10.0.0.1:26379, 10.0.0.2:26379" class="fx" style="--w: 300px" type="text">
                                 <div class="scale-error" *ngIf="scaleError('scale.redis.sentinels')">{{ scaleError('scale.redis.sentinels') }}</div>
                             </div>
-                            <div class="my-form-field inbk ml20">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-scale-redis-name' | translate}}</span>
-                                <input [(ngModel)]="scaleForm.name" placeholder="mymaster" style="width: 140px" type="text">
+                                <input [(ngModel)]="scaleForm.name" placeholder="mymaster" class="fx" style="--w: 140px" type="text">
                                 <div class="scale-error" *ngIf="scaleError('scale.redis.name')">{{ scaleError('scale.redis.name') }}</div>
                             </div>
                         </div>
-                        <div class="block mt10">
-                            <div class="my-form-field inbk">
+                        <div class="form-row mt10">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>
                                 <input autocomplete="new-password" (keydown)="keyDownStopPropagation($event)" [(ngModel)]="scaleForm.password" [disabled]="scaleForm.clearPassword"
-                                       [placeholder]="scaleForm.passwordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''" style="width: 170px" type="password">
+                                       [placeholder]="scaleForm.passwordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''" class="fx" style="--w: 170px" type="password">
                                 <mat-checkbox *ngIf="scaleForm.passwordSet" class="ml10" [(ngModel)]="scaleForm.clearPassword">{{'dlg.app-settings-scale-clear' | translate}}</mat-checkbox>
                             </div>
-                            <div *ngIf="scaleForm.redisMode === 'sentinel'" class="my-form-field inbk ml20">
+                            <div *ngIf="scaleForm.redisMode === 'sentinel'" class="my-form-field">
                                 <span>{{'dlg.app-settings-scale-redis-sentinel-password' | translate}}</span>
                                 <input autocomplete="new-password" (keydown)="keyDownStopPropagation($event)" [(ngModel)]="scaleForm.sentinelPassword" [disabled]="scaleForm.clearSentinelPassword"
-                                       [placeholder]="scaleForm.sentinelPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''" style="width: 170px" type="password">
+                                       [placeholder]="scaleForm.sentinelPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''" class="fx" style="--w: 170px" type="password">
                                 <mat-checkbox *ngIf="scaleForm.sentinelPasswordSet" class="ml10" [(ngModel)]="scaleForm.clearSentinelPassword">{{'dlg.app-settings-scale-clear' | translate}}</mat-checkbox>
                             </div>
                         </div>
-                        <div class="block mt10">
-                            <div class="my-form-field inbk">
+                        <div class="form-row mt10">
+                            <div class="my-form-field">
                                 <span>TLS</span>
                                 <mat-slide-toggle color="primary" [(ngModel)]="scaleForm.tls"></mat-slide-toggle>
                                 <span *ngIf="scaleForm.tlsOptions && scaleForm.tls" class="scale-note ml10">{{'dlg.app-settings-scale-tls-options' | translate}}</span>
                             </div>
-                            <div class="my-form-field inbk ml20">
+                            <div class="my-form-field">
                                 <span>{{'dlg.app-settings-scale-redis-prefix' | translate}}</span>
-                                <input [(ngModel)]="scaleForm.prefix" placeholder="fuxa" style="width: 140px" type="text">
+                                <input [(ngModel)]="scaleForm.prefix" placeholder="fuxa" class="fx" style="--w: 140px" type="text">
                                 <div class="scale-error" *ngIf="scaleError('scale.redis.prefix')">{{ scaleError('scale.redis.prefix') }}</div>
                             </div>
                         </div>
 
                         <div class="scale-section mt15">{{'dlg.app-settings-scale-cluster' | translate}}</div>
-                        <div class="block mt10">
-                            <div class="my-form-field inbk scale-number" *ngFor="let item of scaleClusterFields">
+                        <div class="form-row mt10">
+                            <div class="my-form-field scale-number" *ngFor="let item of scaleClusterFields">
                                 <span>{{ item.label | translate }}</span>
-                                <input numberOnly [(ngModel)]="scaleForm[item.key]" style="width: 120px" type="text">
+                                <input numberOnly [(ngModel)]="scaleForm[item.key]" class="fx" style="--w: 120px" type="text">
                                 <div class="scale-error" *ngIf="scaleError(item.path)">{{ scaleError(item.path) }}</div>
                             </div>
                         </div>
-                        <div class="block mt10">
-                            <div class="my-form-field inbk scale-number" *ngFor="let item of scaleStreamFields">
+                        <div class="form-row mt10">
+                            <div class="my-form-field scale-number" *ngFor="let item of scaleStreamFields">
                                 <span>{{ item.label | translate }}</span>
-                                <input numberOnly [(ngModel)]="scaleForm[item.key]" style="width: 120px" type="text">
+                                <input numberOnly [(ngModel)]="scaleForm[item.key]" class="fx" style="--w: 120px" type="text">
                                 <div class="scale-error" *ngIf="scaleError(item.path)">{{ scaleError(item.path) }}</div>
                             </div>
                         </div>
                         <div class="scale-note mt5">{{'dlg.app-settings-scale-match-note' | translate}}</div>
 
                         <div class="scale-section mt15">{{'dlg.app-settings-scale-performance' | translate}}</div>
-                        <div class="block mt10">
-                            <div class="my-form-field inbk scale-number" *ngFor="let item of scalePerfFields">
+                        <div class="form-row mt10">
+                            <div class="my-form-field scale-number" *ngFor="let item of scalePerfFields">
                                 <span>{{ item.label | translate }}</span>
-                                <input numberOnly [(ngModel)]="scaleForm[item.key]" style="width: 120px" type="text">
+                                <input numberOnly [(ngModel)]="scaleForm[item.key]" class="fx" style="--w: 120px" type="text">
                                 <div class="scale-error" *ngIf="scaleError(item.path)">{{ scaleError(item.path) }}</div>
                             </div>
                         </div>
                         <div class="scale-note mt10">{{'dlg.app-settings-scale-note' | translate}}</div>
                         <div *ngIf="scaleTestResult" class="mt10" [class.scale-ok]="scaleTestResult.ok" [class.scale-error]="!scaleTestResult.ok">{{ scaleTestResult.text }}</div>
-                        <div class="block mt15 mb20">
+                        <div class="form-row mt15 mb20">
                             <button mat-raised-button color="basic" (click)="onScaleTestRedis()" [disabled]="scaleBusy">{{'dlg.app-settings-scale-test' | translate}}</button>
-                            <button mat-raised-button color="primary" class="ml10" (click)="onScaleSave()" [disabled]="scaleBusy">{{'dlg.app-settings-scale-save' | translate}}</button>
-                            <mat-spinner *ngIf="scaleBusy" diameter="20" class="inbk ml10" style="vertical-align: middle"></mat-spinner>
+                            <button mat-raised-button color="primary" (click)="onScaleSave()" [disabled]="scaleBusy">{{'dlg.app-settings-scale-save' | translate}}</button>
+                            <mat-spinner *ngIf="scaleBusy" diameter="20"></mat-spinner>
                         </div>
                     </div>
                 </div>
@@ -784,7 +784,7 @@
                 <div class="block mt20 tab-logs">
                     <div class="my-form-field block">
                         <span>{{'dlg.app-settings-daqstore-retention' | translate}}</span>
-                        <mat-select [(value)]="settings.logs.retention" style="width: 200px">
+                        <mat-select [(value)]="settings.logs.retention" class="fx" style="--w: 200px">
                             <mat-option *ngFor="let retation of logsRetationType | enumToArray" [value]="retation.key">
                                 {{'store.retention-' + retation.value | translate}}
                             </mat-option>
