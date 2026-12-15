@@ -21,6 +21,8 @@ var liveApi = require('./live');
 var haApi = require('./ha');
 var scaleApi = require('./scale');
 const scaleSettings = require('../runtime/scale/settings');
+var serverSettingsApi = require('./server-settings');
+const serverSettings = require('../runtime/server-settings');
 var alarmsApi = require('./alarms');
 var pluginsApi = require('./plugins');
 var diagnoseApi = require('./diagnose');
@@ -121,6 +123,8 @@ function init(_server, _runtime) {
             apiApp.use(haApi.app());
             scaleApi.init(runtime, authMiddleware, verifyGroups);
             apiApp.use(scaleApi.app());
+            serverSettingsApi.init(runtime, authMiddleware, verifyGroups);
+            apiApp.use(serverSettingsApi.app());
 
             apiApp.use((err, req, res, next) => {
                 if (err?.type === 'entity.too.large') {
@@ -193,9 +197,17 @@ function init(_server, _runtime) {
                         // the scaling settings only with /api/scale/settings (spec 022)
                         delete req.body.storage;
                         scaleSettings.KEYS.forEach(key => delete req.body[key]);
+                        // and the server settings only with /api/server-settings, in their own section (spec 023 ADR-001)
+                        delete req.body[serverSettings.SECTION];
+                        serverSettings.KEYS.forEach(key => delete req.body[key]);
+                        let savedUser = {};
                         try {
                             if (fs.existsSync(runtime.settings.userSettingsFile)) {
                                 const saved = JSON.parse(fs.readFileSync(runtime.settings.userSettingsFile, 'utf8'));
+                                savedUser = saved;
+                                if (saved[serverSettings.SECTION] !== undefined) {
+                                    req.body[serverSettings.SECTION] = saved[serverSettings.SECTION];
+                                }
                                 if (saved.storage) {
                                     req.body.storage = saved.storage;
                                 }
@@ -214,6 +226,22 @@ function init(_server, _runtime) {
                         if (req.body.secureEnabled && !req.body.secretCode) {
                             req.body.secretCode = utils.generateSecretCode();
                             runtime.logger.warn('Generated random JWT secret because secureEnabled=true and no secretCode was provided.');
+                        }
+                        // single sign-on of the next start must still pass the start check (spec 023 ADR-003)
+                        const nextOidc = serverSettings.next(runtime.settings, savedUser).oidc;
+                        const oidcConflicts = serverSettings.oidcErrors(nextOidc, {
+                            secureEnabled: !!req.body.secureEnabled,
+                            enableRefreshCookieAuth: utils.isNullOrUndefined(req.body.enableRefreshCookieAuth)
+                                ? !!runtime.settings.enableRefreshCookieAuth : !!req.body.enableRefreshCookieAuth,
+                            userRole: !!req.body.userRole
+                        });
+                        if (oidcConflicts.length) {
+                            runtime.logger.warn('api post settings: refused, single sign-on would not start: ' + oidcConflicts.map(e => e.message).join('; '));
+                            return res.status(400).json({
+                                error: 'oidc_conflict',
+                                message: 'Single sign-on is on and would stop FUXA from starting: ' + oidcConflicts.map(e => e.message).join('; '),
+                                errors: oidcConflicts
+                            });
                         }
                         const prevAuth = {
                             secureEnabled: runtime.settings.secureEnabled,
@@ -400,18 +428,7 @@ function mergeUserSettings(settings) {
     if (!utils.isNullOrUndefined(settings.lazyViewLoading)) {
         runtime.settings.lazyViewLoading = settings.lazyViewLoading;
     }
-    if (!utils.isNullOrUndefined(settings.apiRateLimitWindowMs)) {
-        runtime.settings.apiRateLimitWindowMs = settings.apiRateLimitWindowMs;
-    }
-    if (!utils.isNullOrUndefined(settings.apiRateLimitMax)) {
-        runtime.settings.apiRateLimitMax = settings.apiRateLimitMax;
-    }
-    if (!utils.isNullOrUndefined(settings.authRateLimitWindowMs)) {
-        runtime.settings.authRateLimitWindowMs = settings.authRateLimitWindowMs;
-    }
-    if (!utils.isNullOrUndefined(settings.authRateLimitMax)) {
-        runtime.settings.authRateLimitMax = settings.authRateLimitMax;
-    }
+    // the rate limits and the unsafe Node-RED modules are server settings (spec 023): read at start only
     runtime.settings.secureEnabled = settings.secureEnabled;
     if (!utils.isNullOrUndefined(settings.secureOnlyEditor)) {
         runtime.settings.secureOnlyEditor = settings.secureOnlyEditor;
@@ -427,9 +444,6 @@ function mergeUserSettings(settings) {
     }
     if (!utils.isNullOrUndefined(settings.refreshTokenExpiresIn)) {
         runtime.settings.refreshTokenExpiresIn = settings.refreshTokenExpiresIn;
-    }
-    if (!utils.isNullOrUndefined(settings.nodeRedUnsafeModules)) {
-        runtime.settings.nodeRedUnsafeModules = settings.nodeRedUnsafeModules;
     }
     runtime.settings.swaggerEnabled = settings.swaggerEnabled;
     if (settings.secretCode) {
