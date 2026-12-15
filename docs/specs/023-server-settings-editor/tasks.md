@@ -1,14 +1,15 @@
 # Tasks 023
 
-Design: [design.md](design.md). Status: in progress.
+Design: [design.md](design.md). Status: **implemented and verified** 2026-12-15 (see
+[verify-report.md](verify-report.md)); implemented one task at a time.
 
 | Task | Status | Commit |
 |---|---|---|
-| TASK-001 | To do | |
-| TASK-002 | To do | |
-| TASK-003 | To do | |
-| TASK-004 | To do | |
-| TASK-005 | To do | |
+| TASK-001 | Done | `bf703bad` |
+| TASK-002 | Done | `0e90b368` |
+| TASK-003 | Done | `8623a6fe` |
+| TASK-004 | Done | `4df1d7b1`, Build `9cc2d5bb` |
+| TASK-005 | Done | docs commit |
 
 ## TASK-001 Settings module and start-up read (FR-5, FR-6, FR-7, FR-10; AC-2, AC-3, AC-4)
 `runtime/server-settings.js`; `main.js` reads `serverSettings`.

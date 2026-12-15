@@ -1,5 +1,48 @@
 Server settings are located in 'server\\_appdata\settings.js' file. You have to restart the server after your change.
 
+### From the editor
+An administrator changes most settings in the editor: **Settings** (gear icon › Settings). The dialog fits every
+screen, from a phone (320 px) to a desktop: fields go to the next line when there is no room, labels wrap, a long tab
+scrolls inside the dialog with **OK** and **Cancel** kept in view, and the tab bar scrolls with its arrows.
+
+| Tab | What | Saved with |
+|---|---|---|
+| System | language, port (read only), authentication and its token expiration, secret, sign-in only for the editor, **refresh-cookie sign-in** and its expiration, lazy view loading, broadcast, log full mode, groups or roles, Node-RED, Swagger | OK |
+| Server | HTTP request log level, heartbeat, allowed origins (CORS), API and sign-in rate limits, history (DAQ) on/off and its file split, device stale-read watchdog, webcam snapshot clean-up, plugin install options (auto-install, time limit, registry, offline folder), Node-RED unsafe modules | its own **Save** |
+| Single sign-on | every `oidc` option (below) | its own **Save** |
+| SMTP, DAQ storage, Alarms, Logs | as before | OK |
+| Project storage | switch, test, reader login | its buttons |
+| Availability | high availability (on/off, node name, takeover time), projects that run in addition to the open one | its own **Save** |
+| Scaling | scaled mode, Redis, cluster timing, live values, history queue ([Scaling out](HowTo-Scaling.md#from-the-editor)) | its own **Save** |
+
+The **Server**, **Single sign-on** and **Availability** tabs (spec 023):
+
+* save in the server's `mysettings.json`, in the section `serverSettings`, and the server reads them at its **next
+  start**, over `settings.js`. Each tab lists the saved settings that wait for a restart. FUXA-B doesn't restart by
+  itself: restart the service, the container or the app;
+* check every value on the server too, and refuse a wrong one with a message under its field; nothing is saved then;
+* never send the OIDC client secret to the browser: the field shows *(saved)*, an empty field keeps it, *Clear*
+  removes it;
+* accept single sign-on only when the whole configuration passes the start-up check (FUXA-B does not start with an
+  invalid one); for the same reason **OK** refuses to turn the authentication or the refresh-cookie sign-in off while
+  single sign-on is on (*Not saved: …*);
+* show when the environment (`FUXA_HA_ENABLED`, `FUXA_HA_NODE`) overrides high availability, and that high
+  availability needs the PostgreSQL project storage.
+
+Values saved there win over `settings.js`. To go back to `settings.js` for all of them, remove `serverSettings` from
+`mysettings.json` and restart. Copies of these keys at the top level of `mysettings.json`, written by older editors,
+are not read. OK no longer applies the rate limits or the Node-RED unsafe modules to the running server (they were used
+only at start anyway).
+
+These stay in `settings.js` or the environment, because a wrong value makes the server unreachable or writes outside
+its folders, and a browser couldn't repair it: `uiPort`, `uiHost`, `basePath`, `httpStatic`, `https`, `apiMaxLength`,
+`disableServer`, `logDir`, `dbDir`, `webcamSnapShotsDir`; also the reverse proxies (`proxies`, their headers carry
+service keys), the gateway role (`role`, `gateway`) and the project storage pool options.
+
+Allowed origins: one per line, `*` for every site, `*` inside a host for a pattern (`http://192.168.*`). They are
+the other web sites that may call this server from a browser; the editor and the views served by FUXA-B itself are
+not affected. An empty list allows no other site.
+
 ### Authentication
 To enable and config the authentication:
 
@@ -68,6 +111,8 @@ them. See [Several projects running at once](HowTo-Project-Runtimes.md).
 runtimeProjects: ['line-2', 'utilities'],
 ```
 
+From the editor: **Settings → Availability**, the projects of the store as check boxes (used from the next start).
+
 ### High availability
 `ha` runs several servers on one PostgreSQL project store: one is active and processes the project, the others are on
 standby and take over within `leaseSeconds` when it stops. `node` is the unique name of the server (default
@@ -77,6 +122,8 @@ standby and take over within `leaseSeconds` when it stops. `node` is the unique 
 ```js
 ha: { enabled: true, node: 'scada-a', leaseSeconds: 15 },
 ```
+
+From the editor: **Settings → Availability** (used from the next start).
 
 ### Live values to the views
 With `broadcastAll: false` (default) a changed value is sent only to the views that subscribed to its tag (and may
@@ -460,3 +507,5 @@ oidc: {
 ```
 
 All the options, the user mapping and the security notes: [OpenID Connect single sign-on](oidc-security.md).
+From the editor: **Settings → Single sign-on**, after turning on the authentication and the refresh-cookie sign-in in
+**System** (see [From the editor](#from-the-editor)).

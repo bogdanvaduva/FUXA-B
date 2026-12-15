@@ -17,6 +17,16 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Server settings in the editor (spec 023)**: new **Server** tab (HTTP request log level, heartbeat, allowed
+  origins, API and sign-in rate limits, history on/off and file split, device stale-read watchdog, webcam snapshot
+  clean-up, plugin install options, Node-RED unsafe modules), **Availability** tab (high availability, projects that
+  run in addition to the open one, chosen from the store) and **Single sign-on** tab (every OIDC option, the client
+  secret kept on the server); the refresh-cookie sign-in and its expiration in **System**. `GET`/`POST
+  /api/server-settings` (administrators) save them in `mysettings.json` `serverSettings`, read at the next start over
+  `settings.js`, with a check per field and the list of settings waiting for a restart. See
+  `docs/specs/023-server-settings-editor` and Settings › From the editor.
+- **The Settings dialog fits every screen (spec 023)**: from phones to desktops, rows wrap, fields shrink to the room
+  left, labels wrap, long tabs scroll inside the dialog with OK / Cancel in view, the tab bar scrolls.
 - **Scaling settings in the editor (spec 022)**: **Settings → Scaling** sets the scaled mode, role, node name,
   Redis (address or Sentinel, passwords, TLS, key prefix), the cluster timing and stream lengths, the live-value
   window and the history queue of this server, with **Test Redis** (one PING, the time or the error) and **Save**.
@@ -300,6 +310,13 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- **Settings saved but not used (spec 023)**: the dialog's OK applied the rate limits and the Node-RED unsafe modules
+  only in memory, where they were unused until a restart, and the restart lost them (not read from `mysettings.json`).
+  They are server settings now, saved for the next start.
+- **A setting could stop FUXA-B from starting (spec 023)**: OK could turn off the authentication or the refresh-cookie
+  sign-in while single sign-on was on, and the next start failed the OIDC check. OK now refuses it with the reason.
+- **OK / Cancel off-screen (spec 023)**: long tabs of the Settings dialog (Scaling) pushed the buttons below the
+  screen; the content now scrolls inside the dialog.
 - **Redis password in the settings (spec 022)**: `GET /api/settings` returned `scale.redis.password` to
   administrators and the whole `scale` block, password included, to every other user. The password (also one
   in the URL, the Sentinel password and TLS material) is no longer sent; users who aren't administrators get no

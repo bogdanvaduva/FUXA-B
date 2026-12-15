@@ -35,6 +35,15 @@ OIDC requires `enableRefreshCookieAuth: true`.
 
 ## Configuration
 
+From the editor (administrators): **Settings → Single sign-on** has every option below. Turn on the authentication
+and the **Refresh-cookie sign-in** in **System** and press **OK** first. **Save** checks the whole configuration as
+the server does at start and refuses an incomplete one, so it can't stop FUXA-B from starting; the client secret
+stays on the server (an empty field keeps it). The options are used from the next start of the server. While single
+sign-on is on, **OK** refuses to turn the authentication or the refresh-cookie sign-in off. See
+[Settings › From the editor](Settings.md#from-the-editor).
+
+Or by hand:
+
 In `server/_appdata/settings.js` (restart FUXA):
 
 ```js

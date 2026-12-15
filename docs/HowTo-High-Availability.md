@@ -31,7 +31,9 @@ ha: {
 },
 ```
 
-or with environment variables: `FUXA_HA_ENABLED=true FUXA_HA_NODE=scada-a npm start`.
+or with environment variables: `FUXA_HA_ENABLED=true FUXA_HA_NODE=scada-a npm start`,
+or from the editor of each server: **Settings → Availability** (high availability on, node name, takeover time,
+**Save**, then restart that server). The tab shows the environment variables that override it.
 
 With the SQLite store, high availability stays off and the server logs a warning.
 
