@@ -460,6 +460,9 @@ script list, and the runtime header shadow fix.
   skipped when the file is read.
 
 ### Docs
+- **Every option of the editor's new Settings tabs** (Settings › From the editor): System (refresh-cookie sign-in),
+  Server, Single sign-on, Availability and Scaling, each field with its settings key, default, allowed values, what it
+  does and whether it applies at once or at the next start.
 - "Why FUXA-B" on the documentation home page and in the README: why the fork exists, with the quote on moving
   from something that works for one to something that works for many.
 - New page "Using the SCADA features" (docs/Using-FUXA-B.md): first sign-in with the default account, and how to use

@@ -43,6 +43,121 @@ Allowed origins: one per line, `*` for every site, `*` inside a host for a patte
 the other web sites that may call this server from a browser; the editor and the views served by FUXA-B itself are
 not affected. An empty list allows no other site.
 
+#### Every option of the new tabs
+
+Each table gives the field as the dialog shows it, the key it sets (the same key as in `settings.js`), the default,
+what the server accepts, and what it does. **Applies** says when the change is used: *at once*, or *next start* of
+this server.
+
+##### System: refresh-cookie sign-in
+
+Saved with **OK**, with the other security settings (with the PostgreSQL users store, for every FUXA of the store).
+
+| Field | Key | Default | Allowed | What it does | Applies |
+|---|---|---|---|---|---|
+| Refresh-cookie sign-in | `enableRefreshCookieAuth` | off | on / off | The browser keeps an HttpOnly refresh cookie and gets a new short token from it when the token expires, instead of signing in again. Needed by single sign-on. | at once |
+| Refresh expiration | `refreshTokenExpiresIn` | `7d` | `12h`, `1d`, `7d`, `30d` | How long the refresh cookie stays valid: after that the user signs in again. | at once |
+
+While single sign-on is on, **OK** refuses to turn the authentication or the refresh-cookie sign-in off (*Not
+saved: …*), because the next start would fail.
+
+##### Server
+
+Saved with the tab's **Save**, in `mysettings.json` `serverSettings`.
+
+| Field | Key | Default | Allowed | What it does | Applies |
+|---|---|---|---|---|---|
+| HTTP request log | `logApiLevel` | `tiny` | `dev`, `combined`, `common`, `short`, `tiny`, `none` | Format of the line logged for each HTTP request (Morgan): `combined` is the most detailed (Apache format, with referrer and browser), `tiny` the shortest, `none` logs no request. | next start |
+| Heartbeat (s) | `heartbeatIntervalSec` | `10` | 1 – 20 | How often the server sends its heartbeat to every open view and editor; the browser takes it as the sign that the server is connected. | next start |
+| Allowed origins (CORS) | `allowedOrigins` | the list in `settings.js`; without one, every site | one origin per line; `*` = every site; `*` inside a host for a pattern (`http://192.168.*`); empty = no other site | The other web sites that may call this server's API from a browser. The editor and the views served by FUXA-B itself are always allowed. | next start |
+| API rate window (ms) | `apiRateLimitWindowMs` | `300000` (5 min) | 1 000 – 86 400 000 | Time window of the API request limit. | next start |
+| API requests per window | `apiRateLimitMax` | `1000` | 10 – 1 000 000 | Requests one client address may send to the API in the window; above it the API answers `429`. Keep it generous: views behind the same proxy or NAT share one address. | next start |
+| Sign-in rate window (ms) | `authRateLimitWindowMs` | `300000` (5 min) | 1 000 – 86 400 000 | Time window of the sign-in limit (sign-in, token refresh, single sign-on). | next start |
+| Sign-ins per window | `authRateLimitMax` | `100` | 5 – 100 000 | Sign-in requests one client address may send in the window; it slows down password guessing. | next start |
+| History (DAQ) | `daqEnabled` | on | on / off | Off: this server records no tag history at all, whatever the tags say. | next start |
+| History file split (h, 0 = one file) | `daqTokenizer` | `24` | 0 – 8 760 | With the SQLite history: a new history file every this many hours, the old ones kept as archives; `0` keeps one file. Not used by the other history databases. | next start |
+| Stale-read watchdog | `deviceStaleReadWatchdog` | off | on / off | A device that stays connected while its reads stop advancing (a PLC that keeps the link open but times out every request) is disconnected and reconnected with backoff, and set aside for up to 5 minutes if it goes on. Not for OPC UA, MQTT, FUXA server and devices without polling. | next start |
+| Webcam snapshot clean-up | `webcamSnapShotsCleanup` | off | on / off | Deletes the old webcam snapshots of `_webcam_snapshots`. | next start |
+| Keep snapshots (days) | `webcamSnapShotsRetain` | `7` | 1 – 3 650 | Age after which the clean-up deletes a snapshot. | next start |
+| Install missing plugins at start | `plugins.autoInstall` | on | on / off | At start, install the plugins recorded in the project store that this server is missing (see [Plugins and the project store](#plugins-and-the-project-store)). | next start |
+| Install time limit (s) | `plugins.installTimeout` | `300` | 10 – 3 600 | Time limit of one plugin install. | next start |
+| npm registry | `plugins.registry` | empty (npm's own) | an `http(s)://` address | Registry plugins are installed from, e.g. a company mirror. | next start |
+| Offline bundle folder | `plugins.offlineDir` | empty (`_pkg/offline`) | a folder | Folder searched first for plugin bundles (`.tgz`), for servers without internet. | next start |
+| Node-RED unsafe modules | `nodeRedUnsafeModules` | off | on / off | Gives Node-RED flows `child_process`, `net` and other system modules. **Anyone who can edit flows can then run commands on the server.** | next start |
+
+##### Single sign-on
+
+Saved with the tab's **Save**, in `mysettings.json` `serverSettings.oidc`. The whole configuration is checked as at
+start: an enabled single sign-on is saved only when it is complete and the authentication and the refresh-cookie
+sign-in are on (System tab, then **OK**). Details, the identity provider side and the security rules: [Single
+sign-on (OIDC)](oidc-security.md).
+
+| Field | Key (`oidc.`) | Default | Allowed | What it does |
+|---|---|---|---|---|
+| Single sign-on (OpenID Connect) | `enabled` | off | on / off | Shows the sign-in button of the identity provider on the sign-in page. |
+| Button label | `displayName` | `SSO` | text | Label of that button. |
+| Issuer | `issuer` | | `https://` address (`http` only for `localhost`) | The identity provider; `<issuer>/.well-known/openid-configuration` must exist. |
+| Client ID | `clientId` | | text | The client registered for FUXA-B at the identity provider. |
+| Client secret | `clientSecret` | | text | Its secret. Never sent to the browser: the field shows *(saved)*; an empty field keeps the saved one, *Clear* removes it. |
+| Redirect URI | `redirectUri` | | `https://` address | The public address of `/api/auth/oidc/callback` (with the base path, if any), exactly as registered at the identity provider. |
+| Scope | `scope` | `openid profile email` | must contain `openid` | What FUXA-B asks for; add `groups` (or the provider's own scope) to get the groups. |
+| Token endpoint authentication | `tokenEndpointAuthMethod` | `client_secret_basic` | `client_secret_basic`, `client_secret_post` | How the secret is sent to the provider; use what the provider expects. |
+| Username claim | `usernameClaim` | `preferred_username` | claim name | The claim used as the FUXA-B user name of a new user (`email`, `upn`, …). |
+| Full name claim | `fullnameClaim` | `name` | claim name | The claim used as the full name. |
+| Groups claim | `groupsClaim` | empty | claim name | The claim with the user's groups or roles at the provider, used by the mapping. |
+| Group mapping | `groupsMapping` | none | one `IdP group = FUXA group` per line (the last `=` separates, so a group may contain `=`) | Provider group → FUXA-B group (`viewer`, `operator`, `engineer`, `supervisor`, `manager`, `administrator`, …), or role with *groups or roles* set to roles. A user in several groups gets them all. |
+| Default group | `defaultRole` | `operator` | a group or role | Group of a new user when no group is mapped. |
+| Clock tolerance (s) | `clockTolerance` | `60` | 0 – 300 | Clock difference accepted between FUXA-B and the provider on the token times. |
+| Page after login | `postLoginRedirect` | `/` | a path of FUXA-B (`/home`, `/editor`, …) | Page opened after a single sign-on. |
+| Create users at the first login | `autoProvisionUsers` | on | on / off | Off: only users already linked can sign in. |
+| Link existing users | `linkExistingUsers` | off | on / off | On: a provider user whose name equals an existing local user signs in as that user. Only with a provider whose user names you trust. |
+| Sync groups at each login | `syncGroupsOnLogin` | off | on / off | On: the groups of users created by single sign-on are computed again from the claims at every login. |
+
+All of them apply at the next start.
+
+##### Availability
+
+Saved with the tab's **Save**, in `mysettings.json` `serverSettings`.
+
+| Field | Key | Default | Allowed | What it does | Applies |
+|---|---|---|---|---|---|
+| High availability | `ha.enabled` | off | on / off | Several servers on one PostgreSQL project store: one is active and runs the project, the others wait and take over when it stops ([High availability](HowTo-High-Availability.md)). Needs the PostgreSQL project storage: with SQLite it stays off. | next start |
+| Node name | `ha.node` | empty (`<hostname>:<pid>`) | text, unique among the servers | Name of this server in the lease and the logs. | next start |
+| Takeover time (s) | `ha.leaseSeconds` | `15` | 3 – 300 | How long the active server's lease lasts: a standby takes over at most this long after the active one stops. | next start |
+| Projects that run in addition to the open one | `runtimeProjects` | none | projects of the store | Their devices, history and live values also run on this server; views open them with `?project=<name>` ([Several projects running](HowTo-Project-Runtimes.md)). A saved project that is no longer in the store is marked *not in the store*. Not used in the scaled mode. | next start |
+
+The environment wins over the fields: `FUXA_HA_ENABLED` and `FUXA_HA_NODE` (the tab shows them when set).
+
+##### Scaling
+
+Saved with the tab's **Save**, in `mysettings.json` (`scale`, `liveValues`, `daqQueue`). How the tab works, **Test
+Redis** and the cluster rules: [Scaling out › From the editor](HowTo-Scaling.md#from-the-editor).
+
+| Field | Key | Default | Allowed | What it does | Applies |
+|---|---|---|---|---|---|
+| Scaled mode | `scale.enabled` | off | on / off | One project spread over several servers with Redis and the PostgreSQL project store. | next start |
+| Role | `scale.role` | `both` | `front` (views, editor, API), `worker` (devices, history, alarms), `both` | What this server does in the cluster. `FUXA_ROLE` wins. | next start |
+| Node name | `scale.node` | empty (`FUXA_NODE`, then `ha.node`, then `<hostname>:<port>`) | up to 128 characters, unique | Name of this server in the cluster. | next start |
+| Connection | | Address | Address / Sentinel | A single Redis, or Redis Sentinel. | next start |
+| Address | `scale.redis.url` | `redis://127.0.0.1:6379` | `redis://` or `rediss://` (TLS) with a host, no password in it | The Redis server. | next start |
+| Sentinels | `scale.redis.sentinels` | | 1 – 16 `host:port`, comma separated | The Sentinel servers. | next start |
+| Master name | `scale.redis.name` | `mymaster` | text | The Redis master watched by the Sentinels. | next start |
+| Password | `scale.redis.password` | | text | Redis password; never sent to the browser (*(saved)*, empty keeps it, *Clear* removes it). | next start |
+| Sentinel password | `scale.redis.sentinelPassword` | | text | Password of the Sentinels, same rules. | next start |
+| TLS | `scale.redis.tls` | off | on / off | Encrypted connection to Redis. TLS options written in `settings.js` (certificates) are kept. | next start |
+| Key prefix | `scale.redis.prefix` | `fuxa` | 1 – 64 letters, digits or `_ . : -` | Prefix of every Redis key, to share one Redis between clusters. | next start |
+| Heartbeat (ms) | `scale.heartbeatMs` | `2000` | 250 – 60 000 | How often a server reports itself to the cluster. | next start |
+| Command time limit (ms) | `scale.commandTimeoutMs` | `5000` | 100 – 120 000 | Time a front waits for a worker to answer a command (a write, a browse). | next start |
+| Shard lease (s) | `scale.shardLeaseSeconds` | `15` | 3 – 600, and at least 2 s + two heartbeats | How long a worker holds its devices without renewing; after it, another worker takes them. | next start |
+| Min. rebalance interval (s) | `scale.rebalanceMinIntervalSec` | `60` | 0 – 86 400 | Minimum time between two moves of devices between workers. | next start |
+| Values / Events / Commands stream length | `scale.streamMaxLen.values` / `.events` / `.commands` | `100000` / `10000` / `10000` | 1 000 – 10 000 000 | Entries Redis keeps in each stream. | next start |
+| Live-value window (ms) | `liveValues.windowMs` | `100` | 0 – 5 000 | Tag changes are grouped for this time and sent as one message per view; `0` sends each change at once. | **at once** |
+| History queue bound | `daqQueue.maxSamples` | `100000` | 1 000 – 10 000 000 | Samples waiting to be written to history; beyond it the oldest are dropped (counted in `/api/scale/health`). | next start |
+| History flush (ms) | `daqQueue.flushMs` | `500` | 50 – 60 000 | History is written at least this often. | next start |
+| History batch size | `daqQueue.batchSize` | `5000` | 1 – 100 000 | History is written as soon as this many samples wait. | next start |
+
+Redis, the key prefix, the timing and the stream lengths must be the same on every server of the cluster.
+
 ### Authentication
 To enable and config the authentication:
 
