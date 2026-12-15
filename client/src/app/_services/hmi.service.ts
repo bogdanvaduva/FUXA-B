@@ -13,6 +13,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import { AuthService, UserProfile } from './auth.service';
 import { RuntimeProject } from '../_helpers/runtime-project';
+import { deviceValuesOf, DEVICE_VALUES_BATCH_QUERY } from '../_helpers/device-values-message';
 import { DeviceAdapterService } from '../device-adapter/device-adapter.service';
 import { HttpClient } from '@angular/common/http';
 import { TagUnauthorizedNotifierService } from './tag-unauthorized-notifier.service';
@@ -220,6 +221,8 @@ export class HmiService {
         this.socket?.close();
         this.socketToken = normalizedToken;
         const query: { [key: string]: string } = normalizedToken ? { token: normalizedToken } : {};
+        // ask for the grouped values of a window in one message (spec 021, ADR-006)
+        query[DEVICE_VALUES_BATCH_QUERY] = '1';
         const project = RuntimeProject.get();
         if (project) {
             // the views of a project that runs in addition to the open one (?project=<name>)
@@ -307,11 +310,13 @@ export class HmiService {
                 this.setSignalValue(this.variables[id]);
             };
 
-            for (let idx = 0; idx < message.values.length; idx++) {
-                const originalId = message.values[idx].id;
-                const value = message.values[idx].value;
-                const timestamp = message.values[idx].timestamp;
-                const quality = message.values[idx].quality;
+            // one device ({ id, values }) or the grouped devices of a window ({ batch }, spec 021)
+            const values = deviceValuesOf(message);
+            for (let idx = 0; idx < values.length; idx++) {
+                const originalId = values[idx].id;
+                const value = values[idx].value;
+                const timestamp = values[idx].timestamp;
+                const quality = values[idx].quality;
                 updateVariable(originalId, value, timestamp, quality);
                 const adapterIds = this.deviceAdapaterService.resolveDeviceTagIdForAdapter(originalId);
                 if (adapterIds?.length) {
