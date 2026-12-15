@@ -17,6 +17,14 @@ its view to other tags; the Panel settings open as a dialog), IoTHTTP driver rev
 script list, and the runtime header shadow fix.
 
 ### Added
+- **Scaling settings in the editor (spec 022)**: **Settings → Scaling** sets the scaled mode, role, node name,
+  Redis (address or Sentinel, passwords, TLS, key prefix), the cluster timing and stream lengths, the live-value
+  window and the history queue of this server, with **Test Redis** (one PING, the time or the error) and **Save**.
+  The values are checked (one message per field), saved in `mysettings.json` and read at start over
+  `settings.js`; the live-value window applies at once, the rest at the next restart, and the tab shows what is
+  in use, what the environment (`FUXA_ROLE`, `FUXA_NODE`) overrides and which saved settings wait for a restart.
+  Routes `GET` / `POST /api/scale/settings`, `POST /api/scale/test-redis` (administrators). See
+  `docs/HowTo-Scaling.md` and `docs/specs/022-scaling-settings-editor`.
 - **Horizontal scaling (spec 021)**: capacity for large projects (target 100 000 tags in one
   project), see `docs/specs/021-horizontal-scaling`.
   - **Health**: `GET /api/scale/health` (admin) gives the load of the server (values in/out per second,
@@ -292,6 +300,14 @@ script list, and the runtime header shadow fix.
   instead of going to every browser.
 
 ### Fixed
+- **Redis password in the settings (spec 022)**: `GET /api/settings` returned `scale.redis.password` to
+  administrators and the whole `scale` block, password included, to every other user. The password (also one
+  in the URL, the Sentinel password and TLS material) is no longer sent; users who aren't administrators get no
+  `scale`. The dialog's OK no longer writes `scale`, `liveValues` or `daqQueue`.
+- **`scale`, `liveValues` and `daqQueue` in `mysettings.json` were ignored** at start (only `settings.js` was
+  read); they are read now, over `settings.js` (spec 022).
+- **Scaled mode Redis check**: an unreachable Redis was reported as `Connection is closed.`; the log and *Test
+  Redis* now give the connection error (e.g. `connect ECONNREFUSED 10.0.0.5:6379`).
 - **The tag list showed an old value and timestamp as if they were live**: the device list wrote the live values
   (value, timestamp, quality, error) into the project's tag objects, so saving the project stored them and the
   list showed them again after a restart (for example a pressure of 1.23 dated nine days earlier while the

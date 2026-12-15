@@ -1,6 +1,14 @@
 # Tasks 022
 
-Design: [design.md](design.md). Status: approved 2026-12-15 with the PRD; implemented one task at a time.
+Design: [design.md](design.md). Status: **implemented and verified** 2026-12-15 (gate approved, see
+[verify-report.md](verify-report.md)); implemented one task at a time.
+
+| Task | Status | Commit |
+|---|---|---|
+| TASK-001 | Done | `71fa687f` |
+| TASK-002 | Done | `e337438c` (+ `52f99d3e` Redis error) |
+| TASK-003 | Done | `1d1dead6`, Build `8f6a86b8` |
+| TASK-004 | Done | docs commit |
 
 ## TASK-001 Server settings module and start-up read (FR-2, FR-3, FR-4, FR-7)
 `runtime/scale/settings.js` (`fromUser`, `validate`, `mergeSecrets`, `sanitizeScale`, `next`, `changes`);

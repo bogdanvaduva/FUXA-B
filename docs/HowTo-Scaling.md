@@ -21,7 +21,66 @@ The servers share the live values and the commands over **Redis Streams** and co
 
 ## Settings
 
-In `_appdata/settings.js` (or `mysettings.json`) of every server:
+Set them on every server, either from the editor (below) or in `_appdata/settings.js`. Values saved from the
+editor are kept in `_appdata/mysettings.json` and win over `settings.js`.
+
+### From the editor
+
+An administrator opens **Edit Project → Settings → Scaling** on the server to set up. The tab shows:
+
+* **In use on this server**: whether the scaled mode runs, the role, the node name and the start-check state; while
+  the server waits, the reason (for example *Redis is not reachable* or *scaled mode needs the PostgreSQL project
+  storage*).
+* **Restart needed**: the saved settings that differ from those in use, listed by name (for example
+  `scale.role, scale.redis.url`). They apply at the next start of the server (service, container or
+  `npm start`); FUXA-B doesn't restart itself.
+* **Set by the environment**: when `FUXA_ROLE`, `FUXA_NODE` or `FUXA_HA_NODE` is set, the role and node this
+  server will really use, whatever is saved.
+* A warning when the scaled mode is on and the project storage isn't PostgreSQL.
+
+The fields: **Scaled mode**, **Role**, **Node name** (empty: the default below); **Redis** as an **Address**
+(`redis://host:port`, `rediss://host:port` for TLS) or a **Sentinel** list (`host:port, host:port`) with the
+**Master name** and an optional **Sentinel password**; **Password**, **TLS**, **Key prefix**; **Cluster timing and
+streams** (heartbeat, command time limit, shard lease, minimum rebalance interval, the three stream lengths); **Live
+values and history** (the live-value window and the history queue, see [Settings](Settings.md)).
+
+* **Test Redis** sends one PING to the Redis in the form (with the saved password when the field is empty) and shows
+  the time taken, or the error (for example `connect ECONNREFUSED 10.0.0.5:6379`). Nothing is saved.
+* **Save** checks the values (the field in error is marked; see the limits below) and saves them for this server.
+  The dialog's **OK** doesn't send or change them.
+* **Passwords** never reach the browser: the field shows *(saved)* when one is saved. An empty field keeps the
+  saved password, **Clear** removes it. A password written in the address isn't accepted from the editor: use the
+  Password field (an address with a password in `settings.js` still works, and is moved to the Password field
+  on the first save).
+* The **live-value window** applies at once; everything else at the next start.
+
+Limits checked on Save (and by `POST /api/scale/settings`):
+
+| Setting | Allowed |
+|---|---|
+| Node name | up to 128 characters |
+| Address | `redis://` or `rediss://` with a host, no password in it |
+| Sentinels | 1 to 16 `host:port` entries, with a master name |
+| Key prefix | 1 to 64 letters, digits or `_ . : -` |
+| Heartbeat | 250 – 60 000 ms |
+| Command time limit | 100 – 120 000 ms |
+| Shard lease | 3 – 600 s, and at least 2 s + two heartbeats |
+| Minimum rebalance interval | 0 – 86 400 s |
+| Stream lengths | 1 000 – 10 000 000 entries |
+| Live-value window | 0 – 5 000 ms |
+| History queue bound | 1 000 – 10 000 000 samples |
+| History flush | 50 – 60 000 ms |
+| History batch size | 1 – 100 000 samples |
+
+Each server keeps its own settings. **Redis, the key prefix, the timing and the stream lengths must be the same on
+every server of the cluster**; the role and the node name differ. A worker serves no editor (its API answers 503),
+so set a worker in its `settings.js` or with the environment, or set it from the editor before you switch it to
+the worker role. The routes are `GET` / `POST /api/scale/settings` and `POST /api/scale/test-redis` (administrators;
+see [spec 022](specs/022-scaling-settings-editor/design.md)).
+
+### In settings.js
+
+In `_appdata/settings.js` of every server:
 
 ```js
 scale: {

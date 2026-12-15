@@ -113,6 +113,12 @@ default). `scale.role` / `FUXA_ROLE` (`front`, `worker`, `both`) and `scale.node
 the server; `scale.redis` the Redis server or Sentinel. With it on, the server checks the store and Redis at start and
 processes nothing until they answer. See [Scaling out](HowTo-Scaling.md).
 
+An administrator sets `scale`, `liveValues` and `daqQueue` from the editor too: **Settings → Scaling** (spec 022).
+They are saved in `mysettings.json` of that server and win over `settings.js`; the live-value window applies at
+once, the rest at the next restart (the tab says so). `GET /api/settings` never contains the Redis passwords, and
+its copy for users who aren't administrators has no `scale` at all. See
+[Scaling out › From the editor](HowTo-Scaling.md#from-the-editor).
+
 To measure a server before going live, run the load test from `server/`: `npm run loadtest -- --url
 http://<server>:1881 --key <api key> --tags 30000 --devices 60 --gateways 4 --views 50 --subscribe 1000
 --setup --replace-project` (on a test server: `--setup` replaces its open project). It writes `report.json` and
