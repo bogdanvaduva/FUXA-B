@@ -26,7 +26,8 @@ script list, and the runtime header shadow fix.
   - **Values only to subscribed views, grouped**: a changed value goes only to the views subscribed to
     its tag (an index tag → views instead of filtering every view at every change; a view no longer gets
     empty `device-values` messages), and the changes of `liveValues.windowMs` (default 100 ms) reach a
-    view as one message with the latest value of each tag.
+    view as one message with the latest value of each tag. The drivers emit all the values of a device at each
+    change; a tag whose value and time did not change since it was sent to a view is not sent again.
   - **History written in batches**: a bounded queue per DAQ storage (`daqQueue`) writes the samples in
     batches: SQLite in one transaction, PostgreSQL in one `unnest` insert per table, InfluxDB and QuestDB in one
     write (TDengine keeps one write per device call: its sub-tables key the rows by time).

@@ -410,7 +410,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
                 if (message === 'get' || message?.cmd === 'get') {
                     var adevs = scope.devices.getDevicesValues();
                     for (var id in adevs) {
-                        scope.sendValues({ id: id, values: adevs[id] || {} });
+                        scope.sendValues({ id: id, values: adevs[id] || {}, force: true });
                     }
                 } else if (message.cmd === 'set' && message.var) {
                     if (!isSocketWriteAuthorized(socket)) {
@@ -698,7 +698,7 @@ function init(_io, _api, _settings, _log, eventsMain) {
                     }
                     var adevs = scope.devices.getDevicesValues();
                     for (var id in adevs) {
-                        scope.sendValues({ id: id, values: adevs[id] || {}});
+                        scope.sendValues({ id: id, values: adevs[id] || {}, force: true });
                     }
                 }
             } catch (err) {

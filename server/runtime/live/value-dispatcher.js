@@ -7,7 +7,10 @@
  *  - windowMs > 0: per socket the latest value of each tag is kept and sent at the end of the window,
  *    one message for all devices ({ batch: [{ id, values }] }) to clients that connected with vb=1,
  *    one { id, values } per device to the others;
- *  - windowMs = 0: every change is sent at once, as before.
+ *  - windowMs = 0: every change is sent at once, as before;
+ *  - the drivers emit all the values of a device at each change: a tag whose timestamp and value did not
+ *    change since it was last sent to the socket is skipped, except for a snapshot (event.force: 'get', sendLastValue);
+ *    a new subscription starts empty, so a (re)connected view gets every value at the next emit.
  * Sockets are reached only through the live channel's rooms (socket.projectRoom).
  */
 
@@ -39,6 +42,7 @@ function ValueDispatcher(options) {
         _removeFromIndex(socket);
         const subs = new Set(Array.isArray(tagIds) ? tagIds.filter(id => typeof id === 'string') : []);
         socket.valueSubscriptions = subs;
+        socket.valueSent = new Map();           // tagId -> { ts, value } last sent
         subs.forEach(id => {
             let set = index.get(id);
             if (!set) {
@@ -52,6 +56,7 @@ function ValueDispatcher(options) {
     this.unsubscribe = function (socket) {
         _removeFromIndex(socket);
         socket.valueSubscriptions = new Set();
+        socket.valueSent = new Map();
         pending.delete(socket);
     };
 
@@ -97,6 +102,14 @@ function ValueDispatcher(options) {
                 }
                 if (denied && (denied === ALL || denied.has(tag.id))) {
                     continue;
+                }
+                const hasTs = tag.timestamp !== undefined && tag.timestamp !== null;
+                if (hasTs && socket.valueSent) {
+                    const sent = socket.valueSent.get(tag.id);
+                    if (!event.force && sent && sent.ts === tag.timestamp && sent.value === tag.value) {
+                        continue;                   // not updated since it was sent to this socket
+                    }
+                    socket.valueSent.set(tag.id, { ts: tag.timestamp, value: tag.value });
                 }
                 let list = receivers.get(socket);
                 if (!list) {

@@ -152,6 +152,24 @@ describe('Value dispatcher (021 TASK-002)', () => {
         assert.deepEqual(vb.received.map(m => m.data.values[0].value), [1, 2]);
     });
 
+    it('skips a tag not updated since it was sent to the socket, except a forced snapshot', () => {
+        const a = socket('project:1');
+        d.subscribe(a, ['t1', 't2']);
+        // drivers emit all the values of the device at each change: t2 is unchanged the second time
+        d.push('project:1', undefined, { id: 'd1', values: { t1: value('t1', 1, 10), t2: value('t2', 2, 10) } });
+        d.push('project:1', undefined, { id: 'd1', values: { t1: value('t1', 3, 20), t2: value('t2', 2, 10) } });
+        assert.deepEqual(a.received.map(m => m.data.values.map(v => v.id)), [['t1', 't2'], ['t1']]);
+        // same time, other value: sent
+        d.push('project:1', undefined, { id: 'd1', values: { t1: value('t1', 4, 20) } });
+        // snapshot ('get', sendLastValue): everything
+        d.push('project:1', undefined, { id: 'd1', force: true, values: { t1: value('t1', 4, 20), t2: value('t2', 2, 10) } });
+        assert.deepEqual(a.received.slice(2).map(m => m.data.values.map(v => v.id)), [['t1'], ['t1', 't2']]);
+        // a new subscription (reconnection) gets every value again
+        d.subscribe(a, ['t1', 't2']);
+        d.push('project:1', undefined, { id: 'd1', values: { t1: value('t1', 4, 20), t2: value('t2', 2, 10) } });
+        assert.deepEqual(a.received.slice(4).map(m => m.data.values.map(v => v.id)), [['t1', 't2']]);
+    });
+
     it('drops the pending values of a socket that unsubscribed or disconnected', async () => {
         windowMs = 20;
         const a = socket('project:1', true);
