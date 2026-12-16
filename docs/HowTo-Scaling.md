@@ -115,11 +115,11 @@ Then give each server its role and name with the environment (service file, cont
 | worker-1 | `FUXA_ROLE=worker FUXA_NODE=worker-1` |
 | worker-2 | `FUXA_ROLE=worker FUXA_NODE=worker-2` |
 
-For example with systemd, in `/etc/systemd/system/fuxa.service` of worker-1:
+For example with systemd, in `/etc/systemd/system/bscada.service` of worker-1:
 
 ```ini
 [Service]
-WorkingDirectory=/opt/fuxa-b/server
+WorkingDirectory=/opt/bscada/server
 Environment=FUXA_ROLE=worker
 Environment=FUXA_NODE=worker-1
 ExecStart=/usr/bin/node main.js
@@ -191,11 +191,11 @@ defaults
 frontend scada
     bind :80
     # bind :443 ssl crt /etc/haproxy/scada.pem
-    default_backend fuxa_fronts
+    default_backend bscada_fronts
 
-backend fuxa_fronts
+backend bscada_fronts
     balance roundrobin
-    cookie FUXASRV insert indirect nocache
+    cookie BSCADASRV insert indirect nocache
     option httpchk
     http-check send meth GET uri /api/ha/health
     http-check expect status 200
@@ -219,7 +219,7 @@ Do it once before going live, with a view open through the load balancer:
 
 | Test | What should happen |
 |---|---|
-| Stop a worker cleanly (`systemctl stop fuxa`) | It releases its shards and leaves the node list; the coordinator gives its devices to the other worker within a few seconds (log `shard ... started here` there). If it was the coordinator or the project worker, another worker takes that role. |
+| Stop a worker cleanly (`systemctl stop bscada`) | It releases its shards and leaves the node list; the coordinator gives its devices to the other worker within a few seconds (log `shard ... started here` there). If it was the coordinator or the project worker, another worker takes that role. |
 | Kill a worker (`kill -9`, power off) | Its devices move once its leases expire: within `shardLeaseSeconds` (15 s). The alarms, scripts and schedulers move once the project lease expires. |
 | Stop a front | The load balancer marks it down; its browsers and gateways reconnect to the other front. The devices are not affected. |
 | Stop Redis | The views get no live values and the writes from the views fail with an error, but the workers keep reading the devices and recording the history. When Redis is back, the live values come back without a restart. |
@@ -242,7 +242,7 @@ stopped, stop them all, update, and start them again.
 ### Try it on one machine with Docker
 
 To try the scaled mode before installing it on several machines, build the image from this repository
-(`docker build -t fuxa-b .` in the checkout) and create, next to a `compose.yml`, the file `cluster/settings.js`:
+(`docker build -t bscada .` in the checkout) and create, next to a `compose.yml`, the file `cluster/settings.js`:
 
 ```js
 module.exports = {
@@ -260,8 +260,8 @@ module.exports = {
 and `compose.yml`:
 
 ```yaml
-x-fuxa: &fuxa
-  image: fuxa-b
+x-bscada: &bscada
+  image: bscada
   restart: unless-stopped
   depends_on:
     postgres: { condition: service_healthy }
@@ -276,21 +276,21 @@ services:
   redis:
     image: redis:7-alpine
   front-1:
-    <<: *fuxa
+    <<: *bscada
     environment: { FUXA_ROLE: front, FUXA_NODE: front-1 }
     ports: ['1881:1881']
     volumes: ['./cluster/settings.js:/usr/src/app/FUXA/server/_appdata/settings.js:ro', 'front1:/usr/src/app/FUXA/server/_appdata']
   front-2:
-    <<: *fuxa
+    <<: *bscada
     environment: { FUXA_ROLE: front, FUXA_NODE: front-2 }
     ports: ['1882:1881']
     volumes: ['./cluster/settings.js:/usr/src/app/FUXA/server/_appdata/settings.js:ro', 'front2:/usr/src/app/FUXA/server/_appdata']
   worker-1:
-    <<: *fuxa
+    <<: *bscada
     environment: { FUXA_ROLE: worker, FUXA_NODE: worker-1 }
     volumes: ['./cluster/settings.js:/usr/src/app/FUXA/server/_appdata/settings.js:ro', 'worker1:/usr/src/app/FUXA/server/_appdata']
   worker-2:
-    <<: *fuxa
+    <<: *bscada
     environment: { FUXA_ROLE: worker, FUXA_NODE: worker-2 }
     volumes: ['./cluster/settings.js:/usr/src/app/FUXA/server/_appdata/settings.js:ro', 'worker2:/usr/src/app/FUXA/server/_appdata']
 

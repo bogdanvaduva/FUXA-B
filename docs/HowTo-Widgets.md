@@ -1,6 +1,6 @@
-**Fuxa Widgets**
+**bSCADA Widgets**
 
-Fuxa widgets use pure SVGs with Javascript by the use of script tags
+bSCADA widgets use pure SVGs with Javascript by the use of script tags
 ```
 <svg>
   SVG Content Here
@@ -22,12 +22,12 @@ It's also very important that the variables are contained within these comments 
 let _pn_value = 50;
 //!export-end
 ```
-The variables will now be available in Fuxa in the SVG properties panel where you can bind Fuxa Tags
+The variables will now be available in bSCADA in the SVG properties panel where you can bind bSCADA tags
  
 
 In order to transfer data between the Widget/SVG we have 2x functions we need to use:
 
-To send values to Fuxa from the SVG
+To send values to bSCADA from the SVG
 ```
 function postValue(id, value) {
   console.error('Not defined!');
@@ -38,7 +38,7 @@ You need to call the function, the ID needs to match the exact variable name
 postValue('_pn_value', someNewValue);
 ```
 
-To receive values from Fuxa to the SVG
+To receive values from bSCADA to the SVG
 ```
 function putValue(id, value) {
   if (id === '_pn_value') {
@@ -47,7 +47,7 @@ function putValue(id, value) {
   }
 }
 ```
-Here we wait for the function to be called in Fuxa and check for the ID we are after which is the exact variable name defined
+Here we wait for the function to be called in bSCADA and check for the ID we are after which is the exact variable name defined
 
 If you use `setInterval` you also need to clear the interval when you change page or enter the editor, if you do not do this the widget will become broken due to another `setInterval` being called. In our examples we check the object if it exist and use the MutationObserver
 

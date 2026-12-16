@@ -166,9 +166,9 @@ defaults
 frontend scada
     bind :80
     # bind :443 ssl crt /etc/haproxy/scada.pem
-    default_backend fuxa
+    default_backend bscada
 
-backend fuxa
+backend bscada
     option httpchk
     http-check send meth GET uri /api/ha/health
     http-check expect status 200
@@ -201,7 +201,7 @@ code `4503 standby`) and they try the next URL at once. Their API key must exist
 
 Do it once before going live, while watching a view through the load balancer:
 
-1. Stop the active server cleanly (`Ctrl+C`, `systemctl stop fuxa`, `docker stop`). It releases the lease: server B
+1. Stop the active server cleanly (`Ctrl+C`, `systemctl stop bscada`, `docker stop`). It releases the lease: server B
    logs `ha: this server (scada-b) is now active` within a third of the lease time (about 5 s), its health check
    answers `200`, and the load balancer moves the browsers to it. The view reconnects and shows live values again.
 2. Start server A again: it stays on standby (`... is now standby, active: scada-b`). There is no move back; the

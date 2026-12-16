@@ -161,10 +161,10 @@ module.exports = {
     // example, the following would only allow connections from the local machine.
     //uiHost: "127.0.0.1",
 
-    // Sub-folder of the domain where the application is served, e.g. '/fuxa' for https://example.com/fuxa/
+    // Sub-folder of the domain where the application is served, e.g. '/bscada' for https://example.com/bscada/
     // (behind a reverse proxy that forwards the path unchanged). Default: '' (domain root).
     // Can be overridden by the environment variable BASE_PATH or the command line option --basePath
-    //basePath: '/fuxa',
+    //basePath: '/bscada',
 
     // Reverse proxies to external HTTP services, to use them from the views without CORS.
     // A request to http://localhost:1881<path>/rest?query is forwarded to <target>/rest?query.
@@ -179,7 +179,7 @@ module.exports = {
     // Used to identify a directory of static content
     // that should be served at http://localhost:1881/.
     // Default: '/client/dist'
-    //httpStatic: '/usr/home/fuxa/dist',
+    //httpStatic: '/usr/home/bscada/dist',
 
     // CORS (Cross-Origin Resource Sharing)
     // Used to enable CORS for all HTTP request
@@ -232,14 +232,14 @@ module.exports = {
     oidc: {
         enabled: false,
         displayName: 'SSO',
-        issuer: '',                     // e.g. 'https://idp.example.com/realms/fuxa'
+        issuer: '',                     // e.g. 'https://idp.example.com/realms/bscada'
         clientId: '',
         clientSecret: '',
-        redirectUri: '',                // e.g. 'https://fuxa.example.com/api/auth/oidc/callback'
+        redirectUri: '',                // e.g. 'https://bscada.example.com/api/auth/oidc/callback'
         scope: 'openid profile email',
         usernameClaim: 'preferred_username',
         groupsClaim: '',                // e.g. 'groups', used with groupsMapping
-        groupsMapping: {},              // e.g. { 'fuxa-engineers': 'engineer', 'fuxa-admins': 'admin' }
+        groupsMapping: {},              // e.g. { 'bscada-engineers': 'engineer', 'bscada-admins': 'admin' }
         autoProvisionUsers: true,
         defaultRole: 'operator',        // viewer, operator, engineer, supervisor, manager, administrator, admin, a bitmask, or a role with userRole
         linkExistingUsers: false,       // true: an IdP user can sign in as the existing local user with the same username

@@ -142,3 +142,16 @@ test('the project links to the renamed repository and docs site (spec 026)', () 
     assert.ok(read('app/electron/main.js').includes("shell.openExternal('https://bogdanvaduva.github.io/bSCADA/')"));
     assert.ok(read('client/src/app/editor/setup/setup.component.ts').includes("window.open('https://bogdanvaduva.github.io/bSCADA/'"));
 });
+
+test('the compose file runs the bSCADA image, the install docs do not use upstream example names', () => {
+    const compose = read('compose.yml');
+    assert.match(compose, /^\s+image: ghcr\.io\/bogdanvaduva\/bscada:latest\s*$/m);
+    assert.ok(!/frangoteam\/fuxa/.test(compose), 'compose.yml pulls the upstream image');
+    // example names people choose (service, image tag, unit, folder, base path) say bscada; stored names stay fuxa
+    for (const file of ['docs/HowTo-Scaling.md', 'docs/Installing-and-Running.md', 'docs/HowTo-High-Availability.md']) {
+        const text = read(file);
+        for (const name of [/fuxa-b\b/, /x-fuxa\b/, /fuxa\.service/, /systemctl stop fuxa/, /backend fuxa/, /\/fuxa\//, /\bFuxa\b/]) {
+            assert.ok(!name.test(text), `${file}: ${name}`);
+        }
+    }
+});

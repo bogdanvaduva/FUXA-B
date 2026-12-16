@@ -69,7 +69,7 @@ Click on the latest workflow run, scroll down to "Artifacts", and download the a
 
 **Access with Web browser once installed non Electron Install**
 
-Once you have finished one of the install processes you can access the Fuxa UI via default port 1881 and the web server IP address either localhost or the IP of the Host machine, first try localhost:1881 or host machine IP:1881
+Once you have finished one of the install processes you can access the bSCADA UI via default port 1881 and the web server IP address either localhost or the IP of the Host machine, first try localhost:1881 or host machine IP:1881
 
 **Docker Compose** (second option)
 
@@ -80,9 +80,8 @@ sudo sh ./get-docker.sh
 ```
 ```
 cd
-mkdir docker
-mkdir fuxa
-cd docker/fuxa
+mkdir -p docker/bscada
+cd docker/bscada
 sudo nano docker-compose.yml
 ```
 
@@ -91,13 +90,13 @@ Enter this into compose file:
 version: '3.5'
 
 services:
-    fuxa:
+    bscada:
         image: ghcr.io/bogdanvaduva/bscada:latest
         network_mode: "host"
         volumes:
-            - ./fuxa_appdata:/usr/src/app/FUXA/server/_appdata
-            - ./fuxa_db:/usr/src/app/FUXA/server/_db
-            - ./fuxa_logs:/usr/src/app/FUXA/server/_logs
+            - ./bscada_appdata:/usr/src/app/FUXA/server/_appdata
+            - ./bscada_db:/usr/src/app/FUXA/server/_db
+            - ./bscada_logs:/usr/src/app/FUXA/server/_logs
         environment:
             - TZ=America/New_York
         restart: always
@@ -121,18 +120,17 @@ docker run -d -p 1881:1881 ghcr.io/bogdanvaduva/bscada:latest
 ```
 Persistent storage of application data (project), daq (tags history), logs and resources images
 ```
-docker run -d -p 1881:1881 -v fuxa_appdata:/usr/src/app/FUXA/server/_appdata -v fuxa_db:/usr/src/app/FUXA/server/_db -v fuxa_logs:/usr/src/app/FUXA/server/_logs -v fuxa_shapes:/usr/src/app/FUXA/client/assets/lib/svgeditor/shapes -v fuxa_images:/usr/src/app/FUXA/server/_images ghcr.io/bogdanvaduva/bscada:latest
+docker run -d -p 1881:1881 -v bscada_appdata:/usr/src/app/FUXA/server/_appdata -v bscada_db:/usr/src/app/FUXA/server/_db -v bscada_logs:/usr/src/app/FUXA/server/_logs -v bscada_shapes:/usr/src/app/FUXA/client/assets/lib/svgeditor/shapes -v bscada_images:/usr/src/app/FUXA/server/_images ghcr.io/bogdanvaduva/bscada:latest
 ```
 **Build Custom Docker Image from Source** (fourth option)
 
 This will build from the latest master branch ( you can edit the docker file to change the branch )
 ```
 cd
-mkdir docker
-mkdir fuxa
-cd docker/fuxa
-mkdir fuxa-build
-cd fuxa-build
+mkdir -p docker/bscada
+cd docker/bscada
+mkdir bscada-build
+cd bscada-build
 ```
 `wget https://raw.githubusercontent.com/bogdanvaduva/bSCADA/master/Dockerfile`
 
@@ -144,13 +142,13 @@ Once the build is complete, you can now use the custom image for example:
 version: '3.5'
 
 services:
-    fuxa:
+    bscada:
         image: bscada-custom-image-name
         network_mode: "host"
         volumes:
-            - ./fuxa_appdata:/usr/src/app/FUXA/server/_appdata
-            - ./fuxa_db:/usr/src/app/FUXA/server/_db
-            - ./fuxa_logs:/usr/src/app/FUXA/server/_logs
+            - ./bscada_appdata:/usr/src/app/FUXA/server/_appdata
+            - ./bscada_db:/usr/src/app/FUXA/server/_db
+            - ./bscada_logs:/usr/src/app/FUXA/server/_logs
         environment:
             - TZ=America/New_York
         restart: always
@@ -185,7 +183,7 @@ This has only been tested on linux, but some of the steps may work on Windows
  
 We will use electron instead of a web browser, as it's not bloated and works well with Touch Screens ( can disable right click menu etc )
 
-The app is only accessing the already running Fuxa Web Server 
+The app is only accessing the already running bSCADA web server 
 
 `sudo apt-get update`
 
@@ -206,8 +204,8 @@ Verify the installation by checking the versions of Node.js and npm:
 cd /opt 
 sudo mkdir electron
 cd electron
-sudo mkdir fuxa-electron
-cd fuxa-electron
+sudo mkdir bscada-electron
+cd bscada-electron
 ```
 
 `sudo npm init -y`
@@ -240,7 +238,7 @@ app.whenReady().then(createWindow);
 
 ```
 {
-  "name": "fuxa-electron",
+  "name": "bscada-electron",
   "version": "1.0.0",
   "main": "main.js",
   "scripts": {
@@ -259,45 +257,45 @@ Start the app from within the directory to test
 
 Setup auto startup using a system service and a script
 
-`sudo nano /opt/fuxa-electron-startup.sh`
+`sudo nano /opt/bscada-electron-startup.sh`
 
 ```
 #!/bin/bash
-cd /opt/electron/fuxa-electron
+cd /opt/electron/bscada-electron
 npm start
 ```
 
-`sudo chmod +x /opt/fuxa-electron-startup.sh`
+`sudo chmod +x /opt/bscada-electron-startup.sh`
 
-`systemctl edit --user --force --full fuxa-electron-startup.service`
+`systemctl edit --user --force --full bscada-electron-startup.service`
 
 ```
 [Unit]
-Description=Start Fuxa Electron Script
+Description=Start bSCADA Electron Script
 After=default.target
 [Service]
-ExecStart=/opt/fuxa-electron-startup.sh
+ExecStart=/opt/bscada-electron-startup.sh
 [Install]
 WantedBy=default.target
 ```
 
-`systemctl enable --user fuxa-electron-startup.service` 
+`systemctl enable --user bscada-electron-startup.service` 
 
 **Under a reverse proxy**
 
-bSCADA can be served from a sub-folder of a domain, e.g. `https://foo.bar/fuxa/`. Set the base path with one of (in order of priority):
+bSCADA can be served from a sub-folder of a domain, e.g. `https://foo.bar/bscada/`. Set the base path with one of (in order of priority):
 
-- the command line option `--basePath /fuxa`
-- the environment variable `BASE_PATH=/fuxa`
-- `basePath: '/fuxa'` in `_appdata/settings.js`
+- the command line option `--basePath /bscada`
+- the environment variable `BASE_PATH=/bscada`
+- `basePath: '/bscada'` in `_appdata/settings.js`
 
-The leading slash is optional and a trailing slash is ignored. Everything is then served below the base path: the application, `/api`, `/socket.io`, `/resources`, `/_images`, `/_widgets`, `/snapshots`, `/api-docs`, Node-RED (`/nodered`, `/dashboard`) and the proxies of `settings.proxies`. A request to `/` is redirected to `/fuxa/`. No rebuild of the client is needed: the `<base href>` of `index.html` is set by the server at startup.
+The leading slash is optional and a trailing slash is ignored. Everything is then served below the base path: the application, `/api`, `/socket.io`, `/resources`, `/_images`, `/_widgets`, `/snapshots`, `/api-docs`, Node-RED (`/nodered`, `/dashboard`) and the proxies of `settings.proxies`. A request to `/` is redirected to `/bscada/`. No rebuild of the client is needed: the `<base href>` of `index.html` is set by the server at startup.
 
-The reverse proxy must forward the path **unchanged** (do not strip `/fuxa`) and pass the WebSocket upgrade, e.g. with nginx:
+The reverse proxy must forward the path **unchanged** (do not strip `/bscada`) and pass the WebSocket upgrade, e.g. with nginx:
 
 ```nginx
-location /fuxa/ {
-    proxy_pass http://127.0.0.1:1881;          # no trailing slash: keep the /fuxa prefix
+location /bscada/ {
+    proxy_pass http://127.0.0.1:1881;          # no trailing slash: keep the /bscada prefix
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
@@ -310,9 +308,9 @@ location /fuxa/ {
 or with Apache (`mod_proxy`, `mod_proxy_http`, `mod_proxy_wstunnel`):
 
 ```apache
-ProxyPass        /fuxa/socket.io/ ws://127.0.0.1:1881/fuxa/socket.io/
-ProxyPass        /fuxa/ http://127.0.0.1:1881/fuxa/
-ProxyPassReverse /fuxa/ http://127.0.0.1:1881/fuxa/
+ProxyPass        /bscada/socket.io/ ws://127.0.0.1:1881/bscada/socket.io/
+ProxyPass        /bscada/ http://127.0.0.1:1881/bscada/
+ProxyPassReverse /bscada/ http://127.0.0.1:1881/bscada/
 ```
 
-With Docker: `docker run -d -p 1881:1881 -e BASE_PATH=/fuxa ghcr.io/bogdanvaduva/bscada:latest`
+With Docker: `docker run -d -p 1881:1881 -e BASE_PATH=/bscada ghcr.io/bogdanvaduva/bscada:latest`

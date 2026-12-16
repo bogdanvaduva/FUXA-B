@@ -41,7 +41,7 @@ or in `_appdata/settings.js` of the gateway:
 role: 'gateway',
 gateway: {
     id: 'plant-1',
-    server: 'https://scada.example.com/fuxa',   // with the base path, if any
+    server: 'https://scada.example.com/bscada',   // with the base path, if any
     apiKey: '<api key>',
     rejectUnauthorized: true,                   // false: accept a self-signed certificate
     backfillMax: 10000,                         // samples buffered while disconnected (optional)

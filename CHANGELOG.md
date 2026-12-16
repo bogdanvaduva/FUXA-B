@@ -40,6 +40,16 @@ docs no longer offer upstream's npm package as an install of bSCADA.
 redirect page for every old page address (`/FUXA-B/<page>/` → `/bSCADA/<page>/`, anchor kept) and a 404 fallback,
 published as the user site `bogdanvaduva.github.io`.
 
+**The docs' examples say bSCADA.** The root `compose.yml` runs the bSCADA image `ghcr.io/bogdanvaduva/bscada`
+(it still pulled upstream's `frangoteam/fuxa`) with the service `bscada`. In the docs, the names a reader picks
+say bscada: the scaling compose example (`x-bscada`, image `bscada`), the Docker install (service, `docker/bscada`
+folder, `bscada_*` volumes; an existing compose file keeps its own volume names), systemd units, install folders, the
+base path example `/bscada`, HAProxy backends and cookie, the OIDC examples (also in the comments of
+`settings.default.js`), the Node-RED build argument `BSCADA_IMAGE`, and the prose that still said "Fuxa" (scripts,
+ODBC, WebSockets, widgets). The README shows how to run the bSCADA image instead of saying none is published.
+Stored names (PostgreSQL database/user/schema `fuxa` of the examples, tables, `FUXA_*` variables, files) are
+unchanged. `client/test/brand.test.cjs` checks the compose image and the install pages.
+
 Merged with upstream FUXA (2026-12-16): **variables mapping for map location cards** (#2784) — the location dialog
 shows a variables mapping editor when a card view is chosen, so one template card view can be bound to each location's
 own tags. Combined with this fork's dynamic locations: a dynamic marker's card gets both the location's mapping and

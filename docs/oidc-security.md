@@ -53,14 +53,14 @@ enableRefreshCookieAuth: true,
 oidc: {
     enabled: true,
     displayName: 'Company SSO',
-    issuer: 'https://idp.example.com/realms/fuxa',
-    clientId: 'fuxa',
+    issuer: 'https://idp.example.com/realms/bscada',
+    clientId: 'bscada',
     clientSecret: '<client secret>',
-    redirectUri: 'https://fuxa.example.com/api/auth/oidc/callback',
+    redirectUri: 'https://bscada.example.com/api/auth/oidc/callback',
     scope: 'openid profile email',
     usernameClaim: 'preferred_username',
     groupsClaim: 'groups',
-    groupsMapping: { 'fuxa-operators': 'operator', 'fuxa-engineers': 'engineer', 'fuxa-admins': 'admin' },
+    groupsMapping: { 'bscada-operators': 'operator', 'bscada-engineers': 'engineer', 'bscada-admins': 'admin' },
     autoProvisionUsers: true,
     defaultRole: 'viewer',
     linkExistingUsers: false,
@@ -132,7 +132,7 @@ versions ignore the column. To remove it: `DROP INDEX idx_users_oidc_sub; ALTER 
 
 With OIDC the local login stays enabled: change the default `admin` / `123456` password, or
 the local administrator is the weakest way in. Prefer `linkExistingUsers: false` and an
-administrator mapped from an IdP group (`groupsMapping: { 'fuxa-admins': 'admin' }`).
+administrator mapped from an IdP group (`groupsMapping: { 'bscada-admins': 'admin' }`).
 
 ### Logout
 

@@ -1,4 +1,4 @@
-![fuxa logo](/client/src/favicon.ico)
+![bSCADA logo](/client/src/favicon.ico)
 
 # bSCADA — based on FUXA
 
@@ -68,7 +68,13 @@ On Linux/Raspberry Pi, native dependencies may require build tools. If you don't
 
 ### Docker
 
-A bSCADA Docker image is not published yet. For upstream Docker packaging, see the [FUXA repository](https://github.com/frangoteam/FUXA).
+The bSCADA image is `ghcr.io/bogdanvaduva/bscada` (tags `latest`, `X.Y.Z` and `X.Y` of each release):
+
+```bash
+docker run -d -p 1881:1881 ghcr.io/bogdanvaduva/bscada:latest
+```
+
+The repository's `compose.yml` runs it with the data folders kept next to the file (`docker compose up -d`). Volumes and other options: [Installing and running](docs/Installing-and-Running.md).
 
 ## Configuration notes
 
@@ -102,12 +108,12 @@ secureEnabled: true,
 oidc: {
     enabled: true,
     displayName: 'Company SSO',
-    issuer: 'https://idp.example.com/realms/fuxa',
-    clientId: 'fuxa',
+    issuer: 'https://idp.example.com/realms/bscada',
+    clientId: 'bscada',
     clientSecret: '<client secret>',
-    redirectUri: 'https://fuxa.example.com/api/auth/oidc/callback',
+    redirectUri: 'https://bscada.example.com/api/auth/oidc/callback',
     groupsClaim: 'groups',
-    groupsMapping: { 'fuxa-engineers': 'engineer', 'fuxa-admins': 'admin' },
+    groupsMapping: { 'bscada-engineers': 'engineer', 'bscada-admins': 'admin' },
     defaultRole: 'operator'
 }
 ```

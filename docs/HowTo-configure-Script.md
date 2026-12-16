@@ -24,7 +24,7 @@ Keep values shared between scripts or runs on `globalThis`, as in the interval e
 
 ![](images/fuxa-script2.gif)
 
-If you use intervals in a script it's important you handle them correctly. For example if you have setInterval in a script and run the test multiple times this will create a new interval each time calling the same piece of code and you will have to restart Fuxa to clear it. One method to handle this is assign an ID to the interval and do a simple check if it exist. 
+If you use intervals in a script it's important you handle them correctly. For example if you have setInterval in a script and run the test multiple times this will create a new interval each time calling the same piece of code and you will have to restart bSCADA to clear it. One method to handle this is assign an ID to the interval and do a simple check if it exist. 
 
 ```
 if (typeof globalThis.myTimer === 'undefined') globalThis.myTimer = null;

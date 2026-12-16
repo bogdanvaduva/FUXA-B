@@ -32,8 +32,8 @@ Save the following as `Dockerfile.ping`. This example extends the Debian-based b
 image and requires its package manager to be available during the build:
 
 ```dockerfile
-ARG FUXA_IMAGE=ghcr.io/bogdanvaduva/bscada:latest
-FROM ${FUXA_IMAGE}
+ARG BSCADA_IMAGE=ghcr.io/bogdanvaduva/bscada:latest
+FROM ${BSCADA_IMAGE}
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends iputils-ping \
@@ -44,16 +44,16 @@ RUN apt-get update \
 Build and check the custom image:
 
 ```bash
-docker build --build-arg FUXA_IMAGE=ghcr.io/bogdanvaduva/bscada:latest -f Dockerfile.ping -t bscada-with-ping:local .
+docker build --build-arg BSCADA_IMAGE=ghcr.io/bogdanvaduva/bscada:latest -f Dockerfile.ping -t bscada-with-ping:local .
 docker run --rm --entrypoint ping bscada-with-ping:local -V
 docker run --rm --entrypoint ping bscada-with-ping:local -n -c 1 -W 2 127.0.0.1
 ```
 
-For a reproducible build, replace the `FUXA_IMAGE` argument with the release tag or
+For a reproducible build, replace the `BSCADA_IMAGE` argument with the release tag or
 digest used by your deployment. Select `bscada-with-ping:local` as its image while
 retaining the existing data volumes, environment and network settings. Recreate
 the container to use the new image; restarting an existing container does not
-install the executable. The default FUXA image remains unchanged.
+install the executable. The default bSCADA image remains unchanged.
 
 In the custom image, use the built-in Node-RED **exec** node to check a fixed host
 without installing an additional palette package:
@@ -71,7 +71,7 @@ container itself, not the Docker host or a PLC. A failed ping does not necessari
 mean the device is offline: routing or a firewall can block ICMP replies.
 
 To verify the executable and loopback from outside Node-RED, replace
-`<container-name>` with the running custom FUXA container name:
+`<container-name>` with the running custom bSCADA container name:
 
 ```bash
 docker exec <container-name> ping -V

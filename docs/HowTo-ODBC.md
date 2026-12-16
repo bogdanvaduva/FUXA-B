@@ -25,7 +25,7 @@ sudo cp odbcinst.ini /etc/odbcinst.ini
 
 **How to use ODBC**
 
-First you need to create a connection to your DB by adding a Device in Fuxa and select ODBC
+First you need to create a connection to your DB by adding a Device in bSCADA and select ODBC
 
 If you are using a defined DSN you can enter that, or just add the complete connection string in the same field as seen below
 
@@ -70,11 +70,11 @@ Script 2 `let myDevice2 = await $getDevice('postgreSQL', true);`
 
 This example also polls Tags every 100ms and uses a trigger to execute the SQL Query, please be carful you do not overload your system using this method, in the future the ideal solution would be creating an event listener for the tags and we can use a simple addEventListener method and no need to poll
 
-There is also a 1sec loop that updates values from the DB and pushes them to the Table in Fuxa UI 
+There is also a 1sec loop that updates values from the DB and pushes them to the Table in the bSCADA UI 
 
 There is a function called query manager and this handles the trigger and the one shot of the execution 
 
-Note: you may have to restart Fuxa for this to work correctly and each time you modify the script, sometimes it's fine if you modify the script other times it requires a restart, so if you have any weird issues try a restart before creating an issue
+Note: you may have to restart bSCADA for this to work correctly and each time you modify the script, sometimes it's fine if you modify the script other times it requires a restart, so if you have any weird issues try a restart before creating an issue
 
 Create a Server Side Script and set it to on startup
 
@@ -165,7 +165,7 @@ var tableData = {
   rows: customerData
 };
 
-// Name of table used in Fuxa
+// Name of table used in bSCADA
 $invokeObject('customerTable', 'setTableAndData', tableData);
 ```
 

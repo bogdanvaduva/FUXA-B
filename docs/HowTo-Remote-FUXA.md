@@ -21,7 +21,7 @@ To keep the device configuration on the central server instead, without an edito
 **Prepare the remote bSCADA**
 
 1. Install and start the bSCADA as usual (another computer, or the same one with another port and user directory:
-   `npm start -- --port 1891 --userDir /opt/fuxa-edge1`) and configure its devices and tags.
+   `npm start -- --port 1891 --userDir /opt/bscada-edge1`) and configure its devices and tags.
 2. If its security is enabled (`secureEnabled`), create an API key from the editor Setup rail under **API Keys**. The key gives
    administrator rights on that bSCADA: keep it secret and give each central bSCADA its own key, so it can be disabled alone.
 

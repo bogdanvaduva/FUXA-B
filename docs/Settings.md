@@ -613,10 +613,10 @@ Sign in with an external identity provider (Keycloak, Entra ID, Okta, ...). Requ
 oidc: {
     enabled: true,
     displayName: 'Company SSO',
-    issuer: 'https://idp.example.com/realms/fuxa',
-    clientId: 'fuxa',
+    issuer: 'https://idp.example.com/realms/bscada',
+    clientId: 'bscada',
     clientSecret: '<client secret>',
-    redirectUri: 'https://fuxa.example.com/api/auth/oidc/callback',
+    redirectUri: 'https://bscada.example.com/api/auth/oidc/callback',
     defaultRole: 'operator',
 },
 ```

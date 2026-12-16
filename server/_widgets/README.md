@@ -4,7 +4,7 @@ The widgets will be displayed in the editor panel and can be used from there dir
 ```
     1. Select desired SVG image
     2. Click download Icon
-    3. Import SVG in Fuxa project using embedded Image Import
+    3. Import SVG in a bSCADA project using embedded Image Import
 ```
 
 **How to contribute**
@@ -18,7 +18,7 @@ The widgets will be displayed in the editor panel and can be used from there dir
     7. Click Contribute 
     8. Open a Pull Request
 ```
-Please Include a description in the How to Use section of the SVG file, how your SVG control/indicator/dynamicSVG works and how to use it in Fuxa
+Please Include a description in the How to Use section of the SVG file, how your SVG control/indicator/dynamicSVG works and how to use it in bSCADA
 
 For more details on building SVG widgets and using them please see the Wiki
 

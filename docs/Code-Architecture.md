@@ -235,6 +235,13 @@ integrations depend on them (spec 025, ADR-001). Texts that people read say bSCA
 | Headless | data folder `fuxa-headless-data`, artifact names `fuxa-headless-*` |
 | Code | file, folder, class and selector names (`fuxa.js`, `fuxa-view`, `FuxaViewComponent`, ...) |
 
+In the examples of the docs, the names a reader picks for a new installation say bscada: the compose service and
+image tag, Docker volumes and folders, systemd units, install folders, the base path, load-balancer backends and
+cookies, OIDC realm, host, client and groups. The PostgreSQL database, user and schema of the examples stay
+`fuxa` (the defaults of `settings.default.js` and of the test databases), and so does the example reader role
+`fuxa_daq_reader` next to `fuxa_reader`. The images keep their file names (`images/fuxa-*.gif`), and the page
+`HowTo-Remote-FUXA.md` keeps its address.
+
 The client and server npm packages are named `bscada` / `bscada-server`. The desktop app is `bscada` too (spec 026,
 ADR-003): `appId` `com.bogdanvaduva.bscada`, profile folder `<appData>/bSCADA` (`bscada` with `electron .`) and config
 folder `<appData>/bscada-app`; `app/electron/migrate-profile.js` copies the folders of the FUXA-named app (`FUXA` /
