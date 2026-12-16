@@ -10,6 +10,7 @@ export const APP_LANGUAGES = [
     { text: 'dlg.app-language-fr', value: 'fr' },
     { text: 'dlg.app-language-ko', value: 'ko' },
     { text: 'dlg.app-language-pt', value: 'pt' },
+    { text: 'dlg.app-language-ro', value: 'ro' },
     { text: 'dlg.app-language-ru', value: 'ru' },
     { text: 'dlg.app-language-sv', value: 'sv' },
     { text: 'dlg.app-language-tr', value: 'tr' },

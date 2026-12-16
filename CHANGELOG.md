@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Romanian interface.** The editor and the views can be shown in Romanian (`ro.json`): choose *Română* in
+Settings → System → Language, in a user's language or in a notification's language.
+
 **Two new documentation pages: the components and setup scenarios.** [What each component does](docs/Components.md)
 explains each part of bSCADA in prose (server and its data folders, editor, views, project store, settings,
 connections and drivers, live values, history, alarms, scripts, scheduler, recipes and reports, users and security,
