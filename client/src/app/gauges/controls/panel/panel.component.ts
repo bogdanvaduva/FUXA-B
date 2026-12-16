@@ -41,6 +41,10 @@ export class PanelComponent extends GaugeBaseComponent {
             const view = PanelComponent.hmi.views.find(x => x.name === sig.value);
             if (view) {
                 gauge?.loadVariableMapping(ga?.property?.variablesMapping ?? []);
+                // bSCADA: spec 027, a scaled child view keeps the percent sizes at its designed size
+                if (gauge) {
+                    gauge.scaledByParent = ga?.property?.scaleMode === 'contain' || ga?.property?.scaleMode === 'stretch';
+                }
                 gauge?.loadHmi(view, true);
                 if (ga?.property?.scaleMode) {
                     Utils.resizeViewExt('.view-container', ga?.id, ga?.property?.scaleMode);

@@ -36,6 +36,7 @@ import { DevicesUtils, PlaceholderDevice, Tag } from '../_models/device';
 import { LanguageService } from '../_services/language.service';
 import { EventUtils } from '../_helpers/event-utils';
 import { RepeaterUtils } from '../_models/repeater';
+import { ViewSizingLayout } from '../_helpers/view-sizing-layout';
 
 declare var SVG: any;
 
@@ -57,6 +58,8 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
     /** values of placeholders (e.g. { '@country': 'Italy' }) shown by the controls bound to them, set by a Repeater item click */
     @Input() placeholderValues: { [placeholder: string]: any } = null;
     @Input() viewIdPrefix: string;
+    /** bSCADA: spec 027, the view is scaled by its container (panel contain/stretch): percent sizes follow the designed size */
+    @Input() scaledByParent = false;
     @Output() onclose = new EventEmitter();
     @Output() ongoto: EventEmitter<string> = new EventEmitter();
     @Output() onpage: EventEmitter<PageNavigationRequest> = new EventEmitter();
@@ -95,6 +98,8 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
     private zIndexCounter = 1000;
 
     private buttonActionDisposers: Array<() => void> = [];
+    /** bSCADA: spec 027, layout of the controls sized in percent */
+    private sizingLayout: ViewSizingLayout = null;
 
     constructor(
         private route: ActivatedRoute,
@@ -142,6 +147,7 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
         try {
             this.destroy$.next(null);
             this.destroy$.complete();
+            this.stopSizingLayout();
             this.gaugesManager.unbindGauge(this.id);
             this.clearGaugeStatus();
             if (this.subscriptionOnChange) {
@@ -260,6 +266,7 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
             }
             if (this.id) {
                 try {
+                    this.stopSizingLayout();
                     this.gaugesManager.unbindGauge(this.id);
                     this.clearGaugeStatus();
                     this.viewContainerRef.clear();
@@ -291,6 +298,7 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
             }
             this.changeDetector.detectChanges();
             this.loadWatch(this.view, visibility);
+            this.startSizingLayout(this.view);
             this.onResize();
 
             if (view) {
@@ -313,6 +321,41 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
         }
     }
 
+
+    /** bSCADA: spec 027, size the controls set in percent to the space where the view is shown */
+    private startSizingLayout(view: View) {
+        this.stopSizingLayout();
+        try {
+            const controls = ViewSizingLayout.controlsOf(view?.items);
+            const svg = this.dataContainer?.nativeElement?.querySelector(':scope > svg');
+            if (!controls.length || !svg || (view.type && view.type !== ViewType.svg)) {
+                return;
+            }
+            const hmi = this.projectService.getHmi();
+            const autoResize = !this.child && ZoomModeType[hmi?.layout?.zoom] === ZoomModeType.autoresize;
+            this.sizingLayout = new ViewSizingLayout(svg, this.dataContainer.nativeElement.parentElement?.parentElement, controls, {
+                designed: {
+                    width: view.profile?.width || svg.width?.baseVal?.value || 0,
+                    height: view.profile?.height || svg.height?.baseVal?.value || 0
+                },
+                scaled: autoResize || this.scaledByParent,
+                onResized: (id, width, height) => {
+                    const control = this.mapControls[id];
+                    if (typeof control?.resize === 'function') {
+                        control.resize(height, width);
+                    }
+                }
+            });
+            this.sizingLayout.start();
+        } catch (err) {
+            console.error('bSCADA sizing layout error', err);
+        }
+    }
+
+    private stopSizingLayout() {
+        this.sizingLayout?.stop();
+        this.sizingLayout = null;
+    }
 
     @HostListener('window:resize', ['$event'])
     onResize(event?) {
