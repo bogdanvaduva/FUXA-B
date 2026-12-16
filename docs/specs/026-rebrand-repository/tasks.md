@@ -29,7 +29,7 @@ Status: Approved 2026-12-16 in advance by the project owner ("approve everything
   redirecting to the same page (anchor kept) under `/bSCADA/`, `Using-FUXA-B/` goes to
   `Using-bSCADA/`, a 404 fallback and a root index exist.
 - Files: `tools/docs-redirects/build.js`, `README.md` of the tool, `client/test/docs-redirects.test.cjs`.
-- Status: open
+- Status: done (tests 3/3, client 226/0; on the real site, `mkdocs build --strict` then the generator wrote 248 pages; the browser check is in TASK-005 once published)
 
 ## TASK-004 — Owner steps on GitHub (project owner)
 

@@ -115,6 +115,10 @@ Open:
 http://127.0.0.1:8000/bSCADA/
 ```
 
+The site is published at `https://bogdanvaduva.github.io/bSCADA/`. Its old address (under the old name `FUXA-B`) is served by redirect
+pages in the repository `bogdanvaduva.github.io`, made by `tools/docs-redirects` (see its README). Never create a
+repository named `FUXA-B`: it would end GitHub's redirect of the renamed repository.
+
 # 🔁 Pull Request Workflow
 1. Fork the repository
 2. Create a branch (git checkout -b feature/my-feature)

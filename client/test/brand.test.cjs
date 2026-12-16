@@ -28,6 +28,8 @@ const ALLOWED_FILES = [
     /^docs\/specs\/(?!025-)/,                       // specs of earlier work: history
     /^docs\/specs\/025-rebrand-bscada\//,           // this spec talks about the old name
     /^client\/test\/brand\.test\.cjs$/,
+    /^tools\/docs-redirects\//,                      // redirects from the old docs address (spec 026 ADR-001)
+    /^client\/test\/docs-redirects\.test\.cjs$/,
 ];
 const ALLOWED_MATCHES = [
     /github\.com\/bogdanvaduva\/FUXA-B/g,           // repository link, until it is renamed (PRD FR-9)
