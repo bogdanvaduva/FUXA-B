@@ -24,15 +24,15 @@ Dashboard 2 must be installed separately if needed:
 
 ### Optional ping requests in Docker
 
-The default FUXA Docker image does not install `ping`. If a Node-RED flow needs the
+The bSCADA Docker image does not install `ping`. If a Node-RED flow needs the
 system executable, build an optional custom image. Installing a palette package
 that invokes `ping` does not install the operating-system executable.
 
-Save the following as `Dockerfile.ping`. This example extends the Debian-based FUXA
+Save the following as `Dockerfile.ping`. This example extends the Debian-based bSCADA
 image and requires its package manager to be available during the build:
 
 ```dockerfile
-ARG FUXA_IMAGE=frangoteam/fuxa:latest
+ARG FUXA_IMAGE=ghcr.io/bogdanvaduva/bscada:latest
 FROM ${FUXA_IMAGE}
 
 RUN apt-get update \
@@ -44,13 +44,13 @@ RUN apt-get update \
 Build and check the custom image:
 
 ```bash
-docker build --build-arg FUXA_IMAGE=frangoteam/fuxa:latest -f Dockerfile.ping -t fuxa-with-ping:local .
-docker run --rm --entrypoint ping fuxa-with-ping:local -V
-docker run --rm --entrypoint ping fuxa-with-ping:local -n -c 1 -W 2 127.0.0.1
+docker build --build-arg FUXA_IMAGE=ghcr.io/bogdanvaduva/bscada:latest -f Dockerfile.ping -t bscada-with-ping:local .
+docker run --rm --entrypoint ping bscada-with-ping:local -V
+docker run --rm --entrypoint ping bscada-with-ping:local -n -c 1 -W 2 127.0.0.1
 ```
 
 For a reproducible build, replace the `FUXA_IMAGE` argument with the release tag or
-digest used by your deployment. Select `fuxa-with-ping:local` as its image while
+digest used by your deployment. Select `bscada-with-ping:local` as its image while
 retaining the existing data volumes, environment and network settings. Recreate
 the container to use the new image; restarting an existing container does not
 install the executable. The default FUXA image remains unchanged.

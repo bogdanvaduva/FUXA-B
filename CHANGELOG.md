@@ -23,6 +23,17 @@ FUXA. CONTRIBUTING clones into `bSCADA`.
 The first start copies the folders of the FUXA-named desktop app once and leaves them unchanged. Windows installs the
 new app next to the old one: see [Installing and Running](docs/Installing-and-Running.md).
 
+**bSCADA Docker image** (spec 026, ADR-002): `ghcr.io/bogdanvaduva/bscada` (linux/amd64, arm64, arm/v7) is published
+by `.github/workflows/docker-publish.yml` on every published release (tags `X.Y.Z`, `X.Y`, `latest`) and by hand. The
+install docs use it instead of upstream's `frangoteam/fuxa`; the folders inside the image are unchanged, so a compose
+file keeps its volumes when only the image name changes. The workflows that published nothing (`docker-ghcr.yml`,
+`docker_image.yml`, `docker_rc.yml`, `docker_release.yml`) are removed and `docker-ci.yml` builds on `master`. The
+docs no longer offer upstream's npm package as an install of bSCADA.
+
+**Redirects for the old docs address** (spec 026, ADR-001): `tools/docs-redirects` makes, from the built site, a
+redirect page for every old page address (`/FUXA-B/<page>/` → `/bSCADA/<page>/`, anchor kept) and a 404 fallback,
+published as the user site `bogdanvaduva.github.io`.
+
 Merged with upstream FUXA (2026-12-13): **read/write permission on tags and devices** — a device and/or
 its tags can carry a group bitmask (`permission`, bits 0-7 write / 8-15 read) or role lists
 (`permissionRoles`, show = read / enabled = write); the server enforces them on realtime values,

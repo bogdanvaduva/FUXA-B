@@ -92,7 +92,7 @@ version: '3.5'
 
 services:
     fuxa:
-        image: frangoteam/fuxa:latest
+        image: ghcr.io/bogdanvaduva/bscada:latest
         network_mode: "host"
         volumes:
             - ./fuxa_appdata:/usr/src/app/FUXA/server/_appdata
@@ -102,6 +102,10 @@ services:
             - TZ=America/New_York
         restart: always
 ```
+The bSCADA image is `ghcr.io/bogdanvaduva/bscada` (tags `latest`, `X.Y.Z` and `X.Y` of each release). It keeps the
+folders of the FUXA image (`/usr/src/app/FUXA/...`), so a compose file that used `frangoteam/fuxa` keeps its volumes
+and data when only `image:` is changed. The `frangoteam/fuxa` image is upstream FUXA, without bSCADA's features.
+
 Note: This Compose file uses host network mode see [Docker Networks](https://docs.docker.com/engine/network/) for more details, host allows the docker container to be on the same networks as the host machine. Works best for direct access to PLCs/Databases etc but there are some limitations, it only works on Linux based systems, if you need to run on Windows you will need to use bridge network mode.
 
 `network_mode: "bridge"`
@@ -112,12 +116,12 @@ Start Docker Compose
 
 **Docker** (third option)
 ```
-docker pull frangoteam/fuxa:latest
-docker run -d -p 1881:1881 frangoteam/fuxa:latest
+docker pull ghcr.io/bogdanvaduva/bscada:latest
+docker run -d -p 1881:1881 ghcr.io/bogdanvaduva/bscada:latest
 ```
 Persistent storage of application data (project), daq (tags history), logs and resources images
 ```
-docker run -d -p 1881:1881 -v fuxa_appdata:/usr/src/app/FUXA/server/_appdata -v fuxa_db:/usr/src/app/FUXA/server/_db -v fuxa_logs:/usr/src/app/FUXA/server/_logs -v fuxa_shapes:/usr/src/app/FUXA/client/assets/lib/svgeditor/shapes -v fuxa_images:/usr/src/app/FUXA/server/_images frangoteam/fuxa:latest
+docker run -d -p 1881:1881 -v fuxa_appdata:/usr/src/app/FUXA/server/_appdata -v fuxa_db:/usr/src/app/FUXA/server/_db -v fuxa_logs:/usr/src/app/FUXA/server/_logs -v fuxa_shapes:/usr/src/app/FUXA/client/assets/lib/svgeditor/shapes -v fuxa_images:/usr/src/app/FUXA/server/_images ghcr.io/bogdanvaduva/bscada:latest
 ```
 **Build Custom Docker Image from Source** (fourth option)
 
@@ -132,7 +136,7 @@ cd fuxa-build
 ```
 `wget https://raw.githubusercontent.com/bogdanvaduva/FUXA-B/master/Dockerfile`
 
-`sudo docker build -t fuxa-custom-image-name --no-cache .`
+`sudo docker build -t bscada-custom-image-name --no-cache .`
 
 Once the build is complete, you can now use the custom image for example:
 
@@ -141,7 +145,7 @@ version: '3.5'
 
 services:
     fuxa:
-        image: fuxa-custom-image-name
+        image: bscada-custom-image-name
         network_mode: "host"
         volumes:
             - ./fuxa_appdata:/usr/src/app/FUXA/server/_appdata
@@ -156,15 +160,9 @@ services:
 
 You need to have installed [Node](https://nodejs.org/en/about/previous-releases) Version 22.
 
-**WARNING** In Linux, installing native dependencies could be challenging. If you don't intend to communicate with Siemens PLCs via S7 (node-snap7 library), you can install from [NPM @frangoteam/fuxa-min](https://www.npmjs.com/package/@frangoteam/fuxa-min)
-
-**NPM** (fifth option)
-
-Install from [NPM](https://www.npmjs.com/package/@frangoteam/fuxa)
-```
-npm install -g --unsafe-perm @frangoteam/fuxa
-fuxa
-```
+bSCADA is not published to npm. The npm packages `@frangoteam/fuxa` and `@frangoteam/fuxa-min` are upstream FUXA,
+without bSCADA's features: install bSCADA from a release or from source (below), the desktop or headless builds or
+Docker.
 
 **Latest Release** (fifth option)
 
@@ -317,4 +315,4 @@ ProxyPass        /fuxa/ http://127.0.0.1:1881/fuxa/
 ProxyPassReverse /fuxa/ http://127.0.0.1:1881/fuxa/
 ```
 
-With Docker: `docker run -d -p 1881:1881 -e BASE_PATH=/fuxa frangoteam/fuxa:latest`
+With Docker: `docker run -d -p 1881:1881 -e BASE_PATH=/fuxa ghcr.io/bogdanvaduva/bscada:latest`
