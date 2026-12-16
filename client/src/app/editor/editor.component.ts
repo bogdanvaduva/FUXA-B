@@ -119,6 +119,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     panelEventOpenState: boolean;
     panelMarkerOpenState: boolean;
     panelHyperlinkOpenState: boolean;
+    panelSizingOpenState = true;
     /** bSCADA: spec 027, Size section of the selected control (null: not a control that can be sized) */
     sizingState: { id: string; sizing: GaugeSizing; rect: Rect; designed: Area; autoResize: boolean; disabled: boolean } = null;
     gaugeSettingsHide: boolean = false;
