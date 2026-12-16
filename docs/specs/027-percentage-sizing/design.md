@@ -90,6 +90,9 @@ The pass is idempotent: a scrollbar that appears because of it changes the area 
   It is stopped where the view is cleared (start of `loadResolvedHmi` with a previous id) and in `ngOnDestroy`.
 - Views without sized controls create nothing (FR-10).
 
+The runtime page (`.work-home` in `app.component.scss`) has no minimum width (it was 640 px, from upstream): with
+it, a 390 px phone got a 640 px view area and a sideways scroll (found in verification).
+
 Repeater items render the template view at its designed size, so a percent dimension of a control in a template
 resolves to the designed pixels already in the SVG: no code in the repeater.
 
@@ -97,8 +100,9 @@ resolves to the designed pixels already in the SVG: no code in the repeater.
 
 ### Size section (`editor/control-sizing/control-sizing.component.*`, declared in `AppModule`)
 
-In the right bar, a **Size** block inside the *Transform* panel, below its last row (the project owner's choice,
-2026-12-16: "size should be under Transform"), shown when `selectedElement` is one control with `isSizable(type)`.
+In the right bar, an expansion panel **Size** of its own, right under the *Transform* panel (the project owner's
+choice, 2026-12-16: "size should be under Transform", "size is a separate tab under Transform"), shown when
+`selectedElement` is one control with `isSizable(type)`.
 
 ```ts
 @Input() sizing: GaugeSizing;          // the selected control's GaugeSettings.sizing

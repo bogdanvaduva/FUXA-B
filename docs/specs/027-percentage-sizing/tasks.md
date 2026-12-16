@@ -1,6 +1,6 @@
 # Tasks 027 — Controls sized in percent of the screen
 
-Status: Approved 2026-12-16 (approved in advance with the implementation, see [data-model.md](data-model.md)).
+Status: Done 2026-12-16 (approved in advance with the implementation, see [data-model.md](data-model.md); verification in [verify-report.md](verify-report.md)).
 
 Design: [design.md](design.md). One task at a time, each with its own commit; the client Build is its own commit
 after the code tasks.

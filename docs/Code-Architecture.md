@@ -281,7 +281,7 @@ committed and served by the server.
 |---|---|
 | `_models/` | The shared types: `hmi.ts` (views, gauges, variables), `device.ts` (devices, tags, `DeviceType`), `alarm.ts`, `script.ts`, `settings.ts`, `project.ts`, ... |
 | `_services/` | Services (below). `rcgi/`: the storage behind the project service. |
-| `_helpers/` | Utilities: `endpointapi.ts` (server URL), `runtime-project.ts` (`?project=`), `tag-live-value.ts`, `scale-settings.ts` and `server-settings.ts` (same limits as the server), `dialog-drag.ts`, ... |
+| `_helpers/` | Utilities: `endpointapi.ts` (server URL), `runtime-project.ts` (`?project=`), `tag-live-value.ts`, `scale-settings.ts` and `server-settings.ts` (same limits as the server), `dialog-drag.ts`, `control-sizing.ts` and `view-sizing-layout.ts` (controls sized in percent), ... |
 | `editor/` | The editor: `EditorComponent`, the settings dialog (`app-settings`), layout, view properties, chart and graph setup, the Setup panel. |
 | `gauges/` | Everything that can be placed in a view: `controls/` (value, button, switch, input, select, chart, graph, table, iframe, video, image, scheduler, recipe, slider, pipe, panel, repeater, bag, progress, semaphore), `shapes/` (SVG shapes and process-engineering symbols), `gauge-property/` (their property dialogs), `gauges.component.ts` (`GaugesManager`). |
 | `fuxa-view/`, `home/`, `view/`, `cards-view/`, `sidenav/`, `header/` | The runtime: a view, the home page with the layout and navigation, cards. |
@@ -314,12 +314,29 @@ committed and served by the server.
 5. A user action (button, input, switch) runs the gauge events: write a tag (`putSignalValue` → socket
    `device-values`), open a view or a card, run a script.
 
+**Controls sized in percent** (spec 027, `docs/specs/027-percentage-sizing`). A control's `GaugeSettings.sizing`
+(`width`, `height`, `left`, `top`: `{ unit: 'px' | '%', value, min?, max? }`) is resolved at runtime by
+`_helpers/view-sizing-layout.ts` (`ViewSizingLayout`), which `FuxaViewComponent` starts after `loadWatch` when the view
+has such controls and stops when the view changes or is destroyed. The reference area is the element that holds the
+view (home `#container`, the panel, card or dialog body); with zoom auto-resize or a Panel with scale mode
+contain/stretch (`scaledByParent`) it is the designed size. The pass writes the pixels into the control's `rect` and
+`foreignObject`, sizes the view's SVG to its content, calls `resize(height, width)` of the controls that draw at a
+size (chart, graph), and runs again on a `ResizeObserver` change of the area, once per frame. The rules (which types,
+ranges, resolution, the editor's pixel → percent sync) are pure functions in `_helpers/control-sizing.ts`; the geometry
+of a control group (`controlGeometry`, `applyRect`) is shared with the editor. The runtime page (`.work-home`) has no
+minimum width.
+
 ### How the editor saves
 
 `EditorComponent` wraps the SVG editor. Adding or changing an element creates or updates its `GaugeSettings` in the
 view (`hmi.ts`); the property dialogs in `gauge-property/` and `controls/*/…-property` edit them. Saving calls
 `ProjectService.setView` (and `setDevice`, ... for the other items); the server stores the item and other editors
 see who edits what (presence) and get a conflict on an outdated save.
+
+The **Size** panel under Transform (`editor/control-sizing/`, spec 027) edits `GaugeSettings.sizing` of the selected
+control. On the canvas the SVG pixels are the truth: `getContent()` (every save and view switch) first runs
+`syncSizingFromCanvas()`, so a mouse resize, move or undo updates the percentages; `applySizingToCanvas()` writes the
+pixels from the percentages when a view is loaded or its size changes. Copy/paste copies `sizing`.
 
 ### Client tests and build
 

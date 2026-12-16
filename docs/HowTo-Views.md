@@ -3,7 +3,7 @@
 A **view** is one screen of the project: a process picture, an overview, a detail page of a machine. You draw it in
 the editor with shapes and controls, and you **bind** them to tags so they show live values and let the operator
 change set points. This page covers the steps in the order you do them: create the view, place and bind controls,
-bind shapes, animate.
+bind shapes, animate, and make the view fit phones and tablets ([section 7](#7-fit-phones-and-tablets-sizes-in-percent)).
 
 Before you start, you need a connection with tags ([Devices and Tags](HowTo-Devices-and-Tags.md)), or internal tags to
 try without a device.
@@ -116,6 +116,50 @@ This is separate from the language of the editor itself (Settings → System →
    over it.
 
 A text with no translation for the current language shows its default value.
+
+## 7. Fit phones and tablets: sizes in percent
+
+A view is drawn at a fixed size, and every element keeps the position and size you drew. On a screen narrower than
+the view, the page scrolls sideways. For the controls that show a page rather than a drawing, you can set the
+**width, height, left and top in percent** of the space where the view is shown. The control then follows the
+screen: it gets wider or narrower when the window changes, when a phone is turned, or when the side menu or the
+header bar is shown or hidden. Its content follows too (the items of a repeater wrap into the new width, a chart is
+redrawn), without reloading the view.
+
+These controls can be sized in percent: **Repeater, Table, Chart, Graph, Iframe, Image, Video, Scheduler, Recipe,
+Panel**. Shapes, texts, pipes, buttons, inputs, selects, switches and sliders keep their pixel size.
+
+**Set it:** select the control in the editor. In the right bar, open the **Size** panel under **Transform**,
+choose `%` instead of `px` for the dimension and type the value:
+
+| Field | What it means |
+|---|---|
+| **Width / Height** | Percent of the width / height of the space (1–100). **Min px** and **Max px** keep it in a range, for example 100 % wide but at least 320 px and at most 1200 px. |
+| **Left / Top** | Position in percent of the same space (0–100). Left at 50 % starts the control in the middle. |
+| `px` | The size or position you drew (the default). |
+
+Switching a dimension to `%` starts at the value you drew (a 512 px wide control in a 1024 px view starts at 50 %).
+After you resize or move the control with the mouse, the percentage follows. A control sized in percent has a
+dashed blue outline in the editor.
+
+**What "the space" is:**
+
+* On the main page: the window without the header bar and the side menu.
+* In a **Panel**, a card or a view dialog: the inside of the panel, card or dialog.
+* With **Layout → Zoom → Auto-resize**, the whole view is scaled to the window, so the percentages are of the view's
+  designed size (the control looks as drawn). The same holds in a Panel with **Scale mode** contain or stretch.
+* In the editor the canvas is the designed size of the view: a control 100 % wide is drawn as wide as the view.
+
+**Example: a main screen with two repeaters for a phone.** Set both repeaters to **Width 100 %** and **Left 0 %**,
+and put the second one below the first (its **Top** in px, under the first one). In the Repeater **Layout**, choose
+**Direction: Row** with **Wrap**: the items then fill the width of each screen and wrap into more rows on a phone.
+On a desktop both repeaters span the whole window. To check how it looks on a phone, open the view in the browser
+and use the browser's device mode (F12, then the phone icon).
+
+**Limits:** a rotated or skewed control cannot be sized in percent (the Size panel says so). Controls are not
+rearranged on a small screen: if two controls side by side don't fit, put them under each other, or use a separate
+view for phones. Drawn elements keep their pixels; a view with a control sized in percent gets as wide as the
+window, so empty designed space no longer makes the page scroll, but elements drawn further right still can.
 
 ## Next
 

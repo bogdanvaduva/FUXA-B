@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+**Controls sized in percent of the screen.** A Repeater, Table, Chart, Graph, Iframe, Image, Video, Scheduler,
+Recipe or Panel can have its width, height, left and top in percent of the space where the view is shown (the
+window without the header and the side menu, or the panel, card or dialog), with a minimum and a maximum in px. At
+runtime the control follows the window, the phone's orientation and the side menu at once, and its content reflows
+(repeater items wrap, charts redraw) without a reload. A view with such a control is as wide as the window, so a
+main screen designed at 1024 px no longer scrolls sideways on a phone. Set it in the editor in the **Size** panel,
+under **Transform**; resizing or moving the control with the mouse updates the percentage, and the control gets a dashed outline.
+The runtime page no longer has a minimum width of 640 px. Older versions show these controls at their drawn size and
+keep the settings. See [Views and controls](docs/HowTo-Views.md#7-fit-phones-and-tablets-sizes-in-percent)
+(`docs/specs/027-percentage-sizing`).
+
 **A project storage switch reloads the project in the browsers.** After *Switch and copy project* or *Use project
 in storage* (Settings → Project storage), the editor and every other connected browser kept showing the project of
 the old storage until F5, because the project usually keeps its id. The browser that switched now reloads the project,

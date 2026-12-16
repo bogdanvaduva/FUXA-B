@@ -11,8 +11,8 @@ shows the selected element's settings (interactivity, id, class).
 
 ## Decision
 
-One **Size** section in the editor's side panel, inside the *Transform* panel below its last row (where x, y,
-width and height are; placed there by the project owner on 2026-12-16), shown when the selected element is a
+One **Size** section in the editor's side panel, a panel of its own right under the *Transform* panel (where x,
+y, width and height are; placed there by the project owner on 2026-12-16), shown when the selected element is a
 single control of FR-1. Per dimension (width, height, left, top): unit px/%, value, and for width/height min and max in px.
 It writes `GaugeSettings.sizing` and the matching pixels at the designed size into the SVG.
 
