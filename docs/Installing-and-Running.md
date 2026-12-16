@@ -165,6 +165,18 @@ services:
         restart: always
 ```
 
+To use the image on another machine without a registry (for example one without internet access), save it to a
+file, copy the file and load it there:
+```
+docker save -o bscada-custom-image-name.tar bscada-custom-image-name
+docker load -i bscada-custom-image-name.tar
+```
+The file is 1–2 GB; `docker save bscada-custom-image-name | gzip > bscada-custom-image-name.tar.gz` makes it
+smaller, and `docker load -i` takes the `.tar.gz` too. After `docker load` the image has the same name and runs with
+the commands above. The image is built for the processor of the machine that built it (usually x86-64): for an ARM
+machine such as a Raspberry Pi build it with `docker buildx build --platform linux/arm64 -t bscada-custom-image-name --load .`
+or on the ARM machine itself.
+
 **Installing with Node and NPM**
 
 You need to have installed [Node](https://nodejs.org/en/about/previous-releases) Version 22.

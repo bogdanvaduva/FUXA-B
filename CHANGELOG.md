@@ -4,7 +4,8 @@
 
 **Building the Docker image locally is documented.** [Installing and running](docs/Installing-and-Running.md) and
 CONTRIBUTING give the command (`docker build -t <name> .` from the root of a checkout) and the build arguments
-`INSTALL_ODBC`, `NODE_SNAP` and `NODE_RED_VERSION`. The old instructions downloaded only the `Dockerfile`, which cannot
+`INSTALL_ODBC`, `NODE_SNAP` and `NODE_RED_VERSION`, and how to move the image to another machine with
+`docker save` / `docker load`. The old instructions downloaded only the `Dockerfile`, which cannot
 build: it copies the client and server source from the checkout.
 
 **A Docker image built from a checkout no longer contains the local data.** `.dockerignore` now leaves out the runtime
