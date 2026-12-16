@@ -974,6 +974,179 @@ var CollectionType;
 
 /***/ }),
 
+/***/ 6303:
+/*!********************************************!*\
+  !*** ./src/app/_helpers/control-sizing.ts ***!
+  \********************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   SIZABLE_TYPES: () => (/* binding */ SIZABLE_TYPES),
+/* harmony export */   SIZING_DIMENSIONS: () => (/* binding */ SIZING_DIMENSIONS),
+/* harmony export */   SIZING_RANGES: () => (/* binding */ SIZING_RANGES),
+/* harmony export */   contentExtent: () => (/* binding */ contentExtent),
+/* harmony export */   hasPercent: () => (/* binding */ hasPercent),
+/* harmony export */   isSizable: () => (/* binding */ isSizable),
+/* harmony export */   isTranslation: () => (/* binding */ isTranslation),
+/* harmony export */   normalizeSizing: () => (/* binding */ normalizeSizing),
+/* harmony export */   resolveRect: () => (/* binding */ resolveRect),
+/* harmony export */   sizingErrors: () => (/* binding */ sizingErrors),
+/* harmony export */   syncSizing: () => (/* binding */ syncSizing)
+/* harmony export */ });
+const SIZING_DIMENSIONS = ['width', 'height', 'left', 'top'];
+/** controls whose content is a page element (FR-1): repeater, table, chart, graph, iframe, image, video, scheduler, recipe, panel */
+const SIZABLE_TYPES = ['svg-ext-own_ctrl-repeat', 'svg-ext-own_ctrl-table', 'svg-ext-html_chart', 'svg-ext-html_graph', 'svg-ext-own_ctrl-iframe', 'svg-ext-own_ctrl-image', 'svg-ext-own_ctrl-video', 'svg-ext-own_ctrl-scheduler', 'svg-ext-own_ctrl-recipe', 'svg-ext-own_ctrl-panel'];
+const SIZING_RANGES = {
+  percent: {
+    width: [1, 100],
+    height: [1, 100],
+    left: [0, 100],
+    top: [0, 100]
+  },
+  px: [0, 100000]
+};
+function isSizable(type) {
+  return typeof type === 'string' && SIZABLE_TYPES.some(prefix => type.startsWith(prefix));
+}
+const isNumber = value => typeof value === 'number' && Number.isFinite(value);
+const isBound = dim => dim === 'width' || dim === 'height';
+const round = (value, decimals = 2) => {
+  const factor = Math.pow(10, decimals);
+  return Math.round(value * factor) / factor;
+};
+const inRange = (value, [min, max]) => isNumber(value) && value >= min && value <= max;
+/** keys of the invalid fields of a percent dimension ('width.value', 'width.min', 'width.max', 'width.minmax') */
+function dimensionErrors(dim, size) {
+  const errors = [];
+  if (!size || size.unit !== '%') {
+    return errors;
+  }
+  if (!inRange(size.value, SIZING_RANGES.percent[dim])) {
+    errors.push(`${dim}.value`);
+  }
+  if (isBound(dim)) {
+    const hasMin = size.min !== undefined && size.min !== null;
+    const hasMax = size.max !== undefined && size.max !== null;
+    if (hasMin && !inRange(size.min, SIZING_RANGES.px)) {
+      errors.push(`${dim}.min`);
+    }
+    if (hasMax && !inRange(size.max, SIZING_RANGES.px)) {
+      errors.push(`${dim}.max`);
+    }
+    if (hasMin && hasMax && isNumber(size.min) && isNumber(size.max) && size.min > size.max) {
+      errors.push(`${dim}.minmax`);
+    }
+  }
+  return errors;
+}
+function sizingErrors(sizing) {
+  if (!sizing || typeof sizing !== 'object') {
+    return [];
+  }
+  return SIZING_DIMENSIONS.reduce((errors, dim) => errors.concat(dimensionErrors(dim, sizing[dim])), []);
+}
+/** the valid percent dimensions of a sizing, null when none is left (a px dimension is the SVG's pixels) */
+function normalizeSizing(sizing) {
+  if (!sizing || typeof sizing !== 'object') {
+    return null;
+  }
+  const result = {};
+  SIZING_DIMENSIONS.forEach(dim => {
+    const size = sizing[dim];
+    if (!size || size.unit !== '%' || dimensionErrors(dim, size).length) {
+      return;
+    }
+    const value = {
+      unit: '%',
+      value: round(size.value)
+    };
+    if (isBound(dim)) {
+      if (isNumber(size.min)) {
+        value.min = size.min;
+      }
+      if (isNumber(size.max)) {
+        value.max = size.max;
+      }
+    }
+    result[dim] = value;
+  });
+  return Object.keys(result).length ? result : null;
+}
+function hasPercent(sizing) {
+  return !!normalizeSizing(sizing);
+}
+function resolveSize(size, area, designed) {
+  if (size?.unit !== '%' || !isNumber(size.value)) {
+    return designed;
+  }
+  let value = area * size.value / 100;
+  if (isNumber(size.min)) {
+    value = Math.max(value, size.min);
+  }
+  if (isNumber(size.max)) {
+    value = Math.min(value, size.max);
+  }
+  return round(value);
+}
+function resolvePosition(size, area, designed) {
+  if (size?.unit !== '%' || !isNumber(size.value)) {
+    return designed;
+  }
+  return round(area * size.value / 100);
+}
+/** the rectangle of a control in the area: percent dimensions resolved, px dimensions as designed */
+function resolveRect(sizing, designed, area) {
+  return {
+    x: resolvePosition(sizing?.left, area.width, designed.x),
+    y: resolvePosition(sizing?.top, area.height, designed.y),
+    width: resolveSize(sizing?.width, area.width, designed.width),
+    height: resolveSize(sizing?.height, area.height, designed.height)
+  };
+}
+/**
+ * editor: the percentages after a change of the pixels on the canvas (mouse resize, move, undo).
+ * A percent dimension whose pixels still match its stored value (also when clamped by min/max) keeps the value.
+ */
+function syncSizing(sizing, current, designedArea) {
+  if (!sizing) {
+    return sizing;
+  }
+  const expected = resolveRect(sizing, current, designedArea);
+  const result = JSON.parse(JSON.stringify(sizing));
+  const pairs = [['width', 'width', designedArea.width], ['height', 'height', designedArea.height], ['left', 'x', designedArea.width], ['top', 'y', designedArea.height]];
+  pairs.forEach(([dim, key, total]) => {
+    const size = result[dim];
+    if (size?.unit !== '%' || !(total > 0) || Math.abs(expected[key] - current[key]) <= 0.5) {
+      return;
+    }
+    const [min, max] = SIZING_RANGES.percent[dim];
+    size.value = round(Math.min(max, Math.max(min, current[key] / total * 100)));
+  });
+  return result;
+}
+/** true when the matrix only moves (no rotation, skew or scale) */
+function isTranslation(m) {
+  const eps = 1e-6;
+  return !!m && Math.abs(m.a - 1) < eps && Math.abs(m.d - 1) < eps && Math.abs(m.b) < eps && Math.abs(m.c) < eps;
+}
+/** size of the view: the area, at least the fixed elements and every resolved control */
+function contentExtent(area, fixed, rects) {
+  let width = Math.max(area.width, fixed?.width || 0);
+  let height = Math.max(area.height, fixed?.height || 0);
+  (rects || []).forEach(rect => {
+    width = Math.max(width, rect.x + rect.width);
+    height = Math.max(height, rect.y + rect.height);
+  });
+  return {
+    width: Math.ceil(width - 0.01),
+    height: Math.ceil(height - 0.01)
+  };
+}
+
+/***/ }),
+
 /***/ 29798:
 /*!************************************!*\
   !*** ./src/app/_helpers/define.ts ***!
@@ -5536,6 +5709,252 @@ function flattenTree(views) {
 
 /***/ }),
 
+/***/ 84006:
+/*!************************************************!*\
+  !*** ./src/app/_helpers/view-sizing-layout.ts ***!
+  \************************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   ViewSizingLayout: () => (/* binding */ ViewSizingLayout),
+/* harmony export */   applyRect: () => (/* binding */ applyRect),
+/* harmony export */   controlGeometry: () => (/* binding */ controlGeometry)
+/* harmony export */ });
+/* harmony import */ var _control_sizing__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./control-sizing */ 6303);
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const attr = (element, name) => parseFloat(element.getAttribute(name)) || 0;
+/** transform from an element's coordinates to the root's (the transforms of its ancestors and its own) */
+function matrixToRoot(element, root) {
+  const chain = [];
+  for (let current = element; current && current !== root; current = current.parentElement) {
+    chain.unshift(current);
+  }
+  let matrix = new DOMMatrix();
+  for (const current of chain) {
+    // read the items one by one: consolidate() would rewrite the element's transform
+    const transform = current.transform?.baseVal;
+    for (let i = 0; i < (transform?.numberOfItems || 0); i++) {
+      const m = transform.getItem(i).matrix;
+      matrix = matrix.multiply(new DOMMatrix([m.a, m.b, m.c, m.d, m.e, m.f]));
+    }
+  }
+  return matrix;
+}
+/**
+ * the parts and the rectangle of a control group (g > rect + foreignObject) in the coordinates of root;
+ * null without a foreignObject or when the control is rotated, skewed or scaled
+ */
+function controlGeometry(group, root) {
+  if (!group) {
+    return null;
+  }
+  const children = Array.from(group.children);
+  const foreignObject = children.find(child => child.localName === 'foreignObject');
+  const rect = children.find(child => child.localName === 'rect' && child.namespaceURI === SVG_NS);
+  if (!foreignObject) {
+    return null;
+  }
+  const matrix = matrixToRoot(foreignObject, root);
+  if (!(0,_control_sizing__WEBPACK_IMPORTED_MODULE_0__.isTranslation)(matrix)) {
+    return null;
+  }
+  const offset = {
+    x: matrix.e,
+    y: matrix.f
+  };
+  return {
+    elements: [rect, foreignObject].filter(element => !!element),
+    offset,
+    rect: {
+      x: attr(foreignObject, 'x') + offset.x,
+      y: attr(foreignObject, 'y') + offset.y,
+      width: attr(foreignObject, 'width'),
+      height: attr(foreignObject, 'height')
+    }
+  };
+}
+/** writes a rectangle (root coordinates) into the parts of a control; true when something changed */
+function applyRect(geometry, rect) {
+  const values = {
+    x: String(rect.x - geometry.offset.x),
+    y: String(rect.y - geometry.offset.y),
+    width: String(rect.width),
+    height: String(rect.height)
+  };
+  let changed = false;
+  geometry.elements.forEach(element => {
+    Object.entries(values).forEach(([name, value]) => {
+      if (element.getAttribute(name) !== value) {
+        element.setAttribute(name, value);
+        changed = true;
+      }
+    });
+  });
+  return changed;
+}
+class ViewSizingLayout {
+  svg;
+  area;
+  sized;
+  options;
+  controls = [];
+  fixed = {
+    width: 0,
+    height: 0
+  };
+  observer = null;
+  frame = null;
+  started = false;
+  /** the controls of a view that can be sized and have a valid percent dimension */
+  static controlsOf(items) {
+    return Object.entries(items || {}).filter(([, item]) => item && (0,_control_sizing__WEBPACK_IMPORTED_MODULE_0__.isSizable)(item.type)).map(([key, item]) => ({
+      id: item.id || key,
+      sizing: (0,_control_sizing__WEBPACK_IMPORTED_MODULE_0__.normalizeSizing)(item.sizing)
+    })).filter(control => !!control.sizing);
+  }
+  constructor(svg, area, sized, options) {
+    this.svg = svg;
+    this.area = area;
+    this.sized = sized;
+    this.options = options;
+  }
+  start() {
+    if (this.started || !this.svg) {
+      return;
+    }
+    this.started = true;
+    this.controls = this.sized.map(control => this.measure(control)).filter(control => !!control);
+    this.fixed = this.measureFixed();
+    this.layout();
+    if (this.options.observe !== false && this.area && typeof ResizeObserver !== 'undefined') {
+      this.observer = new ResizeObserver(() => this.schedule());
+      this.observer.observe(this.area);
+    }
+  }
+  stop() {
+    this.started = false;
+    this.observer?.disconnect();
+    this.observer = null;
+    if (this.frame !== null) {
+      cancelAnimationFrame(this.frame);
+      this.frame = null;
+    }
+  }
+  /** one pass: resolve every control in the current area */
+  layout() {
+    if (!this.started) {
+      return;
+    }
+    const area = this.currentArea();
+    const rects = [];
+    this.controls.forEach(control => {
+      const rect = (0,_control_sizing__WEBPACK_IMPORTED_MODULE_0__.resolveRect)(control.sizing, control.designed, area);
+      rects.push(rect);
+      applyRect(control.geometry, rect);
+      const previous = control.rect || control.designed;
+      control.rect = rect;
+      if (previous.width !== rect.width || previous.height !== rect.height) {
+        try {
+          this.options.onResized?.(control.id, rect.width, rect.height);
+        } catch (err) {
+          console.error(err);
+        }
+      }
+    });
+    if (!this.options.scaled) {
+      const extent = (0,_control_sizing__WEBPACK_IMPORTED_MODULE_0__.contentExtent)(area, this.fixed, rects);
+      this.setAttribute(this.svg, 'width', String(extent.width));
+      this.setAttribute(this.svg, 'height', String(extent.height));
+      if (this.svg.hasAttribute('viewBox')) {
+        this.setAttribute(this.svg, 'viewBox', `0 0 ${extent.width} ${extent.height}`);
+      }
+    }
+  }
+  /** the rectangle of a control after the last pass (tests, diagnostics) */
+  rectOf(id) {
+    return this.controls.find(control => control.id === id)?.rect;
+  }
+  schedule() {
+    if (this.frame !== null || !this.started) {
+      return;
+    }
+    this.frame = requestAnimationFrame(() => {
+      this.frame = null;
+      this.layout();
+    });
+  }
+  currentArea() {
+    const designed = this.options.designed;
+    if (this.options.scaled || !this.area) {
+      return {
+        width: designed.width,
+        height: designed.height
+      };
+    }
+    return {
+      width: this.area.clientWidth || designed.width,
+      height: this.area.clientHeight || designed.height
+    };
+  }
+  setAttribute(element, name, value) {
+    if (element.getAttribute(name) !== value) {
+      element.setAttribute(name, value);
+    }
+  }
+  findById(id) {
+    return Array.from(this.svg.querySelectorAll('[id]')).find(element => element.id === id) || null;
+  }
+  measure(control) {
+    const group = this.findById(control.id);
+    if (!group) {
+      return null; // removed by visibility (spec 008) or not in this view
+    }
+    const geometry = controlGeometry(group, this.svg);
+    if (!geometry) {
+      console.warn(`Control '${control.id}' is rotated, skewed or scaled: its percent size is ignored.`);
+      return null;
+    }
+    return {
+      id: control.id,
+      sizing: control.sizing,
+      geometry,
+      designed: geometry.rect
+    };
+  }
+  /** right/bottom of everything that is not sized, measured once (the sized groups hidden meanwhile) */
+  measureFixed() {
+    const designed = this.options.designed;
+    const groups = this.controls.map(control => control.geometry.elements[0]?.parentElement).filter(group => !!group);
+    const displays = groups.map(group => group.style.display);
+    groups.forEach(group => group.style.display = 'none');
+    try {
+      const box = this.svg.getBBox();
+      if (!box || !box.width && !box.height) {
+        return {
+          width: 0,
+          height: 0
+        };
+      }
+      return {
+        width: Math.max(0, box.x + box.width),
+        height: Math.max(0, box.y + box.height)
+      };
+    } catch (err) {
+      return {
+        width: designed.width,
+        height: designed.height
+      };
+    } finally {
+      groups.forEach((group, index) => group.style.display = displays[index]);
+    }
+  }
+}
+
+/***/ }),
+
 /***/ 26228:
 /*!***************************************!*\
   !*** ./src/app/_helpers/windowref.ts ***!
@@ -7537,6 +7956,8 @@ class GaugeSettings {
   lock = false;
   /** spec 008: database function (PostgreSQL) that decides this element's visibility for the signed-in user */
   visibility;
+  /** bSCADA: spec 027, width/height/left/top in percent of the space where the view is shown */
+  sizing;
   constructor(id, type) {
     this.id = id;
     this.type = type;
@@ -17832,18 +18253,18 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   createTranslateLoader: () => (/* binding */ createTranslateLoader),
 /* harmony export */   myCustomTooltipDefaults: () => (/* binding */ myCustomTooltipDefaults)
 /* harmony export */ });
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_234__ = __webpack_require__(/*! @angular/core */ 37580);
-/* harmony import */ var _angular_platform_browser__WEBPACK_IMPORTED_MODULE_233__ = __webpack_require__(/*! @angular/platform-browser */ 80436);
-/* harmony import */ var _angular_forms__WEBPACK_IMPORTED_MODULE_235__ = __webpack_require__(/*! @angular/forms */ 34456);
-/* harmony import */ var _angular_common_http__WEBPACK_IMPORTED_MODULE_241__ = __webpack_require__(/*! @angular/common/http */ 46443);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_235__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_platform_browser__WEBPACK_IMPORTED_MODULE_234__ = __webpack_require__(/*! @angular/platform-browser */ 80436);
+/* harmony import */ var _angular_forms__WEBPACK_IMPORTED_MODULE_236__ = __webpack_require__(/*! @angular/forms */ 34456);
+/* harmony import */ var _angular_common_http__WEBPACK_IMPORTED_MODULE_242__ = __webpack_require__(/*! @angular/common/http */ 46443);
 /* harmony import */ var _material_module__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./material.module */ 89439);
-/* harmony import */ var _angular_platform_browser_animations__WEBPACK_IMPORTED_MODULE_236__ = __webpack_require__(/*! @angular/platform-browser/animations */ 43835);
-/* harmony import */ var ngx_color_picker__WEBPACK_IMPORTED_MODULE_237__ = __webpack_require__(/*! ngx-color-picker */ 47183);
-/* harmony import */ var ngx_toastr__WEBPACK_IMPORTED_MODULE_239__ = __webpack_require__(/*! ngx-toastr */ 96371);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_240__ = __webpack_require__(/*! @ngx-translate/core */ 597);
-/* harmony import */ var _ngx_translate_http_loader__WEBPACK_IMPORTED_MODULE_231__ = __webpack_require__(/*! @ngx-translate/http-loader */ 15101);
-/* harmony import */ var angular2_draggable__WEBPACK_IMPORTED_MODULE_238__ = __webpack_require__(/*! angular2-draggable */ 45109);
-/* harmony import */ var _ctrl_ngx_codemirror__WEBPACK_IMPORTED_MODULE_244__ = __webpack_require__(/*! @ctrl/ngx-codemirror */ 88391);
+/* harmony import */ var _angular_platform_browser_animations__WEBPACK_IMPORTED_MODULE_237__ = __webpack_require__(/*! @angular/platform-browser/animations */ 43835);
+/* harmony import */ var ngx_color_picker__WEBPACK_IMPORTED_MODULE_238__ = __webpack_require__(/*! ngx-color-picker */ 47183);
+/* harmony import */ var ngx_toastr__WEBPACK_IMPORTED_MODULE_240__ = __webpack_require__(/*! ngx-toastr */ 96371);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_241__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var _ngx_translate_http_loader__WEBPACK_IMPORTED_MODULE_232__ = __webpack_require__(/*! @ngx-translate/http-loader */ 15101);
+/* harmony import */ var angular2_draggable__WEBPACK_IMPORTED_MODULE_239__ = __webpack_require__(/*! angular2-draggable */ 45109);
+/* harmony import */ var _ctrl_ngx_codemirror__WEBPACK_IMPORTED_MODULE_245__ = __webpack_require__(/*! @ctrl/ngx-codemirror */ 88391);
 /* harmony import */ var _gui_helpers_daterangepicker__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./gui-helpers/daterangepicker */ 43806);
 /* harmony import */ var _app_component__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./app.component */ 20092);
 /* harmony import */ var _app_routing__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./app.routing */ 36009);
@@ -17922,162 +18343,163 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _directives_lazyFor_directive__WEBPACK_IMPORTED_MODULE_76__ = __webpack_require__(/*! ./_directives/lazyFor.directive */ 86136);
 /* harmony import */ var _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_77__ = __webpack_require__(/*! ./gauges/gauges.component */ 83790);
 /* harmony import */ var _gauges_gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_78__ = __webpack_require__(/*! ./gauges/gauge-base/gauge-base.component */ 71457);
-/* harmony import */ var _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_79__ = __webpack_require__(/*! ./gauges/controls/value/value.component */ 68872);
-/* harmony import */ var _gauges_gauge_property_flex_variables_mapping_flex_variables_mapping_component__WEBPACK_IMPORTED_MODULE_80__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variables-mapping/flex-variables-mapping.component */ 77991);
-/* harmony import */ var _gauges_gauge_property_flex_variable_map_flex_variable_map_component__WEBPACK_IMPORTED_MODULE_81__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variable-map/flex-variable-map.component */ 75309);
-/* harmony import */ var _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_82__ = __webpack_require__(/*! ./gauges/gauge-property/gauge-property.component */ 9161);
-/* harmony import */ var _gauges_controls_html_chart_chart_property_chart_property_component__WEBPACK_IMPORTED_MODULE_83__ = __webpack_require__(/*! ./gauges/controls/html-chart/chart-property/chart-property.component */ 33455);
-/* harmony import */ var _gauges_gauge_property_flex_input_flex_input_component__WEBPACK_IMPORTED_MODULE_84__ = __webpack_require__(/*! ./gauges/gauge-property/flex-input/flex-input.component */ 70771);
-/* harmony import */ var _gauges_gauge_property_flex_auth_flex_auth_component__WEBPACK_IMPORTED_MODULE_85__ = __webpack_require__(/*! ./gauges/gauge-property/flex-auth/flex-auth.component */ 30785);
-/* harmony import */ var _gauges_gauge_property_flex_head_flex_head_component__WEBPACK_IMPORTED_MODULE_86__ = __webpack_require__(/*! ./gauges/gauge-property/flex-head/flex-head.component */ 81193);
-/* harmony import */ var _gauges_gauge_property_flex_event_flex_event_component__WEBPACK_IMPORTED_MODULE_87__ = __webpack_require__(/*! ./gauges/gauge-property/flex-event/flex-event.component */ 54979);
-/* harmony import */ var _gauges_gauge_property_flex_action_flex_action_component__WEBPACK_IMPORTED_MODULE_88__ = __webpack_require__(/*! ./gauges/gauge-property/flex-action/flex-action.component */ 59489);
-/* harmony import */ var _gauges_gauge_property_flex_actions_standalone_flex_actions_standalone_component__WEBPACK_IMPORTED_MODULE_89__ = __webpack_require__(/*! ./gauges/gauge-property/flex-actions-standalone/flex-actions-standalone.component */ 42045);
-/* harmony import */ var _gauges_gauge_property_flex_variable_flex_variable_component__WEBPACK_IMPORTED_MODULE_90__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variable/flex-variable.component */ 11393);
-/* harmony import */ var _gui_helpers_mat_select_search_mat_select_search_module__WEBPACK_IMPORTED_MODULE_91__ = __webpack_require__(/*! ./gui-helpers/mat-select-search/mat-select-search.module */ 3611);
-/* harmony import */ var _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_92__ = __webpack_require__(/*! ./gauges/controls/html-input/html-input.component */ 37850);
-/* harmony import */ var _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_93__ = __webpack_require__(/*! ./gauges/controls/html-button/html-button.component */ 98296);
-/* harmony import */ var _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_94__ = __webpack_require__(/*! ./gauges/controls/html-select/html-select.component */ 37916);
-/* harmony import */ var _gauges_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_95__ = __webpack_require__(/*! ./gauges/controls/html-chart/html-chart.component */ 31262);
-/* harmony import */ var _gauges_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_96__ = __webpack_require__(/*! ./gauges/controls/html-graph/html-graph.component */ 96286);
-/* harmony import */ var _gauges_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_97__ = __webpack_require__(/*! ./gauges/controls/html-iframe/html-iframe.component */ 13368);
-/* harmony import */ var _gauges_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_98__ = __webpack_require__(/*! ./gauges/controls/html-bag/html-bag.component */ 498);
-/* harmony import */ var _gauges_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_99__ = __webpack_require__(/*! ./gauges/controls/html-table/html-table.component */ 9702);
-/* harmony import */ var _gauges_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_100__ = __webpack_require__(/*! ./gauges/controls/html-switch/html-switch.component */ 63472);
-/* harmony import */ var _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_101__ = __webpack_require__(/*! ./gauges/controls/gauge-progress/gauge-progress.component */ 36444);
-/* harmony import */ var _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_102__ = __webpack_require__(/*! ./gauges/controls/gauge-semaphore/gauge-semaphore.component */ 73032);
-/* harmony import */ var _users_users_component__WEBPACK_IMPORTED_MODULE_103__ = __webpack_require__(/*! ./users/users.component */ 66300);
-/* harmony import */ var _login_login_component__WEBPACK_IMPORTED_MODULE_104__ = __webpack_require__(/*! ./login/login.component */ 3644);
-/* harmony import */ var _gauges_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_105__ = __webpack_require__(/*! ./gauges/shapes/shapes.component */ 77131);
-/* harmony import */ var _gauges_shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_106__ = __webpack_require__(/*! ./gauges/shapes/proc-eng/proc-eng.component */ 39108);
-/* harmony import */ var _gauges_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_107__ = __webpack_require__(/*! ./gauges/shapes/ape-shapes/ape-shapes.component */ 74644);
-/* harmony import */ var _gui_helpers_ngx_gauge_ngx_gauge_component__WEBPACK_IMPORTED_MODULE_108__ = __webpack_require__(/*! ./gui-helpers/ngx-gauge/ngx-gauge.component */ 67880);
-/* harmony import */ var _gui_helpers_ngx_nouislider_ngx_nouislider_component__WEBPACK_IMPORTED_MODULE_109__ = __webpack_require__(/*! ./gui-helpers/ngx-nouislider/ngx-nouislider.component */ 75482);
-/* harmony import */ var _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_110__ = __webpack_require__(/*! ./gauges/controls/html-bag/bag-property/bag-property.component */ 26525);
-/* harmony import */ var _gauges_controls_pipe_pipe_property_pipe_property_component__WEBPACK_IMPORTED_MODULE_111__ = __webpack_require__(/*! ./gauges/controls/pipe/pipe-property/pipe-property.component */ 45701);
-/* harmony import */ var _gauges_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_112__ = __webpack_require__(/*! ./gauges/controls/pipe/pipe.component */ 29426);
-/* harmony import */ var _gauges_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_113__ = __webpack_require__(/*! ./gauges/controls/slider/slider.component */ 18764);
-/* harmony import */ var _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_114__ = __webpack_require__(/*! ./gauges/controls/slider/slider-property/slider-property.component */ 89484);
-/* harmony import */ var _gauges_controls_html_button_button_action_property_button_action_property_component__WEBPACK_IMPORTED_MODULE_115__ = __webpack_require__(/*! ./gauges/controls/html-button/button-action-property/button-action-property.component */ 57635);
-/* harmony import */ var _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_116__ = __webpack_require__(/*! ./gauges/controls/html-switch/html-switch-property/html-switch-property.component */ 58145);
-/* harmony import */ var _gui_helpers_ngx_uplot_ngx_uplot_component__WEBPACK_IMPORTED_MODULE_117__ = __webpack_require__(/*! ./gui-helpers/ngx-uplot/ngx-uplot.component */ 61988);
-/* harmony import */ var _gauges_controls_html_chart_chart_uplot_chart_uplot_component__WEBPACK_IMPORTED_MODULE_118__ = __webpack_require__(/*! ./gauges/controls/html-chart/chart-uplot/chart-uplot.component */ 28817);
-/* harmony import */ var angular_gridster2__WEBPACK_IMPORTED_MODULE_242__ = __webpack_require__(/*! angular-gridster2 */ 48657);
-/* harmony import */ var _helpers_auth_interceptor__WEBPACK_IMPORTED_MODULE_119__ = __webpack_require__(/*! ./_helpers/auth-interceptor */ 63653);
-/* harmony import */ var _gauges_controls_html_graph_graph_bar_graph_bar_component__WEBPACK_IMPORTED_MODULE_120__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-bar/graph-bar.component */ 62613);
-/* harmony import */ var _gauges_controls_html_graph_graph_pie_graph_pie_component__WEBPACK_IMPORTED_MODULE_121__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-pie/graph-pie.component */ 19265);
-/* harmony import */ var _gauges_controls_html_graph_graph_property_graph_property_component__WEBPACK_IMPORTED_MODULE_122__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-property/graph-property.component */ 9739);
-/* harmony import */ var _gauges_controls_html_graph_graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_123__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-base/graph-base.component */ 18435);
-/* harmony import */ var ng2_charts__WEBPACK_IMPORTED_MODULE_243__ = __webpack_require__(/*! ng2-charts */ 57839);
-/* harmony import */ var _gauges_controls_html_iframe_iframe_property_iframe_property_component__WEBPACK_IMPORTED_MODULE_124__ = __webpack_require__(/*! ./gauges/controls/html-iframe/iframe-property/iframe-property.component */ 27859);
-/* harmony import */ var _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_125__ = __webpack_require__(/*! ./gauges/controls/repeater/repeater.component */ 16174);
-/* harmony import */ var _gauges_controls_repeater_repeater_property_repeater_property_component__WEBPACK_IMPORTED_MODULE_126__ = __webpack_require__(/*! ./gauges/controls/repeater/repeater-property/repeater-property.component */ 95469);
-/* harmony import */ var _gauges_controls_html_table_table_property_table_property_component__WEBPACK_IMPORTED_MODULE_127__ = __webpack_require__(/*! ./gauges/controls/html-table/table-property/table-property.component */ 58611);
-/* harmony import */ var _gauges_controls_html_table_table_customizer_table_customizer_component__WEBPACK_IMPORTED_MODULE_128__ = __webpack_require__(/*! ./gauges/controls/html-table/table-customizer/table-customizer.component */ 14123);
-/* harmony import */ var _gauges_controls_html_table_data_table_data_table_component__WEBPACK_IMPORTED_MODULE_129__ = __webpack_require__(/*! ./gauges/controls/html-table/data-table/data-table.component */ 18253);
-/* harmony import */ var _gauges_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_130__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/html-scheduler.component */ 77020);
-/* harmony import */ var _gauges_controls_html_scheduler_scheduler_scheduler_component__WEBPACK_IMPORTED_MODULE_131__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler/scheduler.component */ 5572);
-/* harmony import */ var _gauges_controls_html_scheduler_scheduler_property_scheduler_property_component__WEBPACK_IMPORTED_MODULE_132__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler-property/scheduler-property.component */ 10168);
-/* harmony import */ var _reports_report_list_report_list_component__WEBPACK_IMPORTED_MODULE_133__ = __webpack_require__(/*! ./reports/report-list/report-list.component */ 81064);
-/* harmony import */ var _reports_report_editor_report_editor_component__WEBPACK_IMPORTED_MODULE_134__ = __webpack_require__(/*! ./reports/report-editor/report-editor.component */ 20260);
-/* harmony import */ var _services_data_converter_service__WEBPACK_IMPORTED_MODULE_135__ = __webpack_require__(/*! ./_services/data-converter.service */ 42258);
-/* harmony import */ var _reports_report_editor_report_item_text_report_item_text_component__WEBPACK_IMPORTED_MODULE_136__ = __webpack_require__(/*! ./reports/report-editor/report-item-text/report-item-text.component */ 43725);
-/* harmony import */ var _reports_report_editor_report_item_table_report_item_table_component__WEBPACK_IMPORTED_MODULE_137__ = __webpack_require__(/*! ./reports/report-editor/report-item-table/report-item-table.component */ 4003);
-/* harmony import */ var _services_command_service__WEBPACK_IMPORTED_MODULE_138__ = __webpack_require__(/*! ./_services/command.service */ 5052);
-/* harmony import */ var _reports_report_editor_report_item_alarms_report_item_alarms_component__WEBPACK_IMPORTED_MODULE_139__ = __webpack_require__(/*! ./reports/report-editor/report-item-alarms/report-item-alarms.component */ 6603);
-/* harmony import */ var _reports_report_editor_report_item_chart_report_item_chart_component__WEBPACK_IMPORTED_MODULE_140__ = __webpack_require__(/*! ./reports/report-editor/report-item-chart/report-item-chart.component */ 51403);
-/* harmony import */ var _scripts_script_mode_script_mode_component__WEBPACK_IMPORTED_MODULE_141__ = __webpack_require__(/*! ./scripts/script-mode/script-mode.component */ 91163);
-/* harmony import */ var _device_device_map_device_webapi_property_dialog_device_webapi_property_dialog_component__WEBPACK_IMPORTED_MODULE_142__ = __webpack_require__(/*! ./device/device-map/device-webapi-property-dialog/device-webapi-property-dialog.component */ 78629);
-/* harmony import */ var _editor_svg_selector_svg_selector_component__WEBPACK_IMPORTED_MODULE_143__ = __webpack_require__(/*! ./editor/svg-selector/svg-selector.component */ 60902);
-/* harmony import */ var _framework_framework_module__WEBPACK_IMPORTED_MODULE_144__ = __webpack_require__(/*! ./framework/framework.module */ 55715);
-/* harmony import */ var _directives_stop_input_propagation_directive__WEBPACK_IMPORTED_MODULE_145__ = __webpack_require__(/*! ./_directives/stop-input-propagation.directive */ 65657);
-/* harmony import */ var _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_146__ = __webpack_require__(/*! ./_services/heartbeat.service */ 72329);
-/* harmony import */ var _services_rcgi_rcgi_service__WEBPACK_IMPORTED_MODULE_147__ = __webpack_require__(/*! ./_services/rcgi/rcgi.service */ 86838);
-/* harmony import */ var _services_toast_notifier_service__WEBPACK_IMPORTED_MODULE_148__ = __webpack_require__(/*! ./_services/toast-notifier.service */ 70935);
-/* harmony import */ var _services_my_file_service__WEBPACK_IMPORTED_MODULE_149__ = __webpack_require__(/*! ./_services/my-file.service */ 65466);
-/* harmony import */ var _editor_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_150__ = __webpack_require__(/*! ./editor/tags-ids-config/tags-ids-config.component */ 66672);
-/* harmony import */ var _angular_material_tooltip__WEBPACK_IMPORTED_MODULE_245__ = __webpack_require__(/*! @angular/material/tooltip */ 80640);
-/* harmony import */ var _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_151__ = __webpack_require__(/*! ./gauges/controls/html-image/html-image.component */ 29324);
-/* harmony import */ var _gui_helpers_ngx_scheduler_ngx_scheduler_component__WEBPACK_IMPORTED_MODULE_152__ = __webpack_require__(/*! ./gui-helpers/ngx-scheduler/ngx-scheduler.component */ 78156);
-/* harmony import */ var _gauges_gauge_property_flex_device_tag_flex_device_tag_component__WEBPACK_IMPORTED_MODULE_153__ = __webpack_require__(/*! ./gauges/gauge-property/flex-device-tag/flex-device-tag.component */ 83445);
-/* harmony import */ var _gauges_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_154__ = __webpack_require__(/*! ./gauges/controls/panel/panel.component */ 16880);
-/* harmony import */ var _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_155__ = __webpack_require__(/*! ./gauges/controls/panel/panel-property/panel-property.component */ 14327);
-/* harmony import */ var _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_156__ = __webpack_require__(/*! ./users/user-edit/user-edit.component */ 11183);
-/* harmony import */ var _fuxa_view_fuxa_view_dialog_fuxa_view_dialog_component__WEBPACK_IMPORTED_MODULE_157__ = __webpack_require__(/*! ./fuxa-view/fuxa-view-dialog/fuxa-view-dialog.component */ 52399);
-/* harmony import */ var _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_158__ = __webpack_require__(/*! ./device/device-tag-selection/device-tag-selection.component */ 67437);
-/* harmony import */ var _gui_helpers_webcam_player_webcam_player_component__WEBPACK_IMPORTED_MODULE_159__ = __webpack_require__(/*! ./gui-helpers/webcam-player/webcam-player.component */ 90512);
-/* harmony import */ var _gui_helpers_webcam_player_webcam_player_dialog_webcam_player_dialog_component__WEBPACK_IMPORTED_MODULE_160__ = __webpack_require__(/*! ./gui-helpers/webcam-player/webcam-player-dialog/webcam-player-dialog.component */ 82348);
-/* harmony import */ var _scripts_script_editor_script_editor_param_script_editor_param_component__WEBPACK_IMPORTED_MODULE_161__ = __webpack_require__(/*! ./scripts/script-editor/script-editor-param/script-editor-param.component */ 1255);
-/* harmony import */ var _device_tag_property_tag_property_edit_s7_tag_property_edit_s7_component__WEBPACK_IMPORTED_MODULE_162__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-s7/tag-property-edit-s7.component */ 41644);
-/* harmony import */ var _device_tag_property_tag_property_edit_server_tag_property_edit_server_component__WEBPACK_IMPORTED_MODULE_163__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-server/tag-property-edit-server.component */ 75886);
-/* harmony import */ var _device_tag_property_tag_property_edit_modbus_tag_property_edit_modbus_component__WEBPACK_IMPORTED_MODULE_164__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-modbus/tag-property-edit-modbus.component */ 29504);
-/* harmony import */ var _device_tag_property_tag_property_edit_internal_tag_property_edit_internal_component__WEBPACK_IMPORTED_MODULE_165__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-internal/tag-property-edit-internal.component */ 79370);
-/* harmony import */ var _device_tag_property_tag_property_edit_opcua_tag_property_edit_opcua_component__WEBPACK_IMPORTED_MODULE_166__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-opcua/tag-property-edit-opcua.component */ 61606);
-/* harmony import */ var _device_tag_property_tag_property_edit_bacnet_tag_property_edit_bacnet_component__WEBPACK_IMPORTED_MODULE_167__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-bacnet/tag-property-edit-bacnet.component */ 25434);
-/* harmony import */ var _device_tag_property_tag_property_edit_fuxaremote_tag_property_edit_fuxaremote_component__WEBPACK_IMPORTED_MODULE_168__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-fuxaremote/tag-property-edit-fuxaremote.component */ 55820);
-/* harmony import */ var _device_tag_property_tag_property_edit_webapi_tag_property_edit_webapi_component__WEBPACK_IMPORTED_MODULE_169__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-webapi/tag-property-edit-webapi.component */ 76672);
-/* harmony import */ var _device_tag_property_tag_property_edit_iothttp_tag_property_edit_iothttp_component__WEBPACK_IMPORTED_MODULE_170__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-iothttp/tag-property-edit-iothttp.component */ 78986);
-/* harmony import */ var _device_tag_property_tag_property_edit_ethernetip_tag_property_edit_ethernetip_component__WEBPACK_IMPORTED_MODULE_171__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-ethernetip/tag-property-edit-ethernetip.component */ 85476);
-/* harmony import */ var _device_tag_property_tag_property_edit_generic_ethernetip_tag_property_edit_generic_ethernetip_component__WEBPACK_IMPORTED_MODULE_172__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-generic-ethernetip/tag-property-edit-generic-ethernetip.component */ 36300);
-/* harmony import */ var _editor_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_173__ = __webpack_require__(/*! ./editor/view-property/view-property.component */ 5036);
-/* harmony import */ var _directives_resize_directive__WEBPACK_IMPORTED_MODULE_174__ = __webpack_require__(/*! ./_directives/resize.directive */ 62419);
-/* harmony import */ var _editor_editor_views_list_editor_views_list_component__WEBPACK_IMPORTED_MODULE_175__ = __webpack_require__(/*! ./editor/editor-views-list/editor-views-list.component */ 32680);
-/* harmony import */ var _helpers_svg_utils__WEBPACK_IMPORTED_MODULE_176__ = __webpack_require__(/*! ./_helpers/svg-utils */ 16415);
-/* harmony import */ var _gauges_gauge_property_flex_widget_property_flex_widget_property_component__WEBPACK_IMPORTED_MODULE_177__ = __webpack_require__(/*! ./gauges/gauge-property/flex-widget-property/flex-widget-property.component */ 58663);
-/* harmony import */ var _editor_graph_config_graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_178__ = __webpack_require__(/*! ./editor/graph-config/graph-source-edit/graph-source-edit.component */ 75960);
-/* harmony import */ var _resources_lib_widgets_lib_widgets_component__WEBPACK_IMPORTED_MODULE_179__ = __webpack_require__(/*! ./resources/lib-widgets/lib-widgets.component */ 11522);
-/* harmony import */ var _gauges_controls_html_table_table_customizer_table_customizer_cell_edit_table_customizer_cell_edit_component__WEBPACK_IMPORTED_MODULE_180__ = __webpack_require__(/*! ./gauges/controls/html-table/table-customizer/table-customizer-cell-edit/table-customizer-cell-edit.component */ 17900);
-/* harmony import */ var _gauges_controls_html_table_table_alarms_table_alarms_component__WEBPACK_IMPORTED_MODULE_181__ = __webpack_require__(/*! ./gauges/controls/html-table/table-alarms/table-alarms.component */ 30333);
-/* harmony import */ var _gauges_controls_html_table_table_reports_table_reports_component__WEBPACK_IMPORTED_MODULE_182__ = __webpack_require__(/*! ./gauges/controls/html-table/table-reports/table-reports.component */ 35189);
-/* harmony import */ var _services_reports_service__WEBPACK_IMPORTED_MODULE_183__ = __webpack_require__(/*! ./_services/reports.service */ 45130);
-/* harmony import */ var _editor_chart_config_chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_184__ = __webpack_require__(/*! ./editor/chart-config/chart-line-property/chart-line-property.component */ 59652);
-/* harmony import */ var _editor_layout_property_layout_menu_item_property_layout_menu_item_property_component__WEBPACK_IMPORTED_MODULE_185__ = __webpack_require__(/*! ./editor/layout-property/layout-menu-item-property/layout-menu-item-property.component */ 5403);
-/* harmony import */ var _editor_layout_property_layout_header_item_property_layout_header_item_property_component__WEBPACK_IMPORTED_MODULE_186__ = __webpack_require__(/*! ./editor/layout-property/layout-header-item-property/layout-header-item-property.component */ 3967);
-/* harmony import */ var _gauges_gauge_property_permission_dialog_permission_dialog_component__WEBPACK_IMPORTED_MODULE_187__ = __webpack_require__(/*! ./gauges/gauge-property/permission-dialog/permission-dialog.component */ 80053);
-/* harmony import */ var _users_users_role_edit_users_role_edit_component__WEBPACK_IMPORTED_MODULE_188__ = __webpack_require__(/*! ./users/users-role-edit/users-role-edit.component */ 84315);
-/* harmony import */ var _users_users_roles_users_roles_component__WEBPACK_IMPORTED_MODULE_189__ = __webpack_require__(/*! ./users/users-roles/users-roles.component */ 42543);
-/* harmony import */ var _gauges_gauge_property_action_properties_dialog_action_properties_dialog_component__WEBPACK_IMPORTED_MODULE_190__ = __webpack_require__(/*! ./gauges/gauge-property/action-properties-dialog/action-properties-dialog.component */ 27261);
-/* harmony import */ var _gauges_gauge_property_action_properties_dialog_action_property_service__WEBPACK_IMPORTED_MODULE_191__ = __webpack_require__(/*! ./gauges/gauge-property/action-properties-dialog/action-property.service */ 19130);
-/* harmony import */ var _maps_maps_location_list_maps_location_list_component__WEBPACK_IMPORTED_MODULE_192__ = __webpack_require__(/*! ./maps/maps-location-list/maps-location-list.component */ 89824);
-/* harmony import */ var _services_maps_locations_service__WEBPACK_IMPORTED_MODULE_193__ = __webpack_require__(/*! ./_services/maps-locations.service */ 92481);
-/* harmony import */ var _maps_maps_location_property_maps_location_property_component__WEBPACK_IMPORTED_MODULE_194__ = __webpack_require__(/*! ./maps/maps-location-property/maps-location-property.component */ 97214);
-/* harmony import */ var _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_195__ = __webpack_require__(/*! ./maps/maps-view/maps-view.component */ 66310);
-/* harmony import */ var _maps_maps_location_import_maps_location_import_component__WEBPACK_IMPORTED_MODULE_196__ = __webpack_require__(/*! ./maps/maps-location-import/maps-location-import.component */ 52142);
-/* harmony import */ var _maps_maps_view_maps_fab_button_menu_maps_fab_button_menu_component__WEBPACK_IMPORTED_MODULE_197__ = __webpack_require__(/*! ./maps/maps-view/maps-fab-button-menu/maps-fab-button-menu.component */ 80528);
-/* harmony import */ var _device_tag_property_tag_property_edit_adsclient_tag_property_edit_adsclient_component__WEBPACK_IMPORTED_MODULE_198__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-adsclient/tag-property-edit-adsclient.component */ 43558);
-/* harmony import */ var _device_tag_property_tag_property_edit_gpio_tag_property_edit_gpio_component__WEBPACK_IMPORTED_MODULE_199__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-gpio/tag-property-edit-gpio.component */ 15198);
-/* harmony import */ var _language_language_type_property_language_type_property_component__WEBPACK_IMPORTED_MODULE_200__ = __webpack_require__(/*! ./language/language-type-property/language-type-property.component */ 7591);
-/* harmony import */ var _language_language_text_property_language_text_property_component__WEBPACK_IMPORTED_MODULE_201__ = __webpack_require__(/*! ./language/language-text-property/language-text-property.component */ 15437);
-/* harmony import */ var _services_language_service__WEBPACK_IMPORTED_MODULE_202__ = __webpack_require__(/*! ./_services/language.service */ 28645);
-/* harmony import */ var _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_203__ = __webpack_require__(/*! ./resources/kiosk-widgets/kiosk-widgets.component */ 76706);
-/* harmony import */ var _editor_client_script_access_client_script_access_component__WEBPACK_IMPORTED_MODULE_204__ = __webpack_require__(/*! ./editor/client-script-access/client-script-access.component */ 58930);
-/* harmony import */ var _device_tag_property_tag_property_edit_webcam_tag_property_edit_webcam_component__WEBPACK_IMPORTED_MODULE_205__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-webcam/tag-property-edit-webcam.component */ 32874);
-/* harmony import */ var _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_206__ = __webpack_require__(/*! ./gui-helpers/edit-placeholder/edit-placeholder.component */ 29022);
-/* harmony import */ var _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_207__ = __webpack_require__(/*! ./device-adapter/device-adapter.service */ 46174);
-/* harmony import */ var _gauges_controls_html_video_video_property_video_property_component__WEBPACK_IMPORTED_MODULE_208__ = __webpack_require__(/*! ./gauges/controls/html-video/video-property/video-property.component */ 74894);
-/* harmony import */ var _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_209__ = __webpack_require__(/*! ./gauges/controls/html-input/input-property/input-property.component */ 29267);
-/* harmony import */ var _device_tag_property_tag_property_edit_melsec_tag_property_edit_melsec_component__WEBPACK_IMPORTED_MODULE_210__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-melsec/tag-property-edit-melsec.component */ 37894);
-/* harmony import */ var _gauges_controls_html_scheduler_scheduler_confirm_dialog_scheduler_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_211__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler-confirm-dialog/scheduler-confirm-dialog.component */ 88164);
-/* harmony import */ var _angular_material_icon__WEBPACK_IMPORTED_MODULE_232__ = __webpack_require__(/*! @angular/material/icon */ 93840);
-/* harmony import */ var _integrations_node_red_node_red_flows_node_red_flows_component__WEBPACK_IMPORTED_MODULE_212__ = __webpack_require__(/*! ./integrations/node-red/node-red-flows/node-red-flows.component */ 42455);
-/* harmony import */ var _apikeys_api_keys_list_api_keys_list_component__WEBPACK_IMPORTED_MODULE_213__ = __webpack_require__(/*! ./apikeys/api-keys-list/api-keys-list.component */ 67035);
-/* harmony import */ var _apikeys_api_key_property_api_key_property_component__WEBPACK_IMPORTED_MODULE_214__ = __webpack_require__(/*! ./apikeys/api-key-property/api-key-property.component */ 28957);
-/* harmony import */ var _device_tag_property_tag_property_edit_redis_tag_property_edit_redis_component__WEBPACK_IMPORTED_MODULE_215__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-redis/tag-property-edit-redis.component */ 9154);
-/* harmony import */ var _device_tag_property_tag_property_edit_redis_tag_property_redis_scan_tag_property_redis_scan_component__WEBPACK_IMPORTED_MODULE_216__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-redis/tag-property-redis-scan/tag-property-redis-scan.component */ 68050);
-/* harmony import */ var _device_tag_property_tag_property_edit_snmp_tag_property_edit_snmp_component__WEBPACK_IMPORTED_MODULE_217__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-snmp/tag-property-edit-snmp.component */ 54156);
-/* harmony import */ var _device_tag_property_tag_property_edit_snmp_tag_property_snmp_scan_tag_property_snmp_scan_component__WEBPACK_IMPORTED_MODULE_218__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-snmp/tag-property-snmp-scan/tag-property-snmp-scan.component */ 85891);
-/* harmony import */ var _editor_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_219__ = __webpack_require__(/*! ./editor/onboarding-wizard/onboarding-wizard.component */ 85624);
-/* harmony import */ var _plugins_plugins_list_plugins_list_component__WEBPACK_IMPORTED_MODULE_220__ = __webpack_require__(/*! ./plugins/plugins-list/plugins-list.component */ 66643);
-/* harmony import */ var _editor_section_message_dialog_section_message_dialog_component__WEBPACK_IMPORTED_MODULE_221__ = __webpack_require__(/*! ./editor/section-message-dialog/section-message-dialog.component */ 73990);
-/* harmony import */ var _ar_ar_marker_list_ar_marker_list_component__WEBPACK_IMPORTED_MODULE_222__ = __webpack_require__(/*! ./ar/ar-marker-list/ar-marker-list.component */ 14114);
-/* harmony import */ var _ar_ar_marker_property_ar_marker_property_component__WEBPACK_IMPORTED_MODULE_223__ = __webpack_require__(/*! ./ar/ar-marker-property/ar-marker-property.component */ 98916);
-/* harmony import */ var _ar_ar_view_ar_view_component__WEBPACK_IMPORTED_MODULE_224__ = __webpack_require__(/*! ./ar/ar-view/ar-view.component */ 21826);
-/* harmony import */ var _recipes_recipe_list_recipe_list_component__WEBPACK_IMPORTED_MODULE_225__ = __webpack_require__(/*! ./recipes/recipe-list/recipe-list.component */ 11864);
-/* harmony import */ var _recipes_recipe_editor_recipe_editor_component__WEBPACK_IMPORTED_MODULE_226__ = __webpack_require__(/*! ./recipes/recipe-editor/recipe-editor.component */ 90336);
-/* harmony import */ var _recipes_recipe_progress_recipe_progress_component__WEBPACK_IMPORTED_MODULE_227__ = __webpack_require__(/*! ./recipes/recipe-progress/recipe-progress.component */ 21108);
-/* harmony import */ var _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_228__ = __webpack_require__(/*! ./gauges/controls/html-recipe/html-recipe.component */ 25584);
-/* harmony import */ var _gauges_controls_html_recipe_html_recipe_new_dialog_html_recipe_new_dialog_component__WEBPACK_IMPORTED_MODULE_229__ = __webpack_require__(/*! ./gauges/controls/html-recipe/html-recipe-new-dialog/html-recipe-new-dialog.component */ 43551);
-/* harmony import */ var _gauges_controls_html_recipe_recipe_property_recipe_property_component__WEBPACK_IMPORTED_MODULE_230__ = __webpack_require__(/*! ./gauges/controls/html-recipe/recipe-property/recipe-property.component */ 46653);
+/* harmony import */ var _editor_control_sizing_control_sizing_component__WEBPACK_IMPORTED_MODULE_79__ = __webpack_require__(/*! ./editor/control-sizing/control-sizing.component */ 88006);
+/* harmony import */ var _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_80__ = __webpack_require__(/*! ./gauges/controls/value/value.component */ 68872);
+/* harmony import */ var _gauges_gauge_property_flex_variables_mapping_flex_variables_mapping_component__WEBPACK_IMPORTED_MODULE_81__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variables-mapping/flex-variables-mapping.component */ 77991);
+/* harmony import */ var _gauges_gauge_property_flex_variable_map_flex_variable_map_component__WEBPACK_IMPORTED_MODULE_82__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variable-map/flex-variable-map.component */ 75309);
+/* harmony import */ var _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_83__ = __webpack_require__(/*! ./gauges/gauge-property/gauge-property.component */ 9161);
+/* harmony import */ var _gauges_controls_html_chart_chart_property_chart_property_component__WEBPACK_IMPORTED_MODULE_84__ = __webpack_require__(/*! ./gauges/controls/html-chart/chart-property/chart-property.component */ 33455);
+/* harmony import */ var _gauges_gauge_property_flex_input_flex_input_component__WEBPACK_IMPORTED_MODULE_85__ = __webpack_require__(/*! ./gauges/gauge-property/flex-input/flex-input.component */ 70771);
+/* harmony import */ var _gauges_gauge_property_flex_auth_flex_auth_component__WEBPACK_IMPORTED_MODULE_86__ = __webpack_require__(/*! ./gauges/gauge-property/flex-auth/flex-auth.component */ 30785);
+/* harmony import */ var _gauges_gauge_property_flex_head_flex_head_component__WEBPACK_IMPORTED_MODULE_87__ = __webpack_require__(/*! ./gauges/gauge-property/flex-head/flex-head.component */ 81193);
+/* harmony import */ var _gauges_gauge_property_flex_event_flex_event_component__WEBPACK_IMPORTED_MODULE_88__ = __webpack_require__(/*! ./gauges/gauge-property/flex-event/flex-event.component */ 54979);
+/* harmony import */ var _gauges_gauge_property_flex_action_flex_action_component__WEBPACK_IMPORTED_MODULE_89__ = __webpack_require__(/*! ./gauges/gauge-property/flex-action/flex-action.component */ 59489);
+/* harmony import */ var _gauges_gauge_property_flex_actions_standalone_flex_actions_standalone_component__WEBPACK_IMPORTED_MODULE_90__ = __webpack_require__(/*! ./gauges/gauge-property/flex-actions-standalone/flex-actions-standalone.component */ 42045);
+/* harmony import */ var _gauges_gauge_property_flex_variable_flex_variable_component__WEBPACK_IMPORTED_MODULE_91__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variable/flex-variable.component */ 11393);
+/* harmony import */ var _gui_helpers_mat_select_search_mat_select_search_module__WEBPACK_IMPORTED_MODULE_92__ = __webpack_require__(/*! ./gui-helpers/mat-select-search/mat-select-search.module */ 3611);
+/* harmony import */ var _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_93__ = __webpack_require__(/*! ./gauges/controls/html-input/html-input.component */ 37850);
+/* harmony import */ var _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_94__ = __webpack_require__(/*! ./gauges/controls/html-button/html-button.component */ 98296);
+/* harmony import */ var _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_95__ = __webpack_require__(/*! ./gauges/controls/html-select/html-select.component */ 37916);
+/* harmony import */ var _gauges_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_96__ = __webpack_require__(/*! ./gauges/controls/html-chart/html-chart.component */ 31262);
+/* harmony import */ var _gauges_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_97__ = __webpack_require__(/*! ./gauges/controls/html-graph/html-graph.component */ 96286);
+/* harmony import */ var _gauges_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_98__ = __webpack_require__(/*! ./gauges/controls/html-iframe/html-iframe.component */ 13368);
+/* harmony import */ var _gauges_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_99__ = __webpack_require__(/*! ./gauges/controls/html-bag/html-bag.component */ 498);
+/* harmony import */ var _gauges_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_100__ = __webpack_require__(/*! ./gauges/controls/html-table/html-table.component */ 9702);
+/* harmony import */ var _gauges_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_101__ = __webpack_require__(/*! ./gauges/controls/html-switch/html-switch.component */ 63472);
+/* harmony import */ var _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_102__ = __webpack_require__(/*! ./gauges/controls/gauge-progress/gauge-progress.component */ 36444);
+/* harmony import */ var _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_103__ = __webpack_require__(/*! ./gauges/controls/gauge-semaphore/gauge-semaphore.component */ 73032);
+/* harmony import */ var _users_users_component__WEBPACK_IMPORTED_MODULE_104__ = __webpack_require__(/*! ./users/users.component */ 66300);
+/* harmony import */ var _login_login_component__WEBPACK_IMPORTED_MODULE_105__ = __webpack_require__(/*! ./login/login.component */ 3644);
+/* harmony import */ var _gauges_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_106__ = __webpack_require__(/*! ./gauges/shapes/shapes.component */ 77131);
+/* harmony import */ var _gauges_shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_107__ = __webpack_require__(/*! ./gauges/shapes/proc-eng/proc-eng.component */ 39108);
+/* harmony import */ var _gauges_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_108__ = __webpack_require__(/*! ./gauges/shapes/ape-shapes/ape-shapes.component */ 74644);
+/* harmony import */ var _gui_helpers_ngx_gauge_ngx_gauge_component__WEBPACK_IMPORTED_MODULE_109__ = __webpack_require__(/*! ./gui-helpers/ngx-gauge/ngx-gauge.component */ 67880);
+/* harmony import */ var _gui_helpers_ngx_nouislider_ngx_nouislider_component__WEBPACK_IMPORTED_MODULE_110__ = __webpack_require__(/*! ./gui-helpers/ngx-nouislider/ngx-nouislider.component */ 75482);
+/* harmony import */ var _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_111__ = __webpack_require__(/*! ./gauges/controls/html-bag/bag-property/bag-property.component */ 26525);
+/* harmony import */ var _gauges_controls_pipe_pipe_property_pipe_property_component__WEBPACK_IMPORTED_MODULE_112__ = __webpack_require__(/*! ./gauges/controls/pipe/pipe-property/pipe-property.component */ 45701);
+/* harmony import */ var _gauges_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_113__ = __webpack_require__(/*! ./gauges/controls/pipe/pipe.component */ 29426);
+/* harmony import */ var _gauges_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_114__ = __webpack_require__(/*! ./gauges/controls/slider/slider.component */ 18764);
+/* harmony import */ var _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_115__ = __webpack_require__(/*! ./gauges/controls/slider/slider-property/slider-property.component */ 89484);
+/* harmony import */ var _gauges_controls_html_button_button_action_property_button_action_property_component__WEBPACK_IMPORTED_MODULE_116__ = __webpack_require__(/*! ./gauges/controls/html-button/button-action-property/button-action-property.component */ 57635);
+/* harmony import */ var _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_117__ = __webpack_require__(/*! ./gauges/controls/html-switch/html-switch-property/html-switch-property.component */ 58145);
+/* harmony import */ var _gui_helpers_ngx_uplot_ngx_uplot_component__WEBPACK_IMPORTED_MODULE_118__ = __webpack_require__(/*! ./gui-helpers/ngx-uplot/ngx-uplot.component */ 61988);
+/* harmony import */ var _gauges_controls_html_chart_chart_uplot_chart_uplot_component__WEBPACK_IMPORTED_MODULE_119__ = __webpack_require__(/*! ./gauges/controls/html-chart/chart-uplot/chart-uplot.component */ 28817);
+/* harmony import */ var angular_gridster2__WEBPACK_IMPORTED_MODULE_243__ = __webpack_require__(/*! angular-gridster2 */ 48657);
+/* harmony import */ var _helpers_auth_interceptor__WEBPACK_IMPORTED_MODULE_120__ = __webpack_require__(/*! ./_helpers/auth-interceptor */ 63653);
+/* harmony import */ var _gauges_controls_html_graph_graph_bar_graph_bar_component__WEBPACK_IMPORTED_MODULE_121__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-bar/graph-bar.component */ 62613);
+/* harmony import */ var _gauges_controls_html_graph_graph_pie_graph_pie_component__WEBPACK_IMPORTED_MODULE_122__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-pie/graph-pie.component */ 19265);
+/* harmony import */ var _gauges_controls_html_graph_graph_property_graph_property_component__WEBPACK_IMPORTED_MODULE_123__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-property/graph-property.component */ 9739);
+/* harmony import */ var _gauges_controls_html_graph_graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_124__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-base/graph-base.component */ 18435);
+/* harmony import */ var ng2_charts__WEBPACK_IMPORTED_MODULE_244__ = __webpack_require__(/*! ng2-charts */ 57839);
+/* harmony import */ var _gauges_controls_html_iframe_iframe_property_iframe_property_component__WEBPACK_IMPORTED_MODULE_125__ = __webpack_require__(/*! ./gauges/controls/html-iframe/iframe-property/iframe-property.component */ 27859);
+/* harmony import */ var _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_126__ = __webpack_require__(/*! ./gauges/controls/repeater/repeater.component */ 16174);
+/* harmony import */ var _gauges_controls_repeater_repeater_property_repeater_property_component__WEBPACK_IMPORTED_MODULE_127__ = __webpack_require__(/*! ./gauges/controls/repeater/repeater-property/repeater-property.component */ 95469);
+/* harmony import */ var _gauges_controls_html_table_table_property_table_property_component__WEBPACK_IMPORTED_MODULE_128__ = __webpack_require__(/*! ./gauges/controls/html-table/table-property/table-property.component */ 58611);
+/* harmony import */ var _gauges_controls_html_table_table_customizer_table_customizer_component__WEBPACK_IMPORTED_MODULE_129__ = __webpack_require__(/*! ./gauges/controls/html-table/table-customizer/table-customizer.component */ 14123);
+/* harmony import */ var _gauges_controls_html_table_data_table_data_table_component__WEBPACK_IMPORTED_MODULE_130__ = __webpack_require__(/*! ./gauges/controls/html-table/data-table/data-table.component */ 18253);
+/* harmony import */ var _gauges_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_131__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/html-scheduler.component */ 77020);
+/* harmony import */ var _gauges_controls_html_scheduler_scheduler_scheduler_component__WEBPACK_IMPORTED_MODULE_132__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler/scheduler.component */ 5572);
+/* harmony import */ var _gauges_controls_html_scheduler_scheduler_property_scheduler_property_component__WEBPACK_IMPORTED_MODULE_133__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler-property/scheduler-property.component */ 10168);
+/* harmony import */ var _reports_report_list_report_list_component__WEBPACK_IMPORTED_MODULE_134__ = __webpack_require__(/*! ./reports/report-list/report-list.component */ 81064);
+/* harmony import */ var _reports_report_editor_report_editor_component__WEBPACK_IMPORTED_MODULE_135__ = __webpack_require__(/*! ./reports/report-editor/report-editor.component */ 20260);
+/* harmony import */ var _services_data_converter_service__WEBPACK_IMPORTED_MODULE_136__ = __webpack_require__(/*! ./_services/data-converter.service */ 42258);
+/* harmony import */ var _reports_report_editor_report_item_text_report_item_text_component__WEBPACK_IMPORTED_MODULE_137__ = __webpack_require__(/*! ./reports/report-editor/report-item-text/report-item-text.component */ 43725);
+/* harmony import */ var _reports_report_editor_report_item_table_report_item_table_component__WEBPACK_IMPORTED_MODULE_138__ = __webpack_require__(/*! ./reports/report-editor/report-item-table/report-item-table.component */ 4003);
+/* harmony import */ var _services_command_service__WEBPACK_IMPORTED_MODULE_139__ = __webpack_require__(/*! ./_services/command.service */ 5052);
+/* harmony import */ var _reports_report_editor_report_item_alarms_report_item_alarms_component__WEBPACK_IMPORTED_MODULE_140__ = __webpack_require__(/*! ./reports/report-editor/report-item-alarms/report-item-alarms.component */ 6603);
+/* harmony import */ var _reports_report_editor_report_item_chart_report_item_chart_component__WEBPACK_IMPORTED_MODULE_141__ = __webpack_require__(/*! ./reports/report-editor/report-item-chart/report-item-chart.component */ 51403);
+/* harmony import */ var _scripts_script_mode_script_mode_component__WEBPACK_IMPORTED_MODULE_142__ = __webpack_require__(/*! ./scripts/script-mode/script-mode.component */ 91163);
+/* harmony import */ var _device_device_map_device_webapi_property_dialog_device_webapi_property_dialog_component__WEBPACK_IMPORTED_MODULE_143__ = __webpack_require__(/*! ./device/device-map/device-webapi-property-dialog/device-webapi-property-dialog.component */ 78629);
+/* harmony import */ var _editor_svg_selector_svg_selector_component__WEBPACK_IMPORTED_MODULE_144__ = __webpack_require__(/*! ./editor/svg-selector/svg-selector.component */ 60902);
+/* harmony import */ var _framework_framework_module__WEBPACK_IMPORTED_MODULE_145__ = __webpack_require__(/*! ./framework/framework.module */ 55715);
+/* harmony import */ var _directives_stop_input_propagation_directive__WEBPACK_IMPORTED_MODULE_146__ = __webpack_require__(/*! ./_directives/stop-input-propagation.directive */ 65657);
+/* harmony import */ var _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_147__ = __webpack_require__(/*! ./_services/heartbeat.service */ 72329);
+/* harmony import */ var _services_rcgi_rcgi_service__WEBPACK_IMPORTED_MODULE_148__ = __webpack_require__(/*! ./_services/rcgi/rcgi.service */ 86838);
+/* harmony import */ var _services_toast_notifier_service__WEBPACK_IMPORTED_MODULE_149__ = __webpack_require__(/*! ./_services/toast-notifier.service */ 70935);
+/* harmony import */ var _services_my_file_service__WEBPACK_IMPORTED_MODULE_150__ = __webpack_require__(/*! ./_services/my-file.service */ 65466);
+/* harmony import */ var _editor_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_151__ = __webpack_require__(/*! ./editor/tags-ids-config/tags-ids-config.component */ 66672);
+/* harmony import */ var _angular_material_tooltip__WEBPACK_IMPORTED_MODULE_246__ = __webpack_require__(/*! @angular/material/tooltip */ 80640);
+/* harmony import */ var _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_152__ = __webpack_require__(/*! ./gauges/controls/html-image/html-image.component */ 29324);
+/* harmony import */ var _gui_helpers_ngx_scheduler_ngx_scheduler_component__WEBPACK_IMPORTED_MODULE_153__ = __webpack_require__(/*! ./gui-helpers/ngx-scheduler/ngx-scheduler.component */ 78156);
+/* harmony import */ var _gauges_gauge_property_flex_device_tag_flex_device_tag_component__WEBPACK_IMPORTED_MODULE_154__ = __webpack_require__(/*! ./gauges/gauge-property/flex-device-tag/flex-device-tag.component */ 83445);
+/* harmony import */ var _gauges_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_155__ = __webpack_require__(/*! ./gauges/controls/panel/panel.component */ 16880);
+/* harmony import */ var _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_156__ = __webpack_require__(/*! ./gauges/controls/panel/panel-property/panel-property.component */ 14327);
+/* harmony import */ var _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_157__ = __webpack_require__(/*! ./users/user-edit/user-edit.component */ 11183);
+/* harmony import */ var _fuxa_view_fuxa_view_dialog_fuxa_view_dialog_component__WEBPACK_IMPORTED_MODULE_158__ = __webpack_require__(/*! ./fuxa-view/fuxa-view-dialog/fuxa-view-dialog.component */ 52399);
+/* harmony import */ var _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_159__ = __webpack_require__(/*! ./device/device-tag-selection/device-tag-selection.component */ 67437);
+/* harmony import */ var _gui_helpers_webcam_player_webcam_player_component__WEBPACK_IMPORTED_MODULE_160__ = __webpack_require__(/*! ./gui-helpers/webcam-player/webcam-player.component */ 90512);
+/* harmony import */ var _gui_helpers_webcam_player_webcam_player_dialog_webcam_player_dialog_component__WEBPACK_IMPORTED_MODULE_161__ = __webpack_require__(/*! ./gui-helpers/webcam-player/webcam-player-dialog/webcam-player-dialog.component */ 82348);
+/* harmony import */ var _scripts_script_editor_script_editor_param_script_editor_param_component__WEBPACK_IMPORTED_MODULE_162__ = __webpack_require__(/*! ./scripts/script-editor/script-editor-param/script-editor-param.component */ 1255);
+/* harmony import */ var _device_tag_property_tag_property_edit_s7_tag_property_edit_s7_component__WEBPACK_IMPORTED_MODULE_163__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-s7/tag-property-edit-s7.component */ 41644);
+/* harmony import */ var _device_tag_property_tag_property_edit_server_tag_property_edit_server_component__WEBPACK_IMPORTED_MODULE_164__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-server/tag-property-edit-server.component */ 75886);
+/* harmony import */ var _device_tag_property_tag_property_edit_modbus_tag_property_edit_modbus_component__WEBPACK_IMPORTED_MODULE_165__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-modbus/tag-property-edit-modbus.component */ 29504);
+/* harmony import */ var _device_tag_property_tag_property_edit_internal_tag_property_edit_internal_component__WEBPACK_IMPORTED_MODULE_166__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-internal/tag-property-edit-internal.component */ 79370);
+/* harmony import */ var _device_tag_property_tag_property_edit_opcua_tag_property_edit_opcua_component__WEBPACK_IMPORTED_MODULE_167__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-opcua/tag-property-edit-opcua.component */ 61606);
+/* harmony import */ var _device_tag_property_tag_property_edit_bacnet_tag_property_edit_bacnet_component__WEBPACK_IMPORTED_MODULE_168__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-bacnet/tag-property-edit-bacnet.component */ 25434);
+/* harmony import */ var _device_tag_property_tag_property_edit_fuxaremote_tag_property_edit_fuxaremote_component__WEBPACK_IMPORTED_MODULE_169__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-fuxaremote/tag-property-edit-fuxaremote.component */ 55820);
+/* harmony import */ var _device_tag_property_tag_property_edit_webapi_tag_property_edit_webapi_component__WEBPACK_IMPORTED_MODULE_170__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-webapi/tag-property-edit-webapi.component */ 76672);
+/* harmony import */ var _device_tag_property_tag_property_edit_iothttp_tag_property_edit_iothttp_component__WEBPACK_IMPORTED_MODULE_171__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-iothttp/tag-property-edit-iothttp.component */ 78986);
+/* harmony import */ var _device_tag_property_tag_property_edit_ethernetip_tag_property_edit_ethernetip_component__WEBPACK_IMPORTED_MODULE_172__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-ethernetip/tag-property-edit-ethernetip.component */ 85476);
+/* harmony import */ var _device_tag_property_tag_property_edit_generic_ethernetip_tag_property_edit_generic_ethernetip_component__WEBPACK_IMPORTED_MODULE_173__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-generic-ethernetip/tag-property-edit-generic-ethernetip.component */ 36300);
+/* harmony import */ var _editor_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_174__ = __webpack_require__(/*! ./editor/view-property/view-property.component */ 5036);
+/* harmony import */ var _directives_resize_directive__WEBPACK_IMPORTED_MODULE_175__ = __webpack_require__(/*! ./_directives/resize.directive */ 62419);
+/* harmony import */ var _editor_editor_views_list_editor_views_list_component__WEBPACK_IMPORTED_MODULE_176__ = __webpack_require__(/*! ./editor/editor-views-list/editor-views-list.component */ 32680);
+/* harmony import */ var _helpers_svg_utils__WEBPACK_IMPORTED_MODULE_177__ = __webpack_require__(/*! ./_helpers/svg-utils */ 16415);
+/* harmony import */ var _gauges_gauge_property_flex_widget_property_flex_widget_property_component__WEBPACK_IMPORTED_MODULE_178__ = __webpack_require__(/*! ./gauges/gauge-property/flex-widget-property/flex-widget-property.component */ 58663);
+/* harmony import */ var _editor_graph_config_graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_179__ = __webpack_require__(/*! ./editor/graph-config/graph-source-edit/graph-source-edit.component */ 75960);
+/* harmony import */ var _resources_lib_widgets_lib_widgets_component__WEBPACK_IMPORTED_MODULE_180__ = __webpack_require__(/*! ./resources/lib-widgets/lib-widgets.component */ 11522);
+/* harmony import */ var _gauges_controls_html_table_table_customizer_table_customizer_cell_edit_table_customizer_cell_edit_component__WEBPACK_IMPORTED_MODULE_181__ = __webpack_require__(/*! ./gauges/controls/html-table/table-customizer/table-customizer-cell-edit/table-customizer-cell-edit.component */ 17900);
+/* harmony import */ var _gauges_controls_html_table_table_alarms_table_alarms_component__WEBPACK_IMPORTED_MODULE_182__ = __webpack_require__(/*! ./gauges/controls/html-table/table-alarms/table-alarms.component */ 30333);
+/* harmony import */ var _gauges_controls_html_table_table_reports_table_reports_component__WEBPACK_IMPORTED_MODULE_183__ = __webpack_require__(/*! ./gauges/controls/html-table/table-reports/table-reports.component */ 35189);
+/* harmony import */ var _services_reports_service__WEBPACK_IMPORTED_MODULE_184__ = __webpack_require__(/*! ./_services/reports.service */ 45130);
+/* harmony import */ var _editor_chart_config_chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_185__ = __webpack_require__(/*! ./editor/chart-config/chart-line-property/chart-line-property.component */ 59652);
+/* harmony import */ var _editor_layout_property_layout_menu_item_property_layout_menu_item_property_component__WEBPACK_IMPORTED_MODULE_186__ = __webpack_require__(/*! ./editor/layout-property/layout-menu-item-property/layout-menu-item-property.component */ 5403);
+/* harmony import */ var _editor_layout_property_layout_header_item_property_layout_header_item_property_component__WEBPACK_IMPORTED_MODULE_187__ = __webpack_require__(/*! ./editor/layout-property/layout-header-item-property/layout-header-item-property.component */ 3967);
+/* harmony import */ var _gauges_gauge_property_permission_dialog_permission_dialog_component__WEBPACK_IMPORTED_MODULE_188__ = __webpack_require__(/*! ./gauges/gauge-property/permission-dialog/permission-dialog.component */ 80053);
+/* harmony import */ var _users_users_role_edit_users_role_edit_component__WEBPACK_IMPORTED_MODULE_189__ = __webpack_require__(/*! ./users/users-role-edit/users-role-edit.component */ 84315);
+/* harmony import */ var _users_users_roles_users_roles_component__WEBPACK_IMPORTED_MODULE_190__ = __webpack_require__(/*! ./users/users-roles/users-roles.component */ 42543);
+/* harmony import */ var _gauges_gauge_property_action_properties_dialog_action_properties_dialog_component__WEBPACK_IMPORTED_MODULE_191__ = __webpack_require__(/*! ./gauges/gauge-property/action-properties-dialog/action-properties-dialog.component */ 27261);
+/* harmony import */ var _gauges_gauge_property_action_properties_dialog_action_property_service__WEBPACK_IMPORTED_MODULE_192__ = __webpack_require__(/*! ./gauges/gauge-property/action-properties-dialog/action-property.service */ 19130);
+/* harmony import */ var _maps_maps_location_list_maps_location_list_component__WEBPACK_IMPORTED_MODULE_193__ = __webpack_require__(/*! ./maps/maps-location-list/maps-location-list.component */ 89824);
+/* harmony import */ var _services_maps_locations_service__WEBPACK_IMPORTED_MODULE_194__ = __webpack_require__(/*! ./_services/maps-locations.service */ 92481);
+/* harmony import */ var _maps_maps_location_property_maps_location_property_component__WEBPACK_IMPORTED_MODULE_195__ = __webpack_require__(/*! ./maps/maps-location-property/maps-location-property.component */ 97214);
+/* harmony import */ var _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_196__ = __webpack_require__(/*! ./maps/maps-view/maps-view.component */ 66310);
+/* harmony import */ var _maps_maps_location_import_maps_location_import_component__WEBPACK_IMPORTED_MODULE_197__ = __webpack_require__(/*! ./maps/maps-location-import/maps-location-import.component */ 52142);
+/* harmony import */ var _maps_maps_view_maps_fab_button_menu_maps_fab_button_menu_component__WEBPACK_IMPORTED_MODULE_198__ = __webpack_require__(/*! ./maps/maps-view/maps-fab-button-menu/maps-fab-button-menu.component */ 80528);
+/* harmony import */ var _device_tag_property_tag_property_edit_adsclient_tag_property_edit_adsclient_component__WEBPACK_IMPORTED_MODULE_199__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-adsclient/tag-property-edit-adsclient.component */ 43558);
+/* harmony import */ var _device_tag_property_tag_property_edit_gpio_tag_property_edit_gpio_component__WEBPACK_IMPORTED_MODULE_200__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-gpio/tag-property-edit-gpio.component */ 15198);
+/* harmony import */ var _language_language_type_property_language_type_property_component__WEBPACK_IMPORTED_MODULE_201__ = __webpack_require__(/*! ./language/language-type-property/language-type-property.component */ 7591);
+/* harmony import */ var _language_language_text_property_language_text_property_component__WEBPACK_IMPORTED_MODULE_202__ = __webpack_require__(/*! ./language/language-text-property/language-text-property.component */ 15437);
+/* harmony import */ var _services_language_service__WEBPACK_IMPORTED_MODULE_203__ = __webpack_require__(/*! ./_services/language.service */ 28645);
+/* harmony import */ var _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_204__ = __webpack_require__(/*! ./resources/kiosk-widgets/kiosk-widgets.component */ 76706);
+/* harmony import */ var _editor_client_script_access_client_script_access_component__WEBPACK_IMPORTED_MODULE_205__ = __webpack_require__(/*! ./editor/client-script-access/client-script-access.component */ 58930);
+/* harmony import */ var _device_tag_property_tag_property_edit_webcam_tag_property_edit_webcam_component__WEBPACK_IMPORTED_MODULE_206__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-webcam/tag-property-edit-webcam.component */ 32874);
+/* harmony import */ var _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_207__ = __webpack_require__(/*! ./gui-helpers/edit-placeholder/edit-placeholder.component */ 29022);
+/* harmony import */ var _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_208__ = __webpack_require__(/*! ./device-adapter/device-adapter.service */ 46174);
+/* harmony import */ var _gauges_controls_html_video_video_property_video_property_component__WEBPACK_IMPORTED_MODULE_209__ = __webpack_require__(/*! ./gauges/controls/html-video/video-property/video-property.component */ 74894);
+/* harmony import */ var _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_210__ = __webpack_require__(/*! ./gauges/controls/html-input/input-property/input-property.component */ 29267);
+/* harmony import */ var _device_tag_property_tag_property_edit_melsec_tag_property_edit_melsec_component__WEBPACK_IMPORTED_MODULE_211__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-melsec/tag-property-edit-melsec.component */ 37894);
+/* harmony import */ var _gauges_controls_html_scheduler_scheduler_confirm_dialog_scheduler_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_212__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler-confirm-dialog/scheduler-confirm-dialog.component */ 88164);
+/* harmony import */ var _angular_material_icon__WEBPACK_IMPORTED_MODULE_233__ = __webpack_require__(/*! @angular/material/icon */ 93840);
+/* harmony import */ var _integrations_node_red_node_red_flows_node_red_flows_component__WEBPACK_IMPORTED_MODULE_213__ = __webpack_require__(/*! ./integrations/node-red/node-red-flows/node-red-flows.component */ 42455);
+/* harmony import */ var _apikeys_api_keys_list_api_keys_list_component__WEBPACK_IMPORTED_MODULE_214__ = __webpack_require__(/*! ./apikeys/api-keys-list/api-keys-list.component */ 67035);
+/* harmony import */ var _apikeys_api_key_property_api_key_property_component__WEBPACK_IMPORTED_MODULE_215__ = __webpack_require__(/*! ./apikeys/api-key-property/api-key-property.component */ 28957);
+/* harmony import */ var _device_tag_property_tag_property_edit_redis_tag_property_edit_redis_component__WEBPACK_IMPORTED_MODULE_216__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-redis/tag-property-edit-redis.component */ 9154);
+/* harmony import */ var _device_tag_property_tag_property_edit_redis_tag_property_redis_scan_tag_property_redis_scan_component__WEBPACK_IMPORTED_MODULE_217__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-redis/tag-property-redis-scan/tag-property-redis-scan.component */ 68050);
+/* harmony import */ var _device_tag_property_tag_property_edit_snmp_tag_property_edit_snmp_component__WEBPACK_IMPORTED_MODULE_218__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-snmp/tag-property-edit-snmp.component */ 54156);
+/* harmony import */ var _device_tag_property_tag_property_edit_snmp_tag_property_snmp_scan_tag_property_snmp_scan_component__WEBPACK_IMPORTED_MODULE_219__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-snmp/tag-property-snmp-scan/tag-property-snmp-scan.component */ 85891);
+/* harmony import */ var _editor_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_220__ = __webpack_require__(/*! ./editor/onboarding-wizard/onboarding-wizard.component */ 85624);
+/* harmony import */ var _plugins_plugins_list_plugins_list_component__WEBPACK_IMPORTED_MODULE_221__ = __webpack_require__(/*! ./plugins/plugins-list/plugins-list.component */ 66643);
+/* harmony import */ var _editor_section_message_dialog_section_message_dialog_component__WEBPACK_IMPORTED_MODULE_222__ = __webpack_require__(/*! ./editor/section-message-dialog/section-message-dialog.component */ 73990);
+/* harmony import */ var _ar_ar_marker_list_ar_marker_list_component__WEBPACK_IMPORTED_MODULE_223__ = __webpack_require__(/*! ./ar/ar-marker-list/ar-marker-list.component */ 14114);
+/* harmony import */ var _ar_ar_marker_property_ar_marker_property_component__WEBPACK_IMPORTED_MODULE_224__ = __webpack_require__(/*! ./ar/ar-marker-property/ar-marker-property.component */ 98916);
+/* harmony import */ var _ar_ar_view_ar_view_component__WEBPACK_IMPORTED_MODULE_225__ = __webpack_require__(/*! ./ar/ar-view/ar-view.component */ 21826);
+/* harmony import */ var _recipes_recipe_list_recipe_list_component__WEBPACK_IMPORTED_MODULE_226__ = __webpack_require__(/*! ./recipes/recipe-list/recipe-list.component */ 11864);
+/* harmony import */ var _recipes_recipe_editor_recipe_editor_component__WEBPACK_IMPORTED_MODULE_227__ = __webpack_require__(/*! ./recipes/recipe-editor/recipe-editor.component */ 90336);
+/* harmony import */ var _recipes_recipe_progress_recipe_progress_component__WEBPACK_IMPORTED_MODULE_228__ = __webpack_require__(/*! ./recipes/recipe-progress/recipe-progress.component */ 21108);
+/* harmony import */ var _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_229__ = __webpack_require__(/*! ./gauges/controls/html-recipe/html-recipe.component */ 25584);
+/* harmony import */ var _gauges_controls_html_recipe_html_recipe_new_dialog_html_recipe_new_dialog_component__WEBPACK_IMPORTED_MODULE_230__ = __webpack_require__(/*! ./gauges/controls/html-recipe/html-recipe-new-dialog/html-recipe-new-dialog.component */ 43551);
+/* harmony import */ var _gauges_controls_html_recipe_recipe_property_recipe_property_component__WEBPACK_IMPORTED_MODULE_231__ = __webpack_require__(/*! ./gauges/controls/html-recipe/recipe-property/recipe-property.component */ 46653);
 // the start/root module that tells Angular how to assemble the application.
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
@@ -18336,8 +18758,9 @@ var __metadata = undefined && undefined.__metadata || function (k, v) {
 
 
 
+
 function createTranslateLoader(http) {
-  return new _ngx_translate_http_loader__WEBPACK_IMPORTED_MODULE_231__.TranslateHttpLoader(http, './assets/i18n/', '.json');
+  return new _ngx_translate_http_loader__WEBPACK_IMPORTED_MODULE_232__.TranslateHttpLoader(http, './assets/i18n/', '.json');
 }
 const myCustomTooltipDefaults = {
   showDelay: 2000,
@@ -18352,32 +18775,32 @@ let AppModule = class AppModule {
     iconReg.addSvgIcon('nodered-flows', sanitizer.bypassSecurityTrustResourceUrl('assets/images/nodered-icon.svg'));
   }
   static ctorParameters = () => [{
-    type: _angular_material_icon__WEBPACK_IMPORTED_MODULE_232__.MatIconRegistry
+    type: _angular_material_icon__WEBPACK_IMPORTED_MODULE_233__.MatIconRegistry
   }, {
-    type: _angular_platform_browser__WEBPACK_IMPORTED_MODULE_233__.DomSanitizer
+    type: _angular_platform_browser__WEBPACK_IMPORTED_MODULE_234__.DomSanitizer
   }];
 };
-AppModule = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_234__.NgModule)({
-  declarations: [_home_home_component__WEBPACK_IMPORTED_MODULE_5__.HomeComponent, _editor_editor_component__WEBPACK_IMPORTED_MODULE_11__.EditorComponent, _header_header_component__WEBPACK_IMPORTED_MODULE_6__.HeaderComponent, _sidenav_sidenav_component__WEBPACK_IMPORTED_MODULE_10__.SidenavComponent, _iframe_iframe_component__WEBPACK_IMPORTED_MODULE_7__.IframeComponent, _app_component__WEBPACK_IMPORTED_MODULE_2__.AppComponent, _lab_lab_component__WEBPACK_IMPORTED_MODULE_30__.LabComponent, _device_device_component__WEBPACK_IMPORTED_MODULE_31__.DeviceComponent, _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_158__.DeviceTagSelectionComponent, _device_tag_property_tag_property_edit_s7_tag_property_edit_s7_component__WEBPACK_IMPORTED_MODULE_162__.TagPropertyEditS7Component, _device_tag_property_tag_property_edit_server_tag_property_edit_server_component__WEBPACK_IMPORTED_MODULE_163__.TagPropertyEditServerComponent, _device_tag_property_tag_property_edit_modbus_tag_property_edit_modbus_component__WEBPACK_IMPORTED_MODULE_164__.TagPropertyEditModbusComponent, _device_tag_property_tag_property_edit_internal_tag_property_edit_internal_component__WEBPACK_IMPORTED_MODULE_165__.TagPropertyEditInternalComponent, _device_tag_property_tag_property_edit_opcua_tag_property_edit_opcua_component__WEBPACK_IMPORTED_MODULE_166__.TagPropertyEditOpcuaComponent, _device_tag_property_tag_property_edit_bacnet_tag_property_edit_bacnet_component__WEBPACK_IMPORTED_MODULE_167__.TagPropertyEditBacnetComponent, _device_tag_property_tag_property_edit_fuxaremote_tag_property_edit_fuxaremote_component__WEBPACK_IMPORTED_MODULE_168__.TagPropertyEditFuxaRemoteComponent, _device_tag_property_tag_property_edit_webapi_tag_property_edit_webapi_component__WEBPACK_IMPORTED_MODULE_169__.TagPropertyEditWebapiComponent, _device_tag_property_tag_property_edit_iothttp_tag_property_edit_iothttp_component__WEBPACK_IMPORTED_MODULE_170__.TagPropertyEditIothttpComponent, _device_tag_property_tag_property_edit_ethernetip_tag_property_edit_ethernetip_component__WEBPACK_IMPORTED_MODULE_171__.TagPropertyEditEthernetipComponent, _device_tag_property_tag_property_edit_generic_ethernetip_tag_property_edit_generic_ethernetip_component__WEBPACK_IMPORTED_MODULE_172__.TagPropertyEditGenericEthernetIPComponent, _device_tag_property_tag_property_edit_adsclient_tag_property_edit_adsclient_component__WEBPACK_IMPORTED_MODULE_198__.TagPropertyEditADSclientComponent, _device_tag_property_tag_property_edit_gpio_tag_property_edit_gpio_component__WEBPACK_IMPORTED_MODULE_199__.TagPropertyEditGpioComponent, _device_tag_property_tag_property_edit_melsec_tag_property_edit_melsec_component__WEBPACK_IMPORTED_MODULE_210__.TagPropertyEditMelsecComponent, _device_device_component__WEBPACK_IMPORTED_MODULE_31__.DeviceAlarmDialog, _device_tag_options_tag_options_component__WEBPACK_IMPORTED_MODULE_34__.TagOptionsComponent, _device_topic_property_topic_property_component__WEBPACK_IMPORTED_MODULE_35__.TopicPropertyComponent, _device_device_property_device_property_component__WEBPACK_IMPORTED_MODULE_32__.DevicePropertyComponent, _device_device_enipmodule_device_enipmodule_component__WEBPACK_IMPORTED_MODULE_33__.DeviceEnipmoduleComponent, _device_device_map_device_webapi_property_dialog_device_webapi_property_dialog_component__WEBPACK_IMPORTED_MODULE_142__.DeviceWebapiPropertyDialogComponent, _editor_layout_property_layout_property_component__WEBPACK_IMPORTED_MODULE_12__.LayoutPropertyComponent, _editor_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_150__.TagsIdsConfigComponent, _editor_app_settings_app_settings_component__WEBPACK_IMPORTED_MODULE_13__.AppSettingsComponent, _editor_setup_setup_component__WEBPACK_IMPORTED_MODULE_14__.SetupComponent, _editor_layout_property_layout_menu_item_property_layout_menu_item_property_component__WEBPACK_IMPORTED_MODULE_185__.LayoutMenuItemPropertyComponent, _editor_layout_property_layout_header_item_property_layout_header_item_property_component__WEBPACK_IMPORTED_MODULE_186__.LayoutHeaderItemPropertyComponent, _device_device_list_device_list_component__WEBPACK_IMPORTED_MODULE_36__.DeviceListComponent, _device_device_map_device_map_component__WEBPACK_IMPORTED_MODULE_37__.DeviceMapComponent, _fuxa_view_fuxa_view_component__WEBPACK_IMPORTED_MODULE_38__.FuxaViewComponent, _fuxa_view_fuxa_view_dialog_fuxa_view_dialog_component__WEBPACK_IMPORTED_MODULE_157__.FuxaViewDialogComponent, _editor_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_173__.ViewPropertyComponent, _editor_editor_component__WEBPACK_IMPORTED_MODULE_11__.DialogLinkProperty, _gui_helpers_edit_name_edit_name_component__WEBPACK_IMPORTED_MODULE_67__.EditNameComponent, _gui_helpers_projects_dialog_projects_dialog_component__WEBPACK_IMPORTED_MODULE_68__.ProjectsDialogComponent, _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_206__.EditPlaceholderComponent, _gui_helpers_confirm_dialog_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_64__.ConfirmDialogComponent, _header_header_component__WEBPACK_IMPORTED_MODULE_6__.DialogInfo, _gui_helpers_daterange_dialog_daterange_dialog_component__WEBPACK_IMPORTED_MODULE_69__.DaterangeDialogComponent, _gauges_gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_78__.GaugeBaseComponent, _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_92__.HtmlInputComponent, _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_93__.HtmlButtonComponent, _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_209__.InputPropertyComponent, _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_94__.HtmlSelectComponent, _gauges_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_95__.HtmlChartComponent, _gauges_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_96__.HtmlGraphComponent, _gauges_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_97__.HtmlIframeComponent, _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_151__.HtmlImageComponent, _gauges_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_98__.HtmlBagComponent, _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_101__.GaugeProgressComponent, _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_102__.GaugeSemaphoreComponent, _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_82__.GaugePropertyComponent, _gauges_gauge_property_permission_dialog_permission_dialog_component__WEBPACK_IMPORTED_MODULE_187__.PermissionDialogComponent, _gauges_gauge_property_action_properties_dialog_action_properties_dialog_component__WEBPACK_IMPORTED_MODULE_190__.ActionPropertiesDialogComponent, _editor_svg_selector_svg_selector_component__WEBPACK_IMPORTED_MODULE_143__.SvgSelectorComponent, _gauges_controls_html_chart_chart_property_chart_property_component__WEBPACK_IMPORTED_MODULE_83__.ChartPropertyComponent, _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_110__.BagPropertyComponent, _gauges_controls_pipe_pipe_property_pipe_property_component__WEBPACK_IMPORTED_MODULE_111__.PipePropertyComponent, _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_114__.SliderPropertyComponent, _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_116__.HtmlSwitchPropertyComponent, _gauges_controls_html_button_button_action_property_button_action_property_component__WEBPACK_IMPORTED_MODULE_115__.ButtonActionPropertyComponent, _gauges_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_105__.ShapesComponent, _gauges_shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_106__.ProcEngComponent, _gauges_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_107__.ApeShapesComponent, _tester_tester_component__WEBPACK_IMPORTED_MODULE_40__.TesterComponent, _help_tutorial_tutorial_component__WEBPACK_IMPORTED_MODULE_55__.TutorialComponent, _gauges_gauge_property_flex_input_flex_input_component__WEBPACK_IMPORTED_MODULE_84__.FlexInputComponent, _gauges_gauge_property_flex_device_tag_flex_device_tag_component__WEBPACK_IMPORTED_MODULE_153__.FlexDeviceTagComponent, _gauges_gauge_property_flex_auth_flex_auth_component__WEBPACK_IMPORTED_MODULE_85__.FlexAuthComponent, _gauges_gauge_property_flex_head_flex_head_component__WEBPACK_IMPORTED_MODULE_86__.FlexHeadComponent, _gauges_gauge_property_flex_event_flex_event_component__WEBPACK_IMPORTED_MODULE_87__.FlexEventComponent, _gauges_gauge_property_flex_action_flex_action_component__WEBPACK_IMPORTED_MODULE_88__.FlexActionComponent, _gauges_gauge_property_flex_actions_standalone_flex_actions_standalone_component__WEBPACK_IMPORTED_MODULE_89__.FlexActionsStandaloneComponent, _gauges_gauge_property_flex_variable_flex_variable_component__WEBPACK_IMPORTED_MODULE_90__.FlexVariableComponent, _gauges_gauge_property_flex_variables_mapping_flex_variables_mapping_component__WEBPACK_IMPORTED_MODULE_80__.FlexVariablesMappingComponent, _gauges_gauge_property_flex_variable_map_flex_variable_map_component__WEBPACK_IMPORTED_MODULE_81__.FlexVariableMapComponent, _gauges_gauge_property_flex_widget_property_flex_widget_property_component__WEBPACK_IMPORTED_MODULE_177__.FlexWidgetPropertyComponent, _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_79__.ValueComponent, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.EnumToArrayPipe, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.EscapeHtmlPipe, _directives_ngx_draggable_directive__WEBPACK_IMPORTED_MODULE_74__.DraggableDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__.NumberOnlyDirective, _directives_stop_input_propagation_directive__WEBPACK_IMPORTED_MODULE_145__.StopInputPropagationDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__.NumberOrNullOnlyDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__.NonNegativeIntegerOnlyDirective, _gui_helpers_fab_button_ngx_fab_button_component__WEBPACK_IMPORTED_MODULE_61__.NgxFabButtonComponent, _gui_helpers_fab_button_ngx_fab_item_button_component__WEBPACK_IMPORTED_MODULE_62__.NgxFabItemButtonComponent, _gui_helpers_treetable_treetable_component__WEBPACK_IMPORTED_MODULE_63__.TreetableComponent, _gui_helpers_bitmask_bitmask_component__WEBPACK_IMPORTED_MODULE_70__.BitmaskComponent, _gui_helpers_sel_options_sel_options_component__WEBPACK_IMPORTED_MODULE_65__.SelOptionsComponent, _directives_lazyFor_directive__WEBPACK_IMPORTED_MODULE_76__.LazyForDirective, _gui_helpers_ngx_switch_ngx_switch_component__WEBPACK_IMPORTED_MODULE_66__.NgxSwitchComponent, _editor_chart_config_chart_config_component__WEBPACK_IMPORTED_MODULE_15__.ChartConfigComponent, _editor_graph_config_graph_config_component__WEBPACK_IMPORTED_MODULE_16__.GraphConfigComponent, _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_17__.RepeaterConfigComponent, _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_17__.DialogRepeaterDataLine, _editor_card_config_card_config_component__WEBPACK_IMPORTED_MODULE_18__.CardConfigComponent, _alarms_alarm_list_alarm_list_component__WEBPACK_IMPORTED_MODULE_20__.AlarmListComponent, _alarms_alarm_list_alarm_import_dialog_alarm_import_dialog_component__WEBPACK_IMPORTED_MODULE_21__.AlarmImportDialogComponent, _alarms_alarm_view_alarm_view_component__WEBPACK_IMPORTED_MODULE_19__.AlarmViewComponent, _alarms_alarm_property_alarm_property_component__WEBPACK_IMPORTED_MODULE_22__.AlarmPropertyComponent, _notifications_notification_list_notification_list_component__WEBPACK_IMPORTED_MODULE_23__.NotificationListComponent, _notifications_notification_property_notification_property_component__WEBPACK_IMPORTED_MODULE_24__.NotificationPropertyComponent, _scripts_script_list_script_list_component__WEBPACK_IMPORTED_MODULE_25__.ScriptListComponent, _scripts_script_editor_script_editor_component__WEBPACK_IMPORTED_MODULE_26__.ScriptEditorComponent, _scripts_script_scheduling_script_scheduling_component__WEBPACK_IMPORTED_MODULE_27__.ScriptSchedulingComponent, _scripts_script_permission_script_permission_component__WEBPACK_IMPORTED_MODULE_28__.ScriptPermissionComponent, _scripts_script_mode_script_mode_component__WEBPACK_IMPORTED_MODULE_141__.ScriptModeComponent, _reports_report_list_report_list_component__WEBPACK_IMPORTED_MODULE_133__.ReportListComponent, _reports_report_editor_report_editor_component__WEBPACK_IMPORTED_MODULE_134__.ReportEditorComponent, _scripts_script_editor_script_editor_param_script_editor_param_component__WEBPACK_IMPORTED_MODULE_161__.ScriptEditorParamComponent, _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_29__.LanguageTextListComponent, _logs_view_logs_view_component__WEBPACK_IMPORTED_MODULE_9__.LogsViewComponent, _gui_helpers_ngx_gauge_ngx_gauge_component__WEBPACK_IMPORTED_MODULE_108__.NgxGaugeComponent, _gui_helpers_ngx_nouislider_ngx_nouislider_component__WEBPACK_IMPORTED_MODULE_109__.NgxNouisliderComponent, _gui_helpers_ngx_scheduler_ngx_scheduler_component__WEBPACK_IMPORTED_MODULE_152__.NgxSchedulerComponent, _editor_chart_config_chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_184__.ChartLinePropertyComponent, _editor_graph_config_graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_178__.GraphSourceEditComponent, _users_users_component__WEBPACK_IMPORTED_MODULE_103__.UsersComponent, _users_users_roles_users_roles_component__WEBPACK_IMPORTED_MODULE_189__.UsersRolesComponent, _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_156__.UserEditComponent, _users_users_role_edit_users_role_edit_component__WEBPACK_IMPORTED_MODULE_188__.UsersRoleEditComponent, _login_login_component__WEBPACK_IMPORTED_MODULE_104__.LoginComponent, _home_home_component__WEBPACK_IMPORTED_MODULE_5__.DialogUserInfo, _view_view_component__WEBPACK_IMPORTED_MODULE_8__.ViewComponent, _gui_helpers_ngx_uplot_ngx_uplot_component__WEBPACK_IMPORTED_MODULE_117__.NgxUplotComponent, _gauges_controls_html_chart_chart_uplot_chart_uplot_component__WEBPACK_IMPORTED_MODULE_118__.ChartUplotComponent, _cards_view_cards_view_component__WEBPACK_IMPORTED_MODULE_39__.CardsViewComponent, _gauges_controls_html_graph_graph_bar_graph_bar_component__WEBPACK_IMPORTED_MODULE_120__.GraphBarComponent, _gauges_controls_html_graph_graph_pie_graph_pie_component__WEBPACK_IMPORTED_MODULE_121__.GraphPieComponent, _gauges_controls_html_graph_graph_property_graph_property_component__WEBPACK_IMPORTED_MODULE_122__.GraphPropertyComponent, _gauges_controls_html_graph_graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_123__.GraphBaseComponent, _gauges_controls_html_iframe_iframe_property_iframe_property_component__WEBPACK_IMPORTED_MODULE_124__.IframePropertyComponent, _gauges_controls_html_table_table_property_table_property_component__WEBPACK_IMPORTED_MODULE_127__.TablePropertyComponent, _gauges_controls_html_table_table_customizer_table_customizer_component__WEBPACK_IMPORTED_MODULE_128__.TableCustomizerComponent, _gauges_controls_html_table_table_customizer_table_customizer_cell_edit_table_customizer_cell_edit_component__WEBPACK_IMPORTED_MODULE_180__.TableCustomizerCellEditComponent, _gauges_controls_html_table_table_alarms_table_alarms_component__WEBPACK_IMPORTED_MODULE_181__.TableAlarmsComponent, _gauges_controls_html_table_table_reports_table_reports_component__WEBPACK_IMPORTED_MODULE_182__.TableReportsComponent, _gauges_controls_html_table_data_table_data_table_component__WEBPACK_IMPORTED_MODULE_129__.DataTableComponent, _gui_helpers_range_number_range_number_component__WEBPACK_IMPORTED_MODULE_71__.RangeNumberComponent, _resources_lib_images_lib_images_component__WEBPACK_IMPORTED_MODULE_72__.LibImagesComponent, _resources_lib_widgets_lib_widgets_component__WEBPACK_IMPORTED_MODULE_179__.LibWidgetsComponent, _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_203__.KioskWidgetsComponent, _reports_report_editor_report_item_text_report_item_text_component__WEBPACK_IMPORTED_MODULE_136__.ReportItemTextComponent, _reports_report_editor_report_item_table_report_item_table_component__WEBPACK_IMPORTED_MODULE_137__.ReportItemTableComponent, _reports_report_editor_report_item_alarms_report_item_alarms_component__WEBPACK_IMPORTED_MODULE_139__.ReportItemAlarmsComponent, _reports_report_editor_report_item_chart_report_item_chart_component__WEBPACK_IMPORTED_MODULE_140__.ReportItemChartComponent, _gauges_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_154__.PanelComponent, _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_155__.PanelPropertyComponent, _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_125__.RepeaterComponent, _gauges_controls_repeater_repeater_property_repeater_property_component__WEBPACK_IMPORTED_MODULE_126__.RepeaterPropertyComponent, _gui_helpers_webcam_player_webcam_player_component__WEBPACK_IMPORTED_MODULE_159__.WebcamPlayerComponent, _gui_helpers_webcam_player_webcam_player_dialog_webcam_player_dialog_component__WEBPACK_IMPORTED_MODULE_160__.WebcamPlayerDialogComponent, _directives_resize_directive__WEBPACK_IMPORTED_MODULE_174__.ResizeDirective, _editor_editor_views_list_editor_views_list_component__WEBPACK_IMPORTED_MODULE_175__.EditorViewsListComponent, _maps_maps_location_list_maps_location_list_component__WEBPACK_IMPORTED_MODULE_192__.MapsLocationListComponent, _maps_maps_location_property_maps_location_property_component__WEBPACK_IMPORTED_MODULE_194__.MapsLocationPropertyComponent, _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_195__.MapsViewComponent, _maps_maps_location_import_maps_location_import_component__WEBPACK_IMPORTED_MODULE_196__.MapsLocationImportComponent, _maps_maps_view_maps_fab_button_menu_maps_fab_button_menu_component__WEBPACK_IMPORTED_MODULE_197__.MapsFabButtonMenuComponent, _language_language_type_property_language_type_property_component__WEBPACK_IMPORTED_MODULE_200__.LanguageTypePropertyComponent, _language_language_text_property_language_text_property_component__WEBPACK_IMPORTED_MODULE_201__.LanguageTextPropertyComponent, _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_29__.LanguageTextListComponent, _editor_client_script_access_client_script_access_component__WEBPACK_IMPORTED_MODULE_204__.ClientScriptAccessComponent, _device_tag_property_tag_property_edit_webcam_tag_property_edit_webcam_component__WEBPACK_IMPORTED_MODULE_205__.TagPropertyEditWebcamComponent, _gauges_controls_html_video_video_property_video_property_component__WEBPACK_IMPORTED_MODULE_208__.VideoPropertyComponent, _gauges_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_130__.HtmlSchedulerComponent, _gauges_controls_html_scheduler_scheduler_scheduler_component__WEBPACK_IMPORTED_MODULE_131__.SchedulerComponent, _gauges_controls_html_scheduler_scheduler_property_scheduler_property_component__WEBPACK_IMPORTED_MODULE_132__.SchedulerPropertyComponent, _gauges_controls_html_scheduler_scheduler_confirm_dialog_scheduler_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_211__.SchedulerConfirmDialogComponent, _integrations_node_red_node_red_flows_node_red_flows_component__WEBPACK_IMPORTED_MODULE_212__.NodeRedFlowsComponent, _apikeys_api_keys_list_api_keys_list_component__WEBPACK_IMPORTED_MODULE_213__.ApiKeysListComponent, _apikeys_api_key_property_api_key_property_component__WEBPACK_IMPORTED_MODULE_214__.ApiKeyPropertyComponent, _device_tag_property_tag_property_edit_redis_tag_property_edit_redis_component__WEBPACK_IMPORTED_MODULE_215__.TagPropertyEditRedisComponent, _device_tag_property_tag_property_edit_redis_tag_property_redis_scan_tag_property_redis_scan_component__WEBPACK_IMPORTED_MODULE_216__.TagPropertyRedisScanComponent, _device_tag_property_tag_property_edit_snmp_tag_property_edit_snmp_component__WEBPACK_IMPORTED_MODULE_217__.TagPropertyEditSnmpComponent, _device_tag_property_tag_property_edit_snmp_tag_property_snmp_scan_tag_property_snmp_scan_component__WEBPACK_IMPORTED_MODULE_218__.TagPropertySnmpScanComponent, _editor_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_219__.OnboardingWizardComponent, _plugins_plugins_list_plugins_list_component__WEBPACK_IMPORTED_MODULE_220__.PluginsListComponent, _editor_section_message_dialog_section_message_dialog_component__WEBPACK_IMPORTED_MODULE_221__.SectionMessageDialogComponent, _ar_ar_marker_list_ar_marker_list_component__WEBPACK_IMPORTED_MODULE_222__.ArMarkerListComponent, _ar_ar_marker_property_ar_marker_property_component__WEBPACK_IMPORTED_MODULE_223__.ArMarkerPropertyComponent, _ar_ar_view_ar_view_component__WEBPACK_IMPORTED_MODULE_224__.ArViewComponent, _recipes_recipe_list_recipe_list_component__WEBPACK_IMPORTED_MODULE_225__.RecipeListComponent, _recipes_recipe_editor_recipe_editor_component__WEBPACK_IMPORTED_MODULE_226__.RecipeEditorComponent, _recipes_recipe_progress_recipe_progress_component__WEBPACK_IMPORTED_MODULE_227__.RecipeProgressComponent, _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_228__.HtmlRecipeViewComponent, _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_228__.HtmlRecipeComponent, _gauges_controls_html_recipe_html_recipe_new_dialog_html_recipe_new_dialog_component__WEBPACK_IMPORTED_MODULE_229__.HtmlRecipeNewDialogComponent, _gauges_controls_html_recipe_recipe_property_recipe_property_component__WEBPACK_IMPORTED_MODULE_230__.RecipePropertyComponent],
+AppModule = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_235__.NgModule)({
+  declarations: [_home_home_component__WEBPACK_IMPORTED_MODULE_5__.HomeComponent, _editor_editor_component__WEBPACK_IMPORTED_MODULE_11__.EditorComponent, _header_header_component__WEBPACK_IMPORTED_MODULE_6__.HeaderComponent, _sidenav_sidenav_component__WEBPACK_IMPORTED_MODULE_10__.SidenavComponent, _iframe_iframe_component__WEBPACK_IMPORTED_MODULE_7__.IframeComponent, _app_component__WEBPACK_IMPORTED_MODULE_2__.AppComponent, _lab_lab_component__WEBPACK_IMPORTED_MODULE_30__.LabComponent, _device_device_component__WEBPACK_IMPORTED_MODULE_31__.DeviceComponent, _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_159__.DeviceTagSelectionComponent, _device_tag_property_tag_property_edit_s7_tag_property_edit_s7_component__WEBPACK_IMPORTED_MODULE_163__.TagPropertyEditS7Component, _device_tag_property_tag_property_edit_server_tag_property_edit_server_component__WEBPACK_IMPORTED_MODULE_164__.TagPropertyEditServerComponent, _device_tag_property_tag_property_edit_modbus_tag_property_edit_modbus_component__WEBPACK_IMPORTED_MODULE_165__.TagPropertyEditModbusComponent, _device_tag_property_tag_property_edit_internal_tag_property_edit_internal_component__WEBPACK_IMPORTED_MODULE_166__.TagPropertyEditInternalComponent, _device_tag_property_tag_property_edit_opcua_tag_property_edit_opcua_component__WEBPACK_IMPORTED_MODULE_167__.TagPropertyEditOpcuaComponent, _device_tag_property_tag_property_edit_bacnet_tag_property_edit_bacnet_component__WEBPACK_IMPORTED_MODULE_168__.TagPropertyEditBacnetComponent, _device_tag_property_tag_property_edit_fuxaremote_tag_property_edit_fuxaremote_component__WEBPACK_IMPORTED_MODULE_169__.TagPropertyEditFuxaRemoteComponent, _device_tag_property_tag_property_edit_webapi_tag_property_edit_webapi_component__WEBPACK_IMPORTED_MODULE_170__.TagPropertyEditWebapiComponent, _device_tag_property_tag_property_edit_iothttp_tag_property_edit_iothttp_component__WEBPACK_IMPORTED_MODULE_171__.TagPropertyEditIothttpComponent, _device_tag_property_tag_property_edit_ethernetip_tag_property_edit_ethernetip_component__WEBPACK_IMPORTED_MODULE_172__.TagPropertyEditEthernetipComponent, _device_tag_property_tag_property_edit_generic_ethernetip_tag_property_edit_generic_ethernetip_component__WEBPACK_IMPORTED_MODULE_173__.TagPropertyEditGenericEthernetIPComponent, _device_tag_property_tag_property_edit_adsclient_tag_property_edit_adsclient_component__WEBPACK_IMPORTED_MODULE_199__.TagPropertyEditADSclientComponent, _device_tag_property_tag_property_edit_gpio_tag_property_edit_gpio_component__WEBPACK_IMPORTED_MODULE_200__.TagPropertyEditGpioComponent, _device_tag_property_tag_property_edit_melsec_tag_property_edit_melsec_component__WEBPACK_IMPORTED_MODULE_211__.TagPropertyEditMelsecComponent, _device_device_component__WEBPACK_IMPORTED_MODULE_31__.DeviceAlarmDialog, _device_tag_options_tag_options_component__WEBPACK_IMPORTED_MODULE_34__.TagOptionsComponent, _device_topic_property_topic_property_component__WEBPACK_IMPORTED_MODULE_35__.TopicPropertyComponent, _device_device_property_device_property_component__WEBPACK_IMPORTED_MODULE_32__.DevicePropertyComponent, _device_device_enipmodule_device_enipmodule_component__WEBPACK_IMPORTED_MODULE_33__.DeviceEnipmoduleComponent, _device_device_map_device_webapi_property_dialog_device_webapi_property_dialog_component__WEBPACK_IMPORTED_MODULE_143__.DeviceWebapiPropertyDialogComponent, _editor_layout_property_layout_property_component__WEBPACK_IMPORTED_MODULE_12__.LayoutPropertyComponent, _editor_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_151__.TagsIdsConfigComponent, _editor_app_settings_app_settings_component__WEBPACK_IMPORTED_MODULE_13__.AppSettingsComponent, _editor_setup_setup_component__WEBPACK_IMPORTED_MODULE_14__.SetupComponent, _editor_layout_property_layout_menu_item_property_layout_menu_item_property_component__WEBPACK_IMPORTED_MODULE_186__.LayoutMenuItemPropertyComponent, _editor_layout_property_layout_header_item_property_layout_header_item_property_component__WEBPACK_IMPORTED_MODULE_187__.LayoutHeaderItemPropertyComponent, _device_device_list_device_list_component__WEBPACK_IMPORTED_MODULE_36__.DeviceListComponent, _device_device_map_device_map_component__WEBPACK_IMPORTED_MODULE_37__.DeviceMapComponent, _fuxa_view_fuxa_view_component__WEBPACK_IMPORTED_MODULE_38__.FuxaViewComponent, _fuxa_view_fuxa_view_dialog_fuxa_view_dialog_component__WEBPACK_IMPORTED_MODULE_158__.FuxaViewDialogComponent, _editor_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_174__.ViewPropertyComponent, _editor_editor_component__WEBPACK_IMPORTED_MODULE_11__.DialogLinkProperty, _gui_helpers_edit_name_edit_name_component__WEBPACK_IMPORTED_MODULE_67__.EditNameComponent, _gui_helpers_projects_dialog_projects_dialog_component__WEBPACK_IMPORTED_MODULE_68__.ProjectsDialogComponent, _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_207__.EditPlaceholderComponent, _gui_helpers_confirm_dialog_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_64__.ConfirmDialogComponent, _header_header_component__WEBPACK_IMPORTED_MODULE_6__.DialogInfo, _gui_helpers_daterange_dialog_daterange_dialog_component__WEBPACK_IMPORTED_MODULE_69__.DaterangeDialogComponent, _gauges_gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_78__.GaugeBaseComponent, _editor_control_sizing_control_sizing_component__WEBPACK_IMPORTED_MODULE_79__.ControlSizingComponent, _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_93__.HtmlInputComponent, _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_94__.HtmlButtonComponent, _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_210__.InputPropertyComponent, _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_95__.HtmlSelectComponent, _gauges_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_96__.HtmlChartComponent, _gauges_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_97__.HtmlGraphComponent, _gauges_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_98__.HtmlIframeComponent, _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_152__.HtmlImageComponent, _gauges_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_99__.HtmlBagComponent, _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_102__.GaugeProgressComponent, _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_103__.GaugeSemaphoreComponent, _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_83__.GaugePropertyComponent, _gauges_gauge_property_permission_dialog_permission_dialog_component__WEBPACK_IMPORTED_MODULE_188__.PermissionDialogComponent, _gauges_gauge_property_action_properties_dialog_action_properties_dialog_component__WEBPACK_IMPORTED_MODULE_191__.ActionPropertiesDialogComponent, _editor_svg_selector_svg_selector_component__WEBPACK_IMPORTED_MODULE_144__.SvgSelectorComponent, _gauges_controls_html_chart_chart_property_chart_property_component__WEBPACK_IMPORTED_MODULE_84__.ChartPropertyComponent, _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_111__.BagPropertyComponent, _gauges_controls_pipe_pipe_property_pipe_property_component__WEBPACK_IMPORTED_MODULE_112__.PipePropertyComponent, _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_115__.SliderPropertyComponent, _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_117__.HtmlSwitchPropertyComponent, _gauges_controls_html_button_button_action_property_button_action_property_component__WEBPACK_IMPORTED_MODULE_116__.ButtonActionPropertyComponent, _gauges_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_106__.ShapesComponent, _gauges_shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_107__.ProcEngComponent, _gauges_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_108__.ApeShapesComponent, _tester_tester_component__WEBPACK_IMPORTED_MODULE_40__.TesterComponent, _help_tutorial_tutorial_component__WEBPACK_IMPORTED_MODULE_55__.TutorialComponent, _gauges_gauge_property_flex_input_flex_input_component__WEBPACK_IMPORTED_MODULE_85__.FlexInputComponent, _gauges_gauge_property_flex_device_tag_flex_device_tag_component__WEBPACK_IMPORTED_MODULE_154__.FlexDeviceTagComponent, _gauges_gauge_property_flex_auth_flex_auth_component__WEBPACK_IMPORTED_MODULE_86__.FlexAuthComponent, _gauges_gauge_property_flex_head_flex_head_component__WEBPACK_IMPORTED_MODULE_87__.FlexHeadComponent, _gauges_gauge_property_flex_event_flex_event_component__WEBPACK_IMPORTED_MODULE_88__.FlexEventComponent, _gauges_gauge_property_flex_action_flex_action_component__WEBPACK_IMPORTED_MODULE_89__.FlexActionComponent, _gauges_gauge_property_flex_actions_standalone_flex_actions_standalone_component__WEBPACK_IMPORTED_MODULE_90__.FlexActionsStandaloneComponent, _gauges_gauge_property_flex_variable_flex_variable_component__WEBPACK_IMPORTED_MODULE_91__.FlexVariableComponent, _gauges_gauge_property_flex_variables_mapping_flex_variables_mapping_component__WEBPACK_IMPORTED_MODULE_81__.FlexVariablesMappingComponent, _gauges_gauge_property_flex_variable_map_flex_variable_map_component__WEBPACK_IMPORTED_MODULE_82__.FlexVariableMapComponent, _gauges_gauge_property_flex_widget_property_flex_widget_property_component__WEBPACK_IMPORTED_MODULE_178__.FlexWidgetPropertyComponent, _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_80__.ValueComponent, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.EnumToArrayPipe, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.EscapeHtmlPipe, _directives_ngx_draggable_directive__WEBPACK_IMPORTED_MODULE_74__.DraggableDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__.NumberOnlyDirective, _directives_stop_input_propagation_directive__WEBPACK_IMPORTED_MODULE_146__.StopInputPropagationDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__.NumberOrNullOnlyDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__.NonNegativeIntegerOnlyDirective, _gui_helpers_fab_button_ngx_fab_button_component__WEBPACK_IMPORTED_MODULE_61__.NgxFabButtonComponent, _gui_helpers_fab_button_ngx_fab_item_button_component__WEBPACK_IMPORTED_MODULE_62__.NgxFabItemButtonComponent, _gui_helpers_treetable_treetable_component__WEBPACK_IMPORTED_MODULE_63__.TreetableComponent, _gui_helpers_bitmask_bitmask_component__WEBPACK_IMPORTED_MODULE_70__.BitmaskComponent, _gui_helpers_sel_options_sel_options_component__WEBPACK_IMPORTED_MODULE_65__.SelOptionsComponent, _directives_lazyFor_directive__WEBPACK_IMPORTED_MODULE_76__.LazyForDirective, _gui_helpers_ngx_switch_ngx_switch_component__WEBPACK_IMPORTED_MODULE_66__.NgxSwitchComponent, _editor_chart_config_chart_config_component__WEBPACK_IMPORTED_MODULE_15__.ChartConfigComponent, _editor_graph_config_graph_config_component__WEBPACK_IMPORTED_MODULE_16__.GraphConfigComponent, _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_17__.RepeaterConfigComponent, _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_17__.DialogRepeaterDataLine, _editor_card_config_card_config_component__WEBPACK_IMPORTED_MODULE_18__.CardConfigComponent, _alarms_alarm_list_alarm_list_component__WEBPACK_IMPORTED_MODULE_20__.AlarmListComponent, _alarms_alarm_list_alarm_import_dialog_alarm_import_dialog_component__WEBPACK_IMPORTED_MODULE_21__.AlarmImportDialogComponent, _alarms_alarm_view_alarm_view_component__WEBPACK_IMPORTED_MODULE_19__.AlarmViewComponent, _alarms_alarm_property_alarm_property_component__WEBPACK_IMPORTED_MODULE_22__.AlarmPropertyComponent, _notifications_notification_list_notification_list_component__WEBPACK_IMPORTED_MODULE_23__.NotificationListComponent, _notifications_notification_property_notification_property_component__WEBPACK_IMPORTED_MODULE_24__.NotificationPropertyComponent, _scripts_script_list_script_list_component__WEBPACK_IMPORTED_MODULE_25__.ScriptListComponent, _scripts_script_editor_script_editor_component__WEBPACK_IMPORTED_MODULE_26__.ScriptEditorComponent, _scripts_script_scheduling_script_scheduling_component__WEBPACK_IMPORTED_MODULE_27__.ScriptSchedulingComponent, _scripts_script_permission_script_permission_component__WEBPACK_IMPORTED_MODULE_28__.ScriptPermissionComponent, _scripts_script_mode_script_mode_component__WEBPACK_IMPORTED_MODULE_142__.ScriptModeComponent, _reports_report_list_report_list_component__WEBPACK_IMPORTED_MODULE_134__.ReportListComponent, _reports_report_editor_report_editor_component__WEBPACK_IMPORTED_MODULE_135__.ReportEditorComponent, _scripts_script_editor_script_editor_param_script_editor_param_component__WEBPACK_IMPORTED_MODULE_162__.ScriptEditorParamComponent, _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_29__.LanguageTextListComponent, _logs_view_logs_view_component__WEBPACK_IMPORTED_MODULE_9__.LogsViewComponent, _gui_helpers_ngx_gauge_ngx_gauge_component__WEBPACK_IMPORTED_MODULE_109__.NgxGaugeComponent, _gui_helpers_ngx_nouislider_ngx_nouislider_component__WEBPACK_IMPORTED_MODULE_110__.NgxNouisliderComponent, _gui_helpers_ngx_scheduler_ngx_scheduler_component__WEBPACK_IMPORTED_MODULE_153__.NgxSchedulerComponent, _editor_chart_config_chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_185__.ChartLinePropertyComponent, _editor_graph_config_graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_179__.GraphSourceEditComponent, _users_users_component__WEBPACK_IMPORTED_MODULE_104__.UsersComponent, _users_users_roles_users_roles_component__WEBPACK_IMPORTED_MODULE_190__.UsersRolesComponent, _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_157__.UserEditComponent, _users_users_role_edit_users_role_edit_component__WEBPACK_IMPORTED_MODULE_189__.UsersRoleEditComponent, _login_login_component__WEBPACK_IMPORTED_MODULE_105__.LoginComponent, _home_home_component__WEBPACK_IMPORTED_MODULE_5__.DialogUserInfo, _view_view_component__WEBPACK_IMPORTED_MODULE_8__.ViewComponent, _gui_helpers_ngx_uplot_ngx_uplot_component__WEBPACK_IMPORTED_MODULE_118__.NgxUplotComponent, _gauges_controls_html_chart_chart_uplot_chart_uplot_component__WEBPACK_IMPORTED_MODULE_119__.ChartUplotComponent, _cards_view_cards_view_component__WEBPACK_IMPORTED_MODULE_39__.CardsViewComponent, _gauges_controls_html_graph_graph_bar_graph_bar_component__WEBPACK_IMPORTED_MODULE_121__.GraphBarComponent, _gauges_controls_html_graph_graph_pie_graph_pie_component__WEBPACK_IMPORTED_MODULE_122__.GraphPieComponent, _gauges_controls_html_graph_graph_property_graph_property_component__WEBPACK_IMPORTED_MODULE_123__.GraphPropertyComponent, _gauges_controls_html_graph_graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_124__.GraphBaseComponent, _gauges_controls_html_iframe_iframe_property_iframe_property_component__WEBPACK_IMPORTED_MODULE_125__.IframePropertyComponent, _gauges_controls_html_table_table_property_table_property_component__WEBPACK_IMPORTED_MODULE_128__.TablePropertyComponent, _gauges_controls_html_table_table_customizer_table_customizer_component__WEBPACK_IMPORTED_MODULE_129__.TableCustomizerComponent, _gauges_controls_html_table_table_customizer_table_customizer_cell_edit_table_customizer_cell_edit_component__WEBPACK_IMPORTED_MODULE_181__.TableCustomizerCellEditComponent, _gauges_controls_html_table_table_alarms_table_alarms_component__WEBPACK_IMPORTED_MODULE_182__.TableAlarmsComponent, _gauges_controls_html_table_table_reports_table_reports_component__WEBPACK_IMPORTED_MODULE_183__.TableReportsComponent, _gauges_controls_html_table_data_table_data_table_component__WEBPACK_IMPORTED_MODULE_130__.DataTableComponent, _gui_helpers_range_number_range_number_component__WEBPACK_IMPORTED_MODULE_71__.RangeNumberComponent, _resources_lib_images_lib_images_component__WEBPACK_IMPORTED_MODULE_72__.LibImagesComponent, _resources_lib_widgets_lib_widgets_component__WEBPACK_IMPORTED_MODULE_180__.LibWidgetsComponent, _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_204__.KioskWidgetsComponent, _reports_report_editor_report_item_text_report_item_text_component__WEBPACK_IMPORTED_MODULE_137__.ReportItemTextComponent, _reports_report_editor_report_item_table_report_item_table_component__WEBPACK_IMPORTED_MODULE_138__.ReportItemTableComponent, _reports_report_editor_report_item_alarms_report_item_alarms_component__WEBPACK_IMPORTED_MODULE_140__.ReportItemAlarmsComponent, _reports_report_editor_report_item_chart_report_item_chart_component__WEBPACK_IMPORTED_MODULE_141__.ReportItemChartComponent, _gauges_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_155__.PanelComponent, _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_156__.PanelPropertyComponent, _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_126__.RepeaterComponent, _gauges_controls_repeater_repeater_property_repeater_property_component__WEBPACK_IMPORTED_MODULE_127__.RepeaterPropertyComponent, _gui_helpers_webcam_player_webcam_player_component__WEBPACK_IMPORTED_MODULE_160__.WebcamPlayerComponent, _gui_helpers_webcam_player_webcam_player_dialog_webcam_player_dialog_component__WEBPACK_IMPORTED_MODULE_161__.WebcamPlayerDialogComponent, _directives_resize_directive__WEBPACK_IMPORTED_MODULE_175__.ResizeDirective, _editor_editor_views_list_editor_views_list_component__WEBPACK_IMPORTED_MODULE_176__.EditorViewsListComponent, _maps_maps_location_list_maps_location_list_component__WEBPACK_IMPORTED_MODULE_193__.MapsLocationListComponent, _maps_maps_location_property_maps_location_property_component__WEBPACK_IMPORTED_MODULE_195__.MapsLocationPropertyComponent, _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_196__.MapsViewComponent, _maps_maps_location_import_maps_location_import_component__WEBPACK_IMPORTED_MODULE_197__.MapsLocationImportComponent, _maps_maps_view_maps_fab_button_menu_maps_fab_button_menu_component__WEBPACK_IMPORTED_MODULE_198__.MapsFabButtonMenuComponent, _language_language_type_property_language_type_property_component__WEBPACK_IMPORTED_MODULE_201__.LanguageTypePropertyComponent, _language_language_text_property_language_text_property_component__WEBPACK_IMPORTED_MODULE_202__.LanguageTextPropertyComponent, _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_29__.LanguageTextListComponent, _editor_client_script_access_client_script_access_component__WEBPACK_IMPORTED_MODULE_205__.ClientScriptAccessComponent, _device_tag_property_tag_property_edit_webcam_tag_property_edit_webcam_component__WEBPACK_IMPORTED_MODULE_206__.TagPropertyEditWebcamComponent, _gauges_controls_html_video_video_property_video_property_component__WEBPACK_IMPORTED_MODULE_209__.VideoPropertyComponent, _gauges_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_131__.HtmlSchedulerComponent, _gauges_controls_html_scheduler_scheduler_scheduler_component__WEBPACK_IMPORTED_MODULE_132__.SchedulerComponent, _gauges_controls_html_scheduler_scheduler_property_scheduler_property_component__WEBPACK_IMPORTED_MODULE_133__.SchedulerPropertyComponent, _gauges_controls_html_scheduler_scheduler_confirm_dialog_scheduler_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_212__.SchedulerConfirmDialogComponent, _integrations_node_red_node_red_flows_node_red_flows_component__WEBPACK_IMPORTED_MODULE_213__.NodeRedFlowsComponent, _apikeys_api_keys_list_api_keys_list_component__WEBPACK_IMPORTED_MODULE_214__.ApiKeysListComponent, _apikeys_api_key_property_api_key_property_component__WEBPACK_IMPORTED_MODULE_215__.ApiKeyPropertyComponent, _device_tag_property_tag_property_edit_redis_tag_property_edit_redis_component__WEBPACK_IMPORTED_MODULE_216__.TagPropertyEditRedisComponent, _device_tag_property_tag_property_edit_redis_tag_property_redis_scan_tag_property_redis_scan_component__WEBPACK_IMPORTED_MODULE_217__.TagPropertyRedisScanComponent, _device_tag_property_tag_property_edit_snmp_tag_property_edit_snmp_component__WEBPACK_IMPORTED_MODULE_218__.TagPropertyEditSnmpComponent, _device_tag_property_tag_property_edit_snmp_tag_property_snmp_scan_tag_property_snmp_scan_component__WEBPACK_IMPORTED_MODULE_219__.TagPropertySnmpScanComponent, _editor_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_220__.OnboardingWizardComponent, _plugins_plugins_list_plugins_list_component__WEBPACK_IMPORTED_MODULE_221__.PluginsListComponent, _editor_section_message_dialog_section_message_dialog_component__WEBPACK_IMPORTED_MODULE_222__.SectionMessageDialogComponent, _ar_ar_marker_list_ar_marker_list_component__WEBPACK_IMPORTED_MODULE_223__.ArMarkerListComponent, _ar_ar_marker_property_ar_marker_property_component__WEBPACK_IMPORTED_MODULE_224__.ArMarkerPropertyComponent, _ar_ar_view_ar_view_component__WEBPACK_IMPORTED_MODULE_225__.ArViewComponent, _recipes_recipe_list_recipe_list_component__WEBPACK_IMPORTED_MODULE_226__.RecipeListComponent, _recipes_recipe_editor_recipe_editor_component__WEBPACK_IMPORTED_MODULE_227__.RecipeEditorComponent, _recipes_recipe_progress_recipe_progress_component__WEBPACK_IMPORTED_MODULE_228__.RecipeProgressComponent, _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_229__.HtmlRecipeViewComponent, _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_229__.HtmlRecipeComponent, _gauges_controls_html_recipe_html_recipe_new_dialog_html_recipe_new_dialog_component__WEBPACK_IMPORTED_MODULE_230__.HtmlRecipeNewDialogComponent, _gauges_controls_html_recipe_recipe_property_recipe_property_component__WEBPACK_IMPORTED_MODULE_231__.RecipePropertyComponent],
   bootstrap: [_app_component__WEBPACK_IMPORTED_MODULE_2__.AppComponent],
-  imports: [_angular_platform_browser__WEBPACK_IMPORTED_MODULE_233__.BrowserModule, _angular_forms__WEBPACK_IMPORTED_MODULE_235__.FormsModule, _angular_forms__WEBPACK_IMPORTED_MODULE_235__.ReactiveFormsModule, _app_routing__WEBPACK_IMPORTED_MODULE_3__.routing, _material_module__WEBPACK_IMPORTED_MODULE_0__.MaterialModule, _angular_platform_browser_animations__WEBPACK_IMPORTED_MODULE_236__.BrowserAnimationsModule, ngx_color_picker__WEBPACK_IMPORTED_MODULE_237__.ColorPickerModule, angular2_draggable__WEBPACK_IMPORTED_MODULE_238__.AngularDraggableModule, _gui_helpers_mat_select_search_mat_select_search_module__WEBPACK_IMPORTED_MODULE_91__.MatSelectSearchModule, ngx_toastr__WEBPACK_IMPORTED_MODULE_239__.ToastrModule.forRoot({
+  imports: [_angular_platform_browser__WEBPACK_IMPORTED_MODULE_234__.BrowserModule, _angular_forms__WEBPACK_IMPORTED_MODULE_236__.FormsModule, _angular_forms__WEBPACK_IMPORTED_MODULE_236__.ReactiveFormsModule, _app_routing__WEBPACK_IMPORTED_MODULE_3__.routing, _material_module__WEBPACK_IMPORTED_MODULE_0__.MaterialModule, _angular_platform_browser_animations__WEBPACK_IMPORTED_MODULE_237__.BrowserAnimationsModule, ngx_color_picker__WEBPACK_IMPORTED_MODULE_238__.ColorPickerModule, angular2_draggable__WEBPACK_IMPORTED_MODULE_239__.AngularDraggableModule, _gui_helpers_mat_select_search_mat_select_search_module__WEBPACK_IMPORTED_MODULE_92__.MatSelectSearchModule, ngx_toastr__WEBPACK_IMPORTED_MODULE_240__.ToastrModule.forRoot({
     timeOut: 3000,
     positionClass: 'toast-bottom-right',
     preventDuplicates: false
-  }), _ngx_translate_core__WEBPACK_IMPORTED_MODULE_240__.TranslateModule.forRoot({
+  }), _ngx_translate_core__WEBPACK_IMPORTED_MODULE_241__.TranslateModule.forRoot({
     loader: {
-      provide: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_240__.TranslateLoader,
+      provide: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_241__.TranslateLoader,
       useFactory: createTranslateLoader,
-      deps: [_angular_common_http__WEBPACK_IMPORTED_MODULE_241__.HttpClient]
+      deps: [_angular_common_http__WEBPACK_IMPORTED_MODULE_242__.HttpClient]
     }
-  }), angular_gridster2__WEBPACK_IMPORTED_MODULE_242__.GridsterModule, ng2_charts__WEBPACK_IMPORTED_MODULE_243__.NgChartsModule, _ctrl_ngx_codemirror__WEBPACK_IMPORTED_MODULE_244__.CodemirrorModule, _gui_helpers_daterangepicker__WEBPACK_IMPORTED_MODULE_1__.NgxDaterangepickerMd.forRoot(), _framework_framework_module__WEBPACK_IMPORTED_MODULE_144__.FrameworkModule],
+  }), angular_gridster2__WEBPACK_IMPORTED_MODULE_243__.GridsterModule, ng2_charts__WEBPACK_IMPORTED_MODULE_244__.NgChartsModule, _ctrl_ngx_codemirror__WEBPACK_IMPORTED_MODULE_245__.CodemirrorModule, _gui_helpers_daterangepicker__WEBPACK_IMPORTED_MODULE_1__.NgxDaterangepickerMd.forRoot(), _framework_framework_module__WEBPACK_IMPORTED_MODULE_145__.FrameworkModule],
   providers: [
   // providersResourceService,
-  _services_rcgi_resclient_service__WEBPACK_IMPORTED_MODULE_51__.ResClientService, _services_rcgi_reswebapi_service__WEBPACK_IMPORTED_MODULE_49__.ResWebApiService, _services_rcgi_resdemo_service__WEBPACK_IMPORTED_MODULE_50__.ResDemoService, _services_hmi_service__WEBPACK_IMPORTED_MODULE_53__.HmiService, _services_rcgi_rcgi_service__WEBPACK_IMPORTED_MODULE_147__.RcgiService, _services_app_service__WEBPACK_IMPORTED_MODULE_54__.AppService, _services_project_service__WEBPACK_IMPORTED_MODULE_52__.ProjectService, _services_user_service__WEBPACK_IMPORTED_MODULE_42__.UserService, _services_diagnose_service__WEBPACK_IMPORTED_MODULE_46__.DiagnoseService, _services_command_service__WEBPACK_IMPORTED_MODULE_138__.CommandService, _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_146__.HeartbeatService, _services_data_converter_service__WEBPACK_IMPORTED_MODULE_135__.DataConverterService, _services_script_service__WEBPACK_IMPORTED_MODULE_47__.ScriptService, _services_resources_service__WEBPACK_IMPORTED_MODULE_48__.ResourcesService, _services_plugin_service__WEBPACK_IMPORTED_MODULE_44__.PluginService, _services_settings_service__WEBPACK_IMPORTED_MODULE_43__.SettingsService, _tester_tester_service__WEBPACK_IMPORTED_MODULE_41__.TesterService, _helpers_auth_interceptor__WEBPACK_IMPORTED_MODULE_119__.httpInterceptorProviders, _services_auth_service__WEBPACK_IMPORTED_MODULE_45__.AuthService, _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_77__.GaugesManager, _helpers_windowref__WEBPACK_IMPORTED_MODULE_56__.WindowRef, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.Utils, _helpers_svg_utils__WEBPACK_IMPORTED_MODULE_176__.SvgUtils, _helpers_calc__WEBPACK_IMPORTED_MODULE_58__.Calc, _gauges_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_100__.HtmlSwitchComponent, _gauges_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_112__.PipeComponent, _gauges_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_113__.SliderComponent, _gauges_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_99__.HtmlTableComponent, _helpers_dictionary__WEBPACK_IMPORTED_MODULE_60__.Dictionary, _directives_modal_position_cache__WEBPACK_IMPORTED_MODULE_73__.ModalPositionCache, _helpers_define__WEBPACK_IMPORTED_MODULE_59__.Define, _auth_guard__WEBPACK_IMPORTED_MODULE_4__.AuthGuard, _services_toast_notifier_service__WEBPACK_IMPORTED_MODULE_148__.ToastNotifierService, _services_my_file_service__WEBPACK_IMPORTED_MODULE_149__.MyFileService, _services_reports_service__WEBPACK_IMPORTED_MODULE_183__.ReportsService, _gauges_gauge_property_action_properties_dialog_action_property_service__WEBPACK_IMPORTED_MODULE_191__.ActionPropertyService, _services_maps_locations_service__WEBPACK_IMPORTED_MODULE_193__.MapsLocationsService, _services_language_service__WEBPACK_IMPORTED_MODULE_202__.LanguageService, _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_207__.DeviceAdapterService, {
-    provide: _angular_material_tooltip__WEBPACK_IMPORTED_MODULE_245__.MAT_TOOLTIP_DEFAULT_OPTIONS,
+  _services_rcgi_resclient_service__WEBPACK_IMPORTED_MODULE_51__.ResClientService, _services_rcgi_reswebapi_service__WEBPACK_IMPORTED_MODULE_49__.ResWebApiService, _services_rcgi_resdemo_service__WEBPACK_IMPORTED_MODULE_50__.ResDemoService, _services_hmi_service__WEBPACK_IMPORTED_MODULE_53__.HmiService, _services_rcgi_rcgi_service__WEBPACK_IMPORTED_MODULE_148__.RcgiService, _services_app_service__WEBPACK_IMPORTED_MODULE_54__.AppService, _services_project_service__WEBPACK_IMPORTED_MODULE_52__.ProjectService, _services_user_service__WEBPACK_IMPORTED_MODULE_42__.UserService, _services_diagnose_service__WEBPACK_IMPORTED_MODULE_46__.DiagnoseService, _services_command_service__WEBPACK_IMPORTED_MODULE_139__.CommandService, _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_147__.HeartbeatService, _services_data_converter_service__WEBPACK_IMPORTED_MODULE_136__.DataConverterService, _services_script_service__WEBPACK_IMPORTED_MODULE_47__.ScriptService, _services_resources_service__WEBPACK_IMPORTED_MODULE_48__.ResourcesService, _services_plugin_service__WEBPACK_IMPORTED_MODULE_44__.PluginService, _services_settings_service__WEBPACK_IMPORTED_MODULE_43__.SettingsService, _tester_tester_service__WEBPACK_IMPORTED_MODULE_41__.TesterService, _helpers_auth_interceptor__WEBPACK_IMPORTED_MODULE_120__.httpInterceptorProviders, _services_auth_service__WEBPACK_IMPORTED_MODULE_45__.AuthService, _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_77__.GaugesManager, _helpers_windowref__WEBPACK_IMPORTED_MODULE_56__.WindowRef, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.Utils, _helpers_svg_utils__WEBPACK_IMPORTED_MODULE_177__.SvgUtils, _helpers_calc__WEBPACK_IMPORTED_MODULE_58__.Calc, _gauges_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_101__.HtmlSwitchComponent, _gauges_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_113__.PipeComponent, _gauges_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_114__.SliderComponent, _gauges_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_100__.HtmlTableComponent, _helpers_dictionary__WEBPACK_IMPORTED_MODULE_60__.Dictionary, _directives_modal_position_cache__WEBPACK_IMPORTED_MODULE_73__.ModalPositionCache, _helpers_define__WEBPACK_IMPORTED_MODULE_59__.Define, _auth_guard__WEBPACK_IMPORTED_MODULE_4__.AuthGuard, _services_toast_notifier_service__WEBPACK_IMPORTED_MODULE_149__.ToastNotifierService, _services_my_file_service__WEBPACK_IMPORTED_MODULE_150__.MyFileService, _services_reports_service__WEBPACK_IMPORTED_MODULE_184__.ReportsService, _gauges_gauge_property_action_properties_dialog_action_property_service__WEBPACK_IMPORTED_MODULE_192__.ActionPropertyService, _services_maps_locations_service__WEBPACK_IMPORTED_MODULE_194__.MapsLocationsService, _services_language_service__WEBPACK_IMPORTED_MODULE_203__.LanguageService, _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_208__.DeviceAdapterService, {
+    provide: _angular_material_tooltip__WEBPACK_IMPORTED_MODULE_246__.MAT_TOOLTIP_DEFAULT_OPTIONS,
     useValue: myCustomTooltipDefaults
-  }, (0,_angular_common_http__WEBPACK_IMPORTED_MODULE_241__.provideHttpClient)((0,_angular_common_http__WEBPACK_IMPORTED_MODULE_241__.withInterceptorsFromDi)())]
-}), __metadata("design:paramtypes", [_angular_material_icon__WEBPACK_IMPORTED_MODULE_232__.MatIconRegistry, _angular_platform_browser__WEBPACK_IMPORTED_MODULE_233__.DomSanitizer])], AppModule);
+  }, (0,_angular_common_http__WEBPACK_IMPORTED_MODULE_242__.provideHttpClient)((0,_angular_common_http__WEBPACK_IMPORTED_MODULE_242__.withInterceptorsFromDi)())]
+}), __metadata("design:paramtypes", [_angular_material_icon__WEBPACK_IMPORTED_MODULE_233__.MatIconRegistry, _angular_platform_browser__WEBPACK_IMPORTED_MODULE_234__.DomSanitizer])], AppModule);
 
 
 /***/ }),
@@ -29567,6 +29990,149 @@ ClientScriptAccessComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MOD
 
 /***/ }),
 
+/***/ 88006:
+/*!*******************************************************************!*\
+  !*** ./src/app/editor/control-sizing/control-sizing.component.ts ***!
+  \*******************************************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   ControlSizingComponent: () => (/* binding */ ControlSizingComponent)
+/* harmony export */ });
+/* harmony import */ var _control_sizing_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./control-sizing.component.html?ngResource */ 70542);
+/* harmony import */ var _control_sizing_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./control-sizing.component.scss?ngResource */ 67810);
+/* harmony import */ var _control_sizing_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_control_sizing_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _helpers_control_sizing__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../_helpers/control-sizing */ 6303);
+var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
+  var c = arguments.length,
+    r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
+    d;
+  if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+  return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+
+
+/**
+ * bSCADA: spec 027 (docs/specs/027-percentage-sizing, ADR-004), Size section of the editor's side panel:
+ * width, height, left and top of a control in px (as drawn) or in percent of the space where the view is shown.
+ */
+
+
+let ControlSizingComponent = class ControlSizingComponent {
+  sizing;
+  rect;
+  designed;
+  autoResize = false;
+  disabled = false;
+  changed = new _angular_core__WEBPACK_IMPORTED_MODULE_3__.EventEmitter();
+  rows = [];
+  errors = [];
+  ngOnChanges() {
+    this.rows = _helpers_control_sizing__WEBPACK_IMPORTED_MODULE_2__.SIZING_DIMENSIONS.map(dim => {
+      const size = this.sizing?.[dim];
+      const percent = size?.unit === '%';
+      return {
+        dim,
+        unit: percent ? '%' : 'px',
+        value: percent ? size.value : null,
+        min: percent && size.min !== undefined ? size.min : null,
+        max: percent && size.max !== undefined ? size.max : null,
+        bounds: dim === 'width' || dim === 'height'
+      };
+    });
+    this.errors = [];
+  }
+  /** pixels of a dimension on the canvas */
+  pixels(row) {
+    if (!this.rect) {
+      return null;
+    }
+    const value = {
+      width: this.rect.width,
+      height: this.rect.height,
+      left: this.rect.x,
+      top: this.rect.y
+    }[row.dim];
+    return Math.round(value * 100) / 100;
+  }
+  onUnit(row) {
+    if (row.unit === '%' && (row.value === null || row.value === undefined)) {
+      // start at the pixels drawn, in percent of the designed size
+      const total = row.dim === 'width' || row.dim === 'left' ? this.designed?.width : this.designed?.height;
+      const pixels = this.pixels(row);
+      row.value = total > 0 && pixels !== null ? Math.round(pixels / total * 10000) / 100 : 100;
+      const min = row.dim === 'width' || row.dim === 'height' ? 1 : 0;
+      row.value = Math.min(100, Math.max(min, row.value));
+    }
+    this.emit();
+  }
+  emit() {
+    const sizing = {};
+    this.rows.filter(row => row.unit === '%').forEach(row => {
+      sizing[row.dim] = {
+        unit: '%',
+        value: this.toNumber(row.value)
+      };
+      if (row.bounds) {
+        const min = this.toNumber(row.min);
+        const max = this.toNumber(row.max);
+        if (min !== null) {
+          sizing[row.dim].min = min;
+        }
+        if (max !== null) {
+          sizing[row.dim].max = max;
+        }
+      }
+    });
+    this.errors = (0,_helpers_control_sizing__WEBPACK_IMPORTED_MODULE_2__.sizingErrors)(sizing);
+    if (this.errors.length) {
+      return;
+    }
+    this.changed.emit((0,_helpers_control_sizing__WEBPACK_IMPORTED_MODULE_2__.normalizeSizing)(sizing));
+  }
+  hasError(row, field) {
+    return this.errors.includes(`${row.dim}.${field}`) || field !== 'value' && this.errors.includes(`${row.dim}.minmax`);
+  }
+  toNumber(value) {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+    const number = Number(value);
+    return Number.isFinite(number) ? number : NaN;
+  }
+  static propDecorators = {
+    sizing: [{
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_3__.Input
+    }],
+    rect: [{
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_3__.Input
+    }],
+    designed: [{
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_3__.Input
+    }],
+    autoResize: [{
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_3__.Input
+    }],
+    disabled: [{
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_3__.Input
+    }],
+    changed: [{
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_3__.Output
+    }]
+  };
+};
+ControlSizingComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_3__.Component)({
+  selector: 'app-control-sizing',
+  template: _control_sizing_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__,
+  styles: [(_control_sizing_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
+})], ControlSizingComponent);
+
+
+/***/ }),
+
 /***/ 32680:
 /*!*************************************************************************!*\
   !*** ./src/app/editor/editor-views-list/editor-views-list.component.ts ***!
@@ -29963,45 +30529,47 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _editor_component_css_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./editor.component.css?ngResource */ 53885);
 /* harmony import */ var _editor_component_css_ngResource__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_editor_component_css_ngResource__WEBPACK_IMPORTED_MODULE_1__);
 /* harmony import */ var _linkproperty_dialog_html_ngResource__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./linkproperty.dialog.html?ngResource */ 89405);
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_40__ = __webpack_require__(/*! @angular/core */ 37580);
-/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_39__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_36__ = __webpack_require__(/*! rxjs */ 10819);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_37__ = __webpack_require__(/*! rxjs */ 36647);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_38__ = __webpack_require__(/*! rxjs */ 33900);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_41__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_42__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_41__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_38__ = __webpack_require__(/*! rxjs */ 10819);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_39__ = __webpack_require__(/*! rxjs */ 36647);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_40__ = __webpack_require__(/*! rxjs */ 33900);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_43__ = __webpack_require__(/*! @ngx-translate/core */ 597);
 /* harmony import */ var _services_hmi_service__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../_services/hmi.service */ 83131);
 /* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../_services/project.service */ 27324);
 /* harmony import */ var _models_hmi__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ../_models/hmi */ 53276);
-/* harmony import */ var _helpers_windowref__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ../_helpers/windowref */ 26228);
-/* harmony import */ var _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ../gauges/gauge-property/gauge-property.component */ 9161);
-/* harmony import */ var _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ../gauges/gauges.component */ 83790);
-/* harmony import */ var _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ../gauges/controls/repeater/repeater.component */ 16174);
-/* harmony import */ var _gauges_gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ../gauges/gauge-base/gauge-base.component */ 71457);
-/* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ../_helpers/utils */ 23728);
-/* harmony import */ var _helpers_define__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! ../_helpers/define */ 29798);
-/* harmony import */ var _resources_lib_images_lib_images_component__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! ../resources/lib-images/lib-images.component */ 93824);
-/* harmony import */ var _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! ../gauges/controls/html-bag/bag-property/bag-property.component */ 26525);
-/* harmony import */ var _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! ../gauges/controls/slider/slider-property/slider-property.component */ 89484);
-/* harmony import */ var _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! ../gauges/controls/html-input/html-input.component */ 37850);
-/* harmony import */ var _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! ../gauges/controls/html-button/html-button.component */ 98296);
-/* harmony import */ var _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! ../gauges/controls/html-select/html-select.component */ 37916);
-/* harmony import */ var _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! ../gauges/controls/value/value.component */ 68872);
-/* harmony import */ var _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(/*! ../gauges/controls/gauge-progress/gauge-progress.component */ 36444);
-/* harmony import */ var _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! ../gauges/controls/gauge-semaphore/gauge-semaphore.component */ 73032);
-/* harmony import */ var _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! ../gauges/controls/html-switch/html-switch-property/html-switch-property.component */ 58145);
-/* harmony import */ var _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! ../gauges/controls/panel/panel-property/panel-property.component */ 14327);
-/* harmony import */ var _card_config_card_config_component__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! ./card-config/card-config.component */ 60280);
-/* harmony import */ var _cards_view_cards_view_component__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(/*! ../cards-view/cards-view.component */ 57024);
-/* harmony import */ var _tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_26__ = __webpack_require__(/*! ./tags-ids-config/tags-ids-config.component */ 66672);
-/* harmony import */ var _view_property_view_property_component__WEBPACK_IMPORTED_MODULE_27__ = __webpack_require__(/*! ./view-property/view-property.component */ 5036);
-/* harmony import */ var _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_28__ = __webpack_require__(/*! ../gauges/controls/html-image/html-image.component */ 29324);
-/* harmony import */ var _resources_lib_widgets_lib_widgets_service__WEBPACK_IMPORTED_MODULE_29__ = __webpack_require__(/*! ../resources/lib-widgets/lib-widgets.service */ 65094);
-/* harmony import */ var _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_30__ = __webpack_require__(/*! ../maps/maps-view/maps-view.component */ 66310);
-/* harmony import */ var _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_31__ = __webpack_require__(/*! ../resources/kiosk-widgets/kiosk-widgets.component */ 76706);
-/* harmony import */ var _services_resources_service__WEBPACK_IMPORTED_MODULE_32__ = __webpack_require__(/*! ../_services/resources.service */ 87064);
-/* harmony import */ var _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_33__ = __webpack_require__(/*! ../gauges/controls/html-input/input-property/input-property.component */ 29267);
-/* harmony import */ var _services_settings_service__WEBPACK_IMPORTED_MODULE_34__ = __webpack_require__(/*! ../_services/settings.service */ 25174);
-/* harmony import */ var _onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_35__ = __webpack_require__(/*! ./onboarding-wizard/onboarding-wizard.component */ 85624);
+/* harmony import */ var _helpers_control_sizing__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ../_helpers/control-sizing */ 6303);
+/* harmony import */ var _helpers_view_sizing_layout__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ../_helpers/view-sizing-layout */ 84006);
+/* harmony import */ var _helpers_windowref__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ../_helpers/windowref */ 26228);
+/* harmony import */ var _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ../gauges/gauge-property/gauge-property.component */ 9161);
+/* harmony import */ var _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ../gauges/gauges.component */ 83790);
+/* harmony import */ var _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ../gauges/controls/repeater/repeater.component */ 16174);
+/* harmony import */ var _gauges_gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! ../gauges/gauge-base/gauge-base.component */ 71457);
+/* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! ../_helpers/utils */ 23728);
+/* harmony import */ var _helpers_define__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! ../_helpers/define */ 29798);
+/* harmony import */ var _resources_lib_images_lib_images_component__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! ../resources/lib-images/lib-images.component */ 93824);
+/* harmony import */ var _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! ../gauges/controls/html-bag/bag-property/bag-property.component */ 26525);
+/* harmony import */ var _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! ../gauges/controls/slider/slider-property/slider-property.component */ 89484);
+/* harmony import */ var _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! ../gauges/controls/html-input/html-input.component */ 37850);
+/* harmony import */ var _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! ../gauges/controls/html-button/html-button.component */ 98296);
+/* harmony import */ var _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(/*! ../gauges/controls/html-select/html-select.component */ 37916);
+/* harmony import */ var _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! ../gauges/controls/value/value.component */ 68872);
+/* harmony import */ var _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! ../gauges/controls/gauge-progress/gauge-progress.component */ 36444);
+/* harmony import */ var _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! ../gauges/controls/gauge-semaphore/gauge-semaphore.component */ 73032);
+/* harmony import */ var _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! ../gauges/controls/html-switch/html-switch-property/html-switch-property.component */ 58145);
+/* harmony import */ var _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(/*! ../gauges/controls/panel/panel-property/panel-property.component */ 14327);
+/* harmony import */ var _card_config_card_config_component__WEBPACK_IMPORTED_MODULE_26__ = __webpack_require__(/*! ./card-config/card-config.component */ 60280);
+/* harmony import */ var _cards_view_cards_view_component__WEBPACK_IMPORTED_MODULE_27__ = __webpack_require__(/*! ../cards-view/cards-view.component */ 57024);
+/* harmony import */ var _tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_28__ = __webpack_require__(/*! ./tags-ids-config/tags-ids-config.component */ 66672);
+/* harmony import */ var _view_property_view_property_component__WEBPACK_IMPORTED_MODULE_29__ = __webpack_require__(/*! ./view-property/view-property.component */ 5036);
+/* harmony import */ var _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_30__ = __webpack_require__(/*! ../gauges/controls/html-image/html-image.component */ 29324);
+/* harmony import */ var _resources_lib_widgets_lib_widgets_service__WEBPACK_IMPORTED_MODULE_31__ = __webpack_require__(/*! ../resources/lib-widgets/lib-widgets.service */ 65094);
+/* harmony import */ var _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_32__ = __webpack_require__(/*! ../maps/maps-view/maps-view.component */ 66310);
+/* harmony import */ var _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_33__ = __webpack_require__(/*! ../resources/kiosk-widgets/kiosk-widgets.component */ 76706);
+/* harmony import */ var _services_resources_service__WEBPACK_IMPORTED_MODULE_34__ = __webpack_require__(/*! ../_services/resources.service */ 87064);
+/* harmony import */ var _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_35__ = __webpack_require__(/*! ../gauges/controls/html-input/input-property/input-property.component */ 29267);
+/* harmony import */ var _services_settings_service__WEBPACK_IMPORTED_MODULE_36__ = __webpack_require__(/*! ../_services/settings.service */ 25174);
+/* harmony import */ var _onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_37__ = __webpack_require__(/*! ./onboarding-wizard/onboarding-wizard.component */ 85624);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -30016,6 +30584,8 @@ var __metadata = undefined && undefined.__metadata || function (k, v) {
 
 
 /* eslint-disable @angular-eslint/component-class-suffix */
+
+
 
 
 
@@ -30077,7 +30647,7 @@ let EditorComponent = class EditorComponent {
   mapsView;
   svgElementSelected = null;
   svgElements = [];
-  gaugeDialogType = _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType;
+  gaugeDialogType = _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType;
   gaugeDialog = {
     type: null,
     data: null
@@ -30087,11 +30657,11 @@ let EditorComponent = class EditorComponent {
     fill: '#FFFFFF',
     stroke: '#000000'
   };
-  fonts = _helpers_define__WEBPACK_IMPORTED_MODULE_12__.Define.fonts;
+  fonts = _helpers_define__WEBPACK_IMPORTED_MODULE_14__.Define.fonts;
   isLoading = true;
   editorModeType = EditorModeType;
   editorMode = EditorModeType.SVG;
-  defaultColor = _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.defaultColor;
+  defaultColor = _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.defaultColor;
   colorFill = this.colorDefault.fill;
   colorStroke = this.colorDefault.stroke;
   currentView = null;
@@ -30122,6 +30692,8 @@ let EditorComponent = class EditorComponent {
   panelEventOpenState;
   panelMarkerOpenState;
   panelHyperlinkOpenState;
+  /** bSCADA: spec 027, Size section of the selected control (null: not a control that can be sized) */
+  sizingState = null;
   gaugeSettingsHide = false;
   gaugeSettingsLock = false;
   gaugeSettingsVisibility = false;
@@ -30135,7 +30707,7 @@ let EditorComponent = class EditorComponent {
   removedGaugeSettings = {};
   subscriptionSave;
   subscriptionLoad;
-  destroy$ = new rxjs__WEBPACK_IMPORTED_MODULE_36__.Subject();
+  destroy$ = new rxjs__WEBPACK_IMPORTED_MODULE_38__.Subject();
   onboardingWizardHandled = false;
   onboardingWizardOpened = false;
   constructor(projectService, winRef, dialog, changeDetector, translateService, gaugesManager, viewContainerRef, resolver, resourcesService, libWidgetsService, settingsService, hmiService) {
@@ -30171,10 +30743,10 @@ let EditorComponent = class EditorComponent {
     } catch (err) {
       console.error(err);
     }
-    this.libWidgetsService.svgWidgetSelected$.pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_37__.switchMap)(widgetPath => fetch(widgetPath).then(response => response.text().then(content => ({
+    this.libWidgetsService.svgWidgetSelected$.pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_39__.switchMap)(widgetPath => fetch(widgetPath).then(response => response.text().then(content => ({
       content,
       widgetPath
-    })))), (0,rxjs__WEBPACK_IMPORTED_MODULE_38__.takeUntil)(this.destroy$)).subscribe(({
+    })))), (0,rxjs__WEBPACK_IMPORTED_MODULE_40__.takeUntil)(this.destroy$)).subscribe(({
       content,
       widgetPath
     }) => {
@@ -30189,7 +30761,7 @@ let EditorComponent = class EditorComponent {
   ngAfterViewInit() {
     this.myInit();
     this.setMode('select');
-    this.settingsService.loaded$.pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_38__.takeUntil)(this.destroy$)).subscribe(loaded => {
+    this.settingsService.loaded$.pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_40__.takeUntil)(this.destroy$)).subscribe(loaded => {
       if (loaded) {
         this.openOnboardingWizardIfNeeded();
       }
@@ -30245,6 +30817,7 @@ let EditorComponent = class EditorComponent {
         this.onSelectedElement(selected);
         this.getGaugeSettings(selected);
         this.checkSelectedGaugeSettings();
+        this.checkSizingSelected();
       }, (type, args) => {
         this.onExtensionLoaded(args);
         this.clearSelection();
@@ -30283,6 +30856,9 @@ let EditorComponent = class EditorComponent {
         if (eleresized && eleresized.id) {
           let ga = this.getGaugeSettings(eleresized);
           this.gaugesManager.checkElementToResize(ga, this.resolver, this.viewContainerRef, eleresized.size);
+          // bSCADA: spec 027, the percentages follow the pixels drawn
+          this.syncSizingFromCanvas();
+          this.checkSizingSelected();
         }
       }, copiedPasted => {
         this.onCopyAndPaste(copiedPasted);
@@ -30355,7 +30931,7 @@ let EditorComponent = class EditorComponent {
         this.onSelectView(this.hmi.views[0]);
       }
     }
-    this.hmi.layout = _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.mergeDeep(new _models_hmi__WEBPACK_IMPORTED_MODULE_5__.LayoutSettings(), this.hmi.layout);
+    this.hmi.layout = _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.mergeDeep(new _models_hmi__WEBPACK_IMPORTED_MODULE_5__.LayoutSettings(), this.hmi.layout);
     // check and set start page
     if (!this.hmi.layout.start) {
       this.hmi.layout.start = this.hmi.views[0]?.id;
@@ -30391,8 +30967,118 @@ let EditorComponent = class EditorComponent {
     } else if (this.currentView.type === _models_hmi__WEBPACK_IMPORTED_MODULE_5__.ViewType.maps) {
       return this.currentView.svgcontent;
     }
-    return _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_9__.RepeaterComponent.stripRenderedContent(this.winRef.nativeWindow.svgEditor.getSvgString());
+    // bSCADA: spec 027, percentages of the controls moved or resized on the canvas (mouse, keys, undo)
+    this.syncSizingFromCanvas();
+    return _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_11__.RepeaterComponent.stripRenderedContent(this.winRef.nativeWindow.svgEditor.getSvgString());
   }
+  //#region bSCADA: spec 027, controls sized in percent (docs/specs/027-percentage-sizing, ADR-004)
+  designedArea() {
+    return {
+      width: Number(this.currentView?.profile?.width) || 0,
+      height: Number(this.currentView?.profile?.height) || 0
+    };
+  }
+  sizingGeometry(id) {
+    const group = id ? document.getElementById(id) : null;
+    return group ? (0,_helpers_view_sizing_layout__WEBPACK_IMPORTED_MODULE_7__.controlGeometry)(group, group.ownerSVGElement) : null;
+  }
+  /** the SVG pixels are the truth on the canvas: a percent dimension whose pixels changed follows them */
+  syncSizingFromCanvas() {
+    const designed = this.designedArea();
+    if (!this.currentView?.items || !(designed.width > 0) || !(designed.height > 0)) {
+      return;
+    }
+    Object.values(this.currentView.items).forEach(ga => {
+      if (!ga?.sizing || !(0,_helpers_control_sizing__WEBPACK_IMPORTED_MODULE_6__.isSizable)(ga.type)) {
+        return;
+      }
+      const geometry = this.sizingGeometry(ga.id);
+      if (geometry) {
+        ga.sizing = (0,_helpers_control_sizing__WEBPACK_IMPORTED_MODULE_6__.normalizeSizing)((0,_helpers_control_sizing__WEBPACK_IMPORTED_MODULE_6__.syncSizing)(ga.sizing, geometry.rect, designed)) ?? undefined;
+      }
+    });
+  }
+  /** writes the pixels of the percent controls for the view's designed size (view loaded, view size changed) */
+  applySizingToCanvas() {
+    const designed = this.designedArea();
+    if (!this.currentView?.items || !(designed.width > 0) || !(designed.height > 0)) {
+      return;
+    }
+    Object.values(this.currentView.items).forEach(ga => {
+      const sizing = (0,_helpers_control_sizing__WEBPACK_IMPORTED_MODULE_6__.isSizable)(ga?.type) ? (0,_helpers_control_sizing__WEBPACK_IMPORTED_MODULE_6__.normalizeSizing)(ga.sizing) : null;
+      const group = sizing ? document.getElementById(ga.id) : null;
+      if (!group) {
+        return;
+      }
+      group.setAttribute('data-sizing', '%');
+      const geometry = this.sizingGeometry(ga.id);
+      if (geometry) {
+        const rect = (0,_helpers_control_sizing__WEBPACK_IMPORTED_MODULE_6__.resolveRect)(sizing, geometry.rect, designed);
+        if ((0,_helpers_view_sizing_layout__WEBPACK_IMPORTED_MODULE_7__.applyRect)(geometry, rect)) {
+          this.gaugesManager.checkElementToResize(ga, this.resolver, this.viewContainerRef, {
+            width: rect.width,
+            height: rect.height
+          });
+        }
+      }
+    });
+  }
+  /** state of the Size section for the selected element */
+  checkSizingSelected() {
+    this.sizingState = null;
+    const element = this.selectedElement;
+    const group = element?.id ? document.getElementById(element.id) : null;
+    const type = group?.getAttribute('type') || element?.type;
+    if (!group || !this.currentView || !(0,_helpers_control_sizing__WEBPACK_IMPORTED_MODULE_6__.isSizable)(type)) {
+      return;
+    }
+    const geometry = this.sizingGeometry(element.id);
+    const ga = this.currentView.items[element.id];
+    this.sizingState = {
+      id: element.id,
+      sizing: ga?.sizing,
+      rect: geometry?.rect || null,
+      designed: this.designedArea(),
+      autoResize: _models_hmi__WEBPACK_IMPORTED_MODULE_5__.ZoomModeType[this.hmi?.layout?.zoom] === _models_hmi__WEBPACK_IMPORTED_MODULE_5__.ZoomModeType.autoresize,
+      disabled: !geometry
+    };
+  }
+  /** a change in the Size section */
+  onSizingChanged(sizing) {
+    const id = this.sizingState?.id;
+    const group = id ? document.getElementById(id) : null;
+    if (!group) {
+      return;
+    }
+    let ga = this.currentView.items[id];
+    if (!ga) {
+      ga = this.gaugesManager.createSettings(id, group.getAttribute('type'));
+      this.setGaugeSettings(ga);
+    }
+    const normalized = (0,_helpers_control_sizing__WEBPACK_IMPORTED_MODULE_6__.normalizeSizing)(sizing);
+    if (normalized) {
+      ga.sizing = normalized;
+      group.setAttribute('data-sizing', '%');
+    } else {
+      delete ga.sizing;
+      group.removeAttribute('data-sizing');
+    }
+    const geometry = this.sizingGeometry(id);
+    if (geometry && normalized) {
+      const rect = (0,_helpers_control_sizing__WEBPACK_IMPORTED_MODULE_6__.resolveRect)(normalized, geometry.rect, this.designedArea());
+      if ((0,_helpers_view_sizing_layout__WEBPACK_IMPORTED_MODULE_7__.applyRect)(geometry, rect)) {
+        this.gaugesManager.checkElementToResize(ga, this.resolver, this.viewContainerRef, {
+          width: rect.width,
+          height: rect.height
+        });
+      }
+      // the selection box follows the new rectangle
+      this.winRef.nativeWindow.svgEditor.selectOnly([group], true);
+    }
+    this.checkSizingSelected();
+    this.onSaveProject();
+  }
+  //#endregion
   destroyRemovedGauges() {
     Object.keys(this.removedGaugeSettings).forEach(id => {
       const gauge = this.gaugesRef[id]?.ref;
@@ -30497,7 +31183,7 @@ let EditorComponent = class EditorComponent {
         fill: clrfill,
         stroke: clrstroke
       };
-      if (_gauges_gauges_component__WEBPACK_IMPORTED_MODULE_8__.GaugesManager.checkGaugeColor(ele, eles, colors)) {
+      if (_gauges_gauges_component__WEBPACK_IMPORTED_MODULE_10__.GaugesManager.checkGaugeColor(ele, eles, colors)) {
         if (colors.fill) {
           this.colorFill = colors.fill;
         }
@@ -30563,6 +31249,8 @@ let EditorComponent = class EditorComponent {
               this.checkGaugeAdded(ga);
             }
           }
+          // bSCADA: spec 027, the canvas shows the percent controls at the designed size
+          this.applySizingToCanvas();
           this.winRef.nativeWindow.svgEditor.refreshCanvas();
           this.checkSvgElementsMap(true);
           this.winRef.nativeWindow.svgEditor.resetUndoStack();
@@ -30614,7 +31302,7 @@ let EditorComponent = class EditorComponent {
     }
     let cardType = _models_hmi__WEBPACK_IMPORTED_MODULE_5__.ViewType.cards;
     let views = this.hmi.views.filter(v => v.type !== cardType && exist.indexOf(v.name) < 0).map(v => v.name);
-    let dialogRef = this.dialog.open(_card_config_card_config_component__WEBPACK_IMPORTED_MODULE_24__.CardConfigComponent, {
+    let dialogRef = this.dialog.open(_card_config_card_config_component__WEBPACK_IMPORTED_MODULE_26__.CardConfigComponent, {
       position: {
         top: '60px'
       },
@@ -30726,20 +31414,22 @@ let EditorComponent = class EditorComponent {
       if (copied.length == copiedPasted.past.length) {
         let names = Object.values(this.currentView.items).map(gs => gs.name);
         for (let i = 0; i < copied.length; i++) {
-          const copiedIdsAndTypes = _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.getInTreeIdAndType(copied[i]);
-          const pastedIdsAndTypes = _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.getInTreeIdAndType(pasted[i]);
+          const copiedIdsAndTypes = _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.getInTreeIdAndType(copied[i]);
+          const pastedIdsAndTypes = _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.getInTreeIdAndType(pasted[i]);
           if (copiedIdsAndTypes.length === pastedIdsAndTypes.length) {
             for (let j = 0; j < copiedIdsAndTypes.length; j++) {
               if (copiedIdsAndTypes[j].id && pastedIdsAndTypes[j].id && copiedIdsAndTypes[j].type === pastedIdsAndTypes[j].type) {
                 let gaSrc = this.searchGaugeSettings(copiedIdsAndTypes[j]);
                 if (gaSrc) {
                   let gaDest = this.gaugesManager.createSettings(pastedIdsAndTypes[j].id, pastedIdsAndTypes[j].type);
-                  gaDest.name = _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.getNextName(_gauges_gauges_component__WEBPACK_IMPORTED_MODULE_8__.GaugesManager.getPrefixGaugeName(pastedIdsAndTypes[j].type), names);
+                  gaDest.name = _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.getNextName(_gauges_gauges_component__WEBPACK_IMPORTED_MODULE_10__.GaugesManager.getPrefixGaugeName(pastedIdsAndTypes[j].type), names);
                   gaDest.property = JSON.parse(JSON.stringify(gaSrc.property));
                   gaDest.hide = gaSrc.hide;
                   gaDest.visibility = gaSrc.visibility ? {
                     fn: gaSrc.visibility.fn
                   } : undefined;
+                  // bSCADA: spec 027
+                  gaDest.sizing = gaSrc.sizing ? JSON.parse(JSON.stringify(gaSrc.sizing)) : undefined;
                   this.setGaugeSettings(gaDest);
                   this.checkGaugeAdded(gaDest);
                 }
@@ -30749,11 +31439,11 @@ let EditorComponent = class EditorComponent {
             }
           } else {
             let copyGaugeSettings = this.searchGaugeSettings(copiedIdsAndTypes[i]);
-            if (copyGaugeSettings.property?.type === _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_28__.HtmlImageComponent.propertyWidgetType) {
+            if (copyGaugeSettings.property?.type === _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_30__.HtmlImageComponent.propertyWidgetType) {
               let gaugeSettingsDest = this.gaugesManager.createSettings(pastedIdsAndTypes[i].id, pastedIdsAndTypes[i].type);
-              gaugeSettingsDest.name = _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.getNextName(_gauges_gauges_component__WEBPACK_IMPORTED_MODULE_8__.GaugesManager.getPrefixGaugeName(pastedIdsAndTypes[i].type), names);
-              const svgGuid = _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.getShortGUID('', '_');
-              gaugeSettingsDest.property = _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.replaceStringInObject(copyGaugeSettings.property, copyGaugeSettings.property.svgGuid, svgGuid);
+              gaugeSettingsDest.name = _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.getNextName(_gauges_gauges_component__WEBPACK_IMPORTED_MODULE_10__.GaugesManager.getPrefixGaugeName(pastedIdsAndTypes[i].type), names);
+              const svgGuid = _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.getShortGUID('', '_');
+              gaugeSettingsDest.property = _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.replaceStringInObject(copyGaugeSettings.property, copyGaugeSettings.property.svgGuid, svgGuid);
               gaugeSettingsDest.visibility = copyGaugeSettings.visibility ? {
                 fn: copyGaugeSettings.visibility.fn
               } : undefined;
@@ -30805,11 +31495,11 @@ let EditorComponent = class EditorComponent {
       const svgEditor = this.winRef.nativeWindow.svgEditor;
       const selected = svgEditor.getSelectedElements().filter(element => !!element);
       const getFillTargets = element => {
-        if (element.getAttribute('type')?.startsWith(_gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_28__.HtmlImageComponent.TypeTag)) {
-          const background = _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_28__.HtmlImageComponent.getBackgroundElement(element);
+        if (element.getAttribute('type')?.startsWith(_gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_30__.HtmlImageComponent.TypeTag)) {
+          const background = _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_30__.HtmlImageComponent.getBackgroundElement(element);
           return background ? [background] : [];
         }
-        if (element.querySelector(`[type^="${_gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_28__.HtmlImageComponent.TypeTag}"]`)) {
+        if (element.querySelector(`[type^="${_gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_30__.HtmlImageComponent.TypeTag}"]`)) {
           return Array.from(element.children).flatMap(getFillTargets);
         }
         return [element];
@@ -30995,7 +31685,7 @@ let EditorComponent = class EditorComponent {
     this.winRef.nativeWindow.svgEditor.setTextAlign(align);
   }
   checkMySelectedToSetColor(bkcolor, color, elems) {
-    _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_8__.GaugesManager.initElementColor(bkcolor, color, elems);
+    _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_10__.GaugesManager.initElementColor(bkcolor, color, elems);
   }
   /**
    * check and set the special gauge like ngx-uplot, ngx-gauge, ... if added
@@ -31063,7 +31753,7 @@ let EditorComponent = class EditorComponent {
   //#endregion
   //#region View Events (Add/Rename/Delete/...)
   onAddDoc() {
-    let dialogRef = this.dialog.open(_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_27__.ViewPropertyComponent, {
+    let dialogRef = this.dialog.open(_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_29__.ViewPropertyComponent, {
       position: {
         top: '60px'
       },
@@ -31077,7 +31767,7 @@ let EditorComponent = class EditorComponent {
     });
     dialogRef.afterClosed().subscribe(result => {
       if (result) {
-        let view = new _models_hmi__WEBPACK_IMPORTED_MODULE_5__.View(_helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.getShortGUID('v_'), result.type, result.name);
+        let view = new _models_hmi__WEBPACK_IMPORTED_MODULE_5__.View(_helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.getShortGUID('v_'), result.type, result.name);
         view.profile = result.profile;
         this.hmi.views.push(view);
         this.onSelectView(view);
@@ -31148,7 +31838,7 @@ let EditorComponent = class EditorComponent {
       }
       let strv = this.winRef.nativeWindow.svgEditor.renameAllSvgExtensionId(torename.content, idrenamed);
       let v = JSON.parse(strv);
-      v.id = 'v_' + _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.getShortGUID();
+      v.id = 'v_' + _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.getShortGUID();
       v.name = nn + idx;
       this.hmi.views.push(v);
       this.onSelectView(v);
@@ -31156,6 +31846,10 @@ let EditorComponent = class EditorComponent {
     }
   }
   onViewPropertyChanged(view) {
+    // bSCADA: spec 027, the percent controls keep their percentages in the new designed size
+    if (view?.id && view.id === this.currentView?.id && this.isSvgEditMode(this.editorMode)) {
+      this.applySizingToCanvas();
+    }
     this.winRef.nativeWindow.svgEditor.setDocProperty(view.name, view.profile.width, view.profile.height, view.profile.bkcolor);
     this.onSelectView(view);
   }
@@ -31221,7 +31915,7 @@ let EditorComponent = class EditorComponent {
         while (existView = this.hmi.views.find(v => v.name === view.name)) {
           view.name = startname + '_' + idx++;
         }
-        view.id = 'v_' + _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.getShortGUID();
+        view.id = 'v_' + _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.getShortGUID();
         this.hmi.views.push(view);
         this.onSelectView(view);
         this.saveView(this.currentView);
@@ -31245,7 +31939,7 @@ let EditorComponent = class EditorComponent {
     let ps = localStorage.getItem('@frango.webeditor.panelsState');
     this.panelsState.enabled = true;
     if (ps) {
-      this.panelsState = _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.mergeDeep(this.panelsState, JSON.parse(ps));
+      this.panelsState = _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.mergeDeep(this.panelsState, JSON.parse(ps));
     }
   }
   /**
@@ -31266,7 +31960,7 @@ let EditorComponent = class EditorComponent {
    * @param ele selected gauge element
    */
   onInteractivityClick(ele) {
-    if (ele?.type && _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_8__.GaugesManager.isGauge(ele.type)) {
+    if (ele?.type && _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_10__.GaugesManager.isGauge(ele.type)) {
       this.onGaugeEditEx();
     }
   }
@@ -31306,19 +32000,19 @@ let EditorComponent = class EditorComponent {
     }
     let tempsettings = JSON.parse(JSON.stringify(settings));
     let hmi = this.projectService.getHmi();
-    let dlgType = _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_8__.GaugesManager.getEditDialogTypeToUse(settings.type);
-    let bitmaskSupported = _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_8__.GaugesManager.isBitmaskSupported(settings.type);
+    let dlgType = _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_10__.GaugesManager.getEditDialogTypeToUse(settings.type);
+    let bitmaskSupported = _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_10__.GaugesManager.isBitmaskSupported(settings.type);
     let eventsSupported = this.isWithEvents(settings.type);
     let actionsSupported = this.isWithActions(settings.type);
-    let defaultValue = _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_8__.GaugesManager.getDefaultValue(settings.type);
+    let defaultValue = _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_10__.GaugesManager.getDefaultValue(settings.type);
     let names = Object.values(this.currentView.items).map(gs => gs.name);
     // set default name
     if (!tempsettings.name) {
-      tempsettings.name = _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.getNextName(_gauges_gauges_component__WEBPACK_IMPORTED_MODULE_8__.GaugesManager.getPrefixGaugeName(settings.type), names);
+      tempsettings.name = _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.getNextName(_gauges_gauges_component__WEBPACK_IMPORTED_MODULE_10__.GaugesManager.getPrefixGaugeName(settings.type), names);
     }
     let dialogRef;
     let elementWithLanguageText;
-    if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Chart) {
+    if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Chart) {
       this.gaugeDialog.type = dlgType;
       this.gaugeDialog.data = {
         settings: tempsettings,
@@ -31333,7 +32027,7 @@ let EditorComponent = class EditorComponent {
       }
       this.reloadGaugeDialog = !this.reloadGaugeDialog;
       return;
-    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Graph) {
+    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Graph) {
       this.gaugeDialog.type = dlgType;
       this.gaugeDialog.data = {
         settings: tempsettings,
@@ -31348,7 +32042,7 @@ let EditorComponent = class EditorComponent {
       }
       this.reloadGaugeDialog = !this.reloadGaugeDialog;
       return;
-    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Iframe) {
+    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Iframe) {
       this.gaugeDialog.type = dlgType;
       this.gaugeDialog.data = {
         settings: tempsettings,
@@ -31360,8 +32054,8 @@ let EditorComponent = class EditorComponent {
       }
       this.reloadGaugeDialog = !this.reloadGaugeDialog;
       return;
-    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Gauge) {
-      dialogRef = this.dialog.open(_gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_14__.BagPropertyComponent, {
+    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Gauge) {
+      dialogRef = this.dialog.open(_gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_16__.BagPropertyComponent, {
         position: {
           top: '30px'
         },
@@ -31372,7 +32066,7 @@ let EditorComponent = class EditorComponent {
           names: names
         }
       });
-    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Pipe) {
+    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Pipe) {
       this.gaugeDialog.type = dlgType;
       this.gaugeDialog.data = {
         settings: tempsettings,
@@ -31386,8 +32080,8 @@ let EditorComponent = class EditorComponent {
       }
       this.reloadGaugeDialog = !this.reloadGaugeDialog;
       return;
-    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Slider) {
-      dialogRef = this.dialog.open(_gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_15__.SliderPropertyComponent, {
+    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Slider) {
+      dialogRef = this.dialog.open(_gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_17__.SliderPropertyComponent, {
         position: {
           top: '60px'
         },
@@ -31399,8 +32093,8 @@ let EditorComponent = class EditorComponent {
           names: names
         }
       });
-    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Switch) {
-      dialogRef = this.dialog.open(_gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_22__.HtmlSwitchPropertyComponent, {
+    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Switch) {
+      dialogRef = this.dialog.open(_gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_24__.HtmlSwitchPropertyComponent, {
         position: {
           top: '60px'
         },
@@ -31417,7 +32111,7 @@ let EditorComponent = class EditorComponent {
           names: names
         }
       });
-    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Repeater) {
+    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Repeater) {
       this.gaugeDialog.type = dlgType;
       this.gaugeDialog.data = {
         settings: tempsettings,
@@ -31431,7 +32125,7 @@ let EditorComponent = class EditorComponent {
       }
       this.reloadGaugeDialog = !this.reloadGaugeDialog;
       return;
-    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Table) {
+    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Table) {
       this.gaugeDialog.type = dlgType;
       this.gaugeDialog.data = {
         settings: tempsettings,
@@ -31443,8 +32137,8 @@ let EditorComponent = class EditorComponent {
       }
       this.reloadGaugeDialog = !this.reloadGaugeDialog;
       return;
-    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Panel) {
-      dialogRef = this.dialog.open(_gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_23__.PanelPropertyComponent, {
+    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Panel) {
+      dialogRef = this.dialog.open(_gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_25__.PanelPropertyComponent, {
         position: {
           top: '60px'
         },
@@ -31457,7 +32151,7 @@ let EditorComponent = class EditorComponent {
           view: this.currentView
         }
       });
-    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Video) {
+    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Video) {
       this.gaugeDialog.type = dlgType;
       this.gaugeDialog.data = {
         settings: tempsettings,
@@ -31470,8 +32164,8 @@ let EditorComponent = class EditorComponent {
       }
       this.reloadGaugeDialog = !this.reloadGaugeDialog;
       return;
-    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Input) {
-      dialogRef = this.dialog.open(_gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_33__.InputPropertyComponent, {
+    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Input) {
+      dialogRef = this.dialog.open(_gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_35__.InputPropertyComponent, {
         position: {
           top: '60px'
         },
@@ -31486,7 +32180,7 @@ let EditorComponent = class EditorComponent {
           languageTextEnabled: !!this.isSelectedElementToEnableLanguageTextSettings()
         }
       });
-    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Scheduler) {
+    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Scheduler) {
       this.gaugeDialog.type = dlgType;
       this.gaugeDialog.data = {
         settings: tempsettings,
@@ -31500,7 +32194,7 @@ let EditorComponent = class EditorComponent {
       }
       this.reloadGaugeDialog = !this.reloadGaugeDialog;
       return;
-    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugeDialogType.Recipe) {
+    } else if (dlgType === _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugeDialogType.Recipe) {
       this.gaugeDialog.type = dlgType;
       this.gaugeDialog.data = {
         settings: tempsettings,
@@ -31518,7 +32212,7 @@ let EditorComponent = class EditorComponent {
       //!TODO to be refactored (GaugePropertyComponent)
       elementWithLanguageText = this.isSelectedElementToEnableLanguageTextSettings();
       let title = this.getGaugeTitle(settings.type);
-      dialogRef = this.dialog.open(_gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_7__.GaugePropertyComponent, {
+      dialogRef = this.dialog.open(_gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_9__.GaugePropertyComponent, {
         position: {
           top: '60px'
         },
@@ -31562,11 +32256,11 @@ let EditorComponent = class EditorComponent {
     const elesSelected = this.winRef.nativeWindow.svgEditor.getSelectedElements();
     const tagsIds = new Set();
     if (elesSelected?.length) {
-      const eleIdsAndTypes = _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.getInTreeIdAndType(elesSelected[0]);
+      const eleIdsAndTypes = _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.getInTreeIdAndType(elesSelected[0]);
       if (eleIdsAndTypes?.length) {
         for (let i = 0; i < eleIdsAndTypes.length; i++) {
           let gaSrc = this.searchGaugeSettings(eleIdsAndTypes[i]);
-          const variablesIds = _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.searchValuesByAttribute(gaSrc, 'variableId');
+          const variablesIds = _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.searchValuesByAttribute(gaSrc, 'variableId');
           if (variablesIds?.length) {
             gaugesSettings.push(gaSrc);
             variablesIds.forEach(id => {
@@ -31576,7 +32270,7 @@ let EditorComponent = class EditorComponent {
         }
       }
     }
-    const dialogRef = this.dialog.open(_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_26__.TagsIdsConfigComponent, {
+    const dialogRef = this.dialog.open(_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_28__.TagsIdsConfigComponent, {
       position: {
         top: '60px'
       },
@@ -31592,7 +32286,7 @@ let EditorComponent = class EditorComponent {
       if (result?.length) {
         gaugesSettings.forEach(gaSettings => {
           result.forEach(tagIdRef => {
-            _helpers_utils__WEBPACK_IMPORTED_MODULE_11__.Utils.changeAttributeValue(gaSettings, 'variableId', tagIdRef.srcId, tagIdRef.destId);
+            _helpers_utils__WEBPACK_IMPORTED_MODULE_13__.Utils.changeAttributeValue(gaSettings, 'variableId', tagIdRef.srcId, tagIdRef.destId);
           });
         });
         this.saveView(this.currentView);
@@ -31613,17 +32307,17 @@ let EditorComponent = class EditorComponent {
     }
   }
   getGaugeTitle(type) {
-    if (type.startsWith(_gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_16__.HtmlInputComponent.TypeTag)) {
+    if (type.startsWith(_gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_18__.HtmlInputComponent.TypeTag)) {
       return this.translateService.instant('editor.controls-input-settings');
-    } else if (type.startsWith(_gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_19__.ValueComponent.TypeTag)) {
+    } else if (type.startsWith(_gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_21__.ValueComponent.TypeTag)) {
       return this.translateService.instant('editor.controls-output-settings');
-    } else if (type.startsWith(_gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_17__.HtmlButtonComponent.TypeTag)) {
+    } else if (type.startsWith(_gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_19__.HtmlButtonComponent.TypeTag)) {
       return this.translateService.instant('editor.controls-button-settings');
-    } else if (type.startsWith(_gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_18__.HtmlSelectComponent.TypeTag)) {
+    } else if (type.startsWith(_gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_20__.HtmlSelectComponent.TypeTag)) {
       return this.translateService.instant('editor.controls-select-settings');
-    } else if (type.startsWith(_gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_20__.GaugeProgressComponent.TypeTag)) {
+    } else if (type.startsWith(_gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_22__.GaugeProgressComponent.TypeTag)) {
       return this.translateService.instant('editor.controls-progress-settings');
-    } else if (type.startsWith(_gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_21__.GaugeSemaphoreComponent.TypeTag)) {
+    } else if (type.startsWith(_gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_23__.GaugeSemaphoreComponent.TypeTag)) {
       return this.translateService.instant('editor.controls-semaphore-settings');
     } else {
       return this.translateService.instant('editor.controls-shape-settings');
@@ -31631,7 +32325,7 @@ let EditorComponent = class EditorComponent {
   }
   //#endregion
   onAddResource() {
-    let dialogRef = this.dialog.open(_resources_lib_images_lib_images_component__WEBPACK_IMPORTED_MODULE_13__.LibImagesComponent, {
+    let dialogRef = this.dialog.open(_resources_lib_images_lib_images_component__WEBPACK_IMPORTED_MODULE_15__.LibImagesComponent, {
       disableClose: true,
       position: {
         top: '60px'
@@ -31666,7 +32360,7 @@ let EditorComponent = class EditorComponent {
     });
   }
   onWidgetKiosk() {
-    let dialogRef = this.dialog.open(_resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_31__.KioskWidgetsComponent, {
+    let dialogRef = this.dialog.open(_resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_33__.KioskWidgetsComponent, {
       disableClose: true,
       position: {
         top: '60px'
@@ -31796,7 +32490,7 @@ let EditorComponent = class EditorComponent {
       return;
     }
     this.onboardingWizardOpened = true;
-    const dialogRef = this.dialog.open(_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_35__.OnboardingWizardComponent, {
+    const dialogRef = this.dialog.open(_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_37__.OnboardingWizardComponent, {
       autoFocus: false,
       width: '560px',
       panelClass: 'light-dialog-container'
@@ -31810,77 +32504,77 @@ let EditorComponent = class EditorComponent {
   static ctorParameters = () => [{
     type: _services_project_service__WEBPACK_IMPORTED_MODULE_4__.ProjectService
   }, {
-    type: _helpers_windowref__WEBPACK_IMPORTED_MODULE_6__.WindowRef
+    type: _helpers_windowref__WEBPACK_IMPORTED_MODULE_8__.WindowRef
   }, {
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_39__.MatDialog
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_41__.MatDialog
   }, {
-    type: _angular_core__WEBPACK_IMPORTED_MODULE_40__.ChangeDetectorRef
+    type: _angular_core__WEBPACK_IMPORTED_MODULE_42__.ChangeDetectorRef
   }, {
-    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_41__.TranslateService
+    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_43__.TranslateService
   }, {
-    type: _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_8__.GaugesManager
+    type: _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_10__.GaugesManager
   }, {
-    type: _angular_core__WEBPACK_IMPORTED_MODULE_40__.ViewContainerRef
+    type: _angular_core__WEBPACK_IMPORTED_MODULE_42__.ViewContainerRef
   }, {
-    type: _angular_core__WEBPACK_IMPORTED_MODULE_40__.ComponentFactoryResolver
+    type: _angular_core__WEBPACK_IMPORTED_MODULE_42__.ComponentFactoryResolver
   }, {
-    type: _services_resources_service__WEBPACK_IMPORTED_MODULE_32__.ResourcesService
+    type: _services_resources_service__WEBPACK_IMPORTED_MODULE_34__.ResourcesService
   }, {
-    type: _resources_lib_widgets_lib_widgets_service__WEBPACK_IMPORTED_MODULE_29__.LibWidgetsService
+    type: _resources_lib_widgets_lib_widgets_service__WEBPACK_IMPORTED_MODULE_31__.LibWidgetsService
   }, {
-    type: _services_settings_service__WEBPACK_IMPORTED_MODULE_34__.SettingsService
+    type: _services_settings_service__WEBPACK_IMPORTED_MODULE_36__.SettingsService
   }, {
     type: _services_hmi_service__WEBPACK_IMPORTED_MODULE_3__.HmiService
   }];
   static propDecorators = {
     gaugePanelComponent: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_40__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_42__.ViewChild,
       args: ['gaugepanel', {
         static: false
       }]
     }],
     viewFileImportInput: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_40__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_42__.ViewChild,
       args: ['viewFileImportInput', {
         static: false
       }]
     }],
     cardsview: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_40__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_42__.ViewChild,
       args: ['cardsview', {
         static: false
       }]
     }],
     sidePanel: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_40__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_42__.ViewChild,
       args: ['sidePanel', {
         static: false
       }]
     }],
     svgSelectorPanel: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_40__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_42__.ViewChild,
       args: ['svgSelectorPanel', {
         static: false
       }]
     }],
     svgPreview: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_40__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_42__.ViewChild,
       args: ['svgpreview', {
         static: false
       }]
     }],
     mapsView: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_40__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_42__.ViewChild,
       args: ['mapsView', {
         static: false
       }]
     }]
   };
 };
-EditorComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_40__.Component)({
+EditorComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_42__.Component)({
   template: _editor_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__,
   styles: [(_editor_component_css_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
-}), __metadata("design:paramtypes", [_services_project_service__WEBPACK_IMPORTED_MODULE_4__.ProjectService, _helpers_windowref__WEBPACK_IMPORTED_MODULE_6__.WindowRef, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_39__.MatDialog, _angular_core__WEBPACK_IMPORTED_MODULE_40__.ChangeDetectorRef, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_41__.TranslateService, _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_8__.GaugesManager, _angular_core__WEBPACK_IMPORTED_MODULE_40__.ViewContainerRef, _angular_core__WEBPACK_IMPORTED_MODULE_40__.ComponentFactoryResolver, _services_resources_service__WEBPACK_IMPORTED_MODULE_32__.ResourcesService, _resources_lib_widgets_lib_widgets_service__WEBPACK_IMPORTED_MODULE_29__.LibWidgetsService, _services_settings_service__WEBPACK_IMPORTED_MODULE_34__.SettingsService, _services_hmi_service__WEBPACK_IMPORTED_MODULE_3__.HmiService])], EditorComponent);
+}), __metadata("design:paramtypes", [_services_project_service__WEBPACK_IMPORTED_MODULE_4__.ProjectService, _helpers_windowref__WEBPACK_IMPORTED_MODULE_8__.WindowRef, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_41__.MatDialog, _angular_core__WEBPACK_IMPORTED_MODULE_42__.ChangeDetectorRef, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_43__.TranslateService, _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_10__.GaugesManager, _angular_core__WEBPACK_IMPORTED_MODULE_42__.ViewContainerRef, _angular_core__WEBPACK_IMPORTED_MODULE_42__.ComponentFactoryResolver, _services_resources_service__WEBPACK_IMPORTED_MODULE_34__.ResourcesService, _resources_lib_widgets_lib_widgets_service__WEBPACK_IMPORTED_MODULE_31__.LibWidgetsService, _services_settings_service__WEBPACK_IMPORTED_MODULE_36__.SettingsService, _services_hmi_service__WEBPACK_IMPORTED_MODULE_3__.HmiService])], EditorComponent);
 
 let DialogLinkProperty = class DialogLinkProperty {
   dialogRef;
@@ -31893,19 +32587,19 @@ let DialogLinkProperty = class DialogLinkProperty {
     this.dialogRef.close();
   }
   static ctorParameters = () => [{
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_39__.MatDialogRef
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_41__.MatDialogRef
   }, {
     type: undefined,
     decorators: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_40__.Inject,
-      args: [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_39__.MAT_DIALOG_DATA]
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_42__.Inject,
+      args: [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_41__.MAT_DIALOG_DATA]
     }]
   }];
 };
-DialogLinkProperty = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_40__.Component)({
+DialogLinkProperty = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_42__.Component)({
   selector: 'dialog-link-property',
   template: _linkproperty_dialog_html_ngResource__WEBPACK_IMPORTED_MODULE_2__
-}), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_39__.MatDialogRef, Object])], DialogLinkProperty);
+}), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_41__.MatDialogRef, Object])], DialogLinkProperty);
 
 var EditorModeType;
 (function (EditorModeType) {
@@ -36598,17 +37292,17 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _fuxa_view_component_html_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./fuxa-view.component.html?ngResource */ 86096);
 /* harmony import */ var _fuxa_view_component_css_ngResource__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./fuxa-view.component.css?ngResource */ 12649);
 /* harmony import */ var _fuxa_view_component_css_ngResource__WEBPACK_IMPORTED_MODULE_2___default = /*#__PURE__*/__webpack_require__.n(_fuxa_view_component_css_ngResource__WEBPACK_IMPORTED_MODULE_2__);
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! @angular/core */ 37580);
-/* harmony import */ var _angular_router__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! @angular/router */ 95072);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! rxjs */ 10819);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! rxjs */ 64334);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_router__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(/*! @angular/router */ 95072);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! rxjs */ 10819);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! rxjs */ 64334);
 /* harmony import */ var _models_hmi__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../_models/hmi */ 53276);
 /* harmony import */ var _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../gauges/gauges.component */ 83790);
 /* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ../_helpers/utils */ 23728);
 /* harmony import */ var _models_script__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ../_models/script */ 53955);
 /* harmony import */ var _services_script_service__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ../_services/script.service */ 15384);
 /* harmony import */ var _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ../gauges/controls/html-input/html-input.component */ 37850);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_26__ = __webpack_require__(/*! @ngx-translate/core */ 597);
 /* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ../_services/project.service */ 27324);
 /* harmony import */ var _framework_ngx_touch_keyboard_ngx_touch_keyboard_directive__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ../framework/ngx-touch-keyboard/ngx-touch-keyboard.directive */ 96261);
 /* harmony import */ var _services_hmi_service__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ../_services/hmi.service */ 83131);
@@ -36616,12 +37310,13 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! ../gauges/controls/html-select/html-select.component */ 37916);
 /* harmony import */ var _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! ../gauges/controls/html-button/html-button.component */ 98296);
 /* harmony import */ var _fuxa_view_dialog_fuxa_view_dialog_component__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! ./fuxa-view-dialog/fuxa-view-dialog.component */ 52399);
-/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_26__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
+/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_27__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
 /* harmony import */ var _gui_helpers_webcam_player_webcam_player_dialog_webcam_player_dialog_component__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! ../gui-helpers/webcam-player/webcam-player-dialog/webcam-player-dialog.component */ 82348);
 /* harmony import */ var _models_device__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! ../_models/device */ 67546);
 /* harmony import */ var _services_language_service__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! ../_services/language.service */ 28645);
 /* harmony import */ var _helpers_event_utils__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! ../_helpers/event-utils */ 69493);
 /* harmony import */ var _models_repeater__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(/*! ../_models/repeater */ 82532);
+/* harmony import */ var _helpers_view_sizing_layout__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! ../_helpers/view-sizing-layout */ 84006);
 
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
@@ -36634,6 +37329,7 @@ var __metadata = undefined && undefined.__metadata || function (k, v) {
   if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 var FuxaViewComponent_1;
+
 
 
 
@@ -36684,9 +37380,10 @@ let FuxaViewComponent = class FuxaViewComponent {
   sourceDeviceId;
   placeholderValues = null;
   viewIdPrefix;
-  onclose = new _angular_core__WEBPACK_IMPORTED_MODULE_21__.EventEmitter();
-  ongoto = new _angular_core__WEBPACK_IMPORTED_MODULE_21__.EventEmitter();
-  onpage = new _angular_core__WEBPACK_IMPORTED_MODULE_21__.EventEmitter();
+  scaledByParent = false;
+  onclose = new _angular_core__WEBPACK_IMPORTED_MODULE_22__.EventEmitter();
+  ongoto = new _angular_core__WEBPACK_IMPORTED_MODULE_22__.EventEmitter();
+  onpage = new _angular_core__WEBPACK_IMPORTED_MODULE_22__.EventEmitter();
   dataContainer;
   inputDialogRef;
   inputValueRef;
@@ -36718,10 +37415,12 @@ let FuxaViewComponent = class FuxaViewComponent {
   subscriptionOnChange;
   staticValues = {};
   plainVariableMapping = {};
-  destroy$ = new rxjs__WEBPACK_IMPORTED_MODULE_22__.Subject();
+  destroy$ = new rxjs__WEBPACK_IMPORTED_MODULE_23__.Subject();
   loadOk = false;
   zIndexCounter = 1000;
   buttonActionDisposers = [];
+  /** bSCADA: spec 027, layout of the controls sized in percent */
+  sizingLayout = null;
   constructor(route, translateService, changeDetector, viewContainerRef, scriptService, projectService, hmiService, languageService, resolver, fuxaDialog) {
     this.route = route;
     this.translateService = translateService;
@@ -36765,6 +37464,7 @@ let FuxaViewComponent = class FuxaViewComponent {
     try {
       this.destroy$.next(null);
       this.destroy$.complete();
+      this.stopSizingLayout();
       this.gaugesManager.unbindGauge(this.id);
       this.clearGaugeStatus();
       if (this.subscriptionOnChange) {
@@ -36893,6 +37593,7 @@ let FuxaViewComponent = class FuxaViewComponent {
         }
         if (_this3.id) {
           try {
+            _this3.stopSizingLayout();
             _this3.gaugesManager.unbindGauge(_this3.id);
             _this3.clearGaugeStatus();
             _this3.viewContainerRef.clear();
@@ -36924,6 +37625,7 @@ let FuxaViewComponent = class FuxaViewComponent {
         }
         _this3.changeDetector.detectChanges();
         _this3.loadWatch(_this3.view, visibility);
+        _this3.startSizingLayout(_this3.view);
         _this3.onResize();
         if (view) {
           // Execute onOpen script for new current view
@@ -36944,6 +37646,39 @@ let FuxaViewComponent = class FuxaViewComponent {
         }, _this3.viewRenderDelay);
       }
     })();
+  }
+  /** bSCADA: spec 027, size the controls set in percent to the space where the view is shown */
+  startSizingLayout(view) {
+    this.stopSizingLayout();
+    try {
+      const controls = _helpers_view_sizing_layout__WEBPACK_IMPORTED_MODULE_21__.ViewSizingLayout.controlsOf(view?.items);
+      const svg = this.dataContainer?.nativeElement?.querySelector(':scope > svg');
+      if (!controls.length || !svg || view.type && view.type !== _models_hmi__WEBPACK_IMPORTED_MODULE_3__.ViewType.svg) {
+        return;
+      }
+      const hmi = this.projectService.getHmi();
+      const autoResize = !this.child && _models_hmi__WEBPACK_IMPORTED_MODULE_3__.ZoomModeType[hmi?.layout?.zoom] === _models_hmi__WEBPACK_IMPORTED_MODULE_3__.ZoomModeType.autoresize;
+      this.sizingLayout = new _helpers_view_sizing_layout__WEBPACK_IMPORTED_MODULE_21__.ViewSizingLayout(svg, this.dataContainer.nativeElement.parentElement?.parentElement, controls, {
+        designed: {
+          width: view.profile?.width || svg.width?.baseVal?.value || 0,
+          height: view.profile?.height || svg.height?.baseVal?.value || 0
+        },
+        scaled: autoResize || this.scaledByParent,
+        onResized: (id, width, height) => {
+          const control = this.mapControls[id];
+          if (typeof control?.resize === 'function') {
+            control.resize(height, width);
+          }
+        }
+      });
+      this.sizingLayout.start();
+    } catch (err) {
+      console.error('bSCADA sizing layout error', err);
+    }
+  }
+  stopSizingLayout() {
+    this.sizingLayout?.stop();
+    this.sizingLayout = null;
   }
   onResize(event) {
     let hmi = this.projectService.getHmi();
@@ -37412,12 +38147,12 @@ let FuxaViewComponent = class FuxaViewComponent {
         if (this.hmi.layout?.inputdialog.startsWith('keyboard') && htmlevent.ga?.type === _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_8__.HtmlInputComponent.TypeTag) {
           htmlevent.dom.onfocus = function (ev) {
             self.touchKeyboard.closePanel();
-            let eleRef = new _angular_core__WEBPACK_IMPORTED_MODULE_21__.ElementRef(htmlevent.dom);
+            let eleRef = new _angular_core__WEBPACK_IMPORTED_MODULE_22__.ElementRef(htmlevent.dom);
             if (htmlevent.ga?.property?.options?.numeric || htmlevent.ga?.property?.options?.type === _models_hmi__WEBPACK_IMPORTED_MODULE_3__.InputOptionType.number || htmlevent.ga?.property?.options?.type === _models_hmi__WEBPACK_IMPORTED_MODULE_3__.InputOptionType.datetime || htmlevent.ga?.property?.options?.type === _models_hmi__WEBPACK_IMPORTED_MODULE_3__.InputOptionType.date || htmlevent.ga?.property?.options?.type === _models_hmi__WEBPACK_IMPORTED_MODULE_3__.InputOptionType.time) {
               eleRef.nativeElement.inputMode = 'decimal';
             }
             if (htmlevent.ga?.property?.options?.type !== _models_hmi__WEBPACK_IMPORTED_MODULE_3__.InputOptionType.datetime && htmlevent.ga?.property?.options?.type !== _models_hmi__WEBPACK_IMPORTED_MODULE_3__.InputOptionType.date && htmlevent.ga?.property?.options?.type !== _models_hmi__WEBPACK_IMPORTED_MODULE_3__.InputOptionType.time) {
-              self.touchKeyboard.openPanel(eleRef).pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_23__.take)(1)).subscribe(() => {
+              self.touchKeyboard.openPanel(eleRef).pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_24__.take)(1)).subscribe(() => {
                 htmlevent.dom.blur();
               });
             }
@@ -37972,13 +38707,13 @@ let FuxaViewComponent = class FuxaViewComponent {
     }
   }
   static ctorParameters = () => [{
-    type: _angular_router__WEBPACK_IMPORTED_MODULE_24__.ActivatedRoute
+    type: _angular_router__WEBPACK_IMPORTED_MODULE_25__.ActivatedRoute
   }, {
-    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_25__.TranslateService
+    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_26__.TranslateService
   }, {
-    type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.ChangeDetectorRef
+    type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.ChangeDetectorRef
   }, {
-    type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.ViewContainerRef
+    type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.ViewContainerRef
   }, {
     type: _services_script_service__WEBPACK_IMPORTED_MODULE_7__.ScriptService
   }, {
@@ -37988,85 +38723,88 @@ let FuxaViewComponent = class FuxaViewComponent {
   }, {
     type: _services_language_service__WEBPACK_IMPORTED_MODULE_18__.LanguageService
   }, {
-    type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.ComponentFactoryResolver
+    type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.ComponentFactoryResolver
   }, {
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_26__.MatDialog
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_27__.MatDialog
   }];
   static propDecorators = {
     id: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Input
     }],
     variablesMapping: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Input
     }],
     view: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Input
     }],
     hmi: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Input
     }],
     child: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Input
     }],
     gaugesManager: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Input
     }],
     parentcards: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Input
     }],
     sourceDeviceId: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Input
     }],
     placeholderValues: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Input
     }],
     viewIdPrefix: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Input
+    }],
+    scaledByParent: [{
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Input
     }],
     onclose: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Output
     }],
     ongoto: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Output
     }],
     onpage: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.Output
     }],
     dataContainer: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.ViewChild,
       args: ['dataContainer', {
         static: false
       }]
     }],
     inputDialogRef: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.ViewChild,
       args: ['inputDialogRef', {
         static: false
       }]
     }],
     inputValueRef: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.ViewChild,
       args: ['inputValueRef', {
         static: false
       }]
     }],
     touchKeyboard: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.ViewChild,
       args: ['touchKeyboard', {
         static: false
       }]
     }],
     onResize: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_21__.HostListener,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_22__.HostListener,
       args: ['window:resize', ['$event']]
     }]
   };
 };
-FuxaViewComponent = FuxaViewComponent_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_21__.Component)({
+FuxaViewComponent = FuxaViewComponent_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_22__.Component)({
   selector: 'app-fuxa-view',
   template: _fuxa_view_component_html_ngResource__WEBPACK_IMPORTED_MODULE_1__,
   styles: [(_fuxa_view_component_css_ngResource__WEBPACK_IMPORTED_MODULE_2___default())]
-}), __metadata("design:paramtypes", [_angular_router__WEBPACK_IMPORTED_MODULE_24__.ActivatedRoute, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_25__.TranslateService, _angular_core__WEBPACK_IMPORTED_MODULE_21__.ChangeDetectorRef, _angular_core__WEBPACK_IMPORTED_MODULE_21__.ViewContainerRef, _services_script_service__WEBPACK_IMPORTED_MODULE_7__.ScriptService, _services_project_service__WEBPACK_IMPORTED_MODULE_9__.ProjectService, _services_hmi_service__WEBPACK_IMPORTED_MODULE_11__.HmiService, _services_language_service__WEBPACK_IMPORTED_MODULE_18__.LanguageService, _angular_core__WEBPACK_IMPORTED_MODULE_21__.ComponentFactoryResolver, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_26__.MatDialog])], FuxaViewComponent);
+}), __metadata("design:paramtypes", [_angular_router__WEBPACK_IMPORTED_MODULE_25__.ActivatedRoute, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_26__.TranslateService, _angular_core__WEBPACK_IMPORTED_MODULE_22__.ChangeDetectorRef, _angular_core__WEBPACK_IMPORTED_MODULE_22__.ViewContainerRef, _services_script_service__WEBPACK_IMPORTED_MODULE_7__.ScriptService, _services_project_service__WEBPACK_IMPORTED_MODULE_9__.ProjectService, _services_hmi_service__WEBPACK_IMPORTED_MODULE_11__.HmiService, _services_language_service__WEBPACK_IMPORTED_MODULE_18__.LanguageService, _angular_core__WEBPACK_IMPORTED_MODULE_22__.ComponentFactoryResolver, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_27__.MatDialog])], FuxaViewComponent);
 
 class CardModel {
   id;
@@ -49473,6 +50211,10 @@ let PanelComponent = class PanelComponent extends _gauge_base_gauge_base_compone
       const view = PanelComponent_1.hmi.views.find(x => x.name === sig.value);
       if (view) {
         gauge?.loadVariableMapping(ga?.property?.variablesMapping ?? []);
+        // bSCADA: spec 027, a scaled child view keeps the percent sizes at its designed size
+        if (gauge) {
+          gauge.scaledByParent = ga?.property?.scaleMode === 'contain' || ga?.property?.scaleMode === 'stretch';
+        }
         gauge?.loadHmi(view, true);
         if (ga?.property?.scaleMode) {
           _helpers_utils__WEBPACK_IMPORTED_MODULE_5__.Utils.resizeViewExt('.view-container', ga?.id, ga?.property?.scaleMode);
@@ -76807,7 +77549,7 @@ ___CSS_LOADER_EXPORT___.push([module.id, `:host .container {
 :host .work-home {
   background-color: #FFFFFF;
   height: 100%;
-  min-width: 640px;
+  min-width: 0;
 }
 :host .header {
   /* height: 40px !important;     */
@@ -76872,7 +77614,7 @@ ___CSS_LOADER_EXPORT___.push([module.id, `:host .container {
   min-width: 0;
   height: 100%;
   position: relative;
-}`, "",{"version":3,"sources":["webpack://./src/app/app.component.scss"],"names":[],"mappings":"AACI;EACI,WAAA;EACA,uBAAA;EACA,mDAAA;AAAR;AAGI;EACI,YAAA;EACA,WAAA;AADR;AAII;EACI,yBAAA;EACA,yBAAA;EACA,gBAAA;AAFR;AAKI;EACI,yBAAA;EACA,YAAA;EACA,gBAAA;AAHR;AAMI;EACI,iCAAA;AAJR;AAOI;EACI,YAAA;EACA,kBAAA;EACA,WAAA;AALR;AAQI;EACI,kBAAA;EACA,YAAA;EACA,UAAA;EACA,yBAAA;EACA,uCAAA;EACA,uCAAA;AANR;AASI;EACI,aAAA;EACA,kBAAA;EACA,SAAA;EACA,QAAA;EACA,UAAA;EACA,eAAA;EACA,eAAA;EACA,kBAAA;EACA,YAAA;EACA,yBAAA;EACA,cAAA;AAPR;AASQ;EACI,aAAA;EACA,mBAAA;EACA,YAAA;AAPZ;AAUQ;EACI,iBAAA;AARZ;AAYI;EACI,eAAA;EACA,SAAA;EACA,QAAA;EACA,SAAA;EACA,OAAA;EACA,eAAA;EACA,qCAAA;EACA,oBAAA;AAVR;AAaI;EACI,aAAA;EACA,mBAAA;EACA,6CAAA;AAXR;AAcI;EACI,iBAAA;EACA,cAAA;EACA,WAAA;EACA,yBAAA;AAZR;AAeI;EACI,cAAA;EACA,YAAA;EACA,YAAA;EACA,kBAAA;AAbR","sourcesContent":[":host {\r\n    .container {\r\n        width: 100%;\r\n        height: 100% !important;\r\n        background-color: var(--sidenavBackground, #252526);\r\n    }\r\n\r\n    .work-void {\r\n        height: 100%;\r\n        width: 100%;\r\n    }\r\n\r\n    .work-editor {\r\n        background-color: #FFFFFF;\r\n        height: calc(100% - (46px));\r\n        min-width: 800px;\r\n    }\r\n\r\n    .work-home {\r\n        background-color: #FFFFFF;\r\n        height: 100%;\r\n        min-width: 640px;\r\n    }\r\n\r\n    .header {\r\n        /* height: 40px !important;     */\r\n    }\r\n\r\n    .footer {\r\n        height: 20px;\r\n        position: absolute;\r\n        bottom: 0px;\r\n    }\r\n\r\n    .fab-button {\r\n        position: absolute;\r\n        bottom: 20px;\r\n        left: 10px;\r\n        color: rgba(255, 255, 255, 1);\r\n        background-color: rgba(68, 138, 255, 0);\r\n        /* background-color: rgba(0,0,0,0.9); */\r\n    }\r\n\r\n    .banner {\r\n        display: flex;\r\n        position: absolute;\r\n        left: 0px;\r\n        top: 0px;\r\n        right: 0px;\r\n        z-index: 999999;\r\n        font-size: 16px;\r\n        padding-left: 25px;\r\n        height: 48px;\r\n        background-color: #B71C1C;\r\n        color: #FFFFFF;\r\n\r\n        div {\r\n            display: flex;\r\n            align-items: center;\r\n            margin: auto;\r\n        }\r\n\r\n        mat-icon {\r\n            margin-left: 10px;\r\n        }\r\n    }\r\n\r\n    .connection-overlay {\r\n        position: fixed;\r\n        top: 48px;\r\n        right: 0;\r\n        bottom: 0;\r\n        left: 0;\r\n        z-index: 999998;\r\n        background-color: rgba(0, 0, 0, 0.45);\r\n        pointer-events: auto;\r\n    }\r\n\r\n    .editor-mode {\r\n        display: flex;\r\n        flex-direction: row;\r\n        background: var(--sidenavBackground, #252526);\r\n    }\r\n\r\n    .app-setup-rail {\r\n        padding-top: 30px;\r\n        flex: 0 0 56px;\r\n        width: 56px;\r\n        height: calc(100% - 46px);\r\n    }\r\n\r\n    .app-content {\r\n        flex: 1 1 auto;\r\n        min-width: 0;\r\n        height: 100%;\r\n        position: relative;\r\n    }\r\n}\r\n"],"sourceRoot":""}]);
+}`, "",{"version":3,"sources":["webpack://./src/app/app.component.scss"],"names":[],"mappings":"AACI;EACI,WAAA;EACA,uBAAA;EACA,mDAAA;AAAR;AAGI;EACI,YAAA;EACA,WAAA;AADR;AAII;EACI,yBAAA;EACA,yBAAA;EACA,gBAAA;AAFR;AAKI;EACI,yBAAA;EACA,YAAA;EAEA,YAAA;AAJR;AAOI;EACI,iCAAA;AALR;AAQI;EACI,YAAA;EACA,kBAAA;EACA,WAAA;AANR;AASI;EACI,kBAAA;EACA,YAAA;EACA,UAAA;EACA,yBAAA;EACA,uCAAA;EACA,uCAAA;AAPR;AAUI;EACI,aAAA;EACA,kBAAA;EACA,SAAA;EACA,QAAA;EACA,UAAA;EACA,eAAA;EACA,eAAA;EACA,kBAAA;EACA,YAAA;EACA,yBAAA;EACA,cAAA;AARR;AAUQ;EACI,aAAA;EACA,mBAAA;EACA,YAAA;AARZ;AAWQ;EACI,iBAAA;AATZ;AAaI;EACI,eAAA;EACA,SAAA;EACA,QAAA;EACA,SAAA;EACA,OAAA;EACA,eAAA;EACA,qCAAA;EACA,oBAAA;AAXR;AAcI;EACI,aAAA;EACA,mBAAA;EACA,6CAAA;AAZR;AAeI;EACI,iBAAA;EACA,cAAA;EACA,WAAA;EACA,yBAAA;AAbR;AAgBI;EACI,cAAA;EACA,YAAA;EACA,YAAA;EACA,kBAAA;AAdR","sourcesContent":[":host {\r\n    .container {\r\n        width: 100%;\r\n        height: 100% !important;\r\n        background-color: var(--sidenavBackground, #252526);\r\n    }\r\n\r\n    .work-void {\r\n        height: 100%;\r\n        width: 100%;\r\n    }\r\n\r\n    .work-editor {\r\n        background-color: #FFFFFF;\r\n        height: calc(100% - (46px));\r\n        min-width: 800px;\r\n    }\r\n\r\n    .work-home {\r\n        background-color: #FFFFFF;\r\n        height: 100%;\r\n        // bSCADA: spec 027, no minimum width: on a phone the views (and controls sized in percent) use the screen width\r\n        min-width: 0;\r\n    }\r\n\r\n    .header {\r\n        /* height: 40px !important;     */\r\n    }\r\n\r\n    .footer {\r\n        height: 20px;\r\n        position: absolute;\r\n        bottom: 0px;\r\n    }\r\n\r\n    .fab-button {\r\n        position: absolute;\r\n        bottom: 20px;\r\n        left: 10px;\r\n        color: rgba(255, 255, 255, 1);\r\n        background-color: rgba(68, 138, 255, 0);\r\n        /* background-color: rgba(0,0,0,0.9); */\r\n    }\r\n\r\n    .banner {\r\n        display: flex;\r\n        position: absolute;\r\n        left: 0px;\r\n        top: 0px;\r\n        right: 0px;\r\n        z-index: 999999;\r\n        font-size: 16px;\r\n        padding-left: 25px;\r\n        height: 48px;\r\n        background-color: #B71C1C;\r\n        color: #FFFFFF;\r\n\r\n        div {\r\n            display: flex;\r\n            align-items: center;\r\n            margin: auto;\r\n        }\r\n\r\n        mat-icon {\r\n            margin-left: 10px;\r\n        }\r\n    }\r\n\r\n    .connection-overlay {\r\n        position: fixed;\r\n        top: 48px;\r\n        right: 0;\r\n        bottom: 0;\r\n        left: 0;\r\n        z-index: 999998;\r\n        background-color: rgba(0, 0, 0, 0.45);\r\n        pointer-events: auto;\r\n    }\r\n\r\n    .editor-mode {\r\n        display: flex;\r\n        flex-direction: row;\r\n        background: var(--sidenavBackground, #252526);\r\n    }\r\n\r\n    .app-setup-rail {\r\n        padding-top: 30px;\r\n        flex: 0 0 56px;\r\n        width: 56px;\r\n        height: calc(100% - 46px);\r\n    }\r\n\r\n    .app-content {\r\n        flex: 1 1 auto;\r\n        min-width: 0;\r\n        height: 100%;\r\n        position: relative;\r\n    }\r\n}\r\n"],"sourceRoot":""}]);
 // Exports
 module.exports = ___CSS_LOADER_EXPORT___.toString();
 
@@ -79804,6 +80546,78 @@ ___CSS_LOADER_EXPORT___.push([module.id, `:host .container {
   display: flex;
   justify-content: flex-end;
 }`, "",{"version":3,"sources":["webpack://./src/app/editor/client-script-access/client-script-access.component.scss"],"names":[],"mappings":"AACI;EACI,gBAAA;EACA,WAAA;EACA,gBAAA;EACA,cAAA;EACA,gBAAA;EACA,aAAA;EACA,sBAAA;AAAR;AAEQ;EACI,aAAA;EACA,mBAAA;AAAZ;AAGQ;EACI,cAAA;EACA,aAAA;EACA,aAAA;EACA,sBAAA;AADZ;AAIQ;EACI,aAAA;EACA,sBAAA;EACA,QAAA;EACA,cAAA;EACA,aAAA;EACA,cAAA;EACA,oBAAA;AAFZ;AAKQ;EACI,YAAA;AAHZ;AAMQ;EACI,eAAA;EACA,WAAA;EACA,gBAAA;AAJZ;AAQI;EACI,WAAA;EACA,aAAA;EACA,yBAAA;AANR","sourcesContent":[":host {\r\n    .container {\r\n        max-width: 900px;\r\n        width: 100%;\r\n        min-width: 700px;\r\n        margin: 0 auto;\r\n        max-height: 80vh;\r\n        display: flex;\r\n        flex-direction: column;\r\n\r\n        .info {\r\n            display: flex;\r\n            margin-bottom: 20px;\r\n        }\r\n\r\n        .dialog-content {\r\n            flex: 1 1 auto;\r\n            min-height: 0;\r\n            display: flex;\r\n            flex-direction: column;\r\n        }\r\n\r\n        .function-list {\r\n            display: flex;\r\n            flex-direction: column;\r\n            gap: 8px;\r\n            flex: 1 1 auto;\r\n            min-height: 0;\r\n            overflow: auto;\r\n            padding-bottom: 10px;\r\n        }\r\n\r\n        .function-item {\r\n            padding: 1px;\r\n        }\r\n\r\n        .function-item span {\r\n            font-size: 13px;\r\n            color: gray;\r\n            margin-left: 6px;\r\n        }\r\n    }\r\n\r\n    .dialog-action {\r\n        float: none;\r\n        display: flex;\r\n        justify-content: flex-end;\r\n    }\r\n}\r\n"],"sourceRoot":""}]);
+// Exports
+module.exports = ___CSS_LOADER_EXPORT___.toString();
+
+
+/***/ }),
+
+/***/ 67810:
+/*!********************************************************************************!*\
+  !*** ./src/app/editor/control-sizing/control-sizing.component.scss?ngResource ***!
+  \********************************************************************************/
+/***/ ((module, __unused_webpack_exports, __webpack_require__) => {
+
+// Imports
+var ___CSS_LOADER_API_SOURCEMAP_IMPORT___ = __webpack_require__(/*! ../../../../node_modules/css-loader/dist/runtime/sourceMaps.js */ 53142);
+var ___CSS_LOADER_API_IMPORT___ = __webpack_require__(/*! ../../../../node_modules/css-loader/dist/runtime/api.js */ 35950);
+var ___CSS_LOADER_EXPORT___ = ___CSS_LOADER_API_IMPORT___(___CSS_LOADER_API_SOURCEMAP_IMPORT___);
+// Module
+___CSS_LOADER_EXPORT___.push([module.id, `.control-sizing {
+  color: var(--toolboxFlyColor);
+  font-size: 11px;
+  padding: 0 6px 6px 10px;
+}
+
+.sizing-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.sizing-label {
+  flex: 0 0 42px;
+  font-size: 10px;
+}
+
+.sizing-unit,
+.sizing-value,
+.sizing-bound {
+  background-color: inherit;
+  color: inherit;
+  border: unset;
+  border-bottom: 1px solid var(--toolboxFlyColor);
+  font-size: 11px;
+}
+
+.sizing-unit option {
+  color: initial;
+}
+
+.sizing-value {
+  width: 52px;
+}
+
+.sizing-bound {
+  width: 48px;
+}
+
+.sizing-px {
+  opacity: 0.8;
+}
+
+.error {
+  border-bottom-color: #f44336;
+  color: #f44336;
+}
+
+.sizing-note {
+  font-size: 10px;
+  opacity: 0.8;
+  margin: 4px 0;
+}`, "",{"version":3,"sources":["webpack://./src/app/editor/control-sizing/control-sizing.component.scss"],"names":[],"mappings":"AAAA;EACI,6BAAA;EACA,eAAA;EACA,uBAAA;AACJ;;AAEA;EACI,aAAA;EACA,eAAA;EACA,mBAAA;EACA,QAAA;EACA,kBAAA;AACJ;;AAEA;EACI,cAAA;EACA,eAAA;AACJ;;AAEA;;;EAGI,yBAAA;EACA,cAAA;EACA,aAAA;EACA,+CAAA;EACA,eAAA;AACJ;;AAEA;EACI,cAAA;AACJ;;AAEA;EACI,WAAA;AACJ;;AAEA;EACI,WAAA;AACJ;;AAEA;EACI,YAAA;AACJ;;AAEA;EACI,4BAAA;EACA,cAAA;AACJ;;AAEA;EACI,eAAA;EACA,YAAA;EACA,aAAA;AACJ","sourcesContent":[".control-sizing {\n    color: var(--toolboxFlyColor);\n    font-size: 11px;\n    padding: 0 6px 6px 10px;\n}\n\n.sizing-row {\n    display: flex;\n    flex-wrap: wrap;\n    align-items: center;\n    gap: 4px;\n    margin-bottom: 6px;\n}\n\n.sizing-label {\n    flex: 0 0 42px;\n    font-size: 10px;\n}\n\n.sizing-unit,\n.sizing-value,\n.sizing-bound {\n    background-color: inherit;\n    color: inherit;\n    border: unset;\n    border-bottom: 1px solid var(--toolboxFlyColor);\n    font-size: 11px;\n}\n\n.sizing-unit option {\n    color: initial;\n}\n\n.sizing-value {\n    width: 52px;\n}\n\n.sizing-bound {\n    width: 48px;\n}\n\n.sizing-px {\n    opacity: 0.8;\n}\n\n.error {\n    border-bottom-color: #f44336;\n    color: #f44336;\n}\n\n.sizing-note {\n    font-size: 10px;\n    opacity: 0.8;\n    margin: 4px 0;\n}\n"],"sourceRoot":""}]);
 // Exports
 module.exports = ___CSS_LOADER_EXPORT___.toString();
 
@@ -90471,6 +91285,17 @@ module.exports = "<div class=\"container\">\r\n    <div>\r\n        <h1 mat-dial
 
 /***/ }),
 
+/***/ 70542:
+/*!********************************************************************************!*\
+  !*** ./src/app/editor/control-sizing/control-sizing.component.html?ngResource ***!
+  \********************************************************************************/
+/***/ ((module) => {
+
+"use strict";
+module.exports = "<div class=\"control-sizing\">\n    <div class=\"sizing-note\" *ngIf=\"disabled\">{{'editor.sizing-disabled' | translate}}</div>\n    <ng-container *ngIf=\"!disabled\">\n        <div class=\"sizing-row\" *ngFor=\"let row of rows\">\n            <span class=\"sizing-label\">{{('editor.sizing-' + row.dim) | translate}}</span>\n            <select class=\"sizing-unit\" [(ngModel)]=\"row.unit\" (ngModelChange)=\"onUnit(row)\"\n                    [attr.aria-label]=\"('editor.sizing-' + row.dim) | translate\" [attr.data-dim]=\"row.dim\">\n                <option value=\"px\">px</option>\n                <option value=\"%\">%</option>\n            </select>\n            <span *ngIf=\"row.unit === 'px'\" class=\"sizing-px\">{{pixels(row)}}</span>\n            <input *ngIf=\"row.unit === '%'\" class=\"sizing-value\" type=\"number\" step=\"any\"\n                   [(ngModel)]=\"row.value\" (change)=\"emit()\" [class.error]=\"hasError(row, 'value')\" [attr.data-dim]=\"row.dim\" />\n            <ng-container *ngIf=\"row.unit === '%' && row.bounds\">\n                <input class=\"sizing-bound\" type=\"number\" min=\"0\" [placeholder]=\"'editor.sizing-min' | translate\"\n                       [title]=\"'editor.sizing-min' | translate\" [(ngModel)]=\"row.min\" (change)=\"emit()\" [class.error]=\"hasError(row, 'min')\" />\n                <input class=\"sizing-bound\" type=\"number\" min=\"0\" [placeholder]=\"'editor.sizing-max' | translate\"\n                       [title]=\"'editor.sizing-max' | translate\" [(ngModel)]=\"row.max\" (change)=\"emit()\" [class.error]=\"hasError(row, 'max')\" />\n            </ng-container>\n        </div>\n        <div class=\"sizing-note\">{{'editor.sizing-help' | translate}}</div>\n        <div class=\"sizing-note\" *ngIf=\"autoResize\">{{'editor.sizing-autoresize' | translate}}</div>\n    </ng-container>\n</div>\n";
+
+/***/ }),
+
 /***/ 58296:
 /*!**************************************************************************************!*\
   !*** ./src/app/editor/editor-views-list/editor-views-list.component.html?ngResource ***!
@@ -90489,7 +91314,7 @@ module.exports = "<div *ngIf=\"views && views.length <= 0\">\r\n    <br>\r\n</di
 /***/ ((module) => {
 
 "use strict";
-module.exports = "﻿<div *ngIf=\"isLoading\" style=\"position:absolute;top:0px;left:0px;right:0px;bottom:0px;background-color:rgba(0,0,0,0.2); z-index: 99999;\">\r\n    <mat-progress-bar mode=\"indeterminate\" color=\"warn\" style=\"position: absolute; top: 0px; left: 0px; right: 0px; z-index: 99999;\">\r\n    </mat-progress-bar>\r\n</div>\r\n<mat-drawer #svgSelectorPanel class=\"sidepanel-selector\" mode=\"side\" position=\"end\">\r\n    <button mat-icon-button (click)=\"svgSelectorPanel.toggle()\" style=\"position: absolute; top: 3px; right: 3px;\">\r\n        <mat-icon>close</mat-icon>\r\n    </button>\r\n    <button mat-icon-button (click)=\"checkSvgElementsMap(true)\" style=\"position: absolute; top: 3px; right: 40px;\">\r\n        <mat-icon>autorenew</mat-icon>\r\n    </button>\r\n    <app-svg-selector (onSelect)=\"onSvgElementSelected($event)\" (onPreview)=\"onSvgElementPreview($event)\" (onEdit)=\"onGaugeEdit($event)\" [elements]=\"svgElements\" [selected]=\"svgElementSelected\"></app-svg-selector>\r\n</mat-drawer>\r\n<mat-drawer #sidePanel class=\"editor-sidenav\" mode=\"side\" position=\"end\">\r\n    <button mat-icon-button (click)=\"sidePanel.toggle()\" style=\"position: absolute; top: 3px; right: 3px;\">\r\n        <mat-icon>close</mat-icon>\r\n    </button>\r\n    <div [ngSwitch]=\"gaugeDialog.type\">\r\n        <div *ngSwitchCase=\"gaugeDialogType.Chart\">\r\n            <app-chart-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-chart-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Graph\">\r\n            <app-graph-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-graph-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Iframe\">\r\n            <app-iframe-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-iframe-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Table\">\r\n            <app-table-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-table-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Pipe\">\r\n            <app-pipe-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-pipe-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Video\">\r\n            <app-video-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-video-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Scheduler\">\r\n            <app-scheduler-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-scheduler-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Recipe\">\r\n            <app-recipe-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-recipe-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Repeater\">\r\n            <app-repeater-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-repeater-property>\r\n        </div>\r\n    </div>\r\n</mat-drawer>\r\n<div id=\"svg_editor_container\">\r\n    <mat-drawer-container class=\"svg-workarea-container\">\r\n        <!-- LEFT BAR -->\r\n        <mat-drawer mode=\"side\" opened=\"true\" class=\"svg-sidenav leave-header-area\" disableClose>\r\n            <mat-accordion multi=\"true\">\r\n                <mat-expansion-panel class=\"svg-workarea-leftbar-p\" (opened)=\"panelsState.panelView=true;savePanelState()\" (closed)=\"panelsState.panelView=false;savePanelState()\"\r\n                    hideToggle=\"true\" [expanded]=\"panelsState.panelView\">\r\n                    <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                        <mat-panel-title>\r\n                            <mat-icon aria-label=\"Select\" *ngIf=\"panelsState.panelView\">expand_less</mat-icon>\r\n                            <mat-icon aria-label=\"Select\" *ngIf=\"!panelsState.panelView\">expand_more</mat-icon>\r\n                            <span>{{'editor.views' | translate}}</span> <!-- PROJECT VIEWS -->\r\n                        </mat-panel-title>\r\n                        <mat-icon aria-label=\"Add\" matTooltip=\"{{'editor.view-add' | translate}}\" *ngIf=\"panelsState.panelView\" class=\"leftbar-edit-btn\"\r\n                            (click)=\"onAddDoc();$event.stopPropagation()\">add\r\n                        </mat-icon>\r\n                        <mat-icon aria-label=\"Import\" matTooltip=\"{{'editor.view-import' | translate}}\" *ngIf=\"panelsState.panelView\" class=\"leftbar-edit-btn\"\r\n                            (click)=\"onImportView();$event.stopPropagation()\">system_update_alt</mat-icon>\r\n                        <input type=\"file\" #viewFileImportInput style=\"display: none\" id=\"viewFileUpload\" (click)=\"$event.stopPropagation()\"\r\n                            (change)=\"onViewFileChangeListener($event)\" accept=\".json\" />\r\n                    </mat-expansion-panel-header>\r\n                    <div appResize class=\"leftbar-panel view-panel\" [(height)]=\"panelsState.panelViewHeight\" [style.height.px]=\"panelsState.panelViewHeight\"\r\n                        (changeEnd)=\"savePanelState()\">\r\n                        <app-editor-views-list [(views)]=\"hmi.views\"\r\n                                               [select]=\"currentView\"\r\n                                               (selected)=\"onSelectView($event, false)\"\r\n                                               (viewPropertyChanged)=\"onViewPropertyChanged($event)\"\r\n                                               (cloneView)=\"onCloneView($event)\">\r\n                        </app-editor-views-list>\r\n                    </div>\r\n                </mat-expansion-panel>\r\n                <div *ngIf=\"editorMode === editorModeType.SVG\">\r\n                    <mat-expansion-panel class=\"svg-workarea-leftbar-p\" (opened)=\"panelsState.panelGeneral=true;savePanelState()\"\r\n                        (closed)=\"panelsState.panelGeneral=false;savePanelState()\" hideToggle=\"true\" [expanded]=\"panelsState.panelGeneral\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelsState.panelGeneral\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelsState.panelGeneral\">expand_more</mat-icon>\r\n                                <span>{{'editor.general' | translate}}</span> <!-- GENERAL -->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n\r\n                        <div id=\"__tools_left\" class=\"leftbar-panel h200\">\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('select')}\" matTooltip=\"{{'editor.tools-select' | translate}}\" (click)=\"setMode('select')\">\r\n                                <span class=\"icon-select\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('fhpath')}\" matTooltip=\"{{'editor.tools-pencil' | translate}}\" (click)=\"setMode('fhpath')\">\r\n                                <span class=\"icon-pencil\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('line')}\" matTooltip=\"{{'editor.tools-line' | translate}}\" (click)=\"setMode('line')\">\r\n                                <span class=\"icon-line\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('rect')}\" matTooltip=\"{{'editor.tools-rectangle' | translate}}\" (click)=\"setMode('rect')\">\r\n                                <span class=\"icon-rect\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('circle')}\" matTooltip=\"{{'editor.tools-circle' | translate}}\" (click)=\"setMode('circle')\">\r\n                                <span class=\"icon-circle\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('ellipse')}\" matTooltip=\"{{'editor.tools-ellipse' | translate}}\" (click)=\"setMode('ellipse')\">\r\n                                <span class=\"icon-ellipse\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('path')}\" matTooltip=\"{{'editor.tools-path' | translate}}\" (click)=\"setMode('path')\">\r\n                                <span class=\"icon-path\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('text')}\" matTooltip=\"{{'editor.tools-text' | translate}}\" (click)=\"setMode('text')\">\r\n                                <span class=\"icon-text\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': (isModeActive('image') || isModeActive('svg-image'))}\" matTooltip=\"{{'editor.tools-image' | translate}}\"\r\n                                (click)=\"imagefile.value = '';imagefile.click();\">\r\n                                <span class=\"icon-image\"></span>\r\n                                <input #imagefile type=\"file\" style=\"display: none;\" (change)=\"onSetImage($event)\" accept=\"image/png|jpg|svg\" />\r\n                            </div>\r\n                            <div id=\"tool_line\" style=\"display: none;\">\r\n                                <span class=\"icon-image\"></span>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <!-- CONTROLS  -->\r\n                    <mat-expansion-panel class=\"svg-workarea-leftbar-p\" (opened)=\"panelsState.panelD=true;savePanelState()\" (closed)=\"panelsState.panelD=false;savePanelState()\"\r\n                        hideToggle=\"true\" [expanded]=\"panelsState.panelD\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelsState.panelD\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelsState.panelD\">expand_more</mat-icon>\r\n                                <span>{{'editor.controls' | translate}}</span>\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div id=\"__tools_left\" class=\"leftbar-panel h200\">\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-input' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_input')}\"\r\n                                (click)=\"setMode('html_input')\">\r\n                                <span class=\"icon-tool icon-editvalue\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-output' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('value')}\"\r\n                                (click)=\"setMode('value')\">\r\n                                <span class=\"icon-tool icon-value\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-button' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_button')}\"\r\n                                (click)=\"setMode('html_button')\">\r\n                                <span class=\"icon-tool icon-button\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-select' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_select')}\"\r\n                                (click)=\"setMode('html_select')\">\r\n                                <span class=\"icon-tool icon-selectvalue\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-progress' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('gauge_progress')}\"\r\n                                (click)=\"setMode('gauge_progress')\">\r\n                                <span class=\"icon-tool icon-progress-v\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-semaphore' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('gauge_semaphore')}\"\r\n                                (click)=\"setMode('gauge_semaphore')\">\r\n                                <span class=\"icon-tool icon-semaphore\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-chart' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_chart')}\"\r\n                                (click)=\"setMode('html_chart')\">\r\n                                <span class=\"icon-tool icon-chart\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-bag' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_bag')}\"\r\n                                (click)=\"setMode('html_bag')\">\r\n                                <span class=\"icon-tool icon-bag\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-pipe' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('pipe')}\"\r\n                                (click)=\"setMode('pipe')\">\r\n                                <span class=\"icon-tool icon-pipe\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-slider' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_slider')}\"\r\n                                (click)=\"setMode('html_slider')\">\r\n                                <span class=\"icon-tool icon-slider\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-switch' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_switch')}\"\r\n                                (click)=\"setMode('html_switch')\">\r\n                                <span class=\"icon-tool icon-switch\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-graphbar' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_graph-bar')}\"\r\n                                (click)=\"setMode('html_graph-bar')\">\r\n                                <span class=\"icon-tool icon-graphbar\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-table' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-table')}\"\r\n                                (click)=\"setMode('own_ctrl-table')\">\r\n                                <span class=\"icon-tool icon-table\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-iframe' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-iframe')}\"\r\n                                (click)=\"setMode('own_ctrl-iframe')\">\r\n                                <span class=\"icon-tool icon-iframe\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-graphpie' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_graph-pie')}\"\r\n                                (click)=\"setMode('html_graph-pie')\">\r\n                                <span class=\"material-icon-tool material-icons\">pie_chart</span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-image' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-image')}\"\r\n                                (click)=\"imageLink.value = '';imageLink.click()\">\r\n                                <span class=\"material-icon-tool material-icons\">photo_size_select_actual</span>\r\n                                <input #imageLink type=\"file\" style=\"display: none;\" (change)=\"onSetImageAsLink($event)\" accept=\"image/png|jpg|svg\" />\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-panel' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-panel')}\"\r\n                                (click)=\"setMode('own_ctrl-panel')\">\r\n                                <span class=\"material-icon-tool material-icons\" style=\"font-size: 25px;\">web_asset</span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-video' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-video')}\"\r\n                                (click)=\"setMode('own_ctrl-video')\">\r\n                                <span class=\"material-icon-tool material-icons\" style=\"font-size: 23px;\">ondemand_video</span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-scheduler' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-scheduler')}\"\r\n                                (click)=\"setMode('own_ctrl-scheduler')\">\r\n                                <span class=\"material-icon-tool material-icons\" style=\"font-size: 23px;\">schedule</span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-recipe' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-recipe')}\"\r\n                                (click)=\"setMode('own_ctrl-recipe')\">\r\n                                <span class=\"material-icon-tool material-icons\" style=\"font-size: 23px;\">receipt</span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-repeater' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-repeat')}\"\r\n                                (click)=\"setMode('own_ctrl-repeat')\">\r\n                                <span class=\"material-icon-tool material-icons\" style=\"font-size: 25px;\">repeat_on</span>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <!-- SHAPES -->\r\n                    <mat-expansion-panel *ngFor=\"let shGrp of shapesGrps\" class=\"svg-workarea-leftbar-p\" (opened)=\"panelsState[shGrp.name]=true;savePanelState()\"\r\n                        (closed)=\"panelsState[shGrp.name]=false;savePanelState()\" hideToggle=\"true\" [expanded]=\"panelsState[shGrp.name]\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelsState[shGrp.name]\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelsState[shGrp.name]\">expand_more</mat-icon>\r\n                                <span>{{shGrp.name | translate}}</span>\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div id=\"__tools_left\" class=\"leftbar-panel h200\">\r\n                            <div *ngFor=\"let shape of shGrp.shapes\" style=\"margin-left: 3px;margin-right: 3px;\" class=\"svg-tool-button\"\r\n                                [ngClass]=\"{'svg-tool-active': isModeActive(shape.name)}\" (click)=\"setMode(shape.name)\">\r\n                                <span class=\"icon-tool\" [style.backgroundImage]=\"'url(' + shape.ico + ')'\"> </span>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <!-- WIDGETS -->\r\n                    <mat-expansion-panel class=\"svg-workarea-leftbar-p\" (opened)=\"panelsState.panelWidgets=true;savePanelState()\" (closed)=\"panelsState.panelWidgets=false;savePanelState()\"\r\n                        hideToggle=\"true\" [expanded]=\"panelsState.panelWidgets\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelsState.panelWidgets\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelsState.panelWidgets\">expand_more</mat-icon>\r\n                                <span>{{ 'resources.lib-widgets' | translate }}</span>\r\n                            </mat-panel-title>\r\n                            <mat-icon class=\"leftbar-edit-btn\" (click)=\"onWidgetKiosk();$event.stopPropagation()\">widgets</mat-icon>\r\n                        </mat-expansion-panel-header>\r\n                        <ng-template matExpansionPanelContent>\r\n                            <app-lib-widgets>\r\n                            </app-lib-widgets>\r\n                        </ng-template>\r\n                    </mat-expansion-panel>\r\n                    <!-- RESOURCES -->\r\n                    <mat-expansion-panel class=\"svg-workarea-leftbar-p\" hideToggle=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\" style=\"max-height: 32px;height: 32px\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" style=\"color: rgba(255,255, 255,0.4)\">expand_more</mat-icon>\r\n                                <span>{{'editor.resources' | translate}}</span>\r\n                            </mat-panel-title>\r\n                            <mat-icon aria-label=\"Add\" matTooltip=\"{{'editor.image-add' | translate}}\" class=\"leftbar-edit-btn\" (click)=\"onAddResource();$event.stopPropagation()\">add\r\n                            </mat-icon>\r\n                        </mat-expansion-panel-header>\r\n                    </mat-expansion-panel>\r\n                </div>\r\n            </mat-accordion>\r\n        </mat-drawer>\r\n        <!-- END LEFT BAR -->\r\n        <!-- WORK AREA -->\r\n        <mat-drawer-content>\r\n            <!-- SVG-EDITOR -->\r\n            <div [style.display]=\"(editorMode === editorModeType.SVG)?'block':'none' \">\r\n                <!-- RIGHT BAR -->\r\n                <!-- SVG-Edit focuses this off-screen bridge while editing text. Keep it\r\n                     outside collapsible panels so their display state cannot hide it. -->\r\n                <input id=\"text\" type=\"text\" size=\"35\" />\r\n                <div class=\"svg-tools-fly\" [style.display]=\"(isAnySelected)?'block':'none' \" (mouseenter)=\"onFlyEnter()\" (touchstart)=\"onFlyEnter()\">\r\n                    <mat-expansion-panel class=\"svg-workarea-fly-p\" (opened)=\"panelPropertyIdOpenState = true\" (closed)=\"panelPropertyIdOpenState = false\" hideToggle=\"true\"\r\n                        expanded=\"true\" style=\"display:none\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-flybar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelPropertyIdOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelPropertyIdOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.interactivity' | translate}}</span> <!-- INTERACTIVITY -->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div id=\"_selected_panel\">\r\n                            <div class=\"_toolset\">\r\n                                <label id=\"idLabel\" matTooltip=\"{{'editor.interactivity-id-title' | translate}}\" class=\"svg-property\">\r\n                                    <span>{{'editor.interactivity-id' | translate}}</span>\r\n                                    <input id=\"elem_id\" #selid class=\"attr_changer\" data-attr=\"id\" type=\"text\" />\r\n                                </label>\r\n                                <label id=\"classLabel\" matTooltip=\"{{'editor.interactivity-class-title' | translate}}\" class=\"svg-property\">\r\n                                    <span>{{'editor.interactivity-class' | translate}}</span>\r\n                                    <input id=\"elem_class\" class=\"attr_changer\" data-attr=\"class\" type=\"text\" />\r\n                                </label>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <mat-expansion-panel class=\"svg-workarea-fly-p\" [style.display]=\"(selectedElement)?'block':'none'\" (opened)=\"panelPropertyTransformOpenState = true\"\r\n                        (closed)=\"panelPropertyTransformOpenState = false\" hideToggle=\"true\" expanded=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelPropertyTransformOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelPropertyTransformOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.transform' | translate}}</span> <!-- TRANSFORM SIZE/POSITION-->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div id=\"_selected_panel\" class=\"rightbar-panel\">\r\n                            <div class=\"_toolset\">\r\n                                <div id=\"xy_panel\" class=\"_toolset\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-x' | translate}}</span>\r\n                                            <input numberOnly id=\"selected_x\" class=\"attr_changer rightbar-input\" type=\"number\" matTooltip=\"{{'editor.transform-x-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"x\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-y' | translate}}</span>\r\n                                            <input numberOnly id=\"selected_y\" class=\"attr_changer rightbar-input\" type=\"number\" matTooltip=\"{{'editor.transform-y-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"y\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"line_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-x1' | translate}}</span>\r\n                                            <input numberOnly id=\"line_x1\" class=\"attr_changer rightbar-input\" type=\"number\" matTooltip=\"{{'editor.transform-x1-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"x1\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-y1' | translate}}</span>\r\n                                            <input numberOnly id=\"line_y1\" class=\"attr_changer rightbar-input\" type=\"number\" matTooltip=\"{{'editor.transform-y1-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"y1\" />\r\n                                        </div>\r\n                                    </div>\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-x2' | translate}}</span>\r\n                                            <input numberOnly id=\"line_x2\" class=\"attr_changer rightbar-input\" type=\"number\" matTooltip=\"{{'editor.transform-x2-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"x2\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-y2' | translate}}</span>\r\n                                            <input numberOnly id=\"line_y2\" class=\"attr_changer rightbar-input\" type=\"number\" matTooltip=\"{{'editor.transform-y2-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"y2\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"rect_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-width-title' | translate}}\">\r\n                                            <span>{{'editor.transform-width' | translate}}</span>\r\n                                            <input numberOnly id=\"rect_width\" class=\"attr_changer rightbar-input\" type=\"number\" size=\"4\" data-attr=\"width\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-height-title' | translate}}\">\r\n                                            <span>{{'editor.transform-height' | translate}}</span>\r\n                                            <input numberOnly id=\"rect_height\" class=\"attr_changer rightbar-input\" type=\"number\" size=\"4\" data-attr=\"height\" />\r\n                                        </div>\r\n                                    </div>\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-radius-title' | translate}}\">\r\n                                            <span>{{'editor.transform-radiuscorner' | translate}}</span>\r\n                                            <input numberOnly id=\"rect_rx\" size=\"4\" value=\"0\" type=\"number\" class=\"rightbar-input\" data-attr=\"Corner Radius\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"htmlctrl_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-width-title' | translate}}\">\r\n                                            <span>{{'editor.transform-width' | translate}}</span>\r\n                                            <input numberOnly id=\"htmlctrl_width\" type=\"number\" class=\"attr_changer rightbar-input\" size=\"4\" data-attr=\"width\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-height-title' | translate}}\">\r\n                                            <span>{{'editor.transform-height' | translate}}</span>\r\n                                            <input numberOnly id=\"htmlctrl_height\" type=\"number\" class=\"attr_changer rightbar-input\" size=\"4\" data-attr=\"height\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"shape_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-width-title' | translate}}\">\r\n                                            <span>{{'editor.transform-width' | translate}}</span>\r\n                                            <input numberOnly id=\"shape_width\" type=\"number\" class=\"attr_changer rightbar-input\" size=\"4\" data-attr=\"width\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-height-title' | translate}}\">\r\n                                            <span>{{'editor.transform-height' | translate}}</span>\r\n                                            <input numberOnly id=\"shape_height\" type=\"number\" class=\"attr_changer rightbar-input\" size=\"4\" data-attr=\"height\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"circle_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-circlecx' | translate}}</span>\r\n                                            <input numberOnly id=\"circle_cx\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-circlecx-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"cx\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-circlecy' | translate}}</span>\r\n                                            <input numberOnly id=\"circle_cy\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-circlecy-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"cy\" />\r\n                                        </div>\r\n                                    </div>\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-circler' | translate}}</span>\r\n                                            <input numberOnly id=\"circle_r\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-circler-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"r\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"ellipse_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-ellipsecx' | translate}}</span>\r\n                                            <input numberOnly id=\"ellipse_cx\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-ellipsecx-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"cx\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-ellipsecy' | translate}}</span>\r\n                                            <input numberOnly id=\"ellipse_cy\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-ellipsecy-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"cy\" />\r\n                                        </div>\r\n                                    </div>\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-ellipserx' | translate}}</span>\r\n                                            <input numberOnly id=\"ellipse_rx\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-ellipserx-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"rx\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-ellipsery' | translate}}</span>\r\n                                            <input numberOnly id=\"ellipse_ry\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-ellipsery-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"ry\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"text_panel\">\r\n                                    <div class=\"svg-property\">\r\n                                        <span>{{'editor.transform-fontfamily' | translate}}</span>\r\n                                        <select class=\"font-family\" id=\"font_family\" #fontfamily (change)=\"onFontFamilyChange(fontfamily.value)\">\r\n                                            <option *ngFor=\"let font of fonts\" [style.fontFamily]=\"font\" [value]=\"font\">{{font}}</option>\r\n                                        </select>\r\n                                    </div>\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-fontsize' | translate}}</span>\r\n                                            <input numberOnly id=\"font_size\" size=\"4\" value=\"0\" type=\"number\" class=\"rightbar-input\" matTooltip=\"{{'editor.transform-fontsize-title' | translate}}\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-textalign' | translate}}</span>\r\n                                            <select class=\"text-align\" id=\"text_anchor\" #textalign (change)=\"onTextAlignChange(textalign.value)\">\r\n                                                <option value=\"start\">{{'editor.transform-left' | translate}}</option>\r\n                                                <option value=\"middle\">{{'editor.transform-center' | translate}}</option>\r\n                                                <option value=\"end\">{{'editor.transform-right' | translate}}</option>\r\n                                            </select>\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"image_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-width' | translate}}</span>\r\n                                            <input numberOnly id=\"image_width\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-image-width-title' | translate}}\" size=\"4\" data-attr=\"width\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-height' | translate}}</span>\r\n                                            <input numberOnly id=\"image_height\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-image-height-title' | translate}}\" size=\"4\"\r\n                                                data-attr=\"height\" />\r\n                                        </div>\r\n                                    </div>\r\n                                    <div class=\"svg-property\" style=\"display: none;\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-url' | translate}}</span>\r\n                                            <input id=\"image_url\" class=\"attr_changer\" type=\"text\" matTooltip=\"{{'editor.transform-image-url-title' | translate}}\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <div class=\"svg-property\">\r\n                                                <button id=\"change_image_url\" style=\"display:none;\">{{'editor.transform-change-image' | translate}}</button>\r\n                                                <span id=\"url_notice\" matTooltip=\"{{'editor.transform-change-image-title' | translate}}\"></span>\r\n                                            </div>\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"tool_angle\" matTooltip=\"{{'editor.transform-angle-title' | translate}}\" class=\"svg-property\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-angle' | translate}}</span>\r\n                                            <input numberOnly id=\"angle\" size=\"4\" value=\"0\" type=\"number\" class=\"rightbar-input\"/>\r\n                                        </div>\r\n                                        <div class=\"svg-property\" style=\"vertical-align: top;\">\r\n                                            <span>{{'editor.transform-hide' | translate}}</span>\r\n                                            <input [(ngModel)]=\"gaugeSettingsHide\" type=\"checkbox\" style=\"margin-top: 2px;\" (change)=\"onHideSelectionToggle(gaugeSettingsHide)\"/>\r\n                                        </div>\r\n                                        <div class=\"svg-property\" style=\"vertical-align: top;\">\r\n                                            <span>{{'editor.transform-lock' | translate}}</span>\r\n                                            <input [(ngModel)]=\"gaugeSettingsLock\" type=\"checkbox\" style=\"margin-top: 2px;\" (change)=\"onLockSelectionToggle(gaugeSettingsLock)\"/>\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div class=\"svg-property\" matTooltip=\"{{'editor.transform-visibility-title' | translate}}\">\r\n                                    <span>{{'editor.transform-visibility' | translate}}</span>\r\n                                    <input [(ngModel)]=\"gaugeSettingsVisibility\" type=\"checkbox\" style=\"margin-top: 2px;\" (change)=\"onVisibilityToggle(gaugeSettingsVisibility)\"/>\r\n                                    <input [(ngModel)]=\"gaugeSettingsVisibilityFn\" (change)=\"onVisibilityFnChange(gaugeSettingsVisibilityFn)\" placeholder=\"schema.function or view\" class=\"rightbar-input\" size=\"20\" [disabled]=\"!gaugeSettingsVisibility\"/>\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <mat-expansion-panel id=\"align_panel\" class=\"svg-workarea-fly-p\" (opened)=\"panelAlignOpenState = true\" (closed)=\"panelAlignOpenState = false\" hideToggle=\"true\" expanded=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelAlignOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelAlignOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.align' | translate}}</span> <!-- ALIGN-->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div class=\"rightbar_panel\">\r\n                            <div class=\"svg-tool-button\" (click)=\"onAlignSelected('left')\" matTooltip=\"{{'editor.align-left-title' | translate}}\">\r\n                                <span class=\"icon-align-left\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" (click)=\"onAlignSelected('center')\" matTooltip=\"{{'editor.align-center-title' | translate}}\">\r\n                                <span class=\"icon-align-center\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" (click)=\"onAlignSelected('right')\" matTooltip=\"{{'editor.align-right-title' | translate}}\">\r\n                                <span class=\"icon-align-right\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" (click)=\"onAlignSelected('top')\" matTooltip=\"{{'editor.align-top-title' | translate}}\">\r\n                                <span class=\"icon-align-top\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" (click)=\"onAlignSelected('middle')\" matTooltip=\"{{'editor.align-middle-title' | translate}}\">\r\n                                <span class=\"icon-align-middle\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" (click)=\"onAlignSelected('bottom')\" matTooltip=\"{{'editor.align-bottom-title' | translate}}\">\r\n                                <span class=\"icon-align-bottom\"></span>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <mat-expansion-panel id=\"tool_stroke\" class=\"svg-workarea-fly-p\" (opened)=\"panelFillOpenState = true\" (closed)=\"panelFillOpenState = false\" hideToggle=\"true\" expanded=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelFillOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelFillOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.stroke' | translate}}</span> <!-- STROKE-->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div class=\"rightbar_panel\">\r\n                            <div class=\"_color_tool\">\r\n                                <div class=\"svg-property-split2\">\r\n                                    <div class=\"svg-property\">\r\n                                        <span>{{'editor.stroke-width' | translate}}</span>\r\n                                        <input numberOnly id=\"stroke_width\" type=\"number\" class=\"rightbar-input\" matTooltip=\"{{'editor.stroke-width-title' | translate}}\"\r\n                                                size=\"4\" value=\"1\" data-attr=\"Stroke Width\" />\r\n                                    </div>\r\n                                    <div class=\"svg-property\">\r\n                                        <span>{{'editor.stroke-style' | translate}}</span>\r\n                                        <select id=\"stroke_style\" class=\"style-stroke\" matTooltip=\"{{'editor.stroke-style-title' | translate}}\">\r\n                                            <option selected=\"selected\" value=\"none\">&#8212;</option>\r\n                                            <option value=\"2,2\">...</option>\r\n                                            <option value=\"5,5\">- -</option>\r\n                                            <option value=\"5,2,2,2\">- .</option>\r\n                                            <option value=\"5,2,2,2,2,2\">- ..</option>\r\n                                        </select>\r\n                                    </div>\r\n                                </div>\r\n                                <div class=\"svg-property\">\r\n                                    <div class=\"svg-tool-button\" id=\"linejoin_miter\" #linejoinmiter (click)=\"onSetStrokeOption(linejoinmiter)\"\r\n                                        matTooltip=\"{{'editor.stroke-joinmiter-title' | translate}}\">\r\n                                        <span class=\"icon-linejoin-miter\"></span>\r\n                                    </div>\r\n                                    <div class=\"svg-tool-button\" id=\"linejoin_round\" #linejoinround (click)=\"onSetStrokeOption(linejoinround)\"\r\n                                        matTooltip=\"{{'editor.stroke-joinround-title' | translate}}\">\r\n                                        <span class=\"icon-linejoin-round\"></span>\r\n                                    </div>\r\n                                    <div class=\"svg-tool-button\" id=\"linejoin_bevel\" #linejoinbevel (click)=\"onSetStrokeOption(linejoinbevel)\"\r\n                                        matTooltip=\"{{'editor.stroke-joinbevel-title' | translate}}\">\r\n                                        <span class=\"icon-linejoin-bevel\"></span>\r\n                                    </div>\r\n                                </div>\r\n                                <div class=\"svg-property\">\r\n                                    <div class=\"svg-tool-button\" id=\"linecap_butt\" #linecapbutt (click)=\"onSetStrokeOption(linecapbutt)\"\r\n                                        matTooltip=\"{{'editor.stroke-capbutt-title' | translate}}\">\r\n                                        <span class=\"icon-linecap-butt\"></span>\r\n                                    </div>\r\n                                    <div class=\"svg-tool-button\" id=\"linecap_square\" #linecapsquare (click)=\"onSetStrokeOption(linecapsquare)\"\r\n                                        matTooltip=\"{{'editor.stroke-capsquare-title' | translate}}\">\r\n                                        <span class=\"icon-linecap-square\"></span>\r\n                                    </div>\r\n                                    <div class=\"svg-tool-button\" id=\"linecap_round\" #linecapround (click)=\"onSetStrokeOption(linecapround)\"\r\n                                        matTooltip=\"{{'editor.stroke-capround-title' | translate}}\">\r\n                                        <span class=\"icon-linecap-round\"></span>\r\n                                    </div>\r\n                                </div>\r\n                                <div class=\"svg-property-split2\" style=\"display: none\">\r\n                                    <div class=\"svg-property\">\r\n                                        <span for=\"class_shadow\">{{'editor.stroke-shadow' | translate}}</span>\r\n                                        <input type=\"checkbox\" id=\"class_shadow\" name=\"class_shadow\" class=\"attr_changer\" matTooltip=\"{{'editor.stroke-shadow-title' | translate}}\"\r\n                                            (change)=\"onSetShadowOption($event.target.checked)\" label=\"shadow\" />\r\n                                    </div>\r\n                                    <div class=\"svg-property\">\r\n                                    </div>\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <mat-expansion-panel id=\"marker_panel\" class=\"svg-workarea-fly-p\" (opened)=\"panelMarkerOpenState = true\" (closed)=\"panelMarkerOpenState = false\" hideToggle=\"true\"\r\n                        expanded=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelMarkerOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelMarkerOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.marker' | translate}}</span> <!-- MARKER-->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div class=\"rightbar_panel\">\r\n                            <div class=\"svg-property-split3\">\r\n                                <div class=\"svg-property\">\r\n                                    <span>{{'editor.marker-start' | translate}}</span>\r\n                                    <select id=\"start_marker\" #smarker class=\"style-stroke\" matTooltip=\"{{'editor.marker-start-title' | translate}}\"\r\n                                        (click)=\"onSetMarker('start_marker', smarker.selectedIndex);\" onfocus=\"this.selectedIndex=-1;this.blur();\">\r\n                                    </select>\r\n                                </div>\r\n                                <div class=\"svg-property\">\r\n                                    <span>{{'editor.marker-middle' | translate}}</span>\r\n                                    <select id=\"mid_marker\" #mmarker class=\"style-stroke\" matTooltip=\"{{'editor.marker-middle-title' | translate}}\"\r\n                                        (click)=\"onSetMarker('mid_marker', mmarker.selectedIndex);\" onfocus=\"this.selectedIndex=-1;this.blur();\">\r\n                                    </select>\r\n                                </div>\r\n                                <div class=\"svg-property\">\r\n                                    <span>{{'editor.marker-end' | translate}}</span>\r\n                                    <select id=\"end_marker\" #emarker class=\"style-stroke\" matTooltip=\"{{'editor.marker-end-title' | translate}}\"\r\n                                        (click)=\"onSetMarker('end_marker', emarker.selectedIndex);\" onfocus=\"this.selectedIndex=-1;this.blur();\">\r\n                                    </select>\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <mat-expansion-panel id=\"a_panel\" class=\"svg-workarea-fly-p\" (opened)=\"panelHyperlinkOpenState = true\" (closed)=\"panelHyperlinkOpenState = false\" hideToggle=\"true\"\r\n                        expanded=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelHyperlinkOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelHyperlinkOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.hyperlink' | translate}}</span> <!-- HYPELINK -->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div class=\"rightbar_panel\">\r\n                            <div class=\"svg-property\" style=\"display:table\">\r\n                                <span>{{'editor.hyperlink-url' | translate}}</span>\r\n                                <input id=\"link_url\" type=\"text\" />\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <mat-expansion-panel id=\"interaction_panel\" class=\"svg-workarea-fly-p\" [style.display]=\"(selectedElement)?'block':'none'\" (opened)=\"panelEventOpenState = true\"\r\n                        (closed)=\"panelEventOpenState = false\" hideToggle=\"true\" expanded=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelEventOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelEventOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.interactivity' | translate}}</span> <!-- INTERACTIVITY -->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div class=\"rightbar_panel\">\r\n                            <gauge-base #gaugepanel *ngIf=\"selectedElement\" [settings]=\"getGaugeSettings(selectedElement)\" (edit)=\"onGaugeEdit($event)\"></gauge-base>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                </div>\r\n                <!-- END RIGHT BAR -->\r\n                <!-- Work Area -->\r\n                <div id=\"svg_editor\" style=\"z-index:-1\">\r\n                    <!-- Rules bar -->\r\n                    <div id=\"rulers\">\r\n                        <div id=\"ruler_corner\"></div>\r\n                        <div id=\"ruler_x\">\r\n                            <div>\r\n                                <canvas height=\"15\"></canvas>\r\n                            </div>\r\n                        </div>\r\n                        <div id=\"ruler_y\">\r\n                            <div>\r\n                                <canvas width=\"15\"></canvas>\r\n                            </div>\r\n                        </div>\r\n                    </div>\r\n                    <!-- END Rules bar -->\r\n                    <!-- Draw Area -->\r\n                    <div id=\"workarea\">\r\n                        <style id=\"styleoverrides\" type=\"text/css\" media=\"screen\" scoped=\"scoped\"></style>\r\n                        <div id=\"svgcanvas\" style=\"position:relative\">\r\n                        </div>\r\n                    </div>\r\n                    <!-- END Draw Area -->\r\n                    <!-- Draw top tool bar -->\r\n                    <div id=\"tools_top\" class=\"tools_panel\">\r\n                        <div id=\"editor_panel\">\r\n                            <div class=\"main-btn-sep\"></div>\r\n                            <button mat-button matTooltip=\"{{'editor.tools-launch-title' | translate}}\" class=\"main-btn\" (click)=\"onStartCurrent()\">\r\n                                <mat-icon aria-label=\"Launch Current View\">play_arrow</mat-icon>\r\n                            </button>\r\n                            <div class=\"main-btn-sep\"></div>\r\n                            <button mat-button matTooltip=\"{{'editor.tools-zoom-title' | translate}}\" class=\"main-btn\" (click)=\"onZoomSelect()\">\r\n                                <mat-icon aria-label=\"Zoom Tool [Ctrl+Up/Down]\">zoom_in</mat-icon>\r\n                            </button>\r\n                            <button mat-button matTooltip=\"{{'editor.tools-grid-title' | translate}}\" class=\"main-btn\" (click)=\"onShowGrid()\">\r\n                                <mat-icon aria-label=\"Show Hide Grid\" *ngIf=\"!gridOn\">grid_on</mat-icon>\r\n                                <mat-icon aria-label=\"Show Hide Grid\" *ngIf=\"gridOn\">grid_off</mat-icon>\r\n                            </button>\r\n                            <button mat-button [matMenuTriggerFor]=\"moveStepMenu\" #moveStepTrigger=\"matMenuTrigger\"\r\n                                matTooltip=\"{{'editor.tools-movestep-title' | translate}}\" class=\"move-step-btn\">\r\n                                <mat-icon aria-hidden=\"true\">swap_horiz</mat-icon>\r\n                                <span>{{moveStep}} px</span>\r\n                            </button>\r\n                            <mat-menu #moveStepMenu=\"matMenu\" class=\"move-step-menu\">\r\n                                <button mat-menu-item *ngFor=\"let step of moveStepOptions\" (click)=\"onMoveStepChange(step)\">\r\n                                    <mat-icon>{{moveStep === step ? 'check' : ''}}</mat-icon>\r\n                                    <span>{{step}} px</span>\r\n                                </button>\r\n                                <div class=\"move-step-custom\" (click)=\"$event.stopPropagation()\" (keydown)=\"$event.stopPropagation()\">\r\n                                    <span>{{'editor.tools-movestep-custom' | translate}}</span>\r\n                                    <input #customMoveStep type=\"number\" min=\"1\" step=\"1\" [value]=\"moveStep\"\r\n                                        (change)=\"onMoveStepChange(customMoveStep.value)\"\r\n                                        (keydown.enter)=\"onCustomMoveStepEnter($event, customMoveStep.value, moveStepTrigger)\" />\r\n                                    <span>px</span>\r\n                                </div>\r\n                            </mat-menu>\r\n                            <div id=\"history_panel\">\r\n                                <button mat-button id=\"tool_undo\" matTooltip=\"{{'editor.tools-undo-title' | translate}}\" class=\"main-btn\">\r\n                                    <mat-icon aria-label=\"Undo [Z]\">undo</mat-icon>\r\n                                </button>\r\n                                <button mat-button id=\"tool_redo\" matTooltip=\"{{'editor.tools-redo-title' | translate}}\" class=\"main-btn\">\r\n                                    <mat-icon aria-label=\"Redo [Y]\">redo</mat-icon>\r\n                                </button>\r\n                            </div>\r\n                        </div>\r\n                        <div id=\"selected_panel\">\r\n                            <div class=\"main-btn-sep\"></div>\r\n                            <button mat-button id=\"tool_clone\" matTooltip=\"{{'editor.tools-clone-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon aria-label=\"Duplicate Element [D]\">content_copy</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_delete\" matTooltip=\"{{'editor.tools-delete-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon aria-label=\"Delete Element [Delete/Backspace]\">content_cut</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_move_bottom\" matTooltip=\"{{'editor.tools-movebottom-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon style=\"font-size: 28px;\">move_down</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_move_top\" matTooltip=\"{{'editor.tools-movetop-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon style=\"font-size: 28px;\">move_up</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_make_link\" matTooltip=\"{{'editor.tools-hyperlink-title' | translate}}\" class=\"main-btn\" (click)=\"onMakeHyperlink()\">\r\n                                <mat-icon style=\"font-size: 28px;\">link</mat-icon>\r\n                            </button>\r\n                        </div>\r\n                        <div id=\"multiselected_panel\">\r\n                            <div class=\"main-btn-sep\"></div>\r\n                            <button mat-button id=\"tool_clone_multi\" matTooltip=\"{{'editor.tools-clonemulti-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon aria-label=\"Clone Elements [C]\">content_copy</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_delete_multi\" matTooltip=\"{{'editor.tools-deletemulti-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon aria-label=\"Delete Selected Elements [Delete/Backspace]\">content_cut</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_group_elements\" matTooltip=\"{{'editor.tools-group-title' | translate}}\" class=\"main-btn\">\r\n                                <span class=\"group\"></span>\r\n                            </button>\r\n                            <button mat-button id=\"tool_alignleft\" matTooltip=\"{{'editor.tools-alignleft-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>format_align_left</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_aligncenter\" matTooltip=\"{{'editor.tools-aligncenter-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>format_align_center</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_alignright\" matTooltip=\"{{'editor.tools-alignright-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>format_align_right</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_aligntop\" matTooltip=\"{{'editor.tools-aligntop-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>vertical_align_top</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_alignmiddle\" matTooltip=\"{{'editor.tools-alignmiddle-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>vertical_align_center</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_alignbottom\" matTooltip=\"{{'editor.tools-alignbottom-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>vertical_align_bottom</mat-icon>\r\n                            </button>\r\n                        </div>\r\n                        <div id=\"threemoreselected_panel\">\r\n                            <button mat-button id=\"tool_dividevertical\" matTooltip=\"{{'editor.tools-dividevertical-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>format_line_spacing</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_dividehorizontal\" matTooltip=\"{{'editor.tools-dividehorizontal-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon style=\"transform-origin: center center;transform: rotate(90deg);\">format_line_spacing</mat-icon>\r\n                            </button>\r\n                        </div>\r\n                        <div id=\"g_panel\">\r\n                            <button mat-button id=\"tool_ungroup\" matTooltip=\"{{'editor.tools-ungroup-title' | translate}}\" class=\"main-btn\">\r\n                                <span class=\"ungroup\"></span>\r\n                            </button>\r\n                        </div>\r\n                        <div class=\"svg-element-selected\">\r\n                            <button mat-button matTooltip=\"{{'editor.tools-svg-selector' | translate}}\" (click)=\"svgSelectorPanel.toggle()\" class=\"main-btn\">\r\n                                <mat-icon style=\"font-size: 28px;\">list</mat-icon>\r\n                            </button>\r\n                        </div>\r\n                    </div>\r\n                    <!-- tools_top -->\r\n                    <div id=\"cur_context_panel\">\r\n                    </div>\r\n\r\n                    <!-- tool bottom -->\r\n                    <div class=\"bottom-bar tools_panel\">\r\n                        <!-- Zoom buttons -->\r\n                        <div class=\"zoom-menu\" matTooltip=\"{{'editor.tools-zoomlevel-title' | translate}}\">\r\n                            <div class=\"zoom-value\">\r\n                                <input id=\"zoom\" size=\"3\" value=\"100\" type=\"text\" #zoomValue hidden />\r\n                                <div id=\"zoom_dropdown\" class=\"dropdown selection\" style=\"margin-top: 0px; margin-bottom: 0px;margin-right: 0px;\">\r\n                                    <button style=\"margin-top: 2px; width: 80px;cursor: pointer; font-size: 12px;\">\r\n                                        {{zoomValue.value}} %\r\n                                    </button>\r\n                                    <ul>\r\n                                        <li>1000%</li>\r\n                                        <li>400%</li>\r\n                                        <li>200%</li>\r\n                                        <li>100%</li>\r\n                                        <li>50%</li>\r\n                                        <li>25%</li>\r\n                                        <li id=\"fit_to_canvas\" data-val=\"canvas\">{{'editor.tools-zoomlevel-fitcanvas' | translate}}</li>\r\n                                        <li id=\"fit_to_sel\" data-val=\"selection\">{{'editor.tools-zoomlevel-fitsection' | translate}}</li>\r\n                                        <li id=\"fit_to_all\" data-val=\"content\">{{'editor.tools-zoomlevel-fitcontent' | translate}}</li>\r\n                                        <li>100%</li>\r\n                                    </ul>\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div id=\"tools_bottom_2\" class=\"colors\">\r\n                            <input readonly [(colorPicker)]=\"colorFill\" class=\"color-fill\" [style.background]=\"colorFill\"\r\n                                [cpAlphaChannel]=\"'always'\" [cpPosition]=\"'top'\" (colorPickerChange)=\"onChangeFillColor($event)\"\r\n                                [cpPresetColors]=\"defaultColor\" [cpCancelButton]=\"true\" [cpCancelButtonClass]=\"'cpCancelButtonClass'\"\r\n                                [cpCancelButtonText]=\"'Cancel'\" [cpOKButton]=\"true\" [cpOKButtonText]=\"'OK'\" [cpOKButtonClass]=\"'cpOKButtonClass'\" />\r\n                            <input readonly [(colorPicker)]=\"colorStroke\" class=\"color-stroke\" [style.background]=\"colorStroke\"\r\n                                [cpAlphaChannel]=\"'always'\" [cpPosition]=\"'top'\" (colorPickerChange)=\"onChangeStrokeColor($event)\"\r\n                                [cpPresetColors]=\"defaultColor\" [cpCancelButton]=\"true\" [cpCancelButtonClass]=\"'cpCancelButtonClass'\"\r\n                                [cpCancelButtonText]=\"'Cancel'\" [cpOKButton]=\"true\" [cpOKButtonText]=\"'OK'\" [cpOKButtonClass]=\"'cpOKButtonClass'\" />\r\n                            <div class=\"color_tool\" id=\"tool_fill\" hidden>\r\n                                <label class=\"icon_label\" for=\"fill_color\" matTooltip=\"{{'editor.tools-fillcolor-title' | translate}}\"></label>\r\n                                <div class=\"color_block\">\r\n                                    <div id=\"fill_color\" class=\"color_block\" [style.border-color]=\"colorFill\"></div>\r\n                                </div>\r\n                            </div>\r\n                            <div class=\"color_tool\" id=\"tool_stroke\" hidden>\r\n                                <label class=\"icon_label\" matTooltip=\"Change stroke color\"></label>\r\n                                <div class=\"color_block\">\r\n                                    <div id=\"stroke_bg\"></div>\r\n                                    <div id=\"stroke_color\" class=\"color_block\" matTooltip=\"{{'editor.tools-strokecolor-title' | translate}}\" [style.border-color]=\"colorStroke\"></div>\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div id=\"tools_bottom_3\" class=\"colors-palette\">\r\n                            <div id=\"palette_holder\">\r\n                                <div id=\"palette\" matTooltip=\"{{'editor.tools-palettecolor-title' | translate}}\"></div>\r\n                            </div>\r\n                        </div>\r\n                    </div>\r\n\r\n                    <div id=\"option_lists\" class=\"dropdown\">\r\n                        <ul id=\"position_opts\" class=\"optcols3\">\r\n                            <li class=\"push_button\" id=\"tool_posleft\" matTooltip=\"Align Left\"></li>\r\n                            <li class=\"push_button\" id=\"tool_poscenter\" matTooltip=\"Align Center\"></li>\r\n                            <li class=\"push_button\" id=\"tool_posright\" matTooltip=\"Align Right\"></li>\r\n                            <li class=\"push_button\" id=\"tool_postop\" matTooltip=\"Align Top\"></li>\r\n                            <li class=\"push_button\" id=\"tool_posmiddle\" matTooltip=\"Align Middle\"></li>\r\n                            <li class=\"push_button\" id=\"tool_posbottom\" matTooltip=\"Align Bottom\"></li>\r\n                        </ul>\r\n                    </div>\r\n                </div>\r\n            </div>\r\n            <div style=\"width:100%; height:100%\">\r\n                <ng-container *ngIf=\"editorMode === editorModeType.CARDS\">\r\n                    <div class=\"tools_panel\" style=\"display: inline-flex; width: 100%; height: 37px;\">\r\n                        <div class=\"main-btn-sep\" style=\"display: inline-block;\"></div>\r\n                        <button mat-button class=\"main-btn\" style=\"display: inline-block;\" matTooltip=\"{{'editor.tools-launch-title' | translate}}\" (click)=\"onStartCurrent()\">\r\n                            <mat-icon aria-label=\"Launch Current View\">play_arrow</mat-icon>\r\n                        </button>\r\n                    </div>\r\n                    <div style=\"position: absolute; top: 37px; left: 0px;right: 0px; bottom: 0px; background-color: rgba(247, 247, 247, 1);\">\r\n                        <app-cards-view #cardsview [edit]=\"true\" [view]=\"currentView\" [hmi]=\"hmi\" [gaugesManager]=\"gaugesManager\"\r\n                                    (editCard)=\"editCardsWidget($event)\" (save)=\"onSaveProject()\"></app-cards-view>\r\n                        <!-- <div class=\"grid-stack\"></div> -->\r\n                        <button mat-fab color=\"primary\" (click)=\"addCard()\" class=\"fab-add\">\r\n                            <mat-icon class=\"\">add</mat-icon>\r\n                        </button>\r\n                    </div>\r\n                </ng-container>\r\n                <ng-container *ngIf=\"editorMode === editorModeType.MAPS\">\r\n                    <app-maps-view #mapsView [view]=\"currentView\" [hmi]=\"hmi\" [gaugesManager]=\"gaugesManager\" [editMode]=\"true\"></app-maps-view>\r\n                </ng-container>\r\n            </div>\r\n        </mat-drawer-content>\r\n        <!-- work area END -->\r\n    </mat-drawer-container>\r\n\r\n    <!-- svg_editor -->\r\n\r\n    <!-- NOT USED -->\r\n    <div id=\"svg_source_editor\">\r\n        <div class=\"overlay\"></div>\r\n        <div id=\"svg_source_container\">\r\n            <div id=\"tool_source_back\" class=\"toolbar_button\">\r\n                <button id=\"tool_source_save\">Apply Changes</button>\r\n                <button id=\"tool_source_cancel\">Cancel</button>\r\n            </div>\r\n            <div id=\"save_output_btns\">\r\n                <p id=\"copy_save_note\">Copy the contents of this box into a text editor, then save the file with a .svg\r\n                    extension.</p>\r\n                <button id=\"copy_save_done\">Done</button>\r\n            </div>\r\n            <form>\r\n                <textarea id=\"svg_source_textarea\" spellcheck=\"false\"></textarea>\r\n            </form>\r\n        </div>\r\n    </div>\r\n\r\n    <div id=\"svg_docprops\">\r\n        <div class=\"overlay\"></div>\r\n        <div id=\"svg_docprops_container\">\r\n            <div id=\"tool_docprops_back\" class=\"toolbar_button\">\r\n                <button id=\"tool_docprops_save\">OK</button>\r\n                <button id=\"tool_docprops_cancel\">Cancel</button>\r\n            </div>\r\n\r\n\r\n            <fieldset id=\"svg_docprops_docprops\">\r\n                <legend id=\"svginfo_image_props\">Image Properties</legend>\r\n                <label>\r\n                    <span id=\"svginfo_title\">Title:</span>\r\n                    <input type=\"text\" id=\"canvas_title\" />\r\n                </label>\r\n\r\n                <fieldset id=\"change_resolution\">\r\n                    <legend id=\"svginfo_dim\">Canvas Dimensions</legend>\r\n\r\n                    <label>\r\n                        <span id=\"svginfo_width\">width:</span>\r\n                        <input type=\"text\" id=\"canvas_width\" size=\"6\" />\r\n                    </label>\r\n\r\n                    <label>\r\n                        <span id=\"svginfo_height\">height:</span>\r\n                        <input type=\"text\" id=\"canvas_height\" size=\"6\" />\r\n                    </label>\r\n\r\n                    <label>\r\n                        <select id=\"resolution\">\r\n                            <option id=\"selectedPredefined\" selected=\"selected\">Select predefined:</option>\r\n                            <option>640x480</option>\r\n                            <option>800x600</option>\r\n                            <option>1024x768</option>\r\n                            <option>1280x960</option>\r\n                            <option>1600x1200</option>\r\n                            <option id=\"fitToContent\" value=\"content\">Fit to Content</option>\r\n                        </select>\r\n                    </label>\r\n                </fieldset>\r\n\r\n                <fieldset id=\"image_save_opts\">\r\n                    <legend id=\"includedImages\">Included Images</legend>\r\n                    <label>\r\n                        <input type=\"radio\" name=\"image_opt\" value=\"embed\" checked=\"checked\" />\r\n                        <span id=\"image_opt_embed\">Embed data (local files)</span>\r\n                    </label>\r\n                    <label>\r\n                        <input type=\"radio\" name=\"image_opt\" value=\"ref\" />\r\n                        <span id=\"image_opt_ref\">Use file reference</span>\r\n                    </label>\r\n                </fieldset>\r\n            </fieldset>\r\n\r\n        </div>\r\n    </div>\r\n\r\n    <div id=\"svg_prefs\">\r\n        <div class=\"overlay\"></div>\r\n        <div id=\"svg_prefs_container\">\r\n            <div id=\"tool_prefs_back\" class=\"toolbar_button\">\r\n                <button id=\"tool_prefs_save\">OK</button>\r\n                <button id=\"tool_prefs_cancel\">Cancel</button>\r\n            </div>\r\n\r\n            <fieldset>\r\n                <legend id=\"svginfo_editor_prefs\">Editor Preferences</legend>\r\n\r\n                <label>\r\n                    <span id=\"svginfo_lang\">Language:</span>\r\n                    <select id=\"lang_select\">\r\n                        <option id=\"lang_ar\" value=\"ar\">العربية</option>\r\n                        <option id=\"lang_cs\" value=\"cs\">Čeština</option>\r\n                        <option id=\"lang_de\" value=\"de\">Deutsch</option>\r\n                        <option id=\"lang_en\" value=\"en\" selected=\"selected\">English</option>\r\n                        <option id=\"lang_es\" value=\"es\">Español</option>\r\n                        <option id=\"lang_fa\" value=\"fa\">فارسی</option>\r\n                        <option id=\"lang_fr\" value=\"fr\">Français</option>\r\n                        <option id=\"lang_fy\" value=\"fy\">Frysk</option>\r\n                        <option id=\"lang_hi\" value=\"hi\">&#2361;&#2367;&#2344;&#2381;&#2342;&#2368;,\r\n                            &#2361;&#2367;&#2306;&#2342;&#2368;</option>\r\n                        <option id=\"lang_it\" value=\"it\">Italiano</option>\r\n                        <option id=\"lang_ja\" value=\"ja\">日本語</option>\r\n                        <option id=\"lang_nl\" value=\"nl\">Nederlands</option>\r\n                        <option id=\"lang_pl\" value=\"pl\">Polski</option>\r\n                        <option id=\"lang_pt-BR\" value=\"pt-BR\">Português (BR)</option>\r\n                        <option id=\"lang_ro\" value=\"ro\">Română</option>\r\n                        <option id=\"lang_ru\" value=\"ru\">Русский</option>\r\n                        <option id=\"lang_sk\" value=\"sk\">Slovenčina</option>\r\n                        <option id=\"lang_sl\" value=\"sl\">Slovenščina</option>\r\n                        <option id=\"lang_zh-TW\" value=\"zh-TW\">繁體中文</option>\r\n                    </select>\r\n                </label>\r\n\r\n                <label>\r\n                    <span id=\"svginfo_icons\">Icon size:</span>\r\n                    <select id=\"iconsize\">\r\n                        <option id=\"icon_small\" value=\"s\">Small</option>\r\n                        <option id=\"icon_medium\" value=\"m\" selected=\"selected\">Medium</option>\r\n                        <option id=\"icon_large\" value=\"l\">Large</option>\r\n                        <option id=\"icon_xlarge\" value=\"xl\">Extra Large</option>\r\n                    </select>\r\n                </label>\r\n\r\n                <fieldset id=\"change_background\">\r\n                    <legend id=\"svginfo_change_background\">Editor Background</legend>\r\n                    <div id=\"bg_blocks\"></div>\r\n                    <label>\r\n                        <span id=\"svginfo_bg_url\">URL:</span>\r\n                        <input type=\"text\" id=\"canvas_bg_url\" />\r\n                    </label>\r\n                    <p id=\"svginfo_bg_note\">Note: Background will not be saved with image.</p>\r\n                </fieldset>\r\n\r\n                <fieldset id=\"change_grid\">\r\n                    <legend id=\"svginfo_grid_settings\">Grid</legend>\r\n                    <label>\r\n                        <span id=\"svginfo_snap_onoff\">Snapping on/off</span>\r\n                        <input type=\"checkbox\" value=\"snapping_on\" id=\"grid_snapping_on\" />\r\n                    </label>\r\n                    <label>\r\n                        <span id=\"svginfo_snap_step\">Snapping Step-Size:</span>\r\n                        <input type=\"text\" id=\"grid_snapping_step\" size=\"3\" value=\"10\" />\r\n                    </label>\r\n                    <label>\r\n                        <span id=\"svginfo_grid_color\">Grid color:</span>\r\n                        <input type=\"text\" id=\"grid_color\" size=\"3\" value=\"#000\" />\r\n                    </label>\r\n                </fieldset>\r\n\r\n                <fieldset id=\"units_rulers\">\r\n                    <legend id=\"svginfo_units_rulers\">Units &amp; Rulers</legend>\r\n                    <label>\r\n                        <span id=\"svginfo_rulers_onoff\">Show rulers</span>\r\n                        <input type=\"checkbox\" value=\"show_rulers\" id=\"show_rulers\" checked=\"checked\" />\r\n                    </label>\r\n                    <label>\r\n                        <span id=\"svginfo_unit\">Base Unit:</span>\r\n                        <select id=\"base_unit\">\r\n                            <option value=\"px\">Pixels</option>\r\n                            <option value=\"cm\">Centimeters</option>\r\n                            <option value=\"mm\">Millimeters</option>\r\n                            <option value=\"in\">Inches</option>\r\n                            <option value=\"pt\">Points</option>\r\n                            <option value=\"pc\">Picas</option>\r\n                            <option value=\"em\">Ems</option>\r\n                            <option value=\"ex\">Exs</option>\r\n                        </select>\r\n                    </label>\r\n                </fieldset>\r\n\r\n            </fieldset>\r\n\r\n        </div>\r\n    </div>\r\n    <!-- NOT USED END -->\r\n\r\n    <div id=\"dialog_box\">\r\n        <div class=\"overlay\"></div>\r\n        <div id=\"dialog_container\">\r\n            <div id=\"dialog_content\"></div>\r\n            <div id=\"dialog_buttons\"></div>\r\n        </div>\r\n    </div>\r\n\r\n    <!-- canvas context menu -->\r\n    <ul id=\"cmenu_canvas\" class=\"contextMenu svg-workarea-contextmenu\">\r\n        <li>\r\n            <a id=\"#interactivity\" (click)=\"onInteractivityClick(selectedElement)\">{{'editor.interactivity' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#editBindOfTags\" (click)=\"editBindOfTags(selectedElement)\">{{'editor.edit-bind-of-tags' | translate}}</a>\r\n        </li>\r\n        <li class=\"separator\">\r\n            <a id=\"#cut\">{{'editor.cmenu-cut' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#copy\">{{'editor.cmenu-copy' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#paste\">{{'editor.cmenu-paste' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#paste_in_place\">{{'editor.cmenu-paste-place' | translate}}</a>\r\n        </li>\r\n        <li class=\"separator\">\r\n            <a id=\"#delete\">{{'editor.cmenu-delete' | translate}}</a>\r\n        </li>\r\n        <li class=\"separator\">\r\n            <a id=\"#group\">{{'editor.cmenu-group' | translate}}\r\n                <span class=\"shortcut\">G</span>\r\n            </a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#ungroup\">{{'editor.cmenu-ungroup' | translate}}\r\n                <span class=\"shortcut\">G</span>\r\n            </a>\r\n        </li>\r\n        <li class=\"separator\">\r\n            <a id=\"#move_front\">{{'editor.cmenu-bring-front' | translate}}\r\n                <span class=\"shortcut\">SHFT+CTRL+]</span>\r\n            </a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#move_up\">{{'editor.cmenu-bring-forward' | translate}}\r\n                <span class=\"shortcut\">CTRL+]</span>\r\n            </a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#move_back\">{{'editor.cmenu-send-back' | translate}}\r\n                <span class=\"shortcut\">SHFT+CTRL+[</span>\r\n            </a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#move_down\">{{'editor.cmenu-send-backward' | translate}}\r\n                <span class=\"shortcut\">CTRL+[</span>\r\n            </a>\r\n        </li>\r\n    </ul>\r\n    <!-- canvas context menu END -->\r\n\r\n    <!-- layers context menu -->\r\n    <ul id=\"cmenu_layers\" class=\"contextMenu\" style=\"display: none\">\r\n        <li>\r\n            <a href=\"#dupe\">{{'editor.cmenu-layer-duplicate' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a href=\"#delete\">{{'editor.cmenu-layer-delete' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a href=\"#merge_down\">{{'editor.cmenu-layer-marge-down' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a href=\"#merge_all\">{{'editor.cmenu-layer-marge-all' | translate}}</a>\r\n        </li>\r\n    </ul>\r\n    <!-- layers context menu END -->\r\n    <div #svgpreview class=\"svg-preview\"></div>\r\n</div>\r\n";
+module.exports = "﻿<div *ngIf=\"isLoading\" style=\"position:absolute;top:0px;left:0px;right:0px;bottom:0px;background-color:rgba(0,0,0,0.2); z-index: 99999;\">\r\n    <mat-progress-bar mode=\"indeterminate\" color=\"warn\" style=\"position: absolute; top: 0px; left: 0px; right: 0px; z-index: 99999;\">\r\n    </mat-progress-bar>\r\n</div>\r\n<mat-drawer #svgSelectorPanel class=\"sidepanel-selector\" mode=\"side\" position=\"end\">\r\n    <button mat-icon-button (click)=\"svgSelectorPanel.toggle()\" style=\"position: absolute; top: 3px; right: 3px;\">\r\n        <mat-icon>close</mat-icon>\r\n    </button>\r\n    <button mat-icon-button (click)=\"checkSvgElementsMap(true)\" style=\"position: absolute; top: 3px; right: 40px;\">\r\n        <mat-icon>autorenew</mat-icon>\r\n    </button>\r\n    <app-svg-selector (onSelect)=\"onSvgElementSelected($event)\" (onPreview)=\"onSvgElementPreview($event)\" (onEdit)=\"onGaugeEdit($event)\" [elements]=\"svgElements\" [selected]=\"svgElementSelected\"></app-svg-selector>\r\n</mat-drawer>\r\n<mat-drawer #sidePanel class=\"editor-sidenav\" mode=\"side\" position=\"end\">\r\n    <button mat-icon-button (click)=\"sidePanel.toggle()\" style=\"position: absolute; top: 3px; right: 3px;\">\r\n        <mat-icon>close</mat-icon>\r\n    </button>\r\n    <div [ngSwitch]=\"gaugeDialog.type\">\r\n        <div *ngSwitchCase=\"gaugeDialogType.Chart\">\r\n            <app-chart-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-chart-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Graph\">\r\n            <app-graph-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-graph-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Iframe\">\r\n            <app-iframe-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-iframe-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Table\">\r\n            <app-table-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-table-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Pipe\">\r\n            <app-pipe-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-pipe-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Video\">\r\n            <app-video-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-video-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Scheduler\">\r\n            <app-scheduler-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-scheduler-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Recipe\">\r\n            <app-recipe-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-recipe-property>\r\n        </div>\r\n        <div *ngSwitchCase=\"gaugeDialogType.Repeater\">\r\n            <app-repeater-property [data]=\"gaugeDialog.data\" [reload]=\"reloadGaugeDialog\" (onPropChanged)=\"onGaugeDialogChanged($event)\"></app-repeater-property>\r\n        </div>\r\n    </div>\r\n</mat-drawer>\r\n<div id=\"svg_editor_container\">\r\n    <mat-drawer-container class=\"svg-workarea-container\">\r\n        <!-- LEFT BAR -->\r\n        <mat-drawer mode=\"side\" opened=\"true\" class=\"svg-sidenav leave-header-area\" disableClose>\r\n            <mat-accordion multi=\"true\">\r\n                <mat-expansion-panel class=\"svg-workarea-leftbar-p\" (opened)=\"panelsState.panelView=true;savePanelState()\" (closed)=\"panelsState.panelView=false;savePanelState()\"\r\n                    hideToggle=\"true\" [expanded]=\"panelsState.panelView\">\r\n                    <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                        <mat-panel-title>\r\n                            <mat-icon aria-label=\"Select\" *ngIf=\"panelsState.panelView\">expand_less</mat-icon>\r\n                            <mat-icon aria-label=\"Select\" *ngIf=\"!panelsState.panelView\">expand_more</mat-icon>\r\n                            <span>{{'editor.views' | translate}}</span> <!-- PROJECT VIEWS -->\r\n                        </mat-panel-title>\r\n                        <mat-icon aria-label=\"Add\" matTooltip=\"{{'editor.view-add' | translate}}\" *ngIf=\"panelsState.panelView\" class=\"leftbar-edit-btn\"\r\n                            (click)=\"onAddDoc();$event.stopPropagation()\">add\r\n                        </mat-icon>\r\n                        <mat-icon aria-label=\"Import\" matTooltip=\"{{'editor.view-import' | translate}}\" *ngIf=\"panelsState.panelView\" class=\"leftbar-edit-btn\"\r\n                            (click)=\"onImportView();$event.stopPropagation()\">system_update_alt</mat-icon>\r\n                        <input type=\"file\" #viewFileImportInput style=\"display: none\" id=\"viewFileUpload\" (click)=\"$event.stopPropagation()\"\r\n                            (change)=\"onViewFileChangeListener($event)\" accept=\".json\" />\r\n                    </mat-expansion-panel-header>\r\n                    <div appResize class=\"leftbar-panel view-panel\" [(height)]=\"panelsState.panelViewHeight\" [style.height.px]=\"panelsState.panelViewHeight\"\r\n                        (changeEnd)=\"savePanelState()\">\r\n                        <app-editor-views-list [(views)]=\"hmi.views\"\r\n                                               [select]=\"currentView\"\r\n                                               (selected)=\"onSelectView($event, false)\"\r\n                                               (viewPropertyChanged)=\"onViewPropertyChanged($event)\"\r\n                                               (cloneView)=\"onCloneView($event)\">\r\n                        </app-editor-views-list>\r\n                    </div>\r\n                </mat-expansion-panel>\r\n                <div *ngIf=\"editorMode === editorModeType.SVG\">\r\n                    <mat-expansion-panel class=\"svg-workarea-leftbar-p\" (opened)=\"panelsState.panelGeneral=true;savePanelState()\"\r\n                        (closed)=\"panelsState.panelGeneral=false;savePanelState()\" hideToggle=\"true\" [expanded]=\"panelsState.panelGeneral\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelsState.panelGeneral\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelsState.panelGeneral\">expand_more</mat-icon>\r\n                                <span>{{'editor.general' | translate}}</span> <!-- GENERAL -->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n\r\n                        <div id=\"__tools_left\" class=\"leftbar-panel h200\">\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('select')}\" matTooltip=\"{{'editor.tools-select' | translate}}\" (click)=\"setMode('select')\">\r\n                                <span class=\"icon-select\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('fhpath')}\" matTooltip=\"{{'editor.tools-pencil' | translate}}\" (click)=\"setMode('fhpath')\">\r\n                                <span class=\"icon-pencil\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('line')}\" matTooltip=\"{{'editor.tools-line' | translate}}\" (click)=\"setMode('line')\">\r\n                                <span class=\"icon-line\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('rect')}\" matTooltip=\"{{'editor.tools-rectangle' | translate}}\" (click)=\"setMode('rect')\">\r\n                                <span class=\"icon-rect\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('circle')}\" matTooltip=\"{{'editor.tools-circle' | translate}}\" (click)=\"setMode('circle')\">\r\n                                <span class=\"icon-circle\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('ellipse')}\" matTooltip=\"{{'editor.tools-ellipse' | translate}}\" (click)=\"setMode('ellipse')\">\r\n                                <span class=\"icon-ellipse\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('path')}\" matTooltip=\"{{'editor.tools-path' | translate}}\" (click)=\"setMode('path')\">\r\n                                <span class=\"icon-path\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': isModeActive('text')}\" matTooltip=\"{{'editor.tools-text' | translate}}\" (click)=\"setMode('text')\">\r\n                                <span class=\"icon-text\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" [ngClass]=\"{'svg-tool-active': (isModeActive('image') || isModeActive('svg-image'))}\" matTooltip=\"{{'editor.tools-image' | translate}}\"\r\n                                (click)=\"imagefile.value = '';imagefile.click();\">\r\n                                <span class=\"icon-image\"></span>\r\n                                <input #imagefile type=\"file\" style=\"display: none;\" (change)=\"onSetImage($event)\" accept=\"image/png|jpg|svg\" />\r\n                            </div>\r\n                            <div id=\"tool_line\" style=\"display: none;\">\r\n                                <span class=\"icon-image\"></span>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <!-- CONTROLS  -->\r\n                    <mat-expansion-panel class=\"svg-workarea-leftbar-p\" (opened)=\"panelsState.panelD=true;savePanelState()\" (closed)=\"panelsState.panelD=false;savePanelState()\"\r\n                        hideToggle=\"true\" [expanded]=\"panelsState.panelD\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelsState.panelD\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelsState.panelD\">expand_more</mat-icon>\r\n                                <span>{{'editor.controls' | translate}}</span>\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div id=\"__tools_left\" class=\"leftbar-panel h200\">\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-input' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_input')}\"\r\n                                (click)=\"setMode('html_input')\">\r\n                                <span class=\"icon-tool icon-editvalue\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-output' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('value')}\"\r\n                                (click)=\"setMode('value')\">\r\n                                <span class=\"icon-tool icon-value\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-button' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_button')}\"\r\n                                (click)=\"setMode('html_button')\">\r\n                                <span class=\"icon-tool icon-button\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-select' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_select')}\"\r\n                                (click)=\"setMode('html_select')\">\r\n                                <span class=\"icon-tool icon-selectvalue\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-progress' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('gauge_progress')}\"\r\n                                (click)=\"setMode('gauge_progress')\">\r\n                                <span class=\"icon-tool icon-progress-v\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-semaphore' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('gauge_semaphore')}\"\r\n                                (click)=\"setMode('gauge_semaphore')\">\r\n                                <span class=\"icon-tool icon-semaphore\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-chart' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_chart')}\"\r\n                                (click)=\"setMode('html_chart')\">\r\n                                <span class=\"icon-tool icon-chart\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-bag' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_bag')}\"\r\n                                (click)=\"setMode('html_bag')\">\r\n                                <span class=\"icon-tool icon-bag\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-pipe' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('pipe')}\"\r\n                                (click)=\"setMode('pipe')\">\r\n                                <span class=\"icon-tool icon-pipe\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-slider' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_slider')}\"\r\n                                (click)=\"setMode('html_slider')\">\r\n                                <span class=\"icon-tool icon-slider\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-switch' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_switch')}\"\r\n                                (click)=\"setMode('html_switch')\">\r\n                                <span class=\"icon-tool icon-switch\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-graphbar' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_graph-bar')}\"\r\n                                (click)=\"setMode('html_graph-bar')\">\r\n                                <span class=\"icon-tool icon-graphbar\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-table' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-table')}\"\r\n                                (click)=\"setMode('own_ctrl-table')\">\r\n                                <span class=\"icon-tool icon-table\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-iframe' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-iframe')}\"\r\n                                (click)=\"setMode('own_ctrl-iframe')\">\r\n                                <span class=\"icon-tool icon-iframe\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-graphpie' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('html_graph-pie')}\"\r\n                                (click)=\"setMode('html_graph-pie')\">\r\n                                <span class=\"material-icon-tool material-icons\">pie_chart</span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-image' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-image')}\"\r\n                                (click)=\"imageLink.value = '';imageLink.click()\">\r\n                                <span class=\"material-icon-tool material-icons\">photo_size_select_actual</span>\r\n                                <input #imageLink type=\"file\" style=\"display: none;\" (change)=\"onSetImageAsLink($event)\" accept=\"image/png|jpg|svg\" />\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-panel' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-panel')}\"\r\n                                (click)=\"setMode('own_ctrl-panel')\">\r\n                                <span class=\"material-icon-tool material-icons\" style=\"font-size: 25px;\">web_asset</span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-video' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-video')}\"\r\n                                (click)=\"setMode('own_ctrl-video')\">\r\n                                <span class=\"material-icon-tool material-icons\" style=\"font-size: 23px;\">ondemand_video</span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-scheduler' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-scheduler')}\"\r\n                                (click)=\"setMode('own_ctrl-scheduler')\">\r\n                                <span class=\"material-icon-tool material-icons\" style=\"font-size: 23px;\">schedule</span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-recipe' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-recipe')}\"\r\n                                (click)=\"setMode('own_ctrl-recipe')\">\r\n                                <span class=\"material-icon-tool material-icons\" style=\"font-size: 23px;\">receipt</span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" matTooltip=\"{{'editor.controls-repeater' | translate}}\" [ngClass]=\"{'svg-tool-active': isModeActive('own_ctrl-repeat')}\"\r\n                                (click)=\"setMode('own_ctrl-repeat')\">\r\n                                <span class=\"material-icon-tool material-icons\" style=\"font-size: 25px;\">repeat_on</span>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <!-- SHAPES -->\r\n                    <mat-expansion-panel *ngFor=\"let shGrp of shapesGrps\" class=\"svg-workarea-leftbar-p\" (opened)=\"panelsState[shGrp.name]=true;savePanelState()\"\r\n                        (closed)=\"panelsState[shGrp.name]=false;savePanelState()\" hideToggle=\"true\" [expanded]=\"panelsState[shGrp.name]\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelsState[shGrp.name]\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelsState[shGrp.name]\">expand_more</mat-icon>\r\n                                <span>{{shGrp.name | translate}}</span>\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div id=\"__tools_left\" class=\"leftbar-panel h200\">\r\n                            <div *ngFor=\"let shape of shGrp.shapes\" style=\"margin-left: 3px;margin-right: 3px;\" class=\"svg-tool-button\"\r\n                                [ngClass]=\"{'svg-tool-active': isModeActive(shape.name)}\" (click)=\"setMode(shape.name)\">\r\n                                <span class=\"icon-tool\" [style.backgroundImage]=\"'url(' + shape.ico + ')'\"> </span>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <!-- WIDGETS -->\r\n                    <mat-expansion-panel class=\"svg-workarea-leftbar-p\" (opened)=\"panelsState.panelWidgets=true;savePanelState()\" (closed)=\"panelsState.panelWidgets=false;savePanelState()\"\r\n                        hideToggle=\"true\" [expanded]=\"panelsState.panelWidgets\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelsState.panelWidgets\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelsState.panelWidgets\">expand_more</mat-icon>\r\n                                <span>{{ 'resources.lib-widgets' | translate }}</span>\r\n                            </mat-panel-title>\r\n                            <mat-icon class=\"leftbar-edit-btn\" (click)=\"onWidgetKiosk();$event.stopPropagation()\">widgets</mat-icon>\r\n                        </mat-expansion-panel-header>\r\n                        <ng-template matExpansionPanelContent>\r\n                            <app-lib-widgets>\r\n                            </app-lib-widgets>\r\n                        </ng-template>\r\n                    </mat-expansion-panel>\r\n                    <!-- RESOURCES -->\r\n                    <mat-expansion-panel class=\"svg-workarea-leftbar-p\" hideToggle=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\" style=\"max-height: 32px;height: 32px\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" style=\"color: rgba(255,255, 255,0.4)\">expand_more</mat-icon>\r\n                                <span>{{'editor.resources' | translate}}</span>\r\n                            </mat-panel-title>\r\n                            <mat-icon aria-label=\"Add\" matTooltip=\"{{'editor.image-add' | translate}}\" class=\"leftbar-edit-btn\" (click)=\"onAddResource();$event.stopPropagation()\">add\r\n                            </mat-icon>\r\n                        </mat-expansion-panel-header>\r\n                    </mat-expansion-panel>\r\n                </div>\r\n            </mat-accordion>\r\n        </mat-drawer>\r\n        <!-- END LEFT BAR -->\r\n        <!-- WORK AREA -->\r\n        <mat-drawer-content>\r\n            <!-- SVG-EDITOR -->\r\n            <div [style.display]=\"(editorMode === editorModeType.SVG)?'block':'none' \">\r\n                <!-- RIGHT BAR -->\r\n                <!-- SVG-Edit focuses this off-screen bridge while editing text. Keep it\r\n                     outside collapsible panels so their display state cannot hide it. -->\r\n                <input id=\"text\" type=\"text\" size=\"35\" />\r\n                <div class=\"svg-tools-fly\" [style.display]=\"(isAnySelected)?'block':'none' \" (mouseenter)=\"onFlyEnter()\" (touchstart)=\"onFlyEnter()\">\r\n                    <mat-expansion-panel class=\"svg-workarea-fly-p\" (opened)=\"panelPropertyIdOpenState = true\" (closed)=\"panelPropertyIdOpenState = false\" hideToggle=\"true\"\r\n                        expanded=\"true\" style=\"display:none\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-flybar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelPropertyIdOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelPropertyIdOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.interactivity' | translate}}</span> <!-- INTERACTIVITY -->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div id=\"_selected_panel\">\r\n                            <div class=\"_toolset\">\r\n                                <label id=\"idLabel\" matTooltip=\"{{'editor.interactivity-id-title' | translate}}\" class=\"svg-property\">\r\n                                    <span>{{'editor.interactivity-id' | translate}}</span>\r\n                                    <input id=\"elem_id\" #selid class=\"attr_changer\" data-attr=\"id\" type=\"text\" />\r\n                                </label>\r\n                                <label id=\"classLabel\" matTooltip=\"{{'editor.interactivity-class-title' | translate}}\" class=\"svg-property\">\r\n                                    <span>{{'editor.interactivity-class' | translate}}</span>\r\n                                    <input id=\"elem_class\" class=\"attr_changer\" data-attr=\"class\" type=\"text\" />\r\n                                </label>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <mat-expansion-panel class=\"svg-workarea-fly-p\" [style.display]=\"(selectedElement)?'block':'none'\" (opened)=\"panelPropertyTransformOpenState = true\"\r\n                        (closed)=\"panelPropertyTransformOpenState = false\" hideToggle=\"true\" expanded=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelPropertyTransformOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelPropertyTransformOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.transform' | translate}}</span> <!-- TRANSFORM SIZE/POSITION-->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div id=\"_selected_panel\" class=\"rightbar-panel\">\r\n                            <div class=\"_toolset\">\r\n                                <div id=\"xy_panel\" class=\"_toolset\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-x' | translate}}</span>\r\n                                            <input numberOnly id=\"selected_x\" class=\"attr_changer rightbar-input\" type=\"number\" matTooltip=\"{{'editor.transform-x-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"x\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-y' | translate}}</span>\r\n                                            <input numberOnly id=\"selected_y\" class=\"attr_changer rightbar-input\" type=\"number\" matTooltip=\"{{'editor.transform-y-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"y\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"line_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-x1' | translate}}</span>\r\n                                            <input numberOnly id=\"line_x1\" class=\"attr_changer rightbar-input\" type=\"number\" matTooltip=\"{{'editor.transform-x1-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"x1\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-y1' | translate}}</span>\r\n                                            <input numberOnly id=\"line_y1\" class=\"attr_changer rightbar-input\" type=\"number\" matTooltip=\"{{'editor.transform-y1-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"y1\" />\r\n                                        </div>\r\n                                    </div>\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-x2' | translate}}</span>\r\n                                            <input numberOnly id=\"line_x2\" class=\"attr_changer rightbar-input\" type=\"number\" matTooltip=\"{{'editor.transform-x2-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"x2\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-y2' | translate}}</span>\r\n                                            <input numberOnly id=\"line_y2\" class=\"attr_changer rightbar-input\" type=\"number\" matTooltip=\"{{'editor.transform-y2-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"y2\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"rect_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-width-title' | translate}}\">\r\n                                            <span>{{'editor.transform-width' | translate}}</span>\r\n                                            <input numberOnly id=\"rect_width\" class=\"attr_changer rightbar-input\" type=\"number\" size=\"4\" data-attr=\"width\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-height-title' | translate}}\">\r\n                                            <span>{{'editor.transform-height' | translate}}</span>\r\n                                            <input numberOnly id=\"rect_height\" class=\"attr_changer rightbar-input\" type=\"number\" size=\"4\" data-attr=\"height\" />\r\n                                        </div>\r\n                                    </div>\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-radius-title' | translate}}\">\r\n                                            <span>{{'editor.transform-radiuscorner' | translate}}</span>\r\n                                            <input numberOnly id=\"rect_rx\" size=\"4\" value=\"0\" type=\"number\" class=\"rightbar-input\" data-attr=\"Corner Radius\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"htmlctrl_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-width-title' | translate}}\">\r\n                                            <span>{{'editor.transform-width' | translate}}</span>\r\n                                            <input numberOnly id=\"htmlctrl_width\" type=\"number\" class=\"attr_changer rightbar-input\" size=\"4\" data-attr=\"width\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-height-title' | translate}}\">\r\n                                            <span>{{'editor.transform-height' | translate}}</span>\r\n                                            <input numberOnly id=\"htmlctrl_height\" type=\"number\" class=\"attr_changer rightbar-input\" size=\"4\" data-attr=\"height\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"shape_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-width-title' | translate}}\">\r\n                                            <span>{{'editor.transform-width' | translate}}</span>\r\n                                            <input numberOnly id=\"shape_width\" type=\"number\" class=\"attr_changer rightbar-input\" size=\"4\" data-attr=\"width\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\" matTooltip=\"{{'editor.transform-rect-height-title' | translate}}\">\r\n                                            <span>{{'editor.transform-height' | translate}}</span>\r\n                                            <input numberOnly id=\"shape_height\" type=\"number\" class=\"attr_changer rightbar-input\" size=\"4\" data-attr=\"height\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"circle_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-circlecx' | translate}}</span>\r\n                                            <input numberOnly id=\"circle_cx\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-circlecx-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"cx\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-circlecy' | translate}}</span>\r\n                                            <input numberOnly id=\"circle_cy\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-circlecy-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"cy\" />\r\n                                        </div>\r\n                                    </div>\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-circler' | translate}}</span>\r\n                                            <input numberOnly id=\"circle_r\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-circler-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"r\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"ellipse_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-ellipsecx' | translate}}</span>\r\n                                            <input numberOnly id=\"ellipse_cx\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-ellipsecx-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"cx\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-ellipsecy' | translate}}</span>\r\n                                            <input numberOnly id=\"ellipse_cy\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-ellipsecy-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"cy\" />\r\n                                        </div>\r\n                                    </div>\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-ellipserx' | translate}}</span>\r\n                                            <input numberOnly id=\"ellipse_rx\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-ellipserx-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"rx\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-ellipsery' | translate}}</span>\r\n                                            <input numberOnly id=\"ellipse_ry\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-ellipsery-title' | translate}}\"\r\n                                                    size=\"4\" data-attr=\"ry\" />\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"text_panel\">\r\n                                    <div class=\"svg-property\">\r\n                                        <span>{{'editor.transform-fontfamily' | translate}}</span>\r\n                                        <select class=\"font-family\" id=\"font_family\" #fontfamily (change)=\"onFontFamilyChange(fontfamily.value)\">\r\n                                            <option *ngFor=\"let font of fonts\" [style.fontFamily]=\"font\" [value]=\"font\">{{font}}</option>\r\n                                        </select>\r\n                                    </div>\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-fontsize' | translate}}</span>\r\n                                            <input numberOnly id=\"font_size\" size=\"4\" value=\"0\" type=\"number\" class=\"rightbar-input\" matTooltip=\"{{'editor.transform-fontsize-title' | translate}}\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-textalign' | translate}}</span>\r\n                                            <select class=\"text-align\" id=\"text_anchor\" #textalign (change)=\"onTextAlignChange(textalign.value)\">\r\n                                                <option value=\"start\">{{'editor.transform-left' | translate}}</option>\r\n                                                <option value=\"middle\">{{'editor.transform-center' | translate}}</option>\r\n                                                <option value=\"end\">{{'editor.transform-right' | translate}}</option>\r\n                                            </select>\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"image_panel\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-width' | translate}}</span>\r\n                                            <input numberOnly id=\"image_width\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-image-width-title' | translate}}\" size=\"4\" data-attr=\"width\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-height' | translate}}</span>\r\n                                            <input numberOnly id=\"image_height\" type=\"number\" class=\"attr_changer rightbar-input\" matTooltip=\"{{'editor.transform-image-height-title' | translate}}\" size=\"4\"\r\n                                                data-attr=\"height\" />\r\n                                        </div>\r\n                                    </div>\r\n                                    <div class=\"svg-property\" style=\"display: none;\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-url' | translate}}</span>\r\n                                            <input id=\"image_url\" class=\"attr_changer\" type=\"text\" matTooltip=\"{{'editor.transform-image-url-title' | translate}}\" />\r\n                                        </div>\r\n                                        <div class=\"svg-property\">\r\n                                            <div class=\"svg-property\">\r\n                                                <button id=\"change_image_url\" style=\"display:none;\">{{'editor.transform-change-image' | translate}}</button>\r\n                                                <span id=\"url_notice\" matTooltip=\"{{'editor.transform-change-image-title' | translate}}\"></span>\r\n                                            </div>\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div id=\"tool_angle\" matTooltip=\"{{'editor.transform-angle-title' | translate}}\" class=\"svg-property\">\r\n                                    <div class=\"svg-property-split2\">\r\n                                        <div class=\"svg-property\">\r\n                                            <span>{{'editor.transform-angle' | translate}}</span>\r\n                                            <input numberOnly id=\"angle\" size=\"4\" value=\"0\" type=\"number\" class=\"rightbar-input\"/>\r\n                                        </div>\r\n                                        <div class=\"svg-property\" style=\"vertical-align: top;\">\r\n                                            <span>{{'editor.transform-hide' | translate}}</span>\r\n                                            <input [(ngModel)]=\"gaugeSettingsHide\" type=\"checkbox\" style=\"margin-top: 2px;\" (change)=\"onHideSelectionToggle(gaugeSettingsHide)\"/>\r\n                                        </div>\r\n                                        <div class=\"svg-property\" style=\"vertical-align: top;\">\r\n                                            <span>{{'editor.transform-lock' | translate}}</span>\r\n                                            <input [(ngModel)]=\"gaugeSettingsLock\" type=\"checkbox\" style=\"margin-top: 2px;\" (change)=\"onLockSelectionToggle(gaugeSettingsLock)\"/>\r\n                                        </div>\r\n                                    </div>\r\n                                </div>\r\n                                <div class=\"svg-property\" matTooltip=\"{{'editor.transform-visibility-title' | translate}}\">\r\n                                    <span>{{'editor.transform-visibility' | translate}}</span>\r\n                                    <input [(ngModel)]=\"gaugeSettingsVisibility\" type=\"checkbox\" style=\"margin-top: 2px;\" (change)=\"onVisibilityToggle(gaugeSettingsVisibility)\"/>\r\n                                    <input [(ngModel)]=\"gaugeSettingsVisibilityFn\" (change)=\"onVisibilityFnChange(gaugeSettingsVisibilityFn)\" placeholder=\"schema.function or view\" class=\"rightbar-input\" size=\"20\" [disabled]=\"!gaugeSettingsVisibility\"/>\r\n                                </div>\r\n                                <!-- bSCADA: spec 027, size in percent of the controls with a page element -->\r\n                                <div id=\"sizing_panel\" *ngIf=\"sizingState\" class=\"svg-property\">\r\n                                    <span>{{'editor.sizing' | translate}}</span>\r\n                                    <app-control-sizing [sizing]=\"sizingState.sizing\" [rect]=\"sizingState.rect\" [designed]=\"sizingState.designed\"\r\n                                        [autoResize]=\"sizingState.autoResize\" [disabled]=\"sizingState.disabled\" (changed)=\"onSizingChanged($event)\">\r\n                                    </app-control-sizing>\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <mat-expansion-panel id=\"align_panel\" class=\"svg-workarea-fly-p\" (opened)=\"panelAlignOpenState = true\" (closed)=\"panelAlignOpenState = false\" hideToggle=\"true\" expanded=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelAlignOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelAlignOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.align' | translate}}</span> <!-- ALIGN-->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div class=\"rightbar_panel\">\r\n                            <div class=\"svg-tool-button\" (click)=\"onAlignSelected('left')\" matTooltip=\"{{'editor.align-left-title' | translate}}\">\r\n                                <span class=\"icon-align-left\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" (click)=\"onAlignSelected('center')\" matTooltip=\"{{'editor.align-center-title' | translate}}\">\r\n                                <span class=\"icon-align-center\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" (click)=\"onAlignSelected('right')\" matTooltip=\"{{'editor.align-right-title' | translate}}\">\r\n                                <span class=\"icon-align-right\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" (click)=\"onAlignSelected('top')\" matTooltip=\"{{'editor.align-top-title' | translate}}\">\r\n                                <span class=\"icon-align-top\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" (click)=\"onAlignSelected('middle')\" matTooltip=\"{{'editor.align-middle-title' | translate}}\">\r\n                                <span class=\"icon-align-middle\"></span>\r\n                            </div>\r\n                            <div class=\"svg-tool-button\" (click)=\"onAlignSelected('bottom')\" matTooltip=\"{{'editor.align-bottom-title' | translate}}\">\r\n                                <span class=\"icon-align-bottom\"></span>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <mat-expansion-panel id=\"tool_stroke\" class=\"svg-workarea-fly-p\" (opened)=\"panelFillOpenState = true\" (closed)=\"panelFillOpenState = false\" hideToggle=\"true\" expanded=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelFillOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelFillOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.stroke' | translate}}</span> <!-- STROKE-->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div class=\"rightbar_panel\">\r\n                            <div class=\"_color_tool\">\r\n                                <div class=\"svg-property-split2\">\r\n                                    <div class=\"svg-property\">\r\n                                        <span>{{'editor.stroke-width' | translate}}</span>\r\n                                        <input numberOnly id=\"stroke_width\" type=\"number\" class=\"rightbar-input\" matTooltip=\"{{'editor.stroke-width-title' | translate}}\"\r\n                                                size=\"4\" value=\"1\" data-attr=\"Stroke Width\" />\r\n                                    </div>\r\n                                    <div class=\"svg-property\">\r\n                                        <span>{{'editor.stroke-style' | translate}}</span>\r\n                                        <select id=\"stroke_style\" class=\"style-stroke\" matTooltip=\"{{'editor.stroke-style-title' | translate}}\">\r\n                                            <option selected=\"selected\" value=\"none\">&#8212;</option>\r\n                                            <option value=\"2,2\">...</option>\r\n                                            <option value=\"5,5\">- -</option>\r\n                                            <option value=\"5,2,2,2\">- .</option>\r\n                                            <option value=\"5,2,2,2,2,2\">- ..</option>\r\n                                        </select>\r\n                                    </div>\r\n                                </div>\r\n                                <div class=\"svg-property\">\r\n                                    <div class=\"svg-tool-button\" id=\"linejoin_miter\" #linejoinmiter (click)=\"onSetStrokeOption(linejoinmiter)\"\r\n                                        matTooltip=\"{{'editor.stroke-joinmiter-title' | translate}}\">\r\n                                        <span class=\"icon-linejoin-miter\"></span>\r\n                                    </div>\r\n                                    <div class=\"svg-tool-button\" id=\"linejoin_round\" #linejoinround (click)=\"onSetStrokeOption(linejoinround)\"\r\n                                        matTooltip=\"{{'editor.stroke-joinround-title' | translate}}\">\r\n                                        <span class=\"icon-linejoin-round\"></span>\r\n                                    </div>\r\n                                    <div class=\"svg-tool-button\" id=\"linejoin_bevel\" #linejoinbevel (click)=\"onSetStrokeOption(linejoinbevel)\"\r\n                                        matTooltip=\"{{'editor.stroke-joinbevel-title' | translate}}\">\r\n                                        <span class=\"icon-linejoin-bevel\"></span>\r\n                                    </div>\r\n                                </div>\r\n                                <div class=\"svg-property\">\r\n                                    <div class=\"svg-tool-button\" id=\"linecap_butt\" #linecapbutt (click)=\"onSetStrokeOption(linecapbutt)\"\r\n                                        matTooltip=\"{{'editor.stroke-capbutt-title' | translate}}\">\r\n                                        <span class=\"icon-linecap-butt\"></span>\r\n                                    </div>\r\n                                    <div class=\"svg-tool-button\" id=\"linecap_square\" #linecapsquare (click)=\"onSetStrokeOption(linecapsquare)\"\r\n                                        matTooltip=\"{{'editor.stroke-capsquare-title' | translate}}\">\r\n                                        <span class=\"icon-linecap-square\"></span>\r\n                                    </div>\r\n                                    <div class=\"svg-tool-button\" id=\"linecap_round\" #linecapround (click)=\"onSetStrokeOption(linecapround)\"\r\n                                        matTooltip=\"{{'editor.stroke-capround-title' | translate}}\">\r\n                                        <span class=\"icon-linecap-round\"></span>\r\n                                    </div>\r\n                                </div>\r\n                                <div class=\"svg-property-split2\" style=\"display: none\">\r\n                                    <div class=\"svg-property\">\r\n                                        <span for=\"class_shadow\">{{'editor.stroke-shadow' | translate}}</span>\r\n                                        <input type=\"checkbox\" id=\"class_shadow\" name=\"class_shadow\" class=\"attr_changer\" matTooltip=\"{{'editor.stroke-shadow-title' | translate}}\"\r\n                                            (change)=\"onSetShadowOption($event.target.checked)\" label=\"shadow\" />\r\n                                    </div>\r\n                                    <div class=\"svg-property\">\r\n                                    </div>\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <mat-expansion-panel id=\"marker_panel\" class=\"svg-workarea-fly-p\" (opened)=\"panelMarkerOpenState = true\" (closed)=\"panelMarkerOpenState = false\" hideToggle=\"true\"\r\n                        expanded=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelMarkerOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelMarkerOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.marker' | translate}}</span> <!-- MARKER-->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div class=\"rightbar_panel\">\r\n                            <div class=\"svg-property-split3\">\r\n                                <div class=\"svg-property\">\r\n                                    <span>{{'editor.marker-start' | translate}}</span>\r\n                                    <select id=\"start_marker\" #smarker class=\"style-stroke\" matTooltip=\"{{'editor.marker-start-title' | translate}}\"\r\n                                        (click)=\"onSetMarker('start_marker', smarker.selectedIndex);\" onfocus=\"this.selectedIndex=-1;this.blur();\">\r\n                                    </select>\r\n                                </div>\r\n                                <div class=\"svg-property\">\r\n                                    <span>{{'editor.marker-middle' | translate}}</span>\r\n                                    <select id=\"mid_marker\" #mmarker class=\"style-stroke\" matTooltip=\"{{'editor.marker-middle-title' | translate}}\"\r\n                                        (click)=\"onSetMarker('mid_marker', mmarker.selectedIndex);\" onfocus=\"this.selectedIndex=-1;this.blur();\">\r\n                                    </select>\r\n                                </div>\r\n                                <div class=\"svg-property\">\r\n                                    <span>{{'editor.marker-end' | translate}}</span>\r\n                                    <select id=\"end_marker\" #emarker class=\"style-stroke\" matTooltip=\"{{'editor.marker-end-title' | translate}}\"\r\n                                        (click)=\"onSetMarker('end_marker', emarker.selectedIndex);\" onfocus=\"this.selectedIndex=-1;this.blur();\">\r\n                                    </select>\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <mat-expansion-panel id=\"a_panel\" class=\"svg-workarea-fly-p\" (opened)=\"panelHyperlinkOpenState = true\" (closed)=\"panelHyperlinkOpenState = false\" hideToggle=\"true\"\r\n                        expanded=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelHyperlinkOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelHyperlinkOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.hyperlink' | translate}}</span> <!-- HYPELINK -->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div class=\"rightbar_panel\">\r\n                            <div class=\"svg-property\" style=\"display:table\">\r\n                                <span>{{'editor.hyperlink-url' | translate}}</span>\r\n                                <input id=\"link_url\" type=\"text\" />\r\n                            </div>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                    <mat-expansion-panel id=\"interaction_panel\" class=\"svg-workarea-fly-p\" [style.display]=\"(selectedElement)?'block':'none'\" (opened)=\"panelEventOpenState = true\"\r\n                        (closed)=\"panelEventOpenState = false\" hideToggle=\"true\" expanded=\"true\">\r\n                        <mat-expansion-panel-header class=\"svg-workarea-leftbar-h\">\r\n                            <mat-panel-title>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"panelEventOpenState\">expand_less</mat-icon>\r\n                                <mat-icon aria-label=\"Select\" *ngIf=\"!panelEventOpenState\">expand_more</mat-icon>\r\n                                <span>{{'editor.interactivity' | translate}}</span> <!-- INTERACTIVITY -->\r\n                            </mat-panel-title>\r\n                        </mat-expansion-panel-header>\r\n                        <div class=\"rightbar_panel\">\r\n                            <gauge-base #gaugepanel *ngIf=\"selectedElement\" [settings]=\"getGaugeSettings(selectedElement)\" (edit)=\"onGaugeEdit($event)\"></gauge-base>\r\n                        </div>\r\n                    </mat-expansion-panel>\r\n                </div>\r\n                <!-- END RIGHT BAR -->\r\n                <!-- Work Area -->\r\n                <div id=\"svg_editor\" style=\"z-index:-1\">\r\n                    <!-- Rules bar -->\r\n                    <div id=\"rulers\">\r\n                        <div id=\"ruler_corner\"></div>\r\n                        <div id=\"ruler_x\">\r\n                            <div>\r\n                                <canvas height=\"15\"></canvas>\r\n                            </div>\r\n                        </div>\r\n                        <div id=\"ruler_y\">\r\n                            <div>\r\n                                <canvas width=\"15\"></canvas>\r\n                            </div>\r\n                        </div>\r\n                    </div>\r\n                    <!-- END Rules bar -->\r\n                    <!-- Draw Area -->\r\n                    <div id=\"workarea\">\r\n                        <style id=\"styleoverrides\" type=\"text/css\" media=\"screen\" scoped=\"scoped\"></style>\r\n                        <div id=\"svgcanvas\" style=\"position:relative\">\r\n                        </div>\r\n                    </div>\r\n                    <!-- END Draw Area -->\r\n                    <!-- Draw top tool bar -->\r\n                    <div id=\"tools_top\" class=\"tools_panel\">\r\n                        <div id=\"editor_panel\">\r\n                            <div class=\"main-btn-sep\"></div>\r\n                            <button mat-button matTooltip=\"{{'editor.tools-launch-title' | translate}}\" class=\"main-btn\" (click)=\"onStartCurrent()\">\r\n                                <mat-icon aria-label=\"Launch Current View\">play_arrow</mat-icon>\r\n                            </button>\r\n                            <div class=\"main-btn-sep\"></div>\r\n                            <button mat-button matTooltip=\"{{'editor.tools-zoom-title' | translate}}\" class=\"main-btn\" (click)=\"onZoomSelect()\">\r\n                                <mat-icon aria-label=\"Zoom Tool [Ctrl+Up/Down]\">zoom_in</mat-icon>\r\n                            </button>\r\n                            <button mat-button matTooltip=\"{{'editor.tools-grid-title' | translate}}\" class=\"main-btn\" (click)=\"onShowGrid()\">\r\n                                <mat-icon aria-label=\"Show Hide Grid\" *ngIf=\"!gridOn\">grid_on</mat-icon>\r\n                                <mat-icon aria-label=\"Show Hide Grid\" *ngIf=\"gridOn\">grid_off</mat-icon>\r\n                            </button>\r\n                            <button mat-button [matMenuTriggerFor]=\"moveStepMenu\" #moveStepTrigger=\"matMenuTrigger\"\r\n                                matTooltip=\"{{'editor.tools-movestep-title' | translate}}\" class=\"move-step-btn\">\r\n                                <mat-icon aria-hidden=\"true\">swap_horiz</mat-icon>\r\n                                <span>{{moveStep}} px</span>\r\n                            </button>\r\n                            <mat-menu #moveStepMenu=\"matMenu\" class=\"move-step-menu\">\r\n                                <button mat-menu-item *ngFor=\"let step of moveStepOptions\" (click)=\"onMoveStepChange(step)\">\r\n                                    <mat-icon>{{moveStep === step ? 'check' : ''}}</mat-icon>\r\n                                    <span>{{step}} px</span>\r\n                                </button>\r\n                                <div class=\"move-step-custom\" (click)=\"$event.stopPropagation()\" (keydown)=\"$event.stopPropagation()\">\r\n                                    <span>{{'editor.tools-movestep-custom' | translate}}</span>\r\n                                    <input #customMoveStep type=\"number\" min=\"1\" step=\"1\" [value]=\"moveStep\"\r\n                                        (change)=\"onMoveStepChange(customMoveStep.value)\"\r\n                                        (keydown.enter)=\"onCustomMoveStepEnter($event, customMoveStep.value, moveStepTrigger)\" />\r\n                                    <span>px</span>\r\n                                </div>\r\n                            </mat-menu>\r\n                            <div id=\"history_panel\">\r\n                                <button mat-button id=\"tool_undo\" matTooltip=\"{{'editor.tools-undo-title' | translate}}\" class=\"main-btn\">\r\n                                    <mat-icon aria-label=\"Undo [Z]\">undo</mat-icon>\r\n                                </button>\r\n                                <button mat-button id=\"tool_redo\" matTooltip=\"{{'editor.tools-redo-title' | translate}}\" class=\"main-btn\">\r\n                                    <mat-icon aria-label=\"Redo [Y]\">redo</mat-icon>\r\n                                </button>\r\n                            </div>\r\n                        </div>\r\n                        <div id=\"selected_panel\">\r\n                            <div class=\"main-btn-sep\"></div>\r\n                            <button mat-button id=\"tool_clone\" matTooltip=\"{{'editor.tools-clone-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon aria-label=\"Duplicate Element [D]\">content_copy</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_delete\" matTooltip=\"{{'editor.tools-delete-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon aria-label=\"Delete Element [Delete/Backspace]\">content_cut</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_move_bottom\" matTooltip=\"{{'editor.tools-movebottom-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon style=\"font-size: 28px;\">move_down</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_move_top\" matTooltip=\"{{'editor.tools-movetop-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon style=\"font-size: 28px;\">move_up</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_make_link\" matTooltip=\"{{'editor.tools-hyperlink-title' | translate}}\" class=\"main-btn\" (click)=\"onMakeHyperlink()\">\r\n                                <mat-icon style=\"font-size: 28px;\">link</mat-icon>\r\n                            </button>\r\n                        </div>\r\n                        <div id=\"multiselected_panel\">\r\n                            <div class=\"main-btn-sep\"></div>\r\n                            <button mat-button id=\"tool_clone_multi\" matTooltip=\"{{'editor.tools-clonemulti-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon aria-label=\"Clone Elements [C]\">content_copy</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_delete_multi\" matTooltip=\"{{'editor.tools-deletemulti-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon aria-label=\"Delete Selected Elements [Delete/Backspace]\">content_cut</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_group_elements\" matTooltip=\"{{'editor.tools-group-title' | translate}}\" class=\"main-btn\">\r\n                                <span class=\"group\"></span>\r\n                            </button>\r\n                            <button mat-button id=\"tool_alignleft\" matTooltip=\"{{'editor.tools-alignleft-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>format_align_left</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_aligncenter\" matTooltip=\"{{'editor.tools-aligncenter-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>format_align_center</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_alignright\" matTooltip=\"{{'editor.tools-alignright-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>format_align_right</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_aligntop\" matTooltip=\"{{'editor.tools-aligntop-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>vertical_align_top</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_alignmiddle\" matTooltip=\"{{'editor.tools-alignmiddle-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>vertical_align_center</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_alignbottom\" matTooltip=\"{{'editor.tools-alignbottom-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>vertical_align_bottom</mat-icon>\r\n                            </button>\r\n                        </div>\r\n                        <div id=\"threemoreselected_panel\">\r\n                            <button mat-button id=\"tool_dividevertical\" matTooltip=\"{{'editor.tools-dividevertical-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon>format_line_spacing</mat-icon>\r\n                            </button>\r\n                            <button mat-button id=\"tool_dividehorizontal\" matTooltip=\"{{'editor.tools-dividehorizontal-title' | translate}}\" class=\"main-btn\">\r\n                                <mat-icon style=\"transform-origin: center center;transform: rotate(90deg);\">format_line_spacing</mat-icon>\r\n                            </button>\r\n                        </div>\r\n                        <div id=\"g_panel\">\r\n                            <button mat-button id=\"tool_ungroup\" matTooltip=\"{{'editor.tools-ungroup-title' | translate}}\" class=\"main-btn\">\r\n                                <span class=\"ungroup\"></span>\r\n                            </button>\r\n                        </div>\r\n                        <div class=\"svg-element-selected\">\r\n                            <button mat-button matTooltip=\"{{'editor.tools-svg-selector' | translate}}\" (click)=\"svgSelectorPanel.toggle()\" class=\"main-btn\">\r\n                                <mat-icon style=\"font-size: 28px;\">list</mat-icon>\r\n                            </button>\r\n                        </div>\r\n                    </div>\r\n                    <!-- tools_top -->\r\n                    <div id=\"cur_context_panel\">\r\n                    </div>\r\n\r\n                    <!-- tool bottom -->\r\n                    <div class=\"bottom-bar tools_panel\">\r\n                        <!-- Zoom buttons -->\r\n                        <div class=\"zoom-menu\" matTooltip=\"{{'editor.tools-zoomlevel-title' | translate}}\">\r\n                            <div class=\"zoom-value\">\r\n                                <input id=\"zoom\" size=\"3\" value=\"100\" type=\"text\" #zoomValue hidden />\r\n                                <div id=\"zoom_dropdown\" class=\"dropdown selection\" style=\"margin-top: 0px; margin-bottom: 0px;margin-right: 0px;\">\r\n                                    <button style=\"margin-top: 2px; width: 80px;cursor: pointer; font-size: 12px;\">\r\n                                        {{zoomValue.value}} %\r\n                                    </button>\r\n                                    <ul>\r\n                                        <li>1000%</li>\r\n                                        <li>400%</li>\r\n                                        <li>200%</li>\r\n                                        <li>100%</li>\r\n                                        <li>50%</li>\r\n                                        <li>25%</li>\r\n                                        <li id=\"fit_to_canvas\" data-val=\"canvas\">{{'editor.tools-zoomlevel-fitcanvas' | translate}}</li>\r\n                                        <li id=\"fit_to_sel\" data-val=\"selection\">{{'editor.tools-zoomlevel-fitsection' | translate}}</li>\r\n                                        <li id=\"fit_to_all\" data-val=\"content\">{{'editor.tools-zoomlevel-fitcontent' | translate}}</li>\r\n                                        <li>100%</li>\r\n                                    </ul>\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div id=\"tools_bottom_2\" class=\"colors\">\r\n                            <input readonly [(colorPicker)]=\"colorFill\" class=\"color-fill\" [style.background]=\"colorFill\"\r\n                                [cpAlphaChannel]=\"'always'\" [cpPosition]=\"'top'\" (colorPickerChange)=\"onChangeFillColor($event)\"\r\n                                [cpPresetColors]=\"defaultColor\" [cpCancelButton]=\"true\" [cpCancelButtonClass]=\"'cpCancelButtonClass'\"\r\n                                [cpCancelButtonText]=\"'Cancel'\" [cpOKButton]=\"true\" [cpOKButtonText]=\"'OK'\" [cpOKButtonClass]=\"'cpOKButtonClass'\" />\r\n                            <input readonly [(colorPicker)]=\"colorStroke\" class=\"color-stroke\" [style.background]=\"colorStroke\"\r\n                                [cpAlphaChannel]=\"'always'\" [cpPosition]=\"'top'\" (colorPickerChange)=\"onChangeStrokeColor($event)\"\r\n                                [cpPresetColors]=\"defaultColor\" [cpCancelButton]=\"true\" [cpCancelButtonClass]=\"'cpCancelButtonClass'\"\r\n                                [cpCancelButtonText]=\"'Cancel'\" [cpOKButton]=\"true\" [cpOKButtonText]=\"'OK'\" [cpOKButtonClass]=\"'cpOKButtonClass'\" />\r\n                            <div class=\"color_tool\" id=\"tool_fill\" hidden>\r\n                                <label class=\"icon_label\" for=\"fill_color\" matTooltip=\"{{'editor.tools-fillcolor-title' | translate}}\"></label>\r\n                                <div class=\"color_block\">\r\n                                    <div id=\"fill_color\" class=\"color_block\" [style.border-color]=\"colorFill\"></div>\r\n                                </div>\r\n                            </div>\r\n                            <div class=\"color_tool\" id=\"tool_stroke\" hidden>\r\n                                <label class=\"icon_label\" matTooltip=\"Change stroke color\"></label>\r\n                                <div class=\"color_block\">\r\n                                    <div id=\"stroke_bg\"></div>\r\n                                    <div id=\"stroke_color\" class=\"color_block\" matTooltip=\"{{'editor.tools-strokecolor-title' | translate}}\" [style.border-color]=\"colorStroke\"></div>\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div id=\"tools_bottom_3\" class=\"colors-palette\">\r\n                            <div id=\"palette_holder\">\r\n                                <div id=\"palette\" matTooltip=\"{{'editor.tools-palettecolor-title' | translate}}\"></div>\r\n                            </div>\r\n                        </div>\r\n                    </div>\r\n\r\n                    <div id=\"option_lists\" class=\"dropdown\">\r\n                        <ul id=\"position_opts\" class=\"optcols3\">\r\n                            <li class=\"push_button\" id=\"tool_posleft\" matTooltip=\"Align Left\"></li>\r\n                            <li class=\"push_button\" id=\"tool_poscenter\" matTooltip=\"Align Center\"></li>\r\n                            <li class=\"push_button\" id=\"tool_posright\" matTooltip=\"Align Right\"></li>\r\n                            <li class=\"push_button\" id=\"tool_postop\" matTooltip=\"Align Top\"></li>\r\n                            <li class=\"push_button\" id=\"tool_posmiddle\" matTooltip=\"Align Middle\"></li>\r\n                            <li class=\"push_button\" id=\"tool_posbottom\" matTooltip=\"Align Bottom\"></li>\r\n                        </ul>\r\n                    </div>\r\n                </div>\r\n            </div>\r\n            <div style=\"width:100%; height:100%\">\r\n                <ng-container *ngIf=\"editorMode === editorModeType.CARDS\">\r\n                    <div class=\"tools_panel\" style=\"display: inline-flex; width: 100%; height: 37px;\">\r\n                        <div class=\"main-btn-sep\" style=\"display: inline-block;\"></div>\r\n                        <button mat-button class=\"main-btn\" style=\"display: inline-block;\" matTooltip=\"{{'editor.tools-launch-title' | translate}}\" (click)=\"onStartCurrent()\">\r\n                            <mat-icon aria-label=\"Launch Current View\">play_arrow</mat-icon>\r\n                        </button>\r\n                    </div>\r\n                    <div style=\"position: absolute; top: 37px; left: 0px;right: 0px; bottom: 0px; background-color: rgba(247, 247, 247, 1);\">\r\n                        <app-cards-view #cardsview [edit]=\"true\" [view]=\"currentView\" [hmi]=\"hmi\" [gaugesManager]=\"gaugesManager\"\r\n                                    (editCard)=\"editCardsWidget($event)\" (save)=\"onSaveProject()\"></app-cards-view>\r\n                        <!-- <div class=\"grid-stack\"></div> -->\r\n                        <button mat-fab color=\"primary\" (click)=\"addCard()\" class=\"fab-add\">\r\n                            <mat-icon class=\"\">add</mat-icon>\r\n                        </button>\r\n                    </div>\r\n                </ng-container>\r\n                <ng-container *ngIf=\"editorMode === editorModeType.MAPS\">\r\n                    <app-maps-view #mapsView [view]=\"currentView\" [hmi]=\"hmi\" [gaugesManager]=\"gaugesManager\" [editMode]=\"true\"></app-maps-view>\r\n                </ng-container>\r\n            </div>\r\n        </mat-drawer-content>\r\n        <!-- work area END -->\r\n    </mat-drawer-container>\r\n\r\n    <!-- svg_editor -->\r\n\r\n    <!-- NOT USED -->\r\n    <div id=\"svg_source_editor\">\r\n        <div class=\"overlay\"></div>\r\n        <div id=\"svg_source_container\">\r\n            <div id=\"tool_source_back\" class=\"toolbar_button\">\r\n                <button id=\"tool_source_save\">Apply Changes</button>\r\n                <button id=\"tool_source_cancel\">Cancel</button>\r\n            </div>\r\n            <div id=\"save_output_btns\">\r\n                <p id=\"copy_save_note\">Copy the contents of this box into a text editor, then save the file with a .svg\r\n                    extension.</p>\r\n                <button id=\"copy_save_done\">Done</button>\r\n            </div>\r\n            <form>\r\n                <textarea id=\"svg_source_textarea\" spellcheck=\"false\"></textarea>\r\n            </form>\r\n        </div>\r\n    </div>\r\n\r\n    <div id=\"svg_docprops\">\r\n        <div class=\"overlay\"></div>\r\n        <div id=\"svg_docprops_container\">\r\n            <div id=\"tool_docprops_back\" class=\"toolbar_button\">\r\n                <button id=\"tool_docprops_save\">OK</button>\r\n                <button id=\"tool_docprops_cancel\">Cancel</button>\r\n            </div>\r\n\r\n\r\n            <fieldset id=\"svg_docprops_docprops\">\r\n                <legend id=\"svginfo_image_props\">Image Properties</legend>\r\n                <label>\r\n                    <span id=\"svginfo_title\">Title:</span>\r\n                    <input type=\"text\" id=\"canvas_title\" />\r\n                </label>\r\n\r\n                <fieldset id=\"change_resolution\">\r\n                    <legend id=\"svginfo_dim\">Canvas Dimensions</legend>\r\n\r\n                    <label>\r\n                        <span id=\"svginfo_width\">width:</span>\r\n                        <input type=\"text\" id=\"canvas_width\" size=\"6\" />\r\n                    </label>\r\n\r\n                    <label>\r\n                        <span id=\"svginfo_height\">height:</span>\r\n                        <input type=\"text\" id=\"canvas_height\" size=\"6\" />\r\n                    </label>\r\n\r\n                    <label>\r\n                        <select id=\"resolution\">\r\n                            <option id=\"selectedPredefined\" selected=\"selected\">Select predefined:</option>\r\n                            <option>640x480</option>\r\n                            <option>800x600</option>\r\n                            <option>1024x768</option>\r\n                            <option>1280x960</option>\r\n                            <option>1600x1200</option>\r\n                            <option id=\"fitToContent\" value=\"content\">Fit to Content</option>\r\n                        </select>\r\n                    </label>\r\n                </fieldset>\r\n\r\n                <fieldset id=\"image_save_opts\">\r\n                    <legend id=\"includedImages\">Included Images</legend>\r\n                    <label>\r\n                        <input type=\"radio\" name=\"image_opt\" value=\"embed\" checked=\"checked\" />\r\n                        <span id=\"image_opt_embed\">Embed data (local files)</span>\r\n                    </label>\r\n                    <label>\r\n                        <input type=\"radio\" name=\"image_opt\" value=\"ref\" />\r\n                        <span id=\"image_opt_ref\">Use file reference</span>\r\n                    </label>\r\n                </fieldset>\r\n            </fieldset>\r\n\r\n        </div>\r\n    </div>\r\n\r\n    <div id=\"svg_prefs\">\r\n        <div class=\"overlay\"></div>\r\n        <div id=\"svg_prefs_container\">\r\n            <div id=\"tool_prefs_back\" class=\"toolbar_button\">\r\n                <button id=\"tool_prefs_save\">OK</button>\r\n                <button id=\"tool_prefs_cancel\">Cancel</button>\r\n            </div>\r\n\r\n            <fieldset>\r\n                <legend id=\"svginfo_editor_prefs\">Editor Preferences</legend>\r\n\r\n                <label>\r\n                    <span id=\"svginfo_lang\">Language:</span>\r\n                    <select id=\"lang_select\">\r\n                        <option id=\"lang_ar\" value=\"ar\">العربية</option>\r\n                        <option id=\"lang_cs\" value=\"cs\">Čeština</option>\r\n                        <option id=\"lang_de\" value=\"de\">Deutsch</option>\r\n                        <option id=\"lang_en\" value=\"en\" selected=\"selected\">English</option>\r\n                        <option id=\"lang_es\" value=\"es\">Español</option>\r\n                        <option id=\"lang_fa\" value=\"fa\">فارسی</option>\r\n                        <option id=\"lang_fr\" value=\"fr\">Français</option>\r\n                        <option id=\"lang_fy\" value=\"fy\">Frysk</option>\r\n                        <option id=\"lang_hi\" value=\"hi\">&#2361;&#2367;&#2344;&#2381;&#2342;&#2368;,\r\n                            &#2361;&#2367;&#2306;&#2342;&#2368;</option>\r\n                        <option id=\"lang_it\" value=\"it\">Italiano</option>\r\n                        <option id=\"lang_ja\" value=\"ja\">日本語</option>\r\n                        <option id=\"lang_nl\" value=\"nl\">Nederlands</option>\r\n                        <option id=\"lang_pl\" value=\"pl\">Polski</option>\r\n                        <option id=\"lang_pt-BR\" value=\"pt-BR\">Português (BR)</option>\r\n                        <option id=\"lang_ro\" value=\"ro\">Română</option>\r\n                        <option id=\"lang_ru\" value=\"ru\">Русский</option>\r\n                        <option id=\"lang_sk\" value=\"sk\">Slovenčina</option>\r\n                        <option id=\"lang_sl\" value=\"sl\">Slovenščina</option>\r\n                        <option id=\"lang_zh-TW\" value=\"zh-TW\">繁體中文</option>\r\n                    </select>\r\n                </label>\r\n\r\n                <label>\r\n                    <span id=\"svginfo_icons\">Icon size:</span>\r\n                    <select id=\"iconsize\">\r\n                        <option id=\"icon_small\" value=\"s\">Small</option>\r\n                        <option id=\"icon_medium\" value=\"m\" selected=\"selected\">Medium</option>\r\n                        <option id=\"icon_large\" value=\"l\">Large</option>\r\n                        <option id=\"icon_xlarge\" value=\"xl\">Extra Large</option>\r\n                    </select>\r\n                </label>\r\n\r\n                <fieldset id=\"change_background\">\r\n                    <legend id=\"svginfo_change_background\">Editor Background</legend>\r\n                    <div id=\"bg_blocks\"></div>\r\n                    <label>\r\n                        <span id=\"svginfo_bg_url\">URL:</span>\r\n                        <input type=\"text\" id=\"canvas_bg_url\" />\r\n                    </label>\r\n                    <p id=\"svginfo_bg_note\">Note: Background will not be saved with image.</p>\r\n                </fieldset>\r\n\r\n                <fieldset id=\"change_grid\">\r\n                    <legend id=\"svginfo_grid_settings\">Grid</legend>\r\n                    <label>\r\n                        <span id=\"svginfo_snap_onoff\">Snapping on/off</span>\r\n                        <input type=\"checkbox\" value=\"snapping_on\" id=\"grid_snapping_on\" />\r\n                    </label>\r\n                    <label>\r\n                        <span id=\"svginfo_snap_step\">Snapping Step-Size:</span>\r\n                        <input type=\"text\" id=\"grid_snapping_step\" size=\"3\" value=\"10\" />\r\n                    </label>\r\n                    <label>\r\n                        <span id=\"svginfo_grid_color\">Grid color:</span>\r\n                        <input type=\"text\" id=\"grid_color\" size=\"3\" value=\"#000\" />\r\n                    </label>\r\n                </fieldset>\r\n\r\n                <fieldset id=\"units_rulers\">\r\n                    <legend id=\"svginfo_units_rulers\">Units &amp; Rulers</legend>\r\n                    <label>\r\n                        <span id=\"svginfo_rulers_onoff\">Show rulers</span>\r\n                        <input type=\"checkbox\" value=\"show_rulers\" id=\"show_rulers\" checked=\"checked\" />\r\n                    </label>\r\n                    <label>\r\n                        <span id=\"svginfo_unit\">Base Unit:</span>\r\n                        <select id=\"base_unit\">\r\n                            <option value=\"px\">Pixels</option>\r\n                            <option value=\"cm\">Centimeters</option>\r\n                            <option value=\"mm\">Millimeters</option>\r\n                            <option value=\"in\">Inches</option>\r\n                            <option value=\"pt\">Points</option>\r\n                            <option value=\"pc\">Picas</option>\r\n                            <option value=\"em\">Ems</option>\r\n                            <option value=\"ex\">Exs</option>\r\n                        </select>\r\n                    </label>\r\n                </fieldset>\r\n\r\n            </fieldset>\r\n\r\n        </div>\r\n    </div>\r\n    <!-- NOT USED END -->\r\n\r\n    <div id=\"dialog_box\">\r\n        <div class=\"overlay\"></div>\r\n        <div id=\"dialog_container\">\r\n            <div id=\"dialog_content\"></div>\r\n            <div id=\"dialog_buttons\"></div>\r\n        </div>\r\n    </div>\r\n\r\n    <!-- canvas context menu -->\r\n    <ul id=\"cmenu_canvas\" class=\"contextMenu svg-workarea-contextmenu\">\r\n        <li>\r\n            <a id=\"#interactivity\" (click)=\"onInteractivityClick(selectedElement)\">{{'editor.interactivity' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#editBindOfTags\" (click)=\"editBindOfTags(selectedElement)\">{{'editor.edit-bind-of-tags' | translate}}</a>\r\n        </li>\r\n        <li class=\"separator\">\r\n            <a id=\"#cut\">{{'editor.cmenu-cut' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#copy\">{{'editor.cmenu-copy' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#paste\">{{'editor.cmenu-paste' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#paste_in_place\">{{'editor.cmenu-paste-place' | translate}}</a>\r\n        </li>\r\n        <li class=\"separator\">\r\n            <a id=\"#delete\">{{'editor.cmenu-delete' | translate}}</a>\r\n        </li>\r\n        <li class=\"separator\">\r\n            <a id=\"#group\">{{'editor.cmenu-group' | translate}}\r\n                <span class=\"shortcut\">G</span>\r\n            </a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#ungroup\">{{'editor.cmenu-ungroup' | translate}}\r\n                <span class=\"shortcut\">G</span>\r\n            </a>\r\n        </li>\r\n        <li class=\"separator\">\r\n            <a id=\"#move_front\">{{'editor.cmenu-bring-front' | translate}}\r\n                <span class=\"shortcut\">SHFT+CTRL+]</span>\r\n            </a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#move_up\">{{'editor.cmenu-bring-forward' | translate}}\r\n                <span class=\"shortcut\">CTRL+]</span>\r\n            </a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#move_back\">{{'editor.cmenu-send-back' | translate}}\r\n                <span class=\"shortcut\">SHFT+CTRL+[</span>\r\n            </a>\r\n        </li>\r\n        <li>\r\n            <a id=\"#move_down\">{{'editor.cmenu-send-backward' | translate}}\r\n                <span class=\"shortcut\">CTRL+[</span>\r\n            </a>\r\n        </li>\r\n    </ul>\r\n    <!-- canvas context menu END -->\r\n\r\n    <!-- layers context menu -->\r\n    <ul id=\"cmenu_layers\" class=\"contextMenu\" style=\"display: none\">\r\n        <li>\r\n            <a href=\"#dupe\">{{'editor.cmenu-layer-duplicate' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a href=\"#delete\">{{'editor.cmenu-layer-delete' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a href=\"#merge_down\">{{'editor.cmenu-layer-marge-down' | translate}}</a>\r\n        </li>\r\n        <li>\r\n            <a href=\"#merge_all\">{{'editor.cmenu-layer-marge-all' | translate}}</a>\r\n        </li>\r\n    </ul>\r\n    <!-- layers context menu END -->\r\n    <div #svgpreview class=\"svg-preview\"></div>\r\n</div>\r\n";
 
 /***/ }),
 
@@ -92073,7 +92898,7 @@ module.exports = "<div id=\"container\"  class=\"view-container\" #container>\r\
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"bscada","version":"1.3.7-3570","keywords":[],"author":"Bogdan Vaduva <11473648+bogdanvaduva@users.noreply.github.com>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/bSCADA.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"bscada","version":"1.3.7-3576","keywords":[],"author":"Bogdan Vaduva <11473648+bogdanvaduva@users.noreply.github.com>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/bSCADA.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
 
 /***/ })
 
