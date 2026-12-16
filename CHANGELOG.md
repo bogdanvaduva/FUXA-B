@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+**Two new documentation pages: the components and setup scenarios.** [What each component does](docs/Components.md)
+explains each part of bSCADA in prose (server and its data folders, editor, views, project store, settings,
+connections and drivers, live values, history, alarms, scripts, scheduler, recipes and reports, users and security,
+plugins, Node-RED, gateways, FuxaRemote, several projects, high availability, scaled mode, install packages) and which
+part runs where. [Setup scenarios](docs/Setup-Scenarios.md) gives complete step-by-step setups with a check for each:
+a trial, a plant server as a Linux service or with Docker, HTTPS behind a reverse proxy, a panel PC, the project and
+history in PostgreSQL, remote sites through gateways, a local HMI per site with a central overview, several projects
+on one server, a team of engineers, high availability, the scaled mode, company single sign-on, a site without
+internet access, connecting other systems, and backups and updates. The Settings page no longer says that alarms,
+scripts and schedulers run only for the open project.
+
 **Building the Docker image locally is documented.** [Installing and running](docs/Installing-and-Running.md) and
 CONTRIBUTING give the command (`docker build -t <name> .` from the root of a checkout) and the build arguments
 `INSTALL_ODBC`, `NODE_SNAP` and `NODE_RED_VERSION`, and how to move the image to another machine with

@@ -304,7 +304,7 @@ WantedBy=default.target
 
 `systemctl enable --user bscada-electron-startup.service` 
 
-**Under a reverse proxy**
+### Under a reverse proxy
 
 bSCADA can be served from a sub-folder of a domain, e.g. `https://foo.bar/bscada/`. Set the base path with one of (in order of priority):
 

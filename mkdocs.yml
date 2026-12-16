@@ -25,12 +25,14 @@ theme:
 nav:
   - Home: index.md
   - Live Demo: live-demo.md
+  - What each component does: Components.md
   - Architecture and roadmap: Architecture.md
   - Code architecture: Code-Architecture.md
   - Getting Started:
       - Installing and Running: Installing-and-Running.md
       - Using the SCADA features: Using-bSCADA.md
       - First project: Getting-Started.md
+      - Setup scenarios: Setup-Scenarios.md
   - HowTo:
       - Devices and Tags: HowTo-Devices-and-Tags.md
       - Repeater: HowTo-Repeater.md

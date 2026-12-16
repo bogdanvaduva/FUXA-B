@@ -218,8 +218,8 @@ For developers, the socket.io message is `project-access { id, name, granted, re
 
 ### Projects running at once
 `runtimeProjects` (default `[]`) lists the projects of the store that run in addition to the open one: each reads its
-own devices, records its own history and sends its live values to the views opened with `?project=<name>`. Alarms,
-scripts, scheduler, recipes and reports run only for the open project. `GET /api/runtimes` (administrators) lists
+own devices, records its own history, runs its own alarms, notifications, scripts and schedulers, and sends its live
+values to the views opened with `?project=<name>`. Recipes and reports run only for the open project. `GET /api/runtimes` (administrators) lists
 them. See [Several projects running at once](HowTo-Project-Runtimes.md).
 
 ```js

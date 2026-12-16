@@ -36,6 +36,10 @@ The default account is created only when the users store is empty: on the first 
 
 Several servers, high availability and changes shared between servers need the **PostgreSQL project store**. See [Settings](Settings.md#project-storage) and [Project storage migration](storage-migration.md) to move an existing project.
 
+Complete step-by-step setups for these and more cases (a plant server as a service or in Docker, HTTPS, panel PCs,
+PostgreSQL, sites without internet, single sign-on, backups and updates) are in [Setup scenarios](Setup-Scenarios.md);
+what each part does is in [What each component does](Components.md).
+
 ## Read devices through a gateway
 
 A gateway is bSCADA without the editor and views. It reads the devices assigned to it and sends their values to the main server over one outgoing connection.

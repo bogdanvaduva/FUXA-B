@@ -78,6 +78,8 @@ bSCADA requires no runtime licences: build as many HMI projects as you need, at 
 ## Get started
 
 - [Installing and Running](Installing-and-Running.md)
+- [What each component does](Components.md)
+- [Setup scenarios](Setup-Scenarios.md): step-by-step setups, from one plant server to gateways, high availability and single sign-on
 - [Devices and Tags](HowTo-Devices-and-Tags.md)
 - [Templates](HowTo-Templates.md)
 - [Settings](Settings.md)

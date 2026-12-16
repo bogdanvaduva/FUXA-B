@@ -5,7 +5,8 @@ bSCADA is moving from a single-user HMI toward a real **SCADA**:
 * one **main server** holds the projects, and several users open them at the same time;
 * backend-only **gateways** read the devices of the plant and forward the values to the main server.
 
-This page describes the target architecture, what works today and the planned phases.
+This page describes the target architecture, what works today and the planned phases. What each part does is in
+[What each component does](Components.md), and complete setups in [Setup scenarios](Setup-Scenarios.md).
 
 ## Target architecture
 
