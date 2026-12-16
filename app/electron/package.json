@@ -1,5 +1,5 @@
 {
-    "name": "fuxa",
+    "name": "bscada",
     "version": "0.0.1",
     "description": "bSCADA (based on FUXA) is a web-based Process Visualization (SCADA/HMI/Dashboard) software. With bSCADA you can create modern process visualizations with individual designs for your machines and real-time data display.",
     "main": "main.js",
@@ -9,7 +9,7 @@
         "dist": "electron-builder",
         "postinstall": "electron-builder install-app-deps"
     },
-    "author": "frangoteam",
+    "author": "Bogdan Vaduva",
     "license": "MIT",
     "devDependencies": {
         "electron": "39.8.10",
@@ -22,11 +22,12 @@
         "tar": "7.5.20"
     },
     "build": {
-        "appId": "com.frangoteam.fuxa",
+        "appId": "com.bogdanvaduva.bscada",
         "productName": "bSCADA",
         "asar": false,
         "files": [
             "main.js",
+            "migrate-profile.js",
             "*.html",
             "server/**/*",
             "client/dist/**/*",

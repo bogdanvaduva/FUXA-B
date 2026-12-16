@@ -232,10 +232,13 @@ integrations depend on them (spec 025, ADR-001). Texts that people read say bSCA
 | HTTP | cookies `fuxa_refresh`, `fuxa_oidc_state`; header `x-fuxa-unauthorized` |
 | Project values | device types `FuxaServer`, `FuxaRemote` (shown as "bSCADA server" / "Remote bSCADA server" through `deviceTypeLabel`), the built-in device `FUXA` / "FUXA Server", the Repeater entries `FUXA Project DB` / `FUXA App DB` |
 | APIs | `window.fuxaScriptAPI`, Node-RED nodes `fuxa-*` and `node-red-contrib-fuxa`, `functionGlobalContext.fuxa`, `fuxaBundle` of plugin bundles |
-| Desktop | `appId` `com.frangoteam.fuxa`, npm name `fuxa` of `app/electron`, profile folder `<appData>/FUXA` (pinned in `main.js`), `fuxa-app`, `fuxa-headless-data` |
+| Headless | data folder `fuxa-headless-data`, artifact names `fuxa-headless-*` |
 | Code | file, folder, class and selector names (`fuxa.js`, `fuxa-view`, `FuxaViewComponent`, ...) |
 
-The client and server npm packages are named `bscada` / `bscada-server`. The repository and docs site links
+The client and server npm packages are named `bscada` / `bscada-server`. The desktop app is `bscada` too (spec 026,
+ADR-003): `appId` `com.bogdanvaduva.bscada`, profile folder `<appData>/bSCADA` (`bscada` with `electron .`) and config
+folder `<appData>/bscada-app`; `app/electron/migrate-profile.js` copies the folders of the FUXA-named app (`FUXA` /
+`fuxa`, `fuxa-app`) once, at the first start, before `main.js` uses them, and never changes the old ones. The repository and docs site links
 stay `FUXA-B` until the repository is renamed. The full list is in
 [the data model of spec 025](https://github.com/bogdanvaduva/FUXA-B/blob/master/docs/specs/025-rebrand-bscada/data-model.md);
 `client/test/brand.test.cjs` checks that these names are still there and that "FUXA-B" is not used as a name.

@@ -5,10 +5,14 @@ const os = require('os');
 const { fork } = require('child_process');
 const { pathToFileURL } = require('url');
 const http = require('http');
+const { migrateFolder } = require('./migrate-profile');
 
-// spec 025 ADR-003: keep the profile folder the app used while it was called FUXA
-// (packaged: productName "FUXA"; started with `electron .`: package name "fuxa")
-app.setPath('userData', path.join(app.getPath('appData'), app.isPackaged ? 'FUXA' : 'fuxa'));
+// spec 026 ADR-003: bSCADA profile folder; the first start copies the one of the FUXA-named app once
+// (packaged: "FUXA"; started with `electron .`: "fuxa")
+const profileRoot = app.getPath('appData');
+const profileDir = path.join(profileRoot, app.isPackaged ? 'bSCADA' : 'bscada');
+migrateFolder(path.join(profileRoot, app.isPackaged ? 'FUXA' : 'fuxa'), profileDir);
+app.setPath('userData', profileDir);
 
 // Global server process
 let serverProcess = null;
@@ -54,7 +58,9 @@ function getRecentProjectsMenuItems(win) {
 
 // App configuration directory (stores config.json for recent projects)
 const appData = process.env.APPDATA || (process.platform === 'darwin' ? os.homedir() + '/Library/Application Support' : os.homedir() + '/.local/share');
-const configDir = path.join(appData, 'fuxa-app');
+const configDir = path.join(appData, 'bscada-app');
+// spec 026 ADR-003: recent projects and options of the FUXA-named app, copied once
+migrateFolder(path.join(appData, 'fuxa-app'), configDir);
 const configPath = path.join(configDir, 'config.json');
 
 // Ensure config directory exists
@@ -148,7 +154,7 @@ async function createNewProject(parentWin) {
     try {
         const { canceled, filePath } = await dialog.showSaveDialog(parentWin, {
             title: 'Create New Project',
-            defaultPath: path.join(os.homedir(), 'FUXA-Project'),
+            defaultPath: path.join(os.homedir(), 'bSCADA-Project'),
             buttonLabel: 'Create',
             filters: [{ name: 'bSCADA Project', extensions: [''] }],
             properties: ['createDirectory']

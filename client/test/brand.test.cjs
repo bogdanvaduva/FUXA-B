@@ -1,6 +1,6 @@
 // The product is called bSCADA (docs/specs/025-rebrand-bscada, design §8): no "FUXA-B" left where people
 // read the product's name, the language files name bSCADA, the technical names that must stay "fuxa"
-// are still there (guard against a blind search-and-replace), device type labels, desktop profile folder.
+// are still there (guard against a blind search-and-replace), device type labels.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -89,8 +89,6 @@ const PROTECTED = [
     ['client/src/app/_models/device.ts', "FuxaServer = 'FuxaServer'"],
     ['client/src/app/_models/device.ts', "FuxaRemote = 'FuxaRemote'"],
     ['client/src/app/_models/device.ts', "name: 'FUXA'"],
-    ['app/electron/package.json', '"name": "fuxa"'],               // names the `electron .` profile folder (ADR-003)
-    ['app/electron/package.json', '"appId": "com.frangoteam.fuxa"'],
 ];
 
 test('the technical names that stay "fuxa" are still there', () => {
@@ -130,13 +128,4 @@ test('device types that name the product are shown with bSCADA labels', () => {
     }
 });
 
-test('the desktop app keeps the profile folder it used as FUXA', () => {
-    const main = read('app/electron/main.js');
-    const pin = main.indexOf("app.setPath('userData', path.join(app.getPath('appData'), app.isPackaged ? 'FUXA' : 'fuxa'));");
-    assert.ok(pin > 0, 'userData pinned');
-    const firstReady = main.search(/whenReady|app\.on\(\s*['"]ready['"]/);
-    assert.ok(firstReady < 0 || pin < firstReady, 'pinned before the app is ready');
-    const pkg = JSON.parse(read('app/electron/package.json'));
-    assert.equal(pkg.build.productName, 'bSCADA');
-    assert.equal(pkg.build.appId, 'com.frangoteam.fuxa');
-});
+// the desktop app's identity moved to bSCADA in spec 026 (ADR-003): checked in desktop-migrate.test.cjs

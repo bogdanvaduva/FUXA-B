@@ -12,7 +12,7 @@ Status: Approved 2026-12-16 in advance by the project owner ("approve everything
 - Files: `app/electron/migrate-profile.js`, `main.js`, `package.json`, `package-lock.json`,
   `client/test/desktop-migrate.test.cjs`, `brand.test.cjs` (ADR-003 checks), docs (desktop section,
   Code-Architecture, CHANGELOG).
-- Status: open
+- Status: done (client tests 223/0; packaged-layout Electron: first start copied `FUXA` → `bSCADA` without caches and `fuxa-app` → `bscada-app`, old folders unchanged; second start copied nothing)
 
 ## TASK-002 — Docker image on GHCR
 

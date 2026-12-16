@@ -9,6 +9,15 @@ click on the workflow and scroll down to Artifacts and click the download icon f
 
 <img width="2082" height="531" alt="image" src="https://github.com/user-attachments/assets/cf0e5282-f1ef-48b3-a122-de2a2754cf19" />
 
+**Upgrading from a desktop app named FUXA.** The desktop app is identified as bSCADA (application id
+`com.bogdanvaduva.bscada`), so Windows installs it **next to** an older FUXA-named desktop app instead of over it.
+At its first start bSCADA copies the old app's sign-in and view settings (`%APPDATA%\FUXA`) and its recent projects
+and options (`%APPDATA%\fuxa-app`) to `%APPDATA%\bSCADA` and `%APPDATA%\bscada-app` (macOS: `~/Library/Application Support`,
+Linux: `~/.config` and `~/.local/share`). Projects stay in the folders you chose. The old folders are left as they
+were, so the old app still works; once bSCADA shows your projects, remove the old app from **Settings → Apps**
+(it is listed as FUXA) and, if you like, delete the two old folders. The copy happens only once: if `bSCADA` already
+exists, nothing is copied.
+
 **Headless Portable Binaries** (alternative to Electron)
 
 For headless deployments on embedded devices, servers, or systems without a GUI, bSCADA provides self-contained portable binaries that bundle the entire application (server, client) into a single executable file.

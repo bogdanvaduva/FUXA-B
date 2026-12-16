@@ -14,6 +14,15 @@ variables, cookies, headers, device types, the built-in device `FUXA`, `fuxaScri
 types, desktop `appId` and profile folder), so an update needs no action. The repository and docs site
 keep their `FUXA-B` addresses for now. See [Names that stay "fuxa"](docs/Code-Architecture.md#names-that-stay-fuxa).
 
+**Security reports go to bSCADA.** `SECURITY.md` asks for private reports through the repository's GitHub security
+advisories instead of the FUXA maintainers' email, and points to the FUXA policy for issues that are also in upstream
+FUXA. CONTRIBUTING clones into `bSCADA`.
+
+**The desktop app is identified as bSCADA** (spec 026, `docs/specs/026-rebrand-repository`): application id
+`com.bogdanvaduva.bscada`, npm name `bscada`, folders `bSCADA` (profile) and `bscada-app` (recent projects and options).
+The first start copies the folders of the FUXA-named desktop app once and leaves them unchanged. Windows installs the
+new app next to the old one: see [Installing and Running](docs/Installing-and-Running.md).
+
 Merged with upstream FUXA (2026-12-13): **read/write permission on tags and devices** — a device and/or
 its tags can carry a group bitmask (`permission`, bits 0-7 write / 8-15 read) or role lists
 (`permissionRoles`, show = read / enabled = write); the server enforces them on realtime values,
