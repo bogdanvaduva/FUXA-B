@@ -473,7 +473,7 @@ Give every outside system its own API key, so you can withdraw one without touch
 | PostgreSQL store | `pg_dump` of the bSCADA schema (project, users, alarms, schedulers, and the history if it is on the project's connection), plus `_appdata/settings.js`, `mysettings.json`, `apikeys.fuxap.db` and `_images` of each server. |
 | Gateway | Nothing essential: its configuration comes from the main server. Keep its start settings (id, server, key). |
 
-Also export the project from the editor before big changes ([Save/Load Project](HowTo-save-load-Project.md)).
+Also export the project from the editor before big changes ([Working in the editor › Projects](Editor.md#projects)).
 
 **Updating**
 

@@ -260,7 +260,7 @@ code into the scripts that need it. See [Configure Script](HowTo-configure-Scrip
 
 **Save Project As…** exports the entire project (views, devices, scripts, alarms, recipe
 types, texts, layout) to one JSON file, and *Open project* loads it back (see
-[Save/Load Project](HowTo-save-load-Project.md)). Unlike a device template, all ids are
+[Working in the editor › Projects](Editor.md#projects)). Unlike a device template, all ids are
 preserved: it clones the project exactly, which is what you want for a backup or for branching
 a "line 1" project into a "line 2" project on another server. It replaces the current project
 on load, so export first, and mind the storage it lands in (see

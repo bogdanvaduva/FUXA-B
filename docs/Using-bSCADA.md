@@ -1,44 +1,15 @@
 # Using the SCADA features
 
-bSCADA adds SCADA features to FUXA: one server holds many projects, gateways read devices in remote networks, several projects can run at once, engineers can edit together safely, and two or more servers can back each other up. This page shows how to start and how to use each feature. The details are in the linked pages. For the big picture, see [Architecture and roadmap](Architecture.md).
+You have a [first project](Getting-Started.md) running on one server. This page shows the next steps a SCADA needs,
+one feature at a time, each in a few minutes: reading devices in other networks through a gateway, running several
+projects at once, editing with several engineers, and a second server that takes over. Each section ends with the
+page that has the details.
 
-## First sign-in
+Which of them you need, and why, is explained in [What each component does](Components.md); complete production
+setups (service, Docker, HTTPS, PostgreSQL, backups) are in [Setup scenarios](Setup-Scenarios.md).
 
-Security is on by default (`secureEnabled: true`, `secureOnlyEditor: true`), so you need to sign in to open the editor. The views can be opened without signing in.
-
-1. Start the server (see [Installing and Running](Installing-and-Running.md)) and open the editor at `http://localhost:1881/editor`.
-2. Sign in with the default account:
-
-    | User | Password |
-    |---|---|
-    | `admin` | `123456` |
-
-3. **Change the password at once.** Open **Setup → Users**, edit `admin` and set a new password. Anyone who knows the default password can change your project.
-4. In `server/_appdata/settings.js`, set your own `secretCode` (a long random text) and restart the server. The secret signs the sign-in tokens. With the project storage in PostgreSQL, the security settings and the secret are stored in the database and shared by every server on it (see [Settings](Settings.md#authentication)).
-
-### The sign-in doesn't work
-
-* **"Too many requests" or nothing happens.** The server limits the requests of each address: 100 sign-ins and 1000 API requests in 5 minutes. When the limit is reached, every request is refused, including a sign-in with the right password, until the 5 minutes are over. Wait 5 minutes or restart the server, then sign in again. You can see it in `server/_logs/api.log` (answers `429`). In development builds before the fix listed in the CHANGELOG, opening the editor without signing in could use up the limit by itself. The limits are `authRateLimitMax`, `apiRateLimitMax` and their `...WindowMs` in `settings.js`.
-* **"You have no access to the running project".** The open project allows only some users, and this browser isn't signed in with one of them. Click the message to sign in, or give the project the permission "everyone" in the projects list.
-* **"Invalid username/password".** The password was changed. The default password applies only to a new users store. To start over with the default account, stop the server, rename `server/_appdata/users.fuxap.db` (SQLite store) and start the server again: it creates `admin` / `123456` again. This removes all the other user accounts. With the PostgreSQL store, an administrator can set a new password in **Setup → Users**.
-
-The default account is created only when the users store is empty: on the first start, or with a new PostgreSQL users store. Add one account per engineer and operator in **Setup → Users**. Give engineers the administrator group, because only administrators can edit projects. See [Settings](Settings.md#authentication) and [Single sign-on (OIDC)](oidc-security.md).
-
-## Choose a setup
-
-| You need | Use |
-|---|---|
-| One plant, one server | Nothing more: one server, the SQLite store (default). |
-| Devices in a network the server can't reach (plant floor, NAT, firewall) | [Gateways](#read-devices-through-a-gateway) |
-| Several projects (lines, buildings) on one server, all of them live | [Several projects running](#run-several-projects-at-once) |
-| Several engineers editing the same project | [Editing together](#edit-together) (works out of the box) |
-| No single point of failure | [High availability](#keep-running-when-a-server-fails) (needs PostgreSQL) |
-
-Several servers, high availability and changes shared between servers need the **PostgreSQL project store**. See [Settings](Settings.md#project-storage) and [Project storage migration](storage-migration.md) to move an existing project.
-
-Complete step-by-step setups for these and more cases (a plant server as a service or in Docker, HTTPS, panel PCs,
-PostgreSQL, sites without internet, single sign-on, backups and updates) are in [Setup scenarios](Setup-Scenarios.md);
-what each part does is in [What each component does](Components.md).
+Several servers, high availability and changes shared between servers need the **PostgreSQL project store**: see
+[Project and history in PostgreSQL](Setup-Scenarios.md#project-and-history-in-postgresql).
 
 ## Read devices through a gateway
 
@@ -102,18 +73,6 @@ Run two (or more) servers on the same PostgreSQL store. One is **active** and pr
 Detailed steps (database, second server, files to copy, HAProxy, takeover tests, troubleshooting) and limits:
 [High availability › Setup, step by step](HowTo-High-Availability.md#setup-step-by-step). To share the load over
 several servers instead, see [Scaling out › Set up a cluster, step by step](HowTo-Scaling.md#set-up-a-cluster-step-by-step).
-
-## Moving dialogs
-
-Every dialog, in the editor and in the running views, can be moved out of the way of what it covers:
-
-- hold its **title** (or, for a dialog without one, its top bar: the bar of the close button, the header, or the thin
-  bar at the top of the date range picker and of the user information popup) and drag, with the mouse, a finger or a
-  pen; the free edge of the dialog's frame, where there is one, works too;
-- the content never moves a dialog: fields, lists, drawings, a view opened as a dialog and video keep their own use,
-  and the close icon and buttons in a title just do their job;
-- a dialog can't be lost: at least 48 px of it stays on screen, also when the window gets smaller;
-- a dialog opens at its usual place every time; positions are not remembered.
 
 ## Check that everything works
 

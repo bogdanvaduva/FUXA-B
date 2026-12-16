@@ -24,55 +24,65 @@ theme:
 
 nav:
   - Home: index.md
-  - Live Demo: live-demo.md
-  - What each component does: Components.md
-  - Architecture and roadmap: Architecture.md
-  - Code architecture: Code-Architecture.md
+  - Architecture:
+      - What each component does: Components.md
+      - Architecture and roadmap: Architecture.md
+      - Code architecture: Code-Architecture.md
   - Getting Started:
       - Installing and Running: Installing-and-Running.md
-      - Using the SCADA features: Using-bSCADA.md
       - First project: Getting-Started.md
+      - Using the SCADA features: Using-bSCADA.md
       - Setup scenarios: Setup-Scenarios.md
   - HowTo:
-      - Devices and Tags: HowTo-Devices-and-Tags.md
-      - Repeater: HowTo-Repeater.md
-      - Bind Controls: HowTo-bind-Controls.md
-      - Chart Control: HowTo-Chart-Control.md
-      - UI Layout: HowTo-UI-Layout.md
-      - Setup Alarms: HowTo-setup-Alarms.md
-      - Define Shapes: HowTo-define-Shapes.md
-      - Animate Pipe: HowTo-animate-Pipe.md
-      - Scheduler: HowTo-Scheduler.md
-      - Node-RED: HowTo-Node-Red.md
-      - Save/Load Project: HowTo-save-load-Project.md
-      - Configure Events: HowTo-configure-events.md
-      - Use Same View: HowTo-use-same-view.md
-      - Templates: HowTo-Templates.md
-      - Configure Script: HowTo-configure-Script.md
-      - Recipes: HowTo-Recipes.md
-      - ODBC: HowTo-ODBC.md
-      - SNMP: HowTo-SNMP.md
-      - Remote bSCADA servers: HowTo-Remote-FUXA.md
-      - Gateways: HowTo-Gateway.md
-      - Several projects running: HowTo-Project-Runtimes.md
-      - Editing together: HowTo-Editing-Together.md
-      - High availability: HowTo-High-Availability.md
-      - Scaling out: HowTo-Scaling.md
-      - Scaling benchmarks: Scaling-Benchmarks.md
-      - Widgets: HowTo-Widgets.md
-      - WebSockets: HowTo-WebSockets.md
-  - Settings:
-      - Settings: Settings.md
-      - Single sign-on (OIDC): oidc-security.md
-      - Project storage migration: storage-migration.md
-      - Project storage schema: storage-schema.md
-  - Tips and Tricks: Tips-and-Tricks.md
+      - Working in the editor: Editor.md
+      - Connect devices:
+          - Devices and Tags: HowTo-Devices-and-Tags.md
+          - ODBC: HowTo-ODBC.md
+          - SNMP: HowTo-SNMP.md
+          - WebSockets: HowTo-WebSockets.md
+      - Design the views:
+          - Views and controls: HowTo-Views.md
+          - Define Shapes: HowTo-define-Shapes.md
+          - Chart Control: HowTo-Chart-Control.md
+          - Events: HowTo-configure-events.md
+          - UI Layout: HowTo-UI-Layout.md
+          - Use the same view: HowTo-use-same-view.md
+          - Templates: HowTo-Templates.md
+          - Widgets: HowTo-Widgets.md
+          - Repeater: HowTo-Repeater.md
+          - AR mode: ar-mode.md
+      - Automate:
+          - Alarms and notifications: HowTo-setup-Alarms.md
+          - Scripts: HowTo-configure-Script.md
+          - Scheduler: HowTo-Scheduler.md
+          - Recipes: HowTo-Recipes.md
+          - Node-RED: HowTo-Node-Red.md
+      - Settings and security:
+          - Settings: Settings.md
+          - Single sign-on (OIDC): oidc-security.md
+          - Project storage migration: storage-migration.md
+          - Project storage schema: storage-schema.md
+      - Several servers and sites:
+          - Gateways: HowTo-Gateway.md
+          - Remote bSCADA servers: HowTo-Remote-FUXA.md
+          - Several projects running: HowTo-Project-Runtimes.md
+          - Editing together: HowTo-Editing-Together.md
+          - High availability: HowTo-High-Availability.md
+          - Scaling out: HowTo-Scaling.md
+          - Scaling benchmarks: Scaling-Benchmarks.md
 
 plugins:
   - search
   - redirects:
       redirect_maps:
         Using-FUXA-B.md: Using-bSCADA.md
+        HowTo-View.md: HowTo-Views.md
+        HowTo-bind-Controls.md: HowTo-Views.md
+        HowTo-bind-Shapes.md: HowTo-Views.md
+        HowTo-animate-Pipe.md: HowTo-Views.md
+        HowTo-save-load-Project.md: Editor.md
+        Tips-and-Tricks.md: Editor.md
+        live-demo.md: index.md
 
 extra:
   social:

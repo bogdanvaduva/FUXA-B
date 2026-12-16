@@ -5,6 +5,21 @@
 **Romanian interface.** The editor and the views can be shown in Romanian (`ro.json`): choose *Română* in
 Settings → System → Language, in a user's language or in a notification's language.
 
+**The documentation follows the steps of building a SCADA.** The site is grouped as Architecture (what each
+component does, architecture and roadmap, code architecture), Getting Started (install, first project, using the SCADA
+features, setup scenarios) and HowTo in the order of the work (the editor, connect devices, design the views, automate,
+settings and security, several servers and sites); the home page starts with that reading order.
+[What each component does](docs/Components.md) is rewritten for those who plan an installation: for each part its job,
+when you need it and when not, what it needs and what happens when it fails, with one example plant throughout and
+guides to choose between parts that overlap (direct, gateway or FuxaRemote; script or Node-RED; high availability or
+scaled mode; which history database). [First project](docs/Getting-Started.md) is a complete tutorial from sign-in to
+an operator account. New pages [Views and controls](docs/HowTo-Views.md) (from the View, Bind Controls, Bind Shapes and
+Animate Pipe pages) and [Working in the editor](docs/Editor.md) (Setup rail, projects, moving dialogs, keyboard
+shortcuts; from Save/Load Project and Tips and Tricks). [Alarms and notifications](docs/HowTo-setup-Alarms.md) and
+[Scripts](docs/HowTo-configure-Script.md) now describe every setting (levels, delays, acknowledgement modes, actions,
+notification receivers, delay and repeat; execute modes, scheduling, system functions, authorization). The empty Live
+Demo page is gone. The old addresses redirect to the new pages.
+
 **Two new documentation pages: the components and setup scenarios.** [What each component does](docs/Components.md)
 explains each part of bSCADA in prose (server and its data folders, editor, views, project store, settings,
 connections and drivers, live values, history, alarms, scripts, scheduler, recipes and reports, users and security,

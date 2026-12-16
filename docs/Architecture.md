@@ -5,7 +5,8 @@ bSCADA is moving from a single-user HMI toward a real **SCADA**:
 * one **main server** holds the projects, and several users open them at the same time;
 * backend-only **gateways** read the devices of the plant and forward the values to the main server.
 
-This page describes the target architecture, what works today and the planned phases. What each part does is in
+This page describes the target architecture, the phases of the roadmap and the limits of what is done. It is written
+for those who plan an installation or contribute to bSCADA. What each part does is in
 [What each component does](Components.md), and complete setups in [Setup scenarios](Setup-Scenarios.md).
 
 ## Target architecture
@@ -34,17 +35,9 @@ This page describes the target architecture, what works today and the planned ph
 
 ### Gateways and FuxaRemote
 
-Both spread the device polling over several machines:
-
-| | Gateway | [FuxaRemote](HowTo-Remote-FUXA.md) |
-|---|---|---|
-| Where the configuration is | On the main server, in the project | On each edge bSCADA, edited there |
-| Edge user interface | None (backend only) | Full bSCADA with editor and views |
-| Connection | The gateway connects to the main server | The central bSCADA connects to the edge |
-| Inbound port on the edge | Not needed | Needed |
-| Tags | Every tag of the assigned devices | The tags you choose to mirror |
-
-Use a gateway for centrally managed plants. Use FuxaRemote when each edge site needs its own local HMI.
+Both spread the device polling over several machines: a gateway is managed from the main server's project and needs no
+open port at the site; FuxaRemote reads another complete bSCADA that has its own screens. Which one to choose:
+[What each component does › Reaching devices that are far away](Components.md#reaching-devices-that-are-far-away).
 
 ## Roadmap
 
