@@ -218,8 +218,29 @@ export class GaugeSettings {
     lock = false;
     /** spec 008: database function (PostgreSQL) that decides this element's visibility for the signed-in user */
     visibility?: { fn: string };
+    /** bSCADA: spec 027, width/height/left/top in percent of the space where the view is shown */
+    sizing?: GaugeSizing;
     constructor(public id: string, public type: string) {
     }
+}
+
+/** bSCADA: spec 027, unit of a control dimension; 'px' keeps the designed pixels of the SVG */
+export type SizeUnit = 'px' | '%';
+
+export interface SizeValue {
+    unit: SizeUnit;
+    /** percent of the reference area (unit '%') */
+    value: number;
+    /** width/height only: bounds in px of the resolved size */
+    min?: number;
+    max?: number;
+}
+
+export interface GaugeSizing {
+    width?: SizeValue;
+    height?: SizeValue;
+    left?: SizeValue;
+    top?: SizeValue;
 }
 
 export class ViewProperty {
