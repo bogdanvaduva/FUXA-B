@@ -1,6 +1,6 @@
 # Verify report 025 — The product is called bSCADA
 
-Date: 2026-12-16. Gate: **green, waiting for the project owner's approval**.
+Date: 2026-12-16. Gate: **green**, approved by the project owner on 2026-12-16 ("approved, close spec 025"). Spec closed.
 
 Commits: spec `416ba9eb`, TASK-001 `24d93485` (code) and `f7b18bbc` Build (client build, favicon,
 package names), ADR-001 amendment `f520cab0`, TASK-002 `c75b2589` (docs).

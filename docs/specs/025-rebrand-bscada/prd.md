@@ -1,6 +1,6 @@
 # PRD 025 — The product is called bSCADA
 
-Status: Approved 2026-12-16 by the project owner ("approved with your two suggestions, doc page
+Status: Done (verification approved 2026-12-16, closed). Approved 2026-12-16 by the project owner ("approved with your two suggestions, doc page
 Using-FUXA-B should change to Using-bSCADA"). Scope chosen by the project owner: **brand only** (names
 people see), the GitHub repository and the docs site URL are **not** moved yet.
 
