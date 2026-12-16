@@ -40,6 +40,11 @@ docs no longer offer upstream's npm package as an install of bSCADA.
 redirect page for every old page address (`/FUXA-B/<page>/` → `/bSCADA/<page>/`, anchor kept) and a 404 fallback,
 published as the user site `bogdanvaduva.github.io`.
 
+Merged with upstream FUXA (2026-12-16): **variables mapping for map location cards** (#2784) — the location dialog
+shows a variables mapping editor when a card view is chosen, so one template card view can be bound to each location's
+own tags. Combined with this fork's dynamic locations: a dynamic marker's card gets both the location's mapping and
+the item fields as `@field` placeholders.
+
 Merged with upstream FUXA (2026-12-13): **read/write permission on tags and devices** — a device and/or
 its tags can carry a group bitmask (`permission`, bits 0-7 write / 8-15 read) or role lists
 (`permissionRoles`, show = read / enabled = write); the server enforces them on realtime values,

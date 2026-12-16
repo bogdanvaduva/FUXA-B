@@ -22,6 +22,8 @@ export class MapsLocationPropertyComponent implements OnInit {
     formGroup: UntypedFormGroup;
     views: View[] = [];
     actions: GaugeAction[] = [];
+    variablesMapping: any[] = [];
+    mappingData: any;
     defaultColor = Utils.defaultColor;
     sourceType = MapsLocationSourceType;
     repeaters: RepeaterData[] = [];
@@ -54,6 +56,8 @@ export class MapsLocationPropertyComponent implements OnInit {
             mapViewIds.push(this.defaultMapViewId);
         }
         this.actions = Utils.clone(this.location.actions || []);
+        this.variablesMapping = Utils.clone(this.location.variablesMapping || []);
+        this.mappingData = { devices: this.projectService.getDevices() };
         this.formGroup = this.fb.group({
             name: [this.location.name, Validators.required],
             latitude: [this.location.latitude],
@@ -132,7 +136,8 @@ export class MapsLocationPropertyComponent implements OnInit {
         if (value.refreshInterval !== null && value.refreshInterval !== undefined && value.refreshInterval !== '') {
             value.refreshInterval = Number(value.refreshInterval) || 0;
         }
-        this.location = {...this.location, ...value, actions };
+        const variablesMapping = value.viewId ? this.variablesMapping : [];
+        this.location = {...this.location, ...value, actions, variablesMapping };
         this.dialogRef.close(<MapsLocationPropertyResult>{ location: this.location, mapViewIds: mapViewIds || [] });
     }
 
@@ -180,6 +185,10 @@ export class MapsLocationPropertyComponent implements OnInit {
 
     onTagChanged(tag: FlexDeviceTagValueType) {
         this.formGroup.get('markerTagValueId')?.setValue(tag.variableId);
+    }
+
+    getView(viewId: string): View {
+        return this.views.find(view => view.id === viewId);
     }
 
     onAddAction() {

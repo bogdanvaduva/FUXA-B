@@ -92,6 +92,9 @@
                             </mat-select>
                         </div>
                     </div>
+                    <div class="mt5" *ngIf="formGroup.get('viewId')?.value">
+                        <flex-variables-mapping [(mapping)]="variablesMapping" [view]="getView(formGroup.get('viewId').value)" [data]="mappingData"></flex-variables-mapping>
+                    </div>
                     <div class="form-input-dual mt5">
                         <div class="my-form-field inbk">
                             <span>{{'maps.location-property-url' | translate}}</span>

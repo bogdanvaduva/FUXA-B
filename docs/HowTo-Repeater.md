@@ -159,6 +159,10 @@ static items edited in Layout remain as fallback. The menu is fetched when the l
 With the **dynamic map locations** feature, a map shows one marker per Repeater data item, with the live tag
 value, actions and card/URL placeholders. This reuses the same Repeater data sets.
 
+When a location opens a **card** view, the location dialog also shows a **variables mapping** editor: it binds the
+variables of the card view to other tags, so one template card serves every location with its own tags. On a
+dynamic location the mapping applies to every marker's card, together with the item fields as `@field` placeholders.
+
 ## Permissions
 
 The Repeater uses the standard bSCADA permission dialog like other controls: it controls whether the Repeater and

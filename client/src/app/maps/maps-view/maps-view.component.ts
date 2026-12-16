@@ -476,6 +476,7 @@ export class MapsViewComponent implements AfterViewInit, OnDestroy {
             componentRef.instance.hmi = this.hmi;
             componentRef.instance.view = this.hmi.views.find(view => view.id === location.viewId);
             componentRef.instance.child = true;
+            componentRef.instance.variablesMapping = Utils.clone(location.variablesMapping || []);
             if (point?.item) {
                 // bSCADA: the item fields as placeholder values of the card ('@name', '@tags.Temperature' bound to the tag)
                 componentRef.instance.placeholderValues = RepeaterComponent.getPlaceholderValues(point.item);

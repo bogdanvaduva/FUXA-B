@@ -30,6 +30,8 @@ export class MapsLocation {
     tagField?: string;
     /** dynamic: seconds to reload the data (0 or empty: load once) */
     refreshInterval?: number;
+    /** Placeholder -> tag mapping applied to the card view (viewId) opened from this location */
+    variablesMapping?: any[];
     constructor(_id: string) {
         this.id = _id;
     }
