@@ -16,6 +16,7 @@ import { environment } from '../../../environments/environment';
 import { ScaleSettingsService } from '../../_services/scale-settings.service';
 import { ScaleFieldError, ScaleSettingsForm, SCALE_ROLES, checkScaleForm, toRedisBody, toScaleBody, toScaleForm } from '../../_helpers/scale-settings';
 import { ServerSettingsService } from '../../_services/server-settings.service';
+import { ProjectService } from '../../_services/project.service';
 import { LOG_API_LEVELS, OIDC_TOKEN_METHODS, ServerFieldError, ServerSettingsForm, ServerSettingsGroup, checkServerForm, groupChanges, toServerBody, toServerForm } from '../../_helpers/server-settings';
 
 /** Project storage of the server (/api/project-storage) */
@@ -123,6 +124,7 @@ export class AppSettingsComponent implements OnInit {
         private dialog: MatDialog,
         private scaleSettingsService: ScaleSettingsService,
         private serverSettingsService: ServerSettingsService,
+        private projectService: ProjectService,
         public dialogRef: MatDialogRef<AppSettingsComponent>) { }
 
     ngOnInit() {
@@ -453,6 +455,8 @@ export class AppSettingsComponent implements OnInit {
                 }
                 this.toastr.success(msg, '', { timeOut: 8000, closeButton: true });
                 this.loadPrjStorage();
+                // bSCADA: the project now comes from the other storage (the other clients get 'project-changed')
+                this.projectService.reload();
             }, err => {
                 this.prjStorageBusy = false;
                 this.toastr.error(err?.error?.message || err?.message || 'Switch failed', '', { disableTimeOut: true, closeButton: true });

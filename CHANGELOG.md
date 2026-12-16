@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**A project storage switch reloads the project in the browsers.** After *Switch and copy project* or *Use project
+in storage* (Settings → Project storage), the editor and every other connected browser kept showing the project of
+the old storage until F5, because the project usually keeps its id. The browser that switched now reloads the project,
+and the server tells the others (`project-changed` with `storage: true`), which reload at once, the editor too.
+
 **Project languages work everywhere.** The project texts (`@TextID`) were not translated in views opened after the
 project had loaded (the lab, for example). A user's own language was never applied, a language chosen in the header
 stayed in use after it was renamed or removed, and texts edited in the editor needed a reload. Now the texts are

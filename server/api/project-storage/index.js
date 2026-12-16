@@ -5,7 +5,9 @@
  *  POST /api/project-storage/reader  save the Repeater reader login (PostgreSQL)
  *  POST /api/project-storage/switch  copy the project to the other storage (its content backed up), use it,
  *                                    save storage in mysettings.json and reload the project
- *                                    with { mode: 'use' }: no copy, use the project already in the storage
+ *                                    with { mode: 'use' }: no copy, use the project already in the storage;
+ *                                    then tells the clients of the running project to reload it
+ *                                    ('project-changed' with storage: true)
  */
 
 'use strict';
@@ -14,6 +16,7 @@ const fs = require('fs');
 const express = require('express');
 const authJwt = require('../jwt-helper');
 const prjstorage = require('../../runtime/project/prjstorage');
+const Events = require('../../runtime/events');
 
 var runtime;
 var secureFnc;
@@ -109,6 +112,23 @@ async function runSwitch(storage, options) {
         throw { status: 400, error: 'switch_failed', message: err && err.message ? err.message : String(err) };
     } finally {
         switching = false;
+    }
+}
+
+/**
+ * bSCADA: the project now comes from another store, often with the same id, so 'project-access' alone
+ * does not make the clients reload it: tell the clients of the running project
+ */
+function notifyStorageSwitched() {
+    const live = runtime && runtime.live;
+    if (!live || typeof live.emitToRunning !== 'function') {
+        return;
+    }
+    try {
+        const project = typeof live.runningProject === 'function' ? live.runningProject() : null;
+        live.emitToRunning(Events.IoEventTypes.PROJECT_CHANGED, { project: project, storage: true });
+    } catch (err) {
+        runtime.logger.error(`api project-storage/switch: clients not told to reload: ${err && err.message ? err.message : err}`);
     }
 }
 
@@ -217,6 +237,7 @@ module.exports = {
             try {
                 const storage = storageFromRequest(req.body);
                 const result = await runSwitch(storage, { use: req.body && req.body.mode === 'use' });
+                notifyStorageSwitched();
                 runtime.logger.info(`api project-storage/switch: ${result.from.type} -> ${result.to.type} by ${req.userId || 'unknown'}`, true);
                 res.json({ ok: true, from: result.from, to: result.to, rows: result.rows, backup: result.backup, used: result.used });
             } catch (err) {

@@ -385,7 +385,7 @@ export class HmiService {
                 // a change of a project this client does not show
                 return;
             }
-            this.onProjectChanged();
+            this.onProjectChanged(!!message?.storage);
         });
         // the running project and the access to its live data (after connect and after a project switch)
         this.socket.on(IoEventTypes.PROJECT_ACCESS, (message: ProjectAccess) => {
@@ -886,8 +886,12 @@ export class HmiService {
         }
     }
 
-    private onProjectChanged() {
-        if (/\/editor\/?$/.test(location.pathname)) {
+    /**
+     * @param storageSwitched the project storage was switched: what the client shows comes from the old storage,
+     * reload at once (also in the editor)
+     */
+    private onProjectChanged(storageSwitched = false) {
+        if (!storageSwitched && /\/editor\/?$/.test(location.pathname)) {
             const msg = this.translateService.instant('msg.project-changed-external-editor');
             this.toastr.info(msg, '', { disableTimeOut: true, closeButton: true, tapToDismiss: true })
                 .onTap.subscribe(() => this.projectService.reload());

@@ -39,7 +39,8 @@ storage in use):
    is already there, see [below](#connect-a-new-bscada-to-a-project-already-in-postgresql)).
 
 bSCADA copies the whole project (views, devices, device security, scripts, alarms, ...) to the selected
-storage in one transaction, then uses it and reloads the project. If the copy fails nothing changes.
+storage in one transaction, then uses it and reloads the project. Every connected browser shows the project
+of the new storage at once, also the editor, without pressing F5. If the copy fails nothing changes.
 If the selected storage already contains a project, its content is saved first:
 
 | Target | Backup |

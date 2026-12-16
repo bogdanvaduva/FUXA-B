@@ -214,7 +214,8 @@ whatever its permission. To restrict the views to the project's groups, turn `se
 
 For developers, the socket.io message is `project-access { id, name, granted, reason? }` (`reason` is `forbidden`,
 `unavailable` or `not-running`), sent after connecting and after every project switch. `project-changed` now also carries
-`project: { id, name }`. See [Architecture](Architecture.md) and `docs/specs/001-project-live-updates`.
+`project: { id, name }`, and `storage: true` after a project storage switch (the clients reload at once, also in the
+editor, since the project keeps its id). See [Architecture](Architecture.md) and `docs/specs/001-project-live-updates`.
 
 ### Projects running at once
 `runtimeProjects` (default `[]`) lists the projects of the store that run in addition to the open one: each reads its
