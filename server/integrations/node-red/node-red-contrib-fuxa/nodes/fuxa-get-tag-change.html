@@ -1,6 +1,6 @@
 <script type="text/javascript">
     RED.nodes.registerType('get-tag-change',{
-        category: 'FUXA',
+        category: 'bSCADA',
         color: '#a6bbcf',
         defaults: {
             name: {value:""},
@@ -90,7 +90,7 @@
 </script>
 
 <script type="text/x-red" data-help-name="get-tag-change">
-    <p>Monitor a FUXA tag for value changes in real-time.</p>
+    <p>Monitor a bSCADA tag for value changes in real-time.</p>
     <p>This node listens for tag change events and outputs the new value whenever the specified tag changes.</p>
     <p>Arrays, typed arrays and structured values are compared by contents, so an unchanged value does not emit again on each device update.</p>
     <h4>Output</h4>

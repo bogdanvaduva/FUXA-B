@@ -1127,7 +1127,7 @@ export class GaugesManager {
                         let line = chart.lines[i];
                         // check for placeholder
                         let sigid = targetSignalsId?.[line.id] ?? line.id;
-                        // FUXA-B: a 'tagName' line is the tag given by the view window (URL) param tagName
+                        // bSCADA: a 'tagName' line is the tag given by the view window (URL) param tagName
                         if (line.id === 'tagName') {
                             sigid = property.windowParams?.tagName ?? '';
                         }

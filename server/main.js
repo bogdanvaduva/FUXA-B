@@ -258,9 +258,9 @@ if (oidcErrors.length) {
 }
 const version = FUXA.version();
 if (version.indexOf('beta') > 0) {
-    logger.warn('FUXA-B V.' + version);
+    logger.warn('bSCADA V.' + version);
 } else {
-    logger.info('FUXA-B V.' + version);
+    logger.info('bSCADA V.' + version);
 }
 
 // Check storage Database dir
@@ -378,7 +378,7 @@ settings.uiHost = settings.uiHost || "0.0.0.0";
 
 // Wait ending initialization
 events.once('init-runtime-ok', function () {
-    logger.info('FUXA-B init in  ' + utils.endTime(startTime) + 'ms.');
+    logger.info('bSCADA init in  ' + utils.endTime(startTime) + 'ms.');
     startFuxa();
     initWebcamSnapshotCleanup();
 });
@@ -389,9 +389,9 @@ try {
 } catch (err) {
     if (err.code == 'unsupported_version') {
         logger.error('Unsupported version of node.js:', process.version);
-        logger.error('FUXA-B requires node.js v6 or later');
+        logger.error('bSCADA requires node.js v6 or later');
     } else if (err.code == 'not_built') {
-        logger.error('FUXA-B has not been built. See README.md for details');
+        logger.error('bSCADA has not been built. See README.md for details');
     } else {
         logger.error('Failed to start server:');
         if (err.stack) {

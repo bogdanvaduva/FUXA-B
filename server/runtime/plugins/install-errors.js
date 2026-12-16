@@ -1,6 +1,6 @@
 /**
  * The last failed installation of each plugin, kept in <packageDir>/plugin-errors.json (spec 020) so
- * that the plugins command (npm run plugins -- list) shows them while FUXA-B is stopped.
+ * that the plugins command (npm run plugins -- list) shows them while bSCADA is stopped.
  *   { <name>: { version, message, time } }
  */
 

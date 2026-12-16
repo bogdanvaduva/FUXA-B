@@ -33,7 +33,7 @@ async function run(settings, logger, version) {
     }
     const Device = require('../runtime/devices/device');
     const agent = agentModule.create({ settings, gateway: gw, logger, plugins, Device, version });
-    logger.info(`FUXA-B gateway '${gw.id}' -> ${gw.url}`);
+    logger.info(`bSCADA gateway '${gw.id}' -> ${gw.url}`);
     agent.start();
 
     const shutdown = function () {

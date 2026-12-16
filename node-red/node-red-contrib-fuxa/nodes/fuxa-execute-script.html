@@ -1,6 +1,6 @@
 <script type="text/javascript">
     RED.nodes.registerType('execute-script',{
-        category: 'FUXA',
+        category: 'bSCADA',
         color: '#a6bbcf',
         defaults: {
             name: {value:""},
@@ -37,12 +37,12 @@
 </script>
 
 <script type="text/x-red" data-help-name="execute-script">
-    <p>Execute a FUXA script.</p>
-    <p><strong>Available scripts:</strong> Dropdown populated from FUXA project scripts.</p>
+    <p>Execute a bSCADA script.</p>
+    <p><strong>Available scripts:</strong> Dropdown populated from bSCADA project scripts.</p>
     <p>Input <code>msg.payload</code> is forwarded to the selected script parameters:</p>
     <ul>
         <li>Use an array for positional parameters, for example <code>[10, 20]</code>.</li>
-        <li>Use an object keyed by FUXA script parameter names, for example <code>{ a: 10, b: 20 }</code>.</li>
+        <li>Use an object keyed by bSCADA script parameter names, for example <code>{ a: 10, b: 20 }</code>.</li>
         <li>A non-empty scalar or object with no matching parameter names is passed as one parameter.</li>
     </ul>
     <p>The output <code>msg.payload</code> contains execution status:</p>

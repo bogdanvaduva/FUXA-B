@@ -1,5 +1,5 @@
 /**
- * The plugins command (spec 020): list, install, remove and pack the plugins of this FUXA-B (server or
+ * The plugins command (spec 020): list, install, remove and pack the plugins of this bSCADA (server or
  * gateway) without starting it and without the main server. Run through scripts/plugins.js:
  *   npm run plugins -- list
  *   npm run plugins -- install <name>@<version>
@@ -25,7 +25,7 @@ const USAGE = [
     '  install --file <bundle.tgz>   copy a bundle into the offline folder and install it',
     '  remove <name>                 remove a plugin of the plugin runtime',
     '  pack <name> [--out <dir>]     build the offline bundle of an installed plugin (default: the offline folder)',
-    'Options: --userDir <dir> as for FUXA-B. Stop FUXA-B first: it may install plugins at the same time.',
+    'Options: --userDir <dir> as for bSCADA. Stop bSCADA first: it may install plugins at the same time.',
 ].join('\n');
 
 /** 'name@version' → { name, version }, null when not valid (the last @ after the first character) */

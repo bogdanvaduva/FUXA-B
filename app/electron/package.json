@@ -1,7 +1,7 @@
 {
     "name": "fuxa",
     "version": "0.0.1",
-    "description": "FUXA is a web-based Process Visualization (SCADA/HMI/Dashboard) software. With FUXA you can create modern process visualizations with individual designs for your machines and real-time data display.",
+    "description": "bSCADA (based on FUXA) is a web-based Process Visualization (SCADA/HMI/Dashboard) software. With bSCADA you can create modern process visualizations with individual designs for your machines and real-time data display.",
     "main": "main.js",
     "scripts": {
         "start": "electron .",
@@ -23,7 +23,7 @@
     },
     "build": {
         "appId": "com.frangoteam.fuxa",
-        "productName": "FUXA",
+        "productName": "bSCADA",
         "asar": false,
         "files": [
             "main.js",
@@ -60,7 +60,7 @@
                     "arch": ["x64", "arm64"]
                 }
             ],
-            "executableName": "fuxa",
+            "executableName": "bscada",
             "icon": "icons/fuxa-logo.png"
         },
         "mac": {

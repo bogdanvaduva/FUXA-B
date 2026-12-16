@@ -9,7 +9,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { DevicePropertyComponent } from './../device-property/device-property.component';
 import { ProjectService } from '../../_services/project.service';
 import { PluginService } from '../../_services/plugin.service';
-import { Device, DeviceType, DeviceNetProperty, DEVICE_PREFIX, DeviceViewModeType, DeviceConnectionStatusType } from './../../_models/device';
+import { Device, DeviceType, DeviceNetProperty, DEVICE_PREFIX, DeviceViewModeType, DeviceConnectionStatusType, deviceTypeLabel } from './../../_models/device';
 import { Utils } from '../../_helpers/utils';
 import { AppService } from '../../_services/app.service';
 import { DeviceWebapiPropertyDialogComponent } from './device-webapi-property-dialog/device-webapi-property-dialog.component';
@@ -29,6 +29,7 @@ export class DeviceMapComponent implements OnInit, OnDestroy, AfterViewInit {
     devicesViewMap = DeviceViewModeType.map;
     devicesViewList = DeviceViewModeType.list;
     deviceStatusType = DeviceConnectionStatusType;
+    deviceTypeLabel = deviceTypeLabel;
 
     displayedColumns = ['select', 'name', 'type', 'polling', 'address', 'status', 'enabled', 'remove'];
     dataSource = new MatTableDataSource([]);

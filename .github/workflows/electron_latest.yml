@@ -1,4 +1,4 @@
-name: Build FUXA Electron App (Latest)
+name: Build bSCADA Electron App (Latest)
 
 on:
   #push:
@@ -98,15 +98,15 @@ jobs:
       run: |
         mkdir -p artifacts
         if [ "${{ matrix.os }}" = "windows-latest" ]; then
-          mv dist/*.exe artifacts/FUXA-windows-x64.exe
+          mv dist/*.exe artifacts/bSCADA-windows-x64.exe
         elif [ "${{ matrix.os }}" = "ubuntu-latest" ] && [ "${{ matrix.arch }}" = "x64" ]; then
-          mv dist/*.AppImage artifacts/FUXA-linux-x64.AppImage
+          mv dist/*.AppImage artifacts/bSCADA-linux-x64.AppImage
         elif [ "${{ matrix.os }}" = "ubuntu-24.04-arm" ] && [ "${{ matrix.arch }}" = "arm64" ]; then
-          mv dist/*.AppImage artifacts/FUXA-linux-arm64.AppImage
+          mv dist/*.AppImage artifacts/bSCADA-linux-arm64.AppImage
         elif [ "${{ matrix.os }}" = "macos-latest" ] && [ "${{ matrix.arch }}" = "x64" ]; then
-          mv dist/*.dmg artifacts/FUXA-macos-x64.dmg
+          mv dist/*.dmg artifacts/bSCADA-macos-x64.dmg
         elif [ "${{ matrix.os }}" = "macos-latest" ]; then
-          mv dist/*.dmg artifacts/FUXA-macos-arm64.dmg
+          mv dist/*.dmg artifacts/bSCADA-macos-arm64.dmg
         fi
       working-directory: ./app/electron
       shell: bash
@@ -114,5 +114,5 @@ jobs:
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
-        name: FUXA-${{ matrix.os }}-${{ matrix.arch }}
+        name: bSCADA-${{ matrix.os }}-${{ matrix.arch }}
         path: app/electron/artifacts/*

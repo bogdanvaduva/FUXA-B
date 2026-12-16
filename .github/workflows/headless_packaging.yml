@@ -1,4 +1,4 @@
-name: Build FUXA Headless (Latest)
+name: Build bSCADA Headless (Latest)
 
 on:
   workflow_dispatch:
@@ -111,20 +111,20 @@ jobs:
     - name: Prepare artifacts
       run: |
         if [ "${{ matrix.os }}" = "windows-latest" ] && [ "${{ matrix.arch }}" = "x64" ]; then
-          mv artifacts/fuxa-headless-win-x64.exe artifacts/FUXA-headless-windows-x64.exe || true
+          mv artifacts/fuxa-headless-win-x64.exe artifacts/bSCADA-headless-windows-x64.exe || true
         elif [ "${{ matrix.os }}" = "ubuntu-latest" ] && [ "${{ matrix.arch }}" = "x64" ]; then
-          mv artifacts/fuxa-headless-linux-x64 artifacts/FUXA-headless-linux-x64 || true
+          mv artifacts/fuxa-headless-linux-x64 artifacts/bSCADA-headless-linux-x64 || true
         elif [ "${{ matrix.os }}" = "ubuntu-24.04-arm" ] && [ "${{ matrix.arch }}" = "arm64" ]; then
-          mv artifacts/fuxa-headless-linux-arm64 artifacts/FUXA-headless-linux-arm64 || true
+          mv artifacts/fuxa-headless-linux-arm64 artifacts/bSCADA-headless-linux-arm64 || true
         elif [ "${{ matrix.os }}" = "macos-latest" ] && [ "${{ matrix.arch }}" = "x64" ]; then
-          mv artifacts/fuxa-headless-macos-x64 artifacts/FUXA-headless-macos-x64 || true
+          mv artifacts/fuxa-headless-macos-x64 artifacts/bSCADA-headless-macos-x64 || true
         elif [ "${{ matrix.os }}" = "macos-latest" ]; then
-          mv artifacts/fuxa-headless-macos-arm64 artifacts/FUXA-headless-macos-arm64 || true
+          mv artifacts/fuxa-headless-macos-arm64 artifacts/bSCADA-headless-macos-arm64 || true
         fi
       shell: bash
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
-        name: FUXA-headless-${{ matrix.os }}-${{ matrix.arch }}
+        name: bSCADA-headless-${{ matrix.os }}-${{ matrix.arch }}
         path: artifacts/*

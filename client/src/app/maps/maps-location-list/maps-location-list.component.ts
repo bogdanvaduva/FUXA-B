@@ -79,7 +79,7 @@ export class MapsLocationListComponent implements OnInit, AfterViewInit, OnDestr
         return this.viewNameMap[viewId];
     }
 
-    /** FUXA-B: names of the Maps views showing the location */
+    /** bSCADA: names of the Maps views showing the location */
     getMapsNames(locationId: string): string {
         return (this.locationMaps[locationId] || []).join(', ');
     }

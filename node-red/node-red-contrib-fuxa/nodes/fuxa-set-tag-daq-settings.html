@@ -1,6 +1,6 @@
 <script type="text/javascript">
     RED.nodes.registerType('set-tag-daq-settings',{
-        category: 'FUXA',
+        category: 'bSCADA',
         color: '#a6bbcf',
         defaults: {
             name: {value:""},
@@ -55,7 +55,7 @@
 </script>
 
 <script type="text/x-red" data-help-name="set-tag-daq-settings">
-    <p>Set DAQ settings for a FUXA tag.</p>
+    <p>Set DAQ settings for a bSCADA tag.</p>
     <p>The result is set to <code>msg.payload</code>.</p>
     <p>Use message properties to override: <code>msg.tag</code>, <code>msg.enabled</code>, <code>msg.interval</code>, <code>msg.deadband</code>.</p>
 </script>

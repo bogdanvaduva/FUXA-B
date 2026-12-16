@@ -1,6 +1,6 @@
 <script type="text/javascript">
     RED.nodes.registerType('send-message',{
-        category: 'FUXA',
+        category: 'bSCADA',
         color: '#a6bbcf',
         defaults: {
             name: {value:""},
@@ -37,7 +37,7 @@
 </script>
 
 <script type="text/x-red" data-help-name="send-message">
-    <p>Send a message via FUXA's notificator.</p>
+    <p>Send a message via bSCADA's notificator.</p>
     <p>Sends to <code>address</code> with <code>subject</code> and <code>message</code>.</p>
     <p>Use <code>msg.address</code>, <code>msg.subject</code>, <code>msg.message</code> or <code>msg.payload</code> to override.</p>
 </script>

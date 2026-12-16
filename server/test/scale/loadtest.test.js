@@ -88,7 +88,7 @@ describe('Load test against a server process (021 TASK-007)', function () {
         const out = path.join(dir, 'report');
         loadtest.write(report, out);
         assert.ok(fs.existsSync(path.join(out, 'report.json')));
-        assert.match(fs.readFileSync(path.join(out, 'report.md'), 'utf8'), /^# FUXA-B load test — (PASS|FAIL)/);
+        assert.match(fs.readFileSync(path.join(out, 'report.md'), 'utf8'), /^# bSCADA load test — (PASS|FAIL)/);
     });
 
     it('builds a deterministic project and refuses --setup without --replace-project', async () => {

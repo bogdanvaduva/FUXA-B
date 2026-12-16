@@ -6,6 +6,10 @@ const { fork } = require('child_process');
 const { pathToFileURL } = require('url');
 const http = require('http');
 
+// spec 025 ADR-003: keep the profile folder the app used while it was called FUXA
+// (packaged: productName "FUXA"; started with `electron .`: package name "fuxa")
+app.setPath('userData', path.join(app.getPath('appData'), app.isPackaged ? 'FUXA' : 'fuxa'));
+
 // Global server process
 let serverProcess = null;
 // Global main window reference
@@ -35,7 +39,7 @@ function getRecentProjectsMenuItems(win) {
                     await restartApp(dataDir, win);
                 } catch (error) {
                     console.error('Failed to open recent project:', error.message);
-                    await dialog.showErrorBox('FUXA Error', `Failed to open project: ${error.message}`);
+                    await dialog.showErrorBox('bSCADA Error', `Failed to open project: ${error.message}`);
                     
                     // Remove invalid project from recent list
                     removeRecentProject(project.path);
@@ -146,7 +150,7 @@ async function createNewProject(parentWin) {
             title: 'Create New Project',
             defaultPath: path.join(os.homedir(), 'FUXA-Project'),
             buttonLabel: 'Create',
-            filters: [{ name: 'FUXA Project', extensions: [''] }],
+            filters: [{ name: 'bSCADA Project', extensions: [''] }],
             properties: ['createDirectory']
         });
         if (canceled || !filePath) return null;
@@ -160,7 +164,7 @@ async function createNewProject(parentWin) {
         return dataDir;
     } catch (error) {
         console.error('Error:', error.message);
-        await dialog.showErrorBox('FUXA Error', `Failed to create project: ${error.message}`);
+        await dialog.showErrorBox('bSCADA Error', `Failed to create project: ${error.message}`);
         return null;
     }
 }
@@ -190,7 +194,7 @@ async function openProject(parentWin) {
         const dataDir = path.join(projectDir, 'data');
         const appDataDir = path.join(dataDir, '_appdata');
         
-        // Check if this is a valid FUXA project
+        // Check if this is a valid bSCADA project
         await fs.access(dataDir);
         await fs.access(appDataDir);
         
@@ -198,7 +202,7 @@ async function openProject(parentWin) {
         return dataDir;
     } catch (error) {
         console.error('Failed to open project:', error.message);
-        await dialog.showErrorBox('FUXA Error', `Invalid project: The selected folder is not a valid FUXA project. Please select a folder containing a 'data/_appdata' directory.`);
+        await dialog.showErrorBox('bSCADA Error', `Invalid project: The selected folder is not a valid bSCADA project. Please select a folder containing a 'data/_appdata' directory.`);
         return null;
     }
 }
@@ -392,7 +396,7 @@ function createWindow() {
                             }
                         } catch (error) {
                             console.error('New project failed:', error.message);
-                            await dialog.showErrorBox('FUXA Error', `New project failed: ${error.message}`);
+                            await dialog.showErrorBox('bSCADA Error', `New project failed: ${error.message}`);
                         }
                     }
                 },
@@ -409,7 +413,7 @@ function createWindow() {
                                     }
                                 } catch (error) {
                                     console.error('Open project failed:', error.message);
-                                    await dialog.showErrorBox('FUXA Error', `Open project failed: ${error.message}`);
+                                    await dialog.showErrorBox('bSCADA Error', `Open project failed: ${error.message}`);
                                 }
                             }
                         },
@@ -447,8 +451,8 @@ function createWindow() {
             label: 'Help',
             submenu: [
                 {
-                    label: 'FUXA Documentation',
-                    click: () => shell.openExternal('https://github.com/frangoteam/FUXA/wiki')
+                    label: 'bSCADA Documentation',
+                    click: () => shell.openExternal('https://bogdanvaduva.github.io/FUXA-B/')
                 }
             ]
         }
@@ -458,7 +462,7 @@ function createWindow() {
     return win;
 }
 
-// Wait for FUXA HTTP server to become reachable
+// Wait for bSCADA HTTP server to become reachable
 async function waitForServer(url, timeoutMs = 30000, intervalMs = 1000) {
     const start = Date.now();
 
@@ -485,7 +489,7 @@ async function waitForServer(url, timeoutMs = 30000, intervalMs = 1000) {
     return false;
 }
 
-// Restart FUXA server with new dataDir
+// Restart bSCADA server with new dataDir
 async function restartApp(dataDir, win) {
     console.log(`Restarting app with dataDir: ${dataDir}`);
 
@@ -519,13 +523,13 @@ async function restartApp(dataDir, win) {
         console.log(`Server started with dataDir: ${dataDir}`);
     } catch (error) {
         console.error(`Failed to start server: ${error.message}`);
-        await dialog.showErrorBox('FUXA Error', `Failed to start server: ${error.message}`);
+        await dialog.showErrorBox('bSCADA Error', `Failed to start server: ${error.message}`);
         return;
     }
 
     // Reload UI
     try {
-        // Update loading screen to show FUXA is loading
+        // Update loading screen to show bSCADA is loading
         const htmlPath = getHtmlPath('loading.html');
         await win.loadURL(pathToFileURL(htmlPath).href);
         
@@ -556,11 +560,11 @@ async function restartApp(dataDir, win) {
         }
     } catch (error) {
         console.error('Failed to load UI:', error.message);
-        await dialog.showErrorBox('FUXA Error', `Failed to load UI: ${error.message}`);
+        await dialog.showErrorBox('bSCADA Error', `Failed to load UI: ${error.message}`);
     }
 }
 
-// Start FUXA server and load UI
+// Start bSCADA server and load UI
 async function startApp(dataDir, win) {
     await restartApp(dataDir, win);
 }

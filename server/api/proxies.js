@@ -44,7 +44,7 @@ function parseConfig(cfg) {
         throw new Error('"path" cannot be the root "/"');
     }
     if (RESERVED.some(r => routePath === r || routePath.startsWith(r + '/'))) {
-        throw new Error(`"${routePath}" is reserved by FUXA`);
+        throw new Error(`"${routePath}" is reserved by bSCADA`);
     }
     let target;
     try {

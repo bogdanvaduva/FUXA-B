@@ -239,7 +239,7 @@ function init(_server, _runtime) {
                             runtime.logger.warn('api post settings: refused, single sign-on would not start: ' + oidcConflicts.map(e => e.message).join('; '));
                             return res.status(400).json({
                                 error: 'oidc_conflict',
-                                message: 'Single sign-on is on and would stop FUXA from starting: ' + oidcConflicts.map(e => e.message).join('; '),
+                                message: 'Single sign-on is on and would stop bSCADA from starting: ' + oidcConflicts.map(e => e.message).join('; '),
                                 errors: oidcConflicts
                             });
                         }

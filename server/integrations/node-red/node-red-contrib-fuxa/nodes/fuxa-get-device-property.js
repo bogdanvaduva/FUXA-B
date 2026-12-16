@@ -7,7 +7,7 @@ module.exports = function(RED) {
         this.on('input', async function(msg) {
             try {
                 if (!fuxa || typeof fuxa.getDeviceProperty !== 'function') {
-                    node.error('FUXA getDeviceProperty not available', msg);
+                    node.error('bSCADA getDeviceProperty not available', msg);
                     return;
                 }
 

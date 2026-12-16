@@ -1,6 +1,6 @@
 <script type="text/javascript">
     RED.nodes.registerType('get-history-alarms',{
-        category: 'FUXA',
+        category: 'bSCADA',
         color: '#a6bbcf',
         defaults: {
             name: {value:""},
@@ -61,7 +61,7 @@
 </script>
 
 <script type="text/x-red" data-help-name="get-history-alarms">
-    <p>Get historical alarms from FUXA between timestamps.</p>
+    <p>Get historical alarms from bSCADA between timestamps.</p>
     <p>The alarms array is set to <code>msg.payload</code>.</p>
     <h4>Timestamp Configuration</h4>
     <p><strong>Static timestamps</strong> can be set in the node configuration.</p>

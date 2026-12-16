@@ -116,7 +116,7 @@ export function parseLines(value: string): string[] {
     return text(value).split(/[\r\n,]+/).map(item => item.trim()).filter(item => item.length > 0);
 }
 
-/** "IdP group = FUXA group" lines → mapping; the last '=' separates (IdP names can contain '=') */
+/** "IdP group = bSCADA group" lines → mapping; the last '=' separates (IdP names can contain '=') */
 export function parseMapping(value: string): { mapping: Record<string, string | number>, errors: string[] } {
     const mapping: Record<string, string | number> = {};
     const errors: string[] = [];
@@ -133,7 +133,7 @@ export function parseMapping(value: string): { mapping: Record<string, string | 
     return { mapping, errors };
 }
 
-/** mapping → "IdP group = FUXA group" lines */
+/** mapping → "IdP group = bSCADA group" lines */
 export function mappingText(mapping: any): string {
     if (!mapping || typeof mapping !== 'object') {
         return '';
@@ -291,7 +291,7 @@ export function checkServerForm(form: ServerSettingsForm, group: ServerSettingsG
                 error('oidc.clockTolerance', `must be a whole number from ${min} to ${max}`);
             }
         }
-        parseMapping(o.groupsMapping).errors.forEach(line => error('oidc.groupsMapping', `'${line.slice(0, 60)}' is not "IdP group = FUXA group"`));
+        parseMapping(o.groupsMapping).errors.forEach(line => error('oidc.groupsMapping', `'${line.slice(0, 60)}' is not "IdP group = bSCADA group"`));
         if (o.enabled) {
             if (!text(o.issuer).trim()) {
                 error('oidc.issuer', 'is required');

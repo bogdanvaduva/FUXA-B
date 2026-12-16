@@ -56,10 +56,12 @@ export function deviceTypeLabel(type: string): string {
 }
 ```
 
-Used in `device-property.component.html` (option text, `[value]` unchanged), `device-list.component.html`
-and `device-map.component.html` (cell text). Sorting and filtering keep using the stored value. The
-internal device's **name** `FUXA` (`FuxaServer.name`, saved in projects and used in tag addresses)
-stays; it is listed in the docs' Known limitations.
+Used in `device-property.component.html` (option text, `[value]` unchanged) and `device-map.component.html`
+(cell text of the table view). Sorting and filtering keep using the stored value. (Implementation note:
+the `type` column of `device-list.component.html` shows the **tag** type, not the device type, so it is
+not changed.) The internal device's **name** (`FUXA Server` as the server creates it, `FUXA` in the
+client's `FuxaServer.name`; saved in projects and used in tag addresses) stays; it is listed in the docs'
+Known limitations.
 
 ## 3. Server
 
@@ -176,7 +178,7 @@ Uses `git ls-files` (run from the repository root) to list tracked text files, s
    | `"appId": "com.frangoteam.fuxa"` | `app/electron/package.json` |
 4. **Device type labels.** `deviceTypeLabel` (loaded with `ts.transpileModule` like the other client
    tests) returns the bSCADA labels for `FuxaServer` / `FuxaRemote` and the type itself otherwise; the
-   three templates call it. (FR-1)
+   two templates call it. (FR-1)
 5. **Desktop profile folder.** `app/electron/main.js` contains the `setPath('userData'` line with
    `'FUXA'` / `'fuxa'` before the first `whenReady`. (AC-4, static check)
 

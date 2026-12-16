@@ -4,15 +4,15 @@ const os = require('os');
 const { fork } = require('child_process');
 
 /**
- * FUXA Headless Entry Point
+ * bSCADA Headless Entry Point
  * 
  * This script is the entry point for standalone binaries.
  * It ensures the project data directory exists in the user's home folder
- * and then launches the FUXA server.
+ * and then launches the bSCADA server.
  */
 
 async function bootstrap() {
-    console.log('FUXA Headless starting...');
+    console.log('bSCADA Headless starting...');
 
     // 1. Determine the user data directory (similar to Electron app)
     const homeDir = os.homedir();
@@ -35,12 +35,12 @@ async function bootstrap() {
     const serverPath = path.join(__dirname, 'server', 'main.js');
 
     if (!fs.existsSync(serverPath)) {
-        console.error(`Could not find FUXA server at: ${serverPath}`);
+        console.error(`Could not find bSCADA server at: ${serverPath}`);
         process.exit(1);
     }
 
     // 4. Launch the server (fork like Electron does)
-    console.log(`Launching FUXA server with userDir: ${fuxaDataDir}`);
+    console.log(`Launching bSCADA server with userDir: ${fuxaDataDir}`);
     
     const serverProcess = fork(serverPath, [], {
         env: { ...process.env, userDir: fuxaDataDir },
@@ -48,19 +48,19 @@ async function bootstrap() {
     });
 
     serverProcess.on('error', (err) => {
-        console.error(`Failed to start FUXA server: ${err.message}`);
+        console.error(`Failed to start bSCADA server: ${err.message}`);
         process.exit(1);
     });
 
     // Keep the process running
     process.on('SIGINT', () => {
-        console.log('Shutting down FUXA server...');
+        console.log('Shutting down bSCADA server...');
         serverProcess.kill('SIGTERM');
         process.exit(0);
     });
 
     process.on('SIGTERM', () => {
-        console.log('Shutting down FUXA server...');
+        console.log('Shutting down bSCADA server...');
         serverProcess.kill('SIGTERM');
         process.exit(0);
     });

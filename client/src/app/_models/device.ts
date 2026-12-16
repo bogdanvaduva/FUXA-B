@@ -6,6 +6,17 @@ export const FuxaServer = {
     name: 'FUXA'
 };
 
+/** Labels shown for device types whose stored value names the product (spec 025, ADR-001) */
+export const DEVICE_TYPE_LABELS: { [type: string]: string } = {
+    FuxaServer: 'bSCADA server',
+    FuxaRemote: 'Remote bSCADA server'
+};
+
+/** The label of a device type: the stored value, or its product label (spec 025) */
+export function deviceTypeLabel(type: string): string {
+    return DEVICE_TYPE_LABELS[type] || type;
+}
+
 export const PlaceholderDevice = {
     id: '@',
     name: 'Placeholder',

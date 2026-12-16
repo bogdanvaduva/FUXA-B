@@ -144,16 +144,16 @@ function validate(settings) {
         errors.push('oidc.clockTolerance must be between 0 and 300 seconds');
     }
     if (typeof cfg.groupsMapping !== 'object' || Array.isArray(cfg.groupsMapping)) {
-        errors.push('oidc.groupsMapping must be an object { "<IdP group>": "<FUXA group or role>" }');
+        errors.push('oidc.groupsMapping must be an object { "<IdP group>": "<bSCADA group or role>" }');
     }
     if (!settings.userRole) {
         // groups mode: the values must be FUXA groups (roles are resolved at login, they are in the users database)
         if (toGroupsValue(cfg.defaultRole) === null) {
-            errors.push(`oidc.defaultRole '${cfg.defaultRole}' is not a FUXA group (${Object.keys(GROUPS).join(', ')} or a bitmask 0-255)`);
+            errors.push(`oidc.defaultRole '${cfg.defaultRole}' is not a bSCADA group (${Object.keys(GROUPS).join(', ')} or a bitmask 0-255)`);
         }
         Object.keys(cfg.groupsMapping || {}).forEach(key => {
             if (toGroupsValue(cfg.groupsMapping[key]) === null) {
-                errors.push(`oidc.groupsMapping['${key}'] '${cfg.groupsMapping[key]}' is not a FUXA group`);
+                errors.push(`oidc.groupsMapping['${key}'] '${cfg.groupsMapping[key]}' is not a bSCADA group`);
             }
         });
     }

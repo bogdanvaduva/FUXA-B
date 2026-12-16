@@ -1,6 +1,6 @@
 <script type="text/javascript">
     RED.nodes.registerType('get-daq',{
-        category: 'FUXA',
+        category: 'bSCADA',
         color: '#a6bbcf',
         defaults: {
             name: {value:""},
@@ -130,7 +130,7 @@
 </script>
 
 <script type="text/x-red" data-help-name="get-daq">
-    <p>Get DAQ data for a FUXA tag between timestamps.</p>
+    <p>Get DAQ data for a bSCADA tag between timestamps.</p>
     <p>The data array is set to <code>msg.payload</code>.</p>
     <h4>Timestamp Configuration</h4>
     <p><strong>Static timestamps</strong> can be set in the node configuration.</p>
@@ -141,7 +141,7 @@
     </ul>
     <p>If no timestamps are provided, defaults to the last hour.</p>
     <p>Each message timestamp overrides the corresponding configured timestamp. Blank or null values fall back to the node configuration, then to the default range. Timestamp <code>0</code> is valid.</p>
-    <p>ISO strings with an explicit timezone are recommended. Date strings without a timezone use the FUXA server's local timezone. Invalid timestamps and ranges where <code>from &gt; to</code> report a node error without querying storage.</p>
+    <p>ISO strings with an explicit timezone are recommended. Date strings without a timezone use the bSCADA server's local timezone. Invalid timestamps and ranges where <code>from &gt; to</code> report a node error without querying storage.</p>
     <h4>Examples</h4>
     <pre>// Get data for last 24 hours
 msg.from = Date.now() - 86400000;

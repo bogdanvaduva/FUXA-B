@@ -80,7 +80,7 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
     gaugeInput = '';
     gaugeInputCurrent = '';
     parent: FuxaViewComponent;
-    /** FUXA-B: URL query params of the view (e.g. ?tagName=<tag id>), see applyVariableMappingTo */
+    /** bSCADA: URL query params of the view (e.g. ?tagName=<tag id>), see applyVariableMappingTo */
     windowParams = {};
     cardViewType = Utils.getEnumKey(ViewType, ViewType.cards);
 
@@ -110,7 +110,7 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     ngOnInit() {
-        // FUXA-B: URL query params of the view
+        // bSCADA: URL query params of the view
         const queryParams = this.route.snapshot?.queryParamMap;
         queryParams?.keys.forEach(key => {
             const value = queryParams.get(key);
@@ -303,7 +303,7 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
                 this.viewRenderDelay = view.profile?.viewRenderDelay || 0;
             }
         } catch (err) {
-            console.error('FUXA loadHmi error', err);
+            console.error('bSCADA loadHmi error', err);
         } finally {
             // Garantisce sempre il completamento
             setTimeout(() => {
@@ -547,7 +547,7 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
         if (!target || !target['variableId']) {
             return;
         }
-        // FUXA-B: a control bound to 'tagName' shows the tag given by the URL param (?tagName=<tag id>)
+        // bSCADA: a control bound to 'tagName' shows the tag given by the URL param (?tagName=<tag id>)
         if (target.variableId === 'tagName' && this.windowParams['tagName']) {
             target.variableId = this.windowParams['tagName'];
             return;

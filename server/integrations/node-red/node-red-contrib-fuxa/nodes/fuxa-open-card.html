@@ -1,6 +1,6 @@
 <script type="text/javascript">
     RED.nodes.registerType('open-card',{
-        category: 'FUXA',
+        category: 'bSCADA',
         color: '#a6bbcf',
         defaults: {
             name: {value:""},
@@ -37,8 +37,8 @@
 </script>
 
 <script type="text/x-red" data-help-name="open-card">
-    <p>Open a specific card/view in FUXA.</p>
+    <p>Open a specific card/view in bSCADA.</p>
     <p>The result is set to <code>msg.payload</code>.</p>
     <p>A non-empty <code>msg.cardName</code> overrides the configured card name. Otherwise, the configured name is used.</p>
-    <p><strong>Available cards:</strong> Dropdown populated from FUXA project views.</p>
+    <p><strong>Available cards:</strong> Dropdown populated from bSCADA project views.</p>
 </script>

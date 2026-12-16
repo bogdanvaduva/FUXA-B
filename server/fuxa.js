@@ -26,12 +26,12 @@ module.exports = {
     },
     start: function () {
         return runtime.start().then(function () {
-            logger.info('FUXA-B started!');
+            logger.info('bSCADA started!');
         });
     },
     stop: function () {
         return runtime.stop().then(function () {
-            logger.info('FUXA-B stopped!');
+            logger.info('bSCADA stopped!');
         })
     },
     /** process end: give up the high availability lease (docs/specs/004-high-availability) */

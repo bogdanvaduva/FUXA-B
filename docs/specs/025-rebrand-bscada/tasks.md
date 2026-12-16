@@ -4,7 +4,7 @@ Design: [design.md](design.md) (approved 2026-12-16). Status: **approved 2026-12
 
 | Task | Status | Commit |
 |---|---|---|
-| TASK-001 | To do | |
+| TASK-001 | Done | feat commit, Build commit |
 | TASK-002 | To do | |
 | TASK-003 | To do | |
 
@@ -15,7 +15,7 @@ touched.
 ## TASK-001 Product texts in the code, device labels, desktop folder, regression test (FR-1 … FR-3, FR-5 … FR-8, FR-10; AC-2, AC-3, AC-4, AC-6, AC-8)
 
 Design §2–§6 and §8: client texts and the 13 language files, `dlg.info-based-on` in the info dialog,
-`deviceTypeLabel` in `_models/device.ts` and the three templates, `FUXA-B:` code markers, server log and
+`deviceTypeLabel` in `_models/device.ts` and the two templates (type dropdown, device table), `FUXA-B:` code markers, server log and
 error texts (and `loadtest.test.js`), `openapi.yaml`, Node-RED node categories and help texts (both
 copies), desktop app (`package.json`, `main.js` `userData` pin, the three HTML windows), headless log
 lines, `tools/` texts, CI workflow names and release artifact names, `docs.yml` redirects plugin
@@ -29,8 +29,8 @@ CHANGELOG, mkdocs), 2, 3, 4, 5. Then `npm run build`, check in Chromium, Build c
 - **Given** the built app in Chromium, **when** it loads and the info dialog opens, **then** the tab
   title, loading text, side menu title and dialog title say bSCADA and the dialog says "Based on FUXA by
   frangoteam" (AC-2).
-- **Given** a device of type `FuxaServer` / `FuxaRemote`, **when** the device list, the device map and the
-  type dropdown are shown, **then** they read "bSCADA server" / "Remote bSCADA server" and the stored
+- **Given** a device of type `FuxaServer` / `FuxaRemote`, **when** the device table and the type dropdown
+  are shown, **then** they read "bSCADA server" / "Remote bSCADA server" and the stored
   type is unchanged (FR-1, FR-7).
 - **Given** the server starts, **then** its log shows `bSCADA V.<version>` and `bSCADA init in` (AC-3).
 - **Given** `app/electron/main.js`, **then** `userData` is set to `<appData>/FUXA` (packaged) or

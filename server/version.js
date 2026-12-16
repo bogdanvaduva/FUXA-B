@@ -1,9 +1,9 @@
 'use strict';
 
 /**
- * FUXA-B version: <major.minor.patch>-<commit count>. The base is the package.json version
+ * bSCADA version: <major.minor.patch>-<commit count>. The base is the package.json version
  * without its '-N' suffix; the number is the commit count of the git checkout. Without a full
- * checkout of FUXA-B (no git, no .git as in Docker, a shallow clone) the package.json version
+ * checkout of bSCADA (no git, no .git as in Docker, a shallow clone) the package.json version
  * is used as it is: tools/version.js writes it there for the builds.
  */
 

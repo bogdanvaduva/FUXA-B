@@ -30,7 +30,7 @@
                 <mat-select [(value)]="data.device.type" (selectionChange)="onDeviceTypeChanged()" #devicetype
                     style="width: 160px" [disabled]="isFuxaServer">
                     <mat-option *ngFor="let type of deviceType | enumToArray" [value]="type.key">
-                        {{ type.value }}
+                        {{ deviceTypeLabel(type.value) }}
                     </mat-option>
                 </mat-select>
             </div>

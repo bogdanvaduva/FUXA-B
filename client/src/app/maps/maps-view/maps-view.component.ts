@@ -98,7 +98,7 @@ export class MapsViewComponent implements AfterViewInit, OnDestroy {
             this.map = L.map('map').setView(startLocation, this.view.property?.startZoom || 13);
 
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; FUXA'
+                attribution: '&copy; bSCADA'
             }).addTo(this.map);
 
             this.loadMapsResources();
@@ -251,7 +251,7 @@ export class MapsViewComponent implements AfterViewInit, OnDestroy {
     }
 
     /**
-     * FUXA-B: one marker for every item of the Repeater data of the location, at the latitude/longitude fields
+     * bSCADA: one marker for every item of the Repeater data of the location, at the latitude/longitude fields
      * of the item, with the name and the tag of the item (value and actions)
      */
     private loadDynamicLocation(loc: MapsLocation, token: number) {
@@ -477,7 +477,7 @@ export class MapsViewComponent implements AfterViewInit, OnDestroy {
             componentRef.instance.view = this.hmi.views.find(view => view.id === location.viewId);
             componentRef.instance.child = true;
             if (point?.item) {
-                // FUXA-B: the item fields as placeholder values of the card ('@name', '@tags.Temperature' bound to the tag)
+                // bSCADA: the item fields as placeholder values of the card ('@name', '@tags.Temperature' bound to the tag)
                 componentRef.instance.placeholderValues = RepeaterComponent.getPlaceholderValues(point.item);
             }
             container.setAttribute('id', viewIdToBind);

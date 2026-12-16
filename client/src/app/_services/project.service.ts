@@ -108,7 +108,7 @@ export class ProjectService {
             }
         }, err => {
             if (requestId === this.projectLoadRequestId) {
-                console.error('FUXA onRefreshProject error', err);
+                console.error('bSCADA onRefreshProject error', err);
             }
         });
         return true;
@@ -150,7 +150,7 @@ export class ProjectService {
                 resolve();
             }, err => {
                 if (requestId === this.projectLoadRequestId) {
-                    console.error('FUXA load error', err);
+                    console.error('bSCADA load error', err);
                 }
                 resolve();
             });
@@ -909,14 +909,14 @@ export class ProjectService {
         });
     }
 
-    /** FUXA-B: ids of the Maps views showing the location (a Maps view keeps the ids of its locations in svgcontent) */
+    /** bSCADA: ids of the Maps views showing the location (a Maps view keeps the ids of its locations in svgcontent) */
     getMapsLocationViews(locationId: string): string[] {
         return (this.projectData?.hmi?.views || [])
             .filter(view => view.type === ViewType.maps && this.getMapsViewLocationIds(view).includes(locationId))
             .map(view => view.id);
     }
 
-    /** FUXA-B: show the location in the given Maps views only, the changed views are saved */
+    /** bSCADA: show the location in the given Maps views only, the changed views are saved */
     async setMapsLocationViews(locationId: string, mapViewIds: string[]): Promise<void> {
         const views = (this.projectData?.hmi?.views || []).filter(view => view.type === ViewType.maps);
         for (const view of views) {
@@ -1252,7 +1252,7 @@ export class ProjectService {
     }
 
     private notifySaveError(err: any) {
-        console.error('FUXA notifySaveError error', err);
+        console.error('bSCADA notifySaveError error', err);
         let msg = this.translateService.instant('msg.project-save-error');
         if (err.status === 401) {
             msg = this.translateService.instant('msg.project-save-unauthorized');
@@ -1269,7 +1269,7 @@ export class ProjectService {
     }
 
     private notifyServerError() {
-        console.error('FUXA notifyServerError error');
+        console.error('bSCADA notifyServerError error');
         let msg = null;
         this.translateService.get('msg.server-connection-error').subscribe((txt: string) => { msg = txt; });
         if (msg) {
@@ -1285,7 +1285,7 @@ export class ProjectService {
         this.translateService.get(msgCode).subscribe((msg: string) => {
             if (msg) {
                 const error = details ? `${msg} (${details})` : msg;
-                console.error(`FUXA Error: ${error}`);
+                console.error(`bSCADA Error: ${error}`);
                 this.toastr.error(error, '', {
                     timeOut: 3000,
                     closeButton: true,

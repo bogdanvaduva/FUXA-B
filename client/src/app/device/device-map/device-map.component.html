@@ -102,7 +102,7 @@
             <!-- Type Column -->
             <ng-container matColumnDef="type">
                 <mat-header-cell *matHeaderCellDef mat-sort-header> {{'devices.list-type' | translate}} </mat-header-cell>
-                <mat-cell *matCellDef="let element">{{element.type}} </mat-cell>
+                <mat-cell *matCellDef="let element">{{deviceTypeLabel(element.type)}} </mat-cell>
             </ng-container>
             <!-- Polling Column -->
             <ng-container matColumnDef="polling">

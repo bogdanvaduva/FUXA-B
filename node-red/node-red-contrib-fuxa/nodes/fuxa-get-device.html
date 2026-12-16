@@ -1,6 +1,6 @@
 <script type="text/javascript">
     RED.nodes.registerType('get-device',{
-        category: 'FUXA',
+        category: 'bSCADA',
         color: '#a6bbcf',
         defaults: {
             name: {value:""},
@@ -43,7 +43,7 @@
 </script>
 
 <script type="text/x-red" data-help-name="get-device">
-    <p>Get information about a FUXA device.</p>
+    <p>Get information about a bSCADA device.</p>
     <p>The device object is set to <code>msg.payload</code>.</p>
     <p>Use <code>msg.deviceName</code> and <code>msg.includeTags</code> to override the configured values.</p>
 </script>

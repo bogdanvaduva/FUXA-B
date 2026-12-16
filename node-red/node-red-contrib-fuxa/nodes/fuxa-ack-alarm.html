@@ -1,6 +1,6 @@
 <script type="text/javascript">
     RED.nodes.registerType('ack-alarm',{
-        category: 'FUXA',
+        category: 'bSCADA',
         color: '#a6bbcf',
         defaults: {
             name: {value:""},
@@ -42,8 +42,8 @@
 </script>
 
 <script type="text/x-red" data-help-name="ack-alarm">
-    <p>Acknowledge an alarm in FUXA.</p>
+    <p>Acknowledge an alarm in bSCADA.</p>
     <p>Use <code>alarmName</code> and optional <code>types</code> array.</p>
     <p>Use <code>msg.alarmName</code>, <code>msg.types</code>, or <code>msg.payload</code> to override.</p>
-    <p><strong>Available alarms:</strong> Dropdown populated from FUXA project alarms.</p>
+    <p><strong>Available alarms:</strong> Dropdown populated from bSCADA project alarms.</p>
 </script>

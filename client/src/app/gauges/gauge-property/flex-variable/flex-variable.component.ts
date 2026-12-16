@@ -20,7 +20,7 @@ export const _filter = (opt: DeviceTagOption[], value: string): DeviceTagOption[
     return opt.filter(item => item.name?.toLowerCase().includes(filterValue));
 };
 
-/** FUXA-B: tag id typed in the tag field, replaced in the view by the URL param tagName */
+/** bSCADA: tag id typed in the tag field, replaced in the view by the URL param tagName */
 export const WINDOW_PARAM_TAG = 'tagName';
 
 @Component({
@@ -200,7 +200,7 @@ export class FlexVariableComponent implements OnInit {
 
     onChanged() {
         if ((this.tagFilter.value?.id ?? this.tagFilter.value) === WINDOW_PARAM_TAG) {
-            // FUXA-B: bound in the view to the tag given by the URL param (?tagName=<tag id>)
+            // bSCADA: bound in the view to the tag given by the URL param (?tagName=<tag id>)
             this.value.variableId = WINDOW_PARAM_TAG;
             this.value.variableRaw = null;
         } else if (this.tagFilter.value?.startsWith && this.tagFilter.value.startsWith(PlaceholderDevice.id)) {

@@ -1,6 +1,6 @@
 <script type="text/javascript">
     RED.nodes.registerType('get-tag', {
-        category: 'FUXA',
+        category: 'bSCADA',
         color: '#a6bbcf',
         defaults: {
             name: {value: ""},
@@ -88,7 +88,7 @@
 </script>
 
 <script type="text/x-red" data-help-name="get-tag">
-    <p>Gets the value of a FUXA tag.</p>
+    <p>Gets the value of a bSCADA tag.</p>
     <ul>
         <li>If <b>Tag</b> is set in the node, that tag is used.</li>
         <li>If <b>Tag</b> is empty, <code>msg.topic</code> is used.</li>

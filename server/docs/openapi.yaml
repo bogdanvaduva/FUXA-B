@@ -1,10 +1,10 @@
 openapi: 3.0.3
 
 info:
-  title: FUXA API
+  title: bSCADA API
   version: 1.0.0
   description: |
-    REST APIs exposed by the FUXA server under the `/api/*` paths.
+    REST APIs exposed by the bSCADA server under the `/api/*` paths.
 
     Auth:
     - When `secureEnabled=true`, send a JWT in the `x-access-token` header.

@@ -67,7 +67,7 @@ export class HtmlIframeComponent extends GaugeBaseComponent {
                 iframe.setAttribute('title', 'iframe');
                 if (gaugeSettings.property && gaugeSettings.property.address && isview) {
                     if (Utils.isValidUrl(gaugeSettings.property.address)) {
-                        // FUXA-B: the URL (query) params of the view are passed to the iframe (e.g. tagName)
+                        // bSCADA: the URL (query) params of the view are passed to the iframe (e.g. tagName)
                         const url = new URL(gaugeSettings.property.address);
                         Object.entries(gaugeSettings.property['windowParams'] || {}).forEach(([key, value]) => {
                             url.searchParams.append(key, String(value ?? ''));

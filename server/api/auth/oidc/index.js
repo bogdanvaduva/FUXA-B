@@ -106,7 +106,7 @@ function sendErrorPage(res, status) {
         '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
         '<title>Sign-in failed</title></head><body style="font-family:sans-serif;margin:40px">' +
         '<h3>Single sign-on failed</h3><p>The sign-in could not be completed. Try again or contact the administrator.</p>' +
-        `<p><a href="${basePath.get()}/">Return to FUXA</a></p></body></html>`);
+        `<p><a href="${basePath.get()}/">Return to bSCADA</a></p></body></html>`);
 }
 
 /**
