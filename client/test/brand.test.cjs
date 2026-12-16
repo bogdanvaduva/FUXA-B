@@ -87,13 +87,18 @@ const PROTECTED = [
     ['client/src/app/_models/device.ts', "FuxaServer = 'FuxaServer'"],
     ['client/src/app/_models/device.ts', "FuxaRemote = 'FuxaRemote'"],
     ['client/src/app/_models/device.ts', "name: 'FUXA'"],
-    ['server/package.json', '"name": "fuxa-server"'],
+    ['app/electron/package.json', '"name": "fuxa"'],               // names the `electron .` profile folder (ADR-003)
     ['app/electron/package.json', '"appId": "com.frangoteam.fuxa"'],
 ];
 
 test('the technical names that stay "fuxa" are still there', () => {
     const missing = PROTECTED.filter(([file, token]) => !read(file).includes(token)).map(p => p.join(': '));
     assert.deepEqual(missing, []);
+});
+
+test('the client and server npm packages are named bscada (ADR-001 amendment)', () => {
+    assert.equal(JSON.parse(read('client/package.json')).name, 'bscada');
+    assert.equal(JSON.parse(read('server/package.json')).name, 'bscada-server');
 });
 
 function load(relative) {

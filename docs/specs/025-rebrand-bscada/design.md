@@ -37,7 +37,7 @@ must be lower case (Linux executable, artifact file names) **bscada** / **bSCADA
 | `_helpers/server-settings.ts` | Message `"IdP group = bSCADA group"` |
 | `app.component.ts`, `_services/project.service.ts`, `fuxa-view/fuxa-view.component.ts` | Console messages `bSCADA ...` |
 | `editor/setup/setup.component.ts` | Docs link `https://bogdanvaduva.github.io/FUXA-B/` stays (site URL); no change. |
-| `package.json` | `repository.url` stays (FR-9). |
+| `package.json` | Name `bscada`, author Bogdan Vaduva (ADR-001 amendment). |
 | 10 files with `// FUXA-B:` / `/** FUXA-B:` markers (list in plan) | `bSCADA:` |
 
 ### 2.2 Device type labels
@@ -174,7 +174,7 @@ Uses `git ls-files` (run from the repository root) to list tracked text files, s
    | `fuxa_element_visibility` | `server/runtime/project/visibility-rules.js` |
    | `fuxaScriptAPI` | `client/src/app/_services/script.service.ts` |
    | `FuxaServer = 'FuxaServer'`, `FuxaRemote = 'FuxaRemote'`, `name: 'FUXA'` | `client/src/app/_models/device.ts` |
-   | `"name": "fuxa-server"` | `server/package.json` |
+   | `"name": "fuxa"` | `app/electron/package.json` |
    | `"appId": "com.frangoteam.fuxa"` | `app/electron/package.json` |
 4. **Device type labels.** `deviceTypeLabel` (loaded with `ts.transpileModule` like the other client
    tests) returns the bSCADA labels for `FuxaServer` / `FuxaRemote` and the type itself otherwise; the

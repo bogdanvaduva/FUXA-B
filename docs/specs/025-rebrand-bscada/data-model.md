@@ -22,7 +22,7 @@ later work does not rename them by mistake. The regression test checks a sample 
 | Plugin bundles | `fuxaBundle` (platform, arch, Node ABI) | `runtime/plugins` |
 | Scripting | `window.fuxaScriptAPI` | `_services/script.service.ts` |
 | Node-RED | node types `fuxa-*`, package `node-red-contrib-fuxa`, `functionGlobalContext.fuxa` | `node-red/`, `server/integrations/node-red` |
-| Packages | npm `fuxa` (client, desktop), `fuxa-server`; Docker image names | `package.json` files, workflows |
+| Packages | npm `fuxa` of the desktop app (profile folder, ADR-003); Docker image names. The client and server packages are renamed `bscada` / `bscada-server` (ADR-001 amendment) | `package.json` files, workflows |
 | Desktop | `appId` `com.frangoteam.fuxa`; folders `<appData>/fuxa-app`, profile `<appData>/FUXA` (pinned, ADR-003); headless `~/fuxa-headless-data` | `app/electron`, `app/headless` |
 | Code | `fuxa.js`, `fuxa-view/`, `FuxaViewComponent`, `app-fuxa-view`, `isFuxaServer`, ... | server and client |
 | Links | `github.com/bogdanvaduva/FUXA-B`, `bogdanvaduva.github.io/FUXA-B/` (until the repository is renamed) | docs, client, package.json |

@@ -41,8 +41,9 @@ are out of scope.
 - **FR-7** Nothing that an existing installation, project, deployment or integration depends on changes:
   data and settings file names, database tables, columns and notification channels, environment
   variables, cookies, HTTP headers, socket events, REST routes, device types and other values saved in
-  projects, the scripting API names, the Node-RED nodes, the npm package names, the project file
-  extension. An installation updated to the new version starts with its data, settings, users, sessions
+  projects, the scripting API names, the Node-RED nodes, the desktop app's npm package name, the
+  project file extension. (The client and server npm package names only label the apps and are renamed
+  `bscada` / `bscada-server`: ADR-001 amendment.) An installation updated to the new version starts with its data, settings, users, sessions
   and projects as before.
 - **FR-8** The desktop app updated to the new version finds the settings and projects it used before
   the rename.
@@ -55,7 +56,7 @@ are out of scope.
 
 ## Out of scope
 
-- Renaming the GitHub repository, the docs site URL, the npm packages, the Docker image name of
+- Renaming the GitHub repository, the docs site URL, the desktop npm package, the Docker image name of
   published images.
 - Any technical name listed in FR-7, and code names (components, classes, folders) shared with upstream.
 - A new logo or visual identity (can follow as its own spec; the current icons stay).
@@ -78,7 +79,7 @@ are out of scope.
 - **AC-7** A server started on data from the previous version (SQLite store and PostgreSQL store) opens
   the same project, users and settings, and an existing signed-in session stays valid. (FR-7)
 - **AC-8** A diff of the change shows no renamed storage file, table, column, channel, environment
-  variable, cookie, header, socket event, route, device type, script API name or package name. (FR-7)
+  variable, cookie, header, socket event, route, device type, script API name or package name (except the client and server npm names, ADR-001 amendment). (FR-7)
 - **AC-9** AGENTS.md and the docs list the names that stay "fuxa". (FR-11)
 
 ## Decisions on the open questions (2026-12-16)
