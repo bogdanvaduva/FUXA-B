@@ -17,7 +17,7 @@ We welcome improvements to both the codebase and the documentation.
 
 ```bash
 git clone https://github.com/<your-username>/bSCADA.git
-cd FUXA
+cd bSCADA
 ```
 
 ### Backend
