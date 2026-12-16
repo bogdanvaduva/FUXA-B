@@ -2,25 +2,25 @@
 
 ## Overview
 
-FUXA includes full Node-RED integration, allowing you to create powerful automation flows that interact with your SCADA system.
+bSCADA includes full Node-RED integration, allowing you to create powerful automation flows that interact with your SCADA system.
 
 ## Setup and Installation
 
-### Node-RED in FUXA
-Node-RED is automatically included with FUXA and requires no additional installation. Access it through the FUXA settings menu.
+### Node-RED in bSCADA
+Node-RED is automatically included with bSCADA and requires no additional installation. Access it through the bSCADA settings menu.
 
 ### Installing Dashboard 2
 Dashboard 2 must be installed separately if needed:
 
-1. Open Node-RED editor (via FUXA settings)
+1. Open Node-RED editor (via bSCADA settings)
 2. Click the menu (☰) → **Manage Palette**
 3. Search for: `@flowfuse/node-red-dashboard`
 4. Click **Install**
-5. Restart Node-RED/FUXA
+5. Restart Node-RED/bSCADA
 
 ### Required Dependencies
 - **@flowfuse/node-red-dashboard**: For modern dashboard creation
-- **node-red-contrib-fuxa**: Automatically included (provides FUXA integration nodes)
+- **node-red-contrib-fuxa**: Automatically included (provides bSCADA integration nodes)
 
 ### Optional ping requests in Docker
 
@@ -84,10 +84,10 @@ but their Node-RED packages still need to be installed separately. If ping repor
 policy. Installing the executable does not change container capabilities.
 
 ### Configuration
-No additional configuration is required. Node-RED automatically connects to FUXA's runtime environment.
+No additional configuration is required. Node-RED automatically connects to bSCADA's runtime environment.
 
 ### Security and Access Mode
-Node-RED access can be configured when FUXA security is enabled.
+Node-RED access can be configured when bSCADA security is enabled.
 
 **Setting**: `nodeRedAuthMode`
 
@@ -98,13 +98,13 @@ Node-RED access can be configured when FUXA security is enabled.
 - Changes apply after server restart.
 - If `secureEnabled=true` and `nodeRedAuthMode=secure`, external systems can access Node-RED HTTP endpoints using an API key header:
   `x-api-key: <api-key>`
-  API keys are managed in FUXA from the editor Setup rail under **API Keys**. A key bound to a gateway
+  API keys are managed in bSCADA from the editor Setup rail under **API Keys**. A key bound to a gateway
   (**Bound gateway**) is refused (HTTP 403): it is only that gateway's connection credential.
 
 ## Accessing Node-RED
 
 ### Node-RED Editor
-Access the Node-RED flow editor through the FUXA settings:
+Access the Node-RED flow editor through the bSCADA settings:
 
 1. Click the **Settings** button in the editor header
 2. Navigate to **Node-RED** section
@@ -118,16 +118,16 @@ This opens the Node-RED flow editor in a new window/tab.
 #### Installation
 1. In Node-RED, go to **Menu → Manage Palette**
 2. Search for and install: `@flowfuse/node-red-dashboard`
-3. Restart Node-RED/FUXA
+3. Restart Node-RED/bSCADA
 
 #### Accessing Dashboard 2
 Once installed, view your Node-RED dashboards:
 
-**Embedded in FUXA Views**: Add an iframe component to any FUXA view
+**Embedded in bSCADA Views**: Add an iframe component to any bSCADA view
 
-#### Embedding Dashboard in FUXA View
+#### Embedding Dashboard in bSCADA View
 
-1. Open your FUXA project in the editor
+1. Open your bSCADA project in the editor
 2. Add an iframe component to your view
 3. Set the URL to: `/dashboard`
 4. Configure the iframe size and properties as needed
@@ -135,18 +135,18 @@ Once installed, view your Node-RED dashboards:
 
 **Important**: Dashboard 2 must be installed before attempting to access `/dashboard`
 
-## FUXA Contrib Nodes
+## bSCADA Contrib Nodes
 
-The FUXA contrib package provides specialized nodes for SCADA integration, this package is designed to only work with the FUXA Node-Red Integration and will not work in a standalone Node-Red installation
+The bSCADA contrib package provides specialized nodes for SCADA integration, this package is designed to only work with the bSCADA Node-Red Integration and will not work in a standalone Node-Red installation
 
 ### Tags Nodes
 
 #### get-tag
-**Purpose**: Retrieve the current value of a FUXA tag
+**Purpose**: Retrieve the current value of a bSCADA tag
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Tag**: Tag name (dropdown populated from FUXA devices)
+- **Tag**: Tag name (dropdown populated from bSCADA devices)
 
 **Input**: Any message (triggers tag read)
 **Output**: `msg.payload` contains the tag value
@@ -160,11 +160,11 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 ```
 
 #### set-tag
-**Purpose**: Write a value to a FUXA tag
+**Purpose**: Write a value to a bSCADA tag
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Tag**: Tag name (dropdown populated from FUXA devices)
+- **Tag**: Tag name (dropdown populated from bSCADA devices)
 
 **Input**: `msg.payload` contains the value to write
 **Output**: `msg.payload` contains the written value
@@ -177,16 +177,16 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 ```
 
 #### get-tag-change
-**Purpose**: Monitor a FUXA tag for value changes based on device polling events
+**Purpose**: Monitor a bSCADA tag for value changes based on device polling events
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Tag**: Tag name (dropdown populated from FUXA devices)
+- **Tag**: Tag name (dropdown populated from bSCADA devices)
 
 **Input**: None (event-driven)
 **Output**: `msg.payload` contains the new tag value when it changes
 
-**How it works**: This node subscribes to FUXA's device polling events. When devices are polled and a tag value has changed since the last poll, the node outputs a message with the new value. The timing depends on the device's polling interval (typically 1-5 seconds).
+**How it works**: This node subscribes to bSCADA's device polling events. When devices are polled and a tag value has changed since the last poll, the node outputs a message with the new value. The timing depends on the device's polling interval (typically 1-5 seconds).
 
 **Example Output**:
 ```json
@@ -207,7 +207,7 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Tag**: Tag name (dropdown populated from FUXA devices)
+- **Tag**: Tag name (dropdown populated from bSCADA devices)
 
 **Input**: Any message
 **Output**: `msg.payload` contains the tag ID
@@ -274,7 +274,7 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Tag**: Tag name (dropdown populated from FUXA devices)
+- **Tag**: Tag name (dropdown populated from bSCADA devices)
 
 **Input**: Any message
 **Output**: `msg.payload` contains DAQ settings object
@@ -284,7 +284,7 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Tag**: Tag name (dropdown populated from FUXA devices)
+- **Tag**: Tag name (dropdown populated from bSCADA devices)
 - **Enabled**: Checkbox to enable/disable DAQ for this tag
 - **Interval**: Sampling interval in milliseconds
 - **Deadband**: Minimum change threshold for data updates
@@ -304,7 +304,7 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Device Name**: Device name (dropdown populated from FUXA devices)
+- **Device Name**: Device name (dropdown populated from bSCADA devices)
 - **Enabled**: Checkbox to enable/disable the device
 
 **Input**: Any message or override with `msg.deviceName`, `msg.enabled`
@@ -313,11 +313,11 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 **Enable/Disable**: Check the box to enable device, uncheck to disablenterface for connecting devices, processing data, and controlling your industrial processes.
 
 #### get-device
-**Purpose**: Get information about a FUXA device
+**Purpose**: Get information about a bSCADA device
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Device Name**: Device name (dropdown populated from FUXA devices)
+- **Device Name**: Device name (dropdown populated from bSCADA devices)
 - **Include Tags**: Checkbox to include tag information in the response
 
 **Input**: Any message or override with `msg.deviceName`, `msg.includeTags`
@@ -330,7 +330,7 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Device**: Device name (dropdown populated from FUXA devices)
+- **Device**: Device name (dropdown populated from bSCADA devices)
 - **Enable**: Checkbox to enable/disable
 
 **Input**: Any message or override with `msg.enable`
@@ -341,7 +341,7 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Device Name**: Device name (dropdown populated from FUXA devices)
+- **Device Name**: Device name (dropdown populated from bSCADA devices)
 - **Property**: Property name to retrieve
 
 **Input**: Any message or override with `msg.deviceName`, `msg.property`
@@ -354,7 +354,7 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Device Name**: Device name (dropdown populated from FUXA devices)
+- **Device Name**: Device name (dropdown populated from bSCADA devices)
 - **Property**: Property name to set
 - **Value**: Value to set for the property
 
@@ -399,11 +399,11 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 **Output**: `msg.payload` contains historical alarms array
 
 #### ack-alarm
-**Purpose**: Acknowledge alarms in FUXA
+**Purpose**: Acknowledge alarms in bSCADA
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Alarm Name**: Alarm name (dropdown populated from FUXA alarms)
+- **Alarm Name**: Alarm name (dropdown populated from bSCADA alarms)
 - **Types**: Comma-separated alarm types (optional)
 
 **Input**: Any message or override with `msg.alarmName`, `msg.types`
@@ -414,21 +414,21 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 ### Views Nodes
 
 #### set-view
-**Purpose**: Change the current view in FUXA
+**Purpose**: Change the current view in bSCADA
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **View Name**: View name (dropdown populated from FUXA views)
+- **View Name**: View name (dropdown populated from bSCADA views)
 
 **Input**: Any message or override with `msg.viewName`
 **Output**: `msg.payload` contains operation result
 
 #### open-card
-**Purpose**: Open a specific card/dialog in FUXA
+**Purpose**: Open a specific card/dialog in bSCADA
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Card**: Card name (dropdown populated from FUXA cards)
+- **Card**: Card name (dropdown populated from bSCADA cards)
 
 **Input**: Any message or override with `msg.cardName`
 **Output**: `msg.payload` contains operation result
@@ -436,11 +436,11 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 ### Scripts Nodes
 
 #### execute-script
-**Purpose**: Execute a FUXA script
+**Purpose**: Execute a bSCADA script
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Script**: Script name (dropdown populated from FUXA scripts)
+- **Script**: Script name (dropdown populated from bSCADA scripts)
 
 **Input**: Any message or override with `msg.scriptName`
 **Output**: `msg.payload` contains execution result
@@ -464,7 +464,7 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 
 **Parameters**:
 - **Name**: Optional node name for identification
-- **Tag**: Single tag name (dropdown populated from FUXA devices)
+- **Tag**: Single tag name (dropdown populated from bSCADA devices)
 - **From Time**: Start of DAQ period (datetime-local picker)
 - **To Time**: End of DAQ period (datetime-local picker)
 
@@ -486,7 +486,7 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 ### Events Nodes
 
 #### emit-event
-**Purpose**: Emit custom events through FUXA's event system for inter-system communication and automation triggering
+**Purpose**: Emit custom events through bSCADA's event system for inter-system communication and automation triggering
 
 **Parameters**:
 - **Name**: Optional node name for identification
@@ -497,7 +497,7 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 
 **Event Types and Usage**:
 
-**System Events** (built-in FUXA events):
+**System Events** (built-in bSCADA events):
 - `device-status` - Device connection status changes
 - `device-property` - Device property updates
 - `device-values` - Tag value changes
@@ -551,8 +551,8 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 ```
 
 **How Events Work**:
-1. Events are emitted to FUXA's internal event system
-2. Other FUXA components can listen for these events
+1. Events are emitted to bSCADA's internal event system
+2. Other bSCADA components can listen for these events
 3. Events can trigger scripts, update displays, or initiate automation sequences
 4. Events persist until consumed or the system restarts
 
@@ -564,10 +564,10 @@ The FUXA contrib package provides specialized nodes for SCADA integration, this 
 - **Data Integration**: Send structured data to external systems
 
 **Integration with Scripts**:
-Events can be consumed by FUXA scripts using the event system. Scripts can listen for specific event types and execute automated responses.
+Events can be consumed by bSCADA scripts using the event system. Scripts can listen for specific event types and execute automated responses.
 
 #### send-message
-**Purpose**: Send email notifications or messages through FUXA's notification system
+**Purpose**: Send email notifications or messages through bSCADA's notification system
 
 **Parameters**:
 - **Name**: Optional node name for identification
@@ -639,24 +639,24 @@ All nodes output errors to the debug tab. Common error patterns:
 1. Open Node-RED editor
 2. Go to **Manage Palette**
 3. Install `@flowfuse/node-red-dashboard`
-4. Restart Node-RED/FUXA
+4. Restart Node-RED/bSCADA
 
-### FUXA Nodes Not Appearing
-**Problem**: FUXA contrib nodes not visible in palette
+### bSCADA Nodes Not Appearing
+**Problem**: bSCADA contrib nodes not visible in palette
 
-**Solution**: Check Node-RED logs for errors. The nodes are automatically registered when FUXA starts Node-RED.
+**Solution**: Check Node-RED logs for errors. The nodes are automatically registered when bSCADA starts Node-RED.
 
 ### Dropdowns Not Populated
 **Problem**: Tag/device dropdowns are empty
 
-**Solution**: Ensure you have devices and tags configured in FUXA. The dropdowns populate from your FUXA project data.
+**Solution**: Ensure you have devices and tags configured in bSCADA. The dropdowns populate from your bSCADA project data.
 
 ### Events Not Working
 **Problem**: Emitted events not triggering expected behavior
 
-**Solution**: Check that other FUXA components (scripts, views) are listening for the correct event types. Events are case-sensitive.
+**Solution**: Check that other bSCADA components (scripts, views) are listening for the correct event types. Events are case-sensitive.
 
 ### Email Notifications Not Sending
 **Problem**: send-message node not delivering emails
 
-**Solution**: Configure SMTP settings in FUXA server configuration. Check FUXA logs for SMTP connection errors.
+**Solution**: Configure SMTP settings in bSCADA server configuration. Check bSCADA logs for SMTP connection errors.

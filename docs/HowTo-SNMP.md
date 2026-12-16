@@ -1,4 +1,4 @@
-FUXA can read and write the scalar objects of a SNMP agent (v1, v2c or v3) and receive its traps and informs.
+bSCADA can read and write the scalar objects of a SNMP agent (v1, v2c or v3) and receive its traps and informs.
 
 **Connection**
 
@@ -27,7 +27,7 @@ They are stored in the `_mibs` directory of the server and loaded when the devic
 
 The Tag type selects the encoding of the value for writes (SET) and the conversion of the read value:
 
-| Type | Value in FUXA |
+| Type | Value in bSCADA |
 |---|---|
 | `Integer`, `Counter32`, `Gauge32`, `Unsigned32`, `TimeTicks` | number |
 | `Counter64` | number, precision lost above 2^53 |

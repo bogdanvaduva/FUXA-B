@@ -1,6 +1,6 @@
 # Scaling benchmarks
 
-How much one FUXA-B server carries, measured with the load test of spec 021 (`npm run loadtest`,
+How much one bSCADA server carries, measured with the load test of spec 021 (`npm run loadtest`,
 `tools/loadtest`). The numbers here are the **stage 1** reference: one server, before the scaled mode
 (view and processing servers over Redis Streams) of [spec 021](specs/021-horizontal-scaling/prd.md).
 

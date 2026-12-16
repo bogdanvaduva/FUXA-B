@@ -18,12 +18,12 @@ scrolls inside the dialog with **OK** and **Cancel** kept in view, and the tab b
 The **Server**, **Single sign-on** and **Availability** tabs (spec 023):
 
 * save in the server's `mysettings.json`, in the section `serverSettings`, and the server reads them at its **next
-  start**, over `settings.js`. Each tab lists the saved settings that wait for a restart. FUXA-B doesn't restart by
+  start**, over `settings.js`. Each tab lists the saved settings that wait for a restart. bSCADA doesn't restart by
   itself: restart the service, the container or the app;
 * check every value on the server too, and refuse a wrong one with a message under its field; nothing is saved then;
 * never send the OIDC client secret to the browser: the field shows *(saved)*, an empty field keeps it, *Clear*
   removes it;
-* accept single sign-on only when the whole configuration passes the start-up check (FUXA-B does not start with an
+* accept single sign-on only when the whole configuration passes the start-up check (bSCADA does not start with an
   invalid one); for the same reason **OK** refuses to turn the authentication or the refresh-cookie sign-in off while
   single sign-on is on (*Not saved: …*);
 * show when the environment (`FUXA_HA_ENABLED`, `FUXA_HA_NODE`) overrides high availability, and that high
@@ -40,7 +40,7 @@ its folders, and a browser couldn't repair it: `uiPort`, `uiHost`, `basePath`, `
 service keys), the gateway role (`role`, `gateway`) and the project storage pool options.
 
 Allowed origins: one per line, `*` for every site, `*` inside a host for a pattern (`http://192.168.*`). They are
-the other web sites that may call this server from a browser; the editor and the views served by FUXA-B itself are
+the other web sites that may call this server from a browser; the editor and the views served by bSCADA itself are
 not affected. An empty list allows no other site.
 
 #### Every option of the new tabs
@@ -51,7 +51,7 @@ this server.
 
 ##### System: refresh-cookie sign-in
 
-Saved with **OK**, with the other security settings (with the PostgreSQL users store, for every FUXA of the store).
+Saved with **OK**, with the other security settings (with the PostgreSQL users store, for every bSCADA of the store).
 
 | Field | Key | Default | Allowed | What it does | Applies |
 |---|---|---|---|---|---|
@@ -69,14 +69,14 @@ Saved with the tab's **Save**, in `mysettings.json` `serverSettings`.
 |---|---|---|---|---|---|
 | HTTP request log | `logApiLevel` | `tiny` | `dev`, `combined`, `common`, `short`, `tiny`, `none` | Format of the line logged for each HTTP request (Morgan): `combined` is the most detailed (Apache format, with referrer and browser), `tiny` the shortest, `none` logs no request. | next start |
 | Heartbeat (s) | `heartbeatIntervalSec` | `10` | 1 – 20 | How often the server sends its heartbeat to every open view and editor; the browser takes it as the sign that the server is connected. | next start |
-| Allowed origins (CORS) | `allowedOrigins` | the list in `settings.js`; without one, every site | one origin per line; `*` = every site; `*` inside a host for a pattern (`http://192.168.*`); empty = no other site | The other web sites that may call this server's API from a browser. The editor and the views served by FUXA-B itself are always allowed. | next start |
+| Allowed origins (CORS) | `allowedOrigins` | the list in `settings.js`; without one, every site | one origin per line; `*` = every site; `*` inside a host for a pattern (`http://192.168.*`); empty = no other site | The other web sites that may call this server's API from a browser. The editor and the views served by bSCADA itself are always allowed. | next start |
 | API rate window (ms) | `apiRateLimitWindowMs` | `300000` (5 min) | 1 000 – 86 400 000 | Time window of the API request limit. | next start |
 | API requests per window | `apiRateLimitMax` | `1000` | 10 – 1 000 000 | Requests one client address may send to the API in the window; above it the API answers `429`. Keep it generous: views behind the same proxy or NAT share one address. | next start |
 | Sign-in rate window (ms) | `authRateLimitWindowMs` | `300000` (5 min) | 1 000 – 86 400 000 | Time window of the sign-in limit (sign-in, token refresh, single sign-on). | next start |
 | Sign-ins per window | `authRateLimitMax` | `100` | 5 – 100 000 | Sign-in requests one client address may send in the window; it slows down password guessing. | next start |
 | History (DAQ) | `daqEnabled` | on | on / off | Off: this server records no tag history at all, whatever the tags say. | next start |
 | History file split (h, 0 = one file) | `daqTokenizer` | `24` | 0 – 8 760 | With the SQLite history: a new history file every this many hours, the old ones kept as archives; `0` keeps one file. Not used by the other history databases. | next start |
-| Stale-read watchdog | `deviceStaleReadWatchdog` | off | on / off | A device that stays connected while its reads stop advancing (a PLC that keeps the link open but times out every request) is disconnected and reconnected with backoff, and set aside for up to 5 minutes if it goes on. Not for OPC UA, MQTT, FUXA server and devices without polling. | next start |
+| Stale-read watchdog | `deviceStaleReadWatchdog` | off | on / off | A device that stays connected while its reads stop advancing (a PLC that keeps the link open but times out every request) is disconnected and reconnected with backoff, and set aside for up to 5 minutes if it goes on. Not for OPC UA, MQTT, bSCADA server and devices without polling. | next start |
 | Webcam snapshot clean-up | `webcamSnapShotsCleanup` | off | on / off | Deletes the old webcam snapshots of `_webcam_snapshots`. | next start |
 | Keep snapshots (days) | `webcamSnapShotsRetain` | `7` | 1 – 3 650 | Age after which the clean-up deletes a snapshot. | next start |
 | Install missing plugins at start | `plugins.autoInstall` | on | on / off | At start, install the plugins recorded in the project store that this server is missing (see [Plugins and the project store](#plugins-and-the-project-store)). | next start |
@@ -97,18 +97,18 @@ sign-on (OIDC)](oidc-security.md).
 | Single sign-on (OpenID Connect) | `enabled` | off | on / off | Shows the sign-in button of the identity provider on the sign-in page. |
 | Button label | `displayName` | `SSO` | text | Label of that button. |
 | Issuer | `issuer` | | `https://` address (`http` only for `localhost`) | The identity provider; `<issuer>/.well-known/openid-configuration` must exist. |
-| Client ID | `clientId` | | text | The client registered for FUXA-B at the identity provider. |
+| Client ID | `clientId` | | text | The client registered for bSCADA at the identity provider. |
 | Client secret | `clientSecret` | | text | Its secret. Never sent to the browser: the field shows *(saved)*; an empty field keeps the saved one, *Clear* removes it. |
 | Redirect URI | `redirectUri` | | `https://` address | The public address of `/api/auth/oidc/callback` (with the base path, if any), exactly as registered at the identity provider. |
-| Scope | `scope` | `openid profile email` | must contain `openid` | What FUXA-B asks for; add `groups` (or the provider's own scope) to get the groups. |
+| Scope | `scope` | `openid profile email` | must contain `openid` | What bSCADA asks for; add `groups` (or the provider's own scope) to get the groups. |
 | Token endpoint authentication | `tokenEndpointAuthMethod` | `client_secret_basic` | `client_secret_basic`, `client_secret_post` | How the secret is sent to the provider; use what the provider expects. |
-| Username claim | `usernameClaim` | `preferred_username` | claim name | The claim used as the FUXA-B user name of a new user (`email`, `upn`, …). |
+| Username claim | `usernameClaim` | `preferred_username` | claim name | The claim used as the bSCADA user name of a new user (`email`, `upn`, …). |
 | Full name claim | `fullnameClaim` | `name` | claim name | The claim used as the full name. |
 | Groups claim | `groupsClaim` | empty | claim name | The claim with the user's groups or roles at the provider, used by the mapping. |
-| Group mapping | `groupsMapping` | none | one `IdP group = FUXA group` per line (the last `=` separates, so a group may contain `=`) | Provider group → FUXA-B group (`viewer`, `operator`, `engineer`, `supervisor`, `manager`, `administrator`, …), or role with *groups or roles* set to roles. A user in several groups gets them all. |
+| Group mapping | `groupsMapping` | none | one `IdP group = bSCADA group` per line (the last `=` separates, so a group may contain `=`) | Provider group → bSCADA group (`viewer`, `operator`, `engineer`, `supervisor`, `manager`, `administrator`, …), or role with *groups or roles* set to roles. A user in several groups gets them all. |
 | Default group | `defaultRole` | `operator` | a group or role | Group of a new user when no group is mapped. |
-| Clock tolerance (s) | `clockTolerance` | `60` | 0 – 300 | Clock difference accepted between FUXA-B and the provider on the token times. |
-| Page after login | `postLoginRedirect` | `/` | a path of FUXA-B (`/home`, `/editor`, …) | Page opened after a single sign-on. |
+| Clock tolerance (s) | `clockTolerance` | `60` | 0 – 300 | Clock difference accepted between bSCADA and the provider on the token times. |
+| Page after login | `postLoginRedirect` | `/` | a path of bSCADA (`/home`, `/editor`, …) | Page opened after a single sign-on. |
 | Create users at the first login | `autoProvisionUsers` | on | on / off | Off: only users already linked can sign in. |
 | Link existing users | `linkExistingUsers` | off | on / off | On: a provider user whose name equals an existing local user signs in as that user. Only with a provider whose user names you trust. |
 | Sync groups at each login | `syncGroupsOnLogin` | off | on / off | On: the groups of users created by single sign-on are computed again from the claims at every login. |
@@ -172,16 +172,16 @@ The default user ‘admin’ have the ‘123456’ as password, of course you ca
 
 **With the project storage in PostgreSQL**, these settings go with the users: `secureEnabled`, `secureOnlyEditor`,
 `userRole`, `tokenExpiresIn`, `enableRefreshCookieAuth`, `refreshTokenExpiresIn` and `secretCode` are stored in the
-table `security_settings` of the storage schema, and every FUXA of the schema uses them:
+table `security_settings` of the storage schema, and every bSCADA of the schema uses them:
 
-* A FUXA that switches to (or starts on) a schema that has them applies them, over its own local ones.
-* A schema that has none gets the settings of the first FUXA that uses it (a `secretCode` is generated if missing).
-* A change saved in **Settings** on one FUXA applies to the others at once, without a restart. A new secret, or
+* A bSCADA that switches to (or starts on) a schema that has them applies them, over its own local ones.
+* A schema that has none gets the settings of the first bSCADA that uses it (a `secretCode` is generated if missing).
+* A change saved in **Settings** on one bSCADA applies to the others at once, without a restart. A new secret, or
   security turned on, signs everyone out.
-* The sessions are valid on every FUXA of the schema (same secret).
+* The sessions are valid on every bSCADA of the schema (same secret).
 * The request rate limits, Node-RED, HTTPS and single sign-on (OIDC) stay per server, in `mysettings.json`.
 * To start over with this server's own settings (for example to turn security off and recover access), delete the
-  row: `DELETE FROM <schema>.security_settings;`, set the settings in `mysettings.json`, and restart this FUXA: it
+  row: `DELETE FROM <schema>.security_settings;`, set the settings in `mysettings.json`, and restart this bSCADA: it
   stores them again.
 
 With the SQLite users store, the settings stay in `mysettings.json` as before.
@@ -329,7 +329,7 @@ copied to another machine, a second or standby server on the same PostgreSQL sto
 
 - The list changes only when a plugin is installed or removed in **Settings → Plugins**. On the
   first start after the update, the store's list is filled once with the plugins installed on that
-  server. Plugins that come with FUXA-B itself are not recorded, and a package installed with `npm`
+  server. Plugins that come with bSCADA itself are not recorded, and a package installed with `npm`
   by hand is not recorded either.
 - Nothing is ever uninstalled because of the list. A plugin removed on one server stays installed
   on the others.
@@ -346,7 +346,7 @@ copied to another machine, a second or standby server on the same PostgreSQL sto
   (`gateway.plugins`), install from a registry mirror or from offline bundles, and it tries a failed
   plugin again (see [Plugins on a gateway](HowTo-Gateway.md#plugins-on-a-gateway)).
 - The plugins command `npm run plugins -- list | install <name>@<version> | install --file <bundle> |
-  remove <name> | pack <name>` manages the plugins with FUXA-B stopped. It doesn't record anything in
+  remove <name> | pack <name>` manages the plugins with bSCADA stopped. It doesn't record anything in
   the project store.
 
 **Switching the project storage** (Settings → Project storage, or `storage.type` changed in
@@ -417,7 +417,7 @@ created, not bound to its tags and its content is not in the page. This is a dis
 the tag values themselves away from a user, use tag permissions.
 
 **SQLite projects** cannot define SQL functions, so there the default table-driven contract below
-is evaluated by FUXA-B itself (binding the function name `fuxa_element_visible`): create the same
+is evaluated by bSCADA itself (binding the function name `fuxa_element_visible`): create the same
 `fuxa_element_visibility` table in the SQLite project file (`project.fuxap.db`, `visible` as
 integer `1`/`0`) and the same grant/deny rules apply, including administrators always seeing. A
 binding to a name that is neither this default nor a table or view of the SQLite file is ignored on
@@ -463,7 +463,7 @@ The rule: administrators (`p_groups = -1`) always see the element. Everybody els
 a matching `visible = true` row exists and no matching `visible = false` row denies it — a deny wins
 over a grant, so a specific user can be excluded from a role grant. A row with both `username` and
 `role` set matches only that user with that role. Without any matching grant the element stays
-hidden; add rows to show it (nothing is re-saved in FUXA-B, and a changed rule applies from the next
+hidden; add rows to show it (nothing is re-saved in bSCADA, and a changed rule applies from the next
 view load):
 
 ```sql
@@ -477,7 +477,7 @@ INSERT INTO public.fuxa_element_visibility VALUES ('default', 'main', 'pump_symb
 
 **Views and tables instead of a function (both stores).** The binding can also name a **view** (or a
 table) of the project database, on SQLite and on PostgreSQL alike. The view returns *rule rows*;
-FUXA-B reads the rows of the project, view and elements being opened and applies the rules of the
+bSCADA reads the rows of the project, view and elements being opened and applies the rules of the
 default contract above (administrators always see; otherwise a matching grant and no matching deny).
 The rule can then be written once in SQL over any data in the project database, and the same project
 works on both stores. The view must provide these columns (other columns are ignored):
@@ -524,8 +524,8 @@ How the name is resolved:
   not held up.
 
 **Groups on the default table.** The table `fuxa_element_visibility` may also carry the optional
-`groups` column. On SQLite FUXA-B reads it. On PostgreSQL the default contract is your function:
-update it to the body below to honour the column (or bind the table name itself, and FUXA-B applies
+`groups` column. On SQLite bSCADA reads it. On PostgreSQL the default contract is your function:
+update it to the body below to honour the column (or bind the table name itself, and bSCADA applies
 the same rules):
 
 ```sql
@@ -590,11 +590,11 @@ daqstore: {
 See [Repeater queries on the project database](storage-migration.md#repeater-queries-on-the-project-database).
 
 ### Gateway role
-Start FUXA-B as a backend-only gateway that reads the devices assigned to it on a main server. Settings of the gateway machine
+Start bSCADA as a backend-only gateway that reads the devices assigned to it on a main server. Settings of the gateway machine
 (the environment variables `FUXA_ROLE`, `FUXA_GATEWAY_ID`, `FUXA_GATEWAY_SERVER`, `FUXA_GATEWAY_APIKEY` and `FUXA_GATEWAY_PLUGINS` override them):
 
 ```
-role: 'gateway',                // omit (or 'server') for a normal FUXA-B
+role: 'gateway',                // omit (or 'server') for a normal bSCADA
 gateway: {
     id: 'plant-1',              // the id typed in the device's Gateway field on the main server
     server: 'https://scada.example.com',   // the main server, with its base path if any

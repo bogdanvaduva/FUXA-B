@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+**Renamed to bSCADA** (spec 025, `docs/specs/025-rebrand-bscada`). Everything people read says bSCADA:
+the browser title, loading screen, sidenav, About dialog ("Based on FUXA by frangoteam"), help and
+tutorial titles, the device type labels "bSCADA server" / "Remote bSCADA server", messages in all 13
+languages, server logs (`bSCADA V.…`, `bSCADA started!`), CLI tools, the load test report, the desktop
+app (`productName` bSCADA, release files `bSCADA-*`), the headless build, the Node-RED palette and the
+docs (site "bSCADA Documentation"; the page `Using-FUXA-B` is now `Using-bSCADA`, the old address
+redirects, docs build needs `mkdocs-redirects`). The client and server npm packages are `bscada` /
+`bscada-server`. Technical names stay `fuxa` (data files, PostgreSQL tables and channels, `FUXA_*`
+variables, cookies, headers, device types, the built-in device `FUXA`, `fuxaScriptAPI`, Node-RED node
+types, desktop `appId` and profile folder), so an update needs no action. The repository and docs site
+keep their `FUXA-B` addresses for now. See [Names that stay "fuxa"](docs/Code-Architecture.md#names-that-stay-fuxa).
+
 Merged with upstream FUXA (2026-12-13): **read/write permission on tags and devices** — a device and/or
 its tags can carry a group bitmask (`permission`, bits 0-7 write / 8-15 read) or role lists
 (`permissionRoles`, show = read / enabled = write); the server enforces them on realtime values,

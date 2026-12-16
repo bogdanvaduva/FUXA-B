@@ -1,5 +1,5 @@
-site_name: FUXA-B Documentation
-site_description: FUXA-B is a web-based SCADA / HMI / Dashboard / IIoT platform, an open-source fork of FUXA with OpenID Connect SSO, PostgreSQL project storage and migration, scheduler, remote FUXA servers and Node-RED.
+site_name: bSCADA Documentation
+site_description: bSCADA is a web-based SCADA / HMI / Dashboard / IIoT platform, based on FUXA (an open-source fork) with OpenID Connect SSO, PostgreSQL project storage and migration, scheduler, remote bSCADA servers and Node-RED.
 site_url: https://bogdanvaduva.github.io/FUXA-B/
 
 theme:
@@ -29,7 +29,7 @@ nav:
   - Code architecture: Code-Architecture.md
   - Getting Started:
       - Installing and Running: Installing-and-Running.md
-      - Using the SCADA features: Using-FUXA-B.md
+      - Using the SCADA features: Using-bSCADA.md
       - First project: Getting-Started.md
   - HowTo:
       - Devices and Tags: HowTo-Devices-and-Tags.md
@@ -50,7 +50,7 @@ nav:
       - Recipes: HowTo-Recipes.md
       - ODBC: HowTo-ODBC.md
       - SNMP: HowTo-SNMP.md
-      - Remote FUXA servers: HowTo-Remote-FUXA.md
+      - Remote bSCADA servers: HowTo-Remote-FUXA.md
       - Gateways: HowTo-Gateway.md
       - Several projects running: HowTo-Project-Runtimes.md
       - Editing together: HowTo-Editing-Together.md
@@ -66,6 +66,12 @@ nav:
       - Project storage schema: storage-schema.md
   - Tips and Tricks: Tips-and-Tricks.md
 
+plugins:
+  - search
+  - redirects:
+      redirect_maps:
+        Using-FUXA-B.md: Using-bSCADA.md
+
 extra:
   social:
     - icon: fontawesome/brands/github
@@ -77,6 +83,6 @@ extra:
       name: Discord Community
 
 copyright: >
-  <a href="https://github.com/bogdanvaduva/FUXA-B" target="_blank" rel="noopener">FUXA-B</a>
+  <a href="https://github.com/bogdanvaduva/FUXA-B" target="_blank" rel="noopener">bSCADA</a>
   — based on <a href="https://github.com/frangoteam/FUXA" target="_blank" rel="noopener">FUXA</a>
   by frangoteam

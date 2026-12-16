@@ -1,6 +1,6 @@
-# Contributing to FUXA
+# Contributing to bSCADA
 
-Thank you for your interest in contributing to FUXA!
+Thank you for your interest in contributing to bSCADA!
 
 We welcome improvements to both the codebase and the documentation.
 
@@ -16,7 +16,7 @@ We welcome improvements to both the codebase and the documentation.
 ## Setup Development Environment
 
 ```bash
-git clone https://github.com/<your-username>/FUXA.git
+git clone https://github.com/<your-username>/bSCADA.git
 cd FUXA
 ```
 
@@ -101,7 +101,7 @@ Install dependencies:
 
 ```bash
 pip install "mkdocs<2.0"
-pip install mkdocs-material
+pip install mkdocs-material mkdocs-redirects
 ```
 
 Start the local server:
@@ -112,7 +112,7 @@ mkdocs serve
 
 Open:
 ```markdown
-http://127.0.0.1:8000/FUXA/
+http://127.0.0.1:8000/bSCADA/
 ```
 
 # 🔁 Pull Request Workflow

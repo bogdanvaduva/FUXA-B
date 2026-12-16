@@ -1,15 +1,15 @@
 # ChirpStack bridge
 
-A small companion service for FUXA-B that republishes the **latest uplink of every
+A small companion service for bSCADA that republishes the **latest uplink of every
 ChirpStack device** to MQTT.
 
 ChirpStack's MQTT integration only publishes an uplink when a device transmits, so after
-a restart FUXA (or any MQTT client) shows no values until each sensor sends again — which
+a restart bSCADA (or any MQTT client) shows no values until each sensor sends again — which
 can take hours for LoRaWAN devices. The bridge reads the recent device events from the
 ChirpStack API and publishes the newest uplink of each device on the same topic the MQTT
 integration uses, so the values are available right away.
 
-FUXA does not need to know about ChirpStack: configure an MQTT device in FUXA and
+bSCADA does not need to know about ChirpStack: configure an MQTT device in bSCADA and
 subscribe to the ChirpStack topics as usual.
 
 ## How it works
@@ -22,7 +22,7 @@ subscribe to the ChirpStack topics as usual.
 A replay runs:
 
 - when the bridge starts (`replayOnStart`),
-- whenever any message is published to `triggerTopic` (e.g. from a FUXA button or script),
+- whenever any message is published to `triggerTopic` (e.g. from a bSCADA button or script),
 - every `intervalMinutes`, if set.
 
 Requests received while a replay is running are queued and run once afterwards.
@@ -62,7 +62,7 @@ The config file path can also be set with `CHIRPSTACK_BRIDGE_CONFIG`.
 Secrets can be kept out of the file with the environment variables
 `CHIRPSTACK_API_TOKEN`, `CHIRPSTACK_PASSWORD` and `MQTT_PASSWORD`.
 
-## Triggering a replay from FUXA
+## Triggering a replay from bSCADA
 
 Add the MQTT device's topic `chirpstack-bridge/replay` as a publish tag and write any value
 to it (for example from a button), or publish to it from a server script.

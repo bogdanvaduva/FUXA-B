@@ -4,7 +4,7 @@
     The scaled mode runs the **open project** (`storage.project`). The projects of `runtimeProjects`
     ([Several projects running at once](HowTo-Project-Runtimes.md)) are not run in scaled mode; this is logged at start.
 
-One FUXA-B server carries about 30 000 tags (see [Scaling benchmarks](Scaling-Benchmarks.md)). For larger
+One bSCADA server carries about 30 000 tags (see [Scaling benchmarks](Scaling-Benchmarks.md)). For larger
 projects the **scaled mode** spreads one project over several servers:
 
 * **Front servers** serve the editor, the views, the sockets and the REST API. They are all active behind a load
@@ -17,7 +17,7 @@ The servers share the live values and the commands over **Redis Streams** and co
 ## Requirements
 
 * The project store on PostgreSQL (`storage.type: 'postgres'`, see [Project storage migration](storage-migration.md)).
-* A Redis server (6.2 or later) that every FUXA-B server can reach, or Redis Sentinel.
+* A Redis server (6.2 or later) that every bSCADA server can reach, or Redis Sentinel.
 
 ## Set up a cluster, step by step
 
@@ -40,7 +40,7 @@ balancer. Start with that when you don't need to separate the views from the dev
 
 ### Before you start
 
-* **Same FUXA-B commit on every server** (Node 22). `GET /api/version` on each server gives its version.
+* **Same bSCADA commit on every server** (Node 22). `GET /api/version` on each server gives its version.
 * **Every server reaches PostgreSQL and Redis.** The workers also reach the devices (or the gateways reach the
   fronts). The fronts don't talk to the devices.
 * **A unique node name** for each server: `front-1`, `front-2`, `worker-1`, `worker-2`.
@@ -67,9 +67,9 @@ bind 10.0.0.30
 requirepass change-me-too
 ```
 
-Check from each FUXA-B server: `redis-cli -h 10.0.0.30 -a change-me-too ping` answers `PONG`.
+Check from each bSCADA server: `redis-cli -h 10.0.0.30 -a change-me-too ping` answers `PONG`.
 
-FUXA-B uses the keys that start with the **key prefix** (`fuxa` by default) and caps its streams at the stream
+bSCADA uses the keys that start with the **key prefix** (`fuxa` by default) and caps its streams at the stream
 lengths of the settings; several clusters can share one Redis with different prefixes.
 
 ### 3. Shared history and files
@@ -316,7 +316,7 @@ An administrator opens **Edit Project → Settings → Scaling** on the server t
   storage*).
 * **Restart needed**: the saved settings that differ from those in use, listed by name (for example
   `scale.role, scale.redis.url`). They apply at the next start of the server (service, container or
-  `npm start`); FUXA-B doesn't restart itself.
+  `npm start`); bSCADA doesn't restart itself.
 * **Set by the environment**: when `FUXA_ROLE`, `FUXA_NODE` or `FUXA_HA_NODE` is set, the role and node this
   server will really use, whatever is saved.
 * A warning when the scaled mode is on and the project storage isn't PostgreSQL.
@@ -385,7 +385,7 @@ scale: {
 * **node**: the name of this server, unique among the servers of the store: `FUXA_NODE`, else `scale.node`, else
   the high availability node (`FUXA_HA_NODE`, `ha.node`), else `<hostname>:<port>`.
 * **redis**: `url` (`redis://[user:password@]host:port`), or `sentinels: [{ host, port }]` with the master `name`;
-  `password`; `tls: true` for a TLS connection; `prefix` of every key (several FUXA-B installations can share
+  `password`; `tls: true` for a TLS connection; `prefix` of every key (several bSCADA installations can share
   one Redis with different prefixes). The URL is logged without its password.
 
 High availability (`ha.enabled`, [High availability](HowTo-High-Availability.md)) is not used in scaled mode: it

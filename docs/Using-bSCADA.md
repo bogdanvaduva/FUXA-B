@@ -1,6 +1,6 @@
 # Using the SCADA features
 
-FUXA-B adds SCADA features to FUXA: one server holds many projects, gateways read devices in remote networks, several projects can run at once, engineers can edit together safely, and two or more servers can back each other up. This page shows how to start and how to use each feature. The details are in the linked pages. For the big picture, see [Architecture and roadmap](Architecture.md).
+bSCADA adds SCADA features to FUXA: one server holds many projects, gateways read devices in remote networks, several projects can run at once, engineers can edit together safely, and two or more servers can back each other up. This page shows how to start and how to use each feature. The details are in the linked pages. For the big picture, see [Architecture and roadmap](Architecture.md).
 
 ## First sign-in
 
@@ -38,11 +38,11 @@ Several servers, high availability and changes shared between servers need the *
 
 ## Read devices through a gateway
 
-A gateway is FUXA-B without the editor and views. It reads the devices assigned to it and sends their values to the main server over one outgoing connection.
+A gateway is bSCADA without the editor and views. It reads the devices assigned to it and sends their values to the main server over one outgoing connection.
 
 1. On the main server, create an API key in **Setup → API Keys**.
 2. In the editor, open a device and type the gateway id (for example `plant-1`) in **Gateway**. Save.
-3. On the gateway machine, start FUXA-B:
+3. On the gateway machine, start bSCADA:
 
     ```bash
     FUXA_ROLE=gateway FUXA_GATEWAY_ID=plant-1 \

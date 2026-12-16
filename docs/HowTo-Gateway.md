@@ -1,6 +1,6 @@
 # Gateways
 
-A **gateway** is FUXA-B started with the role `gateway`. It has no editor, no views and no web server. It reads the devices that the main server assigns to it, sends their values to the main server, and carries out the writes the main server sends back.
+A **gateway** is bSCADA started with the role `gateway`. It has no editor, no views and no web server. It reads the devices that the main server assigns to it, sends their values to the main server, and carries out the writes the main server sends back.
 
 Use a gateway when the devices sit in a network the main server cannot reach, such as a plant floor, behind NAT or behind a firewall. The gateway opens the connection out to the main server, so the gateway's network needs no open inbound port.
 
@@ -25,7 +25,7 @@ In the editor, open the device and type the gateway id in **Gateway**, for examp
 ## Start a gateway
 
 1. On the main server, create an **API key** (Setup → API Keys). The key is needed when the main server has security enabled (`secureEnabled`). Optionally set **Bound gateway** on the key to this gateway's id: the key is then accepted only for that gateway's connection, and is refused on the REST API. Keys without a binding work for any gateway, as before — bind one key per gateway so each can be disabled on its own.
-2. Start FUXA-B on the gateway machine with the role `gateway`:
+2. Start bSCADA on the gateway machine with the role `gateway`:
 
 ```bash
 FUXA_ROLE=gateway \
@@ -78,7 +78,7 @@ A gateway has no project store, so the shared plugin list of **Settings → Plug
   ```
 
   The gateway installs this list at start, before any device starts, whether or not the main server is reachable. It's the way to prepare a gateway image, or a gateway that must work before it first reaches the main server. When the local list and the main server name the same plugin at different versions, the local version is used and the difference is logged once. An installed plugin is never replaced by another version automatically; remove it first (`npm run plugins -- remove <name>`).
-* **By hand, with the plugins command** (FUXA-B stopped, in the `server` folder):
+* **By hand, with the plugins command** (bSCADA stopped, in the `server` folder):
 
   ```
   npm run plugins -- list                          # installed plugins, last install errors, bundles
@@ -88,7 +88,7 @@ A gateway has no project store, so the shared plugin list of **Settings → Plug
   npm run plugins -- pack node-opcua --out /media/usb    # build an offline bundle (see below)
   ```
 
-  Add `--userDir <dir>` when FUXA-B runs with one. Stop FUXA-B first: while it runs, it may install plugins at the same time. On a main server the command works too, but it doesn't record the plugin in the project store: use **Settings → Plugins** to share a plugin with the other servers.
+  Add `--userDir <dir>` when bSCADA runs with one. Stop bSCADA first: while it runs, it may install plugins at the same time. On a main server the command works too, but it doesn't record the plugin in the project store: use **Settings → Plugins** to share a plugin with the other servers.
 
 **Retries.** A missing plugin is installed again when the gateway starts, each time it connects to the main server, and each time it receives its configuration, even an unchanged one. A plugin that failed is tried again at most once a minute. A device that couldn't start because its driver was missing starts as soon as the plugin is installed, without a gateway restart; the other devices keep running. The gateway keeps the main server's plugin list with its cached configuration (`gateway-config.json`), so after a restart without the main server it still knows which plugins its devices need.
 

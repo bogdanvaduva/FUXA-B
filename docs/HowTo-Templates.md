@@ -1,6 +1,6 @@
-# Templates in FUXA-B
+# Templates in bSCADA
 
-“Template” in FUXA-B is not one feature. There is no single *Save as template* library for
+“Template” in bSCADA is not one feature. There is no single *Save as template* library for
 controls. Instead, several mechanisms let you design something once and reuse it: a view that
 shows many similar devices, a control that repeats a view per data item, a connection that is
 copied to many machines, an alarm definition applied to many tags, a recipe type, script
@@ -153,7 +153,7 @@ On the Connections page ⋮ menu there are two different imports:
   connection. A device whose *name* already belongs to a different id is refused.
 * **Import Connections with template** — the template import: for every device in the file a
   **new device id** and **new tag ids** are generated and the device is renamed to
-  `<original name>_<random suffix>` (rename it afterwards). The FUXA server device is skipped.
+  `<original name>_<random suffix>` (rename it afterwards). The bSCADA server device is skipped.
 
 Importing the same file several times therefore creates several independent connections.
 Edit each copy's address (and name) after the import; the copies share nothing.
@@ -184,7 +184,7 @@ T@,<deviceId>,<tag values as exported>       ← one T@ line per tag
 * Columns are read **by the header names**, so the exported column set defines what is stored:
   `property.<name>` columns are the connection properties, `daq.<name>` columns the per-tag DAQ
   settings, `options` the tag options.
-* This is FUXA's own CSV dialect, not RFC 4180: fields are comma-separated with **no quoting**.
+* This is bSCADA's own CSV dialect, not RFC 4180: fields are comma-separated with **no quoting**.
   A comma inside a value must be written as `~` (the export does this for you).
 * `scaleReadFunction` / `scaleWriteFunction` columns contain the scale script's **name** and
   are resolved against the scripts of the project you import into.

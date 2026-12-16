@@ -1,4 +1,4 @@
-FUXA is developed with NodeJS (backend) and Angular (frontend).
+bSCADA is developed with NodeJS (backend) and Angular (frontend).
 
 **Prebuilt Electron App** (first option)
 
@@ -11,7 +11,7 @@ click on the workflow and scroll down to Artifacts and click the download icon f
 
 **Headless Portable Binaries** (alternative to Electron)
 
-For headless deployments on embedded devices, servers, or systems without a GUI, FUXA provides self-contained portable binaries that bundle the entire application (server, client) into a single executable file.
+For headless deployments on embedded devices, servers, or systems without a GUI, bSCADA provides self-contained portable binaries that bundle the entire application (server, client) into a single executable file.
 
 These binaries are ideal for industrial environments, IoT devices, and automated systems where no user interface is needed.
 
@@ -51,11 +51,11 @@ Click on the latest workflow run, scroll down to "Artifacts", and download the a
 - **Data persistence**: User data is stored in `~/.fuxa-headless-data` on the host system.
 - **Cross-platform**: Runs on Windows, macOS, and Linux (including ARM architectures).
 - **Industrial protocols**: Full support for Modbus, OPC-UA, MQTT, Siemens S7, and more.
-- **Web interface**: Access the full FUXA editor and dashboards via any web browser.
+- **Web interface**: Access the full bSCADA editor and dashboards via any web browser.
 
 ### Troubleshooting
 - Ensure port 1881 is available and not blocked by firewalls.
-- For embedded devices, check system resources (RAM, CPU) as FUXA uses Node.js runtime.
+- For embedded devices, check system resources (RAM, CPU) as bSCADA uses Node.js runtime.
 - Logs are available in the user data directory (`~/.fuxa-headless-data/logs`).
 
 **Access with Web browser once installed non Electron Install**
@@ -278,7 +278,7 @@ WantedBy=default.target
 
 **Under a reverse proxy**
 
-FUXA can be served from a sub-folder of a domain, e.g. `https://foo.bar/fuxa/`. Set the base path with one of (in order of priority):
+bSCADA can be served from a sub-folder of a domain, e.g. `https://foo.bar/fuxa/`. Set the base path with one of (in order of priority):
 
 - the command line option `--basePath /fuxa`
 - the environment variable `BASE_PATH=/fuxa`

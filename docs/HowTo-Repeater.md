@@ -26,7 +26,7 @@ A line has a **name** and a **type**:
 
 ### URL line (JSON or CSV)
 
-- **URL** — an absolute `http(s)` address, or a path relative to the FUXA server (for example a path served by a
+- **URL** — an absolute `http(s)` address, or a path relative to the bSCADA server (for example a path served by a
   configured reverse proxy). GitHub *blob* page addresses are automatically converted to the raw file.
 - **Data type** — `JSON` or `CSV`.
   - CSV is parsed with the first row as the header; the delimiter (comma, semicolon or tab) is detected.
@@ -34,7 +34,7 @@ A line has a **name** and a **type**:
   item is available (e.g. all columns of a DB row).
 - **Path** (JSON only) — dotted path to the items inside the JSON document, for example `data` or `result.items`.
   When empty the whole JSON document is used.
-- **Load on the server** — the FUXA server fetches the URL instead of the browser. The URL can then stay on a
+- **Load on the server** — the bSCADA server fetches the URL instead of the browser. The URL can then stay on a
   network only the server reaches (or behind a firewall that admits only the server), and the server applies the
   line's **Access** setting and, for the line of the layout menu, the per-row filter before any row reaches the
   browser. The URL saved in the project is used, never one sent by the browser. Only absolute `http(s)` URLs
@@ -161,7 +161,7 @@ value, actions and card/URL placeholders. This reuses the same Repeater data set
 
 ## Permissions
 
-The Repeater uses the standard FUXA permission dialog like other controls: it controls whether the Repeater and
+The Repeater uses the standard bSCADA permission dialog like other controls: it controls whether the Repeater and
 its items are shown and whether they are enabled.
 
 A **DB data line**, and a **URL line loaded on the server**, can also carry its own permission (line

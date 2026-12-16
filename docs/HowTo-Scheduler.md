@@ -1,6 +1,6 @@
 # HowTo Scheduler
 
-The Scheduler is a powerful time-based automation system in FUXA that allows you to create events that trigger at specific times based on days of the week, days of the month, and months. It provides both timer mode (on/off periods) and event mode (duration-based triggers) with full device control capabilities.
+The Scheduler is a powerful time-based automation system in bSCADA that allows you to create events that trigger at specific times based on days of the week, days of the month, and months. It provides both timer mode (on/off periods) and event mode (duration-based triggers) with full device control capabilities.
 
 ## Overview
 

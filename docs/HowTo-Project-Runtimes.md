@@ -1,6 +1,6 @@
 # Several projects running at once
 
-A FUXA-B server keeps all its projects in one store, and the editor opens one of them: the **open project**. A server can also keep other projects of the store **running** at the same time. Each running project reads its own devices, records its own history and sends its live values to the users who open its views.
+A bSCADA server keeps all its projects in one store, and the editor opens one of them: the **open project**. A server can also keep other projects of the store **running** at the same time. Each running project reads its own devices, records its own history and sends its live values to the users who open its views.
 
 Use this when a plant is split into several projects (lines, buildings, utilities) and one server should run them all, or when gateways read the devices of several projects.
 
@@ -77,7 +77,7 @@ and 403 `project_forbidden` when the user may not open that project.
 ## Changes
 
 * A device saved through the API (`/api/projectData?projectId=<name>`, `/api/project?projectId=<name>`) restarts the devices of that project only.
-* When another FUXA-B server on the same PostgreSQL store changes a running project, that project restarts its devices.
+* When another bSCADA server on the same PostgreSQL store changes a running project, that project restarts its devices.
 * Saving the settings, or saving the open project, restarts every project.
 
 ## Gateways

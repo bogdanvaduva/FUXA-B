@@ -19,7 +19,7 @@ You can test the script, to verify it makes sense to use the console.log method.
 From the GUI you can configure in **Events** the call of script.
 
 A script in **Client** mode runs in the browser as its own function: it sees its parameters, the system
-functions, `console` and the browser globals (`window`, `globalThis`), not the internal variables of FUXA.
+functions, `console` and the browser globals (`window`, `globalThis`), not the internal variables of bSCADA.
 Keep values shared between scripts or runs on `globalThis`, as in the interval example below.
 
 ![](images/fuxa-script2.gif)

@@ -4,7 +4,7 @@ Recipes are pre-defined sets of tag values that can be applied to devices on dem
 
 ## Overview
 
-FUXA distinguishes between two kinds of recipes:
+bSCADA distinguishes between two kinds of recipes:
 
 - **Recipe Types**: Templates that define which tags participate and what their default values are. Types are created and maintained in the Recipes management page.
 - **Recipe Instances**: Concrete copies of a type, each with its own values for the type's tags. The Recipe widget is bound to a type, but displays and operates on that type's instances.
@@ -81,7 +81,7 @@ The property panel of the widget offers:
 
 - **Recipe**: Select the recipe type the widget is bound to. Instances of this type are shown at runtime. "No recipe selected" leaves the widget in an idle state.
 - **Behavior**: Toggle **Read-only mode**. In read-only mode the widget hides the New, Delete and Save actions, shows values as read-only text, and only offers Download and Upload.
-- **Authorization**: Configure which user roles may interact with the widget. The standard FUXA permission dialog is used; it controls both whether the action bar is shown and whether it is enabled.
+- **Authorization**: Configure which user roles may interact with the widget. The standard bSCADA permission dialog is used; it controls both whether the action bar is shown and whether it is enabled.
 - **Visible actions**: Independently show or hide the New, Delete, Save, Download and Upload buttons (visibility is independent of the permission setting).
 - **Appearance**: Colors for the widget's background, text, border and accent.
 

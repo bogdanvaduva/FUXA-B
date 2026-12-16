@@ -1,6 +1,6 @@
 # Code architecture
 
-This page describes how the code of FUXA-B is organised: first the server (Node.js), then the client (Angular). It is
+This page describes how the code of bSCADA is organised: first the server (Node.js), then the client (Angular). It is
 written for developers who change the code. The target SCADA architecture and the roadmap are in
 [Architecture and roadmap](Architecture.md); the storage tables are in [Project storage schema](storage-schema.md).
 
@@ -17,7 +17,7 @@ written for developers who change the code. The target SCADA architecture and th
  └──────┬─────────────────────┬─────────────────────┬──────────────────┬────────────────┘
         │ drivers             │ SQL                 │ SQL / HTTP       │ WebSocket (opened by the gateway)
         ▼                     ▼                     ▼                  ▼
-   PLCs, OPC UA,       project store          DAQ storage         gateways (FUXA-B with
+   PLCs, OPC UA,       project store          DAQ storage         gateways (bSCADA with
    Modbus, MQTT ...    (SQLite / PostgreSQL)  (SQLite, PostgreSQL, the role 'gateway')
                                               InfluxDB, QuestDB, TDengine)
 ```
@@ -124,7 +124,7 @@ choose one with `?project=<name>`.
   interval, reconnect with back-off, stale-read watchdog). It creates the driver by `data.type` (`DeviceEnum`).
 * Drivers, one folder each: `s7`, `opcua`, `modbus` (TCP and RTU), `bacnet`, `httprequest` (WebAPI), `iothttp`,
   `mqtt`, `ethernetip`, `genericethernetip`, `omron-ethernetip`, `fuxaserver` (internal tags), `fuxaremote` (another
-  FUXA), `odbc`, `adsclient`, `gpio`, `webcam`, `melsec`, `redis`, `snmp`. Optional protocol libraries are
+  bSCADA), `odbc`, `adsclient`, `gpio`, `webcam`, `melsec`, `redis`, `snmp`. Optional protocol libraries are
   installed as plugins (`runtime/plugins`, `npm-runtime-service.js`).
 * `gatewayproxy` stands for a device read by a gateway: values come from the gateway hub, writes and browse go to
   it.
@@ -218,6 +218,27 @@ Mocha tests in `server/test`, one folder per area. Modules are loaded with depen
 proxyquire style) so a test replaces what it doesn't test; helpers in `test/helpers` (a live runtime with sockets,
 in-memory lease, bus and control store, a scaled-mode cluster in one process). PostgreSQL and Redis tests run when
 `FUXA_TEST_PG` / `FUXA_TEST_REDIS` are set. See [CONTRIBUTING](https://github.com/bogdanvaduva/FUXA-B/blob/master/CONTRIBUTING.md).
+
+## Names that stay "fuxa"
+
+The product is called bSCADA, but the technical names keep the old one: existing installations, projects and
+integrations depend on them (spec 025, ADR-001). Texts that people read say bSCADA; these names don't change:
+
+| Kind | Names |
+|---|---|
+| Storage files | `_db/project.fuxap.db`, `users.fuxap.db`, `alarms.fuxap.db`, `.fuxap` project files |
+| PostgreSQL | tables `fuxa_ha_lease`, `fuxa_nodes`, `fuxa_shard_*`; NOTIFY channels `fuxa_project`, `fuxa_presence`; `fuxa_element_visibility`, `fuxa_element_visible`, role `fuxa_reader` |
+| Configuration | environment variables `FUXA_*` (`FUXA_ROLE`, `FUXA_GATEWAY_*`, `FUXA_TEST_*`), Redis key prefix `fuxa` |
+| HTTP | cookies `fuxa_refresh`, `fuxa_oidc_state`; header `x-fuxa-unauthorized` |
+| Project values | device types `FuxaServer`, `FuxaRemote` (shown as "bSCADA server" / "Remote bSCADA server" through `deviceTypeLabel`), the built-in device `FUXA` / "FUXA Server", the Repeater entries `FUXA Project DB` / `FUXA App DB` |
+| APIs | `window.fuxaScriptAPI`, Node-RED nodes `fuxa-*` and `node-red-contrib-fuxa`, `functionGlobalContext.fuxa`, `fuxaBundle` of plugin bundles |
+| Desktop | `appId` `com.frangoteam.fuxa`, npm name `fuxa` of `app/electron`, profile folder `<appData>/FUXA` (pinned in `main.js`), `fuxa-app`, `fuxa-headless-data` |
+| Code | file, folder, class and selector names (`fuxa.js`, `fuxa-view`, `FuxaViewComponent`, ...) |
+
+The client and server npm packages are named `bscada` / `bscada-server`. The repository and docs site links
+stay `FUXA-B` until the repository is renamed. The full list is in
+[the data model of spec 025](https://github.com/bogdanvaduva/FUXA-B/blob/master/docs/specs/025-rebrand-bscada/data-model.md);
+`client/test/brand.test.cjs` checks that these names are still there and that "FUXA-B" is not used as a name.
 
 ## Client
 

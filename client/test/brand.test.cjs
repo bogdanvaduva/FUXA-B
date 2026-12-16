@@ -28,11 +28,13 @@ const ALLOWED_FILES = [
     /^docs\/specs\/(?!025-)/,                       // specs of earlier work: history
     /^docs\/specs\/025-rebrand-bscada\//,           // this spec talks about the old name
     /^client\/test\/brand\.test\.cjs$/,
-    /(\.md|^mkdocs\.yml)$/,                         // docs: renamed in TASK-002, which removes this line
 ];
 const ALLOWED_MATCHES = [
     /github\.com\/bogdanvaduva\/FUXA-B/g,           // repository link, until it is renamed (PRD FR-9)
     /bogdanvaduva\.github\.io\/FUXA-B/g,            // docs site link
+    /githubusercontent\.com\/bogdanvaduva\/FUXA-B/g, // raw file link of the repository
+    /^cd FUXA-B\/server$/gm,                        // the folder a clone of the repository creates
+    /`FUXA-B`|"FUXA-B"/g,                          // the old name quoted, where the docs explain the rename
     /^\s+Using-FUXA-B\.md: Using-bSCADA\.md$/gm,    // mkdocs redirect key (ADR-002)
 ];
 

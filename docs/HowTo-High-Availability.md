@@ -1,6 +1,6 @@
 # High availability
 
-You can run several FUXA-B main servers on one PostgreSQL project store. One of them is **active**: it reads the devices, records history and runs the alarms, scripts, scheduler and the projects in `runtimeProjects`. The others are on **standby**. They load the project, so they can serve the editor and the views, but they don't process it. If the active server stops or loses the database, a standby server takes over within the lease time (15 seconds by default).
+You can run several bSCADA main servers on one PostgreSQL project store. One of them is **active**: it reads the devices, records history and runs the alarms, scripts, scheduler and the projects in `runtimeProjects`. The others are on **standby**. They load the project, so they can serve the editor and the views, but they don't process it. If the active server stops or loses the database, a standby server takes over within the lease time (15 seconds by default).
 
 ```
                  load balancer (GET /api/ha/health)
@@ -26,13 +26,13 @@ of server B.
 
 ### Before you start
 
-* **Same version on every server.** Install the same FUXA-B commit on every server of the group (Node 22, see
+* **Same version on every server.** Install the same bSCADA commit on every server of the group (Node 22, see
   [Installing and Running](Installing-and-Running.md)). The version is shown in the editor and by `GET /api/version`.
 * **PostgreSQL** (13 or later) reachable from every server on its port (5432). It is the only shared part: make it
   highly available on its own (replication, a managed service) if you don't want it to be the single point of
   failure.
 * **A unique node name** for each server (below, `scada-a` and `scada-b`). The lease is kept by name and its expiry
-  uses the clock of PostgreSQL, so the clocks of the FUXA-B servers don't have to match.
+  uses the clock of PostgreSQL, so the clocks of the bSCADA servers don't have to match.
 * **One open project.** High availability protects the open project (`storage.project`) and the projects of
   `runtimeProjects`; every server of the group must open the same one.
 
@@ -45,16 +45,16 @@ CREATE USER fuxa WITH PASSWORD 'change-me';
 CREATE DATABASE fuxa OWNER fuxa;
 ```
 
-Allow the two FUXA-B servers in `pg_hba.conf`, for example:
+Allow the two bSCADA servers in `pg_hba.conf`, for example:
 
 ```
 host  fuxa  fuxa  10.0.0.11/32  scram-sha-256
 host  fuxa  fuxa  10.0.0.12/32  scram-sha-256
 ```
 
-and reload PostgreSQL. Check from each FUXA-B server: `psql -h 10.0.0.20 -U fuxa -d fuxa -c 'select 1'`.
+and reload PostgreSQL. Check from each bSCADA server: `psql -h 10.0.0.20 -U fuxa -d fuxa -c 'select 1'`.
 
-FUXA-B creates its tables itself at start (also the lease table `fuxa_ha_lease`); you don't run any script.
+bSCADA creates its tables itself at start (also the lease table `fuxa_ha_lease`); you don't run any script.
 
 ### 2. Server A: put the project in PostgreSQL
 
@@ -72,7 +72,7 @@ The storage settings are saved in `server/_appdata/mysettings.json`. Details and
 
 ### 3. Server B: open the same project
 
-Install FUXA-B on server B. **Don't use "Switch and copy project" on server B**: it would copy B's empty project
+Install bSCADA on server B. **Don't use "Switch and copy project" on server B**: it would copy B's empty project
 over the one of server A (the old one is only kept as a backup schema). Choose one of the two ways:
 
 * **From the editor** (B already started once): Project storage → PostgreSQL, fill **the same** connection
@@ -248,7 +248,7 @@ all, update, and start them again.
 * **Live values stay on the active server.** A browser on a standby server gets no live values. Browsers reconnect after a failover, through the load balancer.
 * **No backfill.** Values read while no server was active aren't recorded, so DAQ has a gap of up to the lease time.
 * **The lease is for the open project.** When a server opens another project, it claims the lease of that project at once and releases the lease of the old one. Switching the open project on one server doesn't move the others: keep the same open project on every server of the group.
-* **PostgreSQL itself** must be highly available on its own, for example with replication. FUXA-B doesn't manage it.
+* **PostgreSQL itself** must be highly available on its own, for example with replication. bSCADA doesn't manage it.
 
 To share the load instead of keeping standby servers, use the scaled mode: same store, all front servers active, the
 devices spread over workers. It is switched on and back off with a restart and leaves the project data unchanged;

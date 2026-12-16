@@ -1,6 +1,6 @@
 # Architecture and roadmap
 
-FUXA-B is moving from a single-user HMI toward a real **SCADA**:
+bSCADA is moving from a single-user HMI toward a real **SCADA**:
 
 * one **main server** holds the projects, and several users open them at the same time;
 * backend-only **gateways** read the devices of the plant and forward the values to the main server.
@@ -28,7 +28,7 @@ This page describes the target architecture, what works today and the planned ph
 
 * **Main server.** It is the single source of truth for every project in the store. It serves the editor and views, and it runs DAQ, alarms, scripts, the scheduler and reports.
 * **Project store.** All projects live in one SQLite file or one PostgreSQL schema (see [Project storage schema](storage-schema.md)). Several main servers on the same PostgreSQL store stay in sync through `LISTEN`/`NOTIFY` (see [Project storage migration](storage-migration.md)).
-* **Gateways.** A gateway is FUXA-B started with the role `gateway`: no web server, no editor. It gets the list of its devices from the main server, reads them, sends the current values and carries out the writes. It opens the connection itself, so the plant network needs no open inbound port. A device has exactly one reader: the gateway named in the device, or the main server when it has none. Values read while disconnected are backfilled into DAQ on reconnection (a resent sample is stored once), tag scale scripts run on the gateway, the plugins its devices need come from the main server (or from a local list, a registry mirror or offline bundles on the gateway, installed again until they are there), and an API key can be bound to one gateway id. See [Gateways](HowTo-Gateway.md).
+* **Gateways.** A gateway is bSCADA started with the role `gateway`: no web server, no editor. It gets the list of its devices from the main server, reads them, sends the current values and carries out the writes. It opens the connection itself, so the plant network needs no open inbound port. A device has exactly one reader: the gateway named in the device, or the main server when it has none. Values read while disconnected are backfilled into DAQ on reconnection (a resent sample is stored once), tag scale scripts run on the gateway, the plugins its devices need come from the main server (or from a local list, a registry mirror or offline bundles on the gateway, installed again until they are there), and an API key can be bound to one gateway id. See [Gateways](HowTo-Gateway.md).
 * **Browsers.** Each user works on a project. Values, alarms and edits reach only the users of that project.
 
 ### Gateways and FuxaRemote
@@ -37,9 +37,9 @@ Both spread the device polling over several machines:
 
 | | Gateway | [FuxaRemote](HowTo-Remote-FUXA.md) |
 |---|---|---|
-| Where the configuration is | On the main server, in the project | On each edge FUXA, edited there |
-| Edge user interface | None (backend only) | Full FUXA with editor and views |
-| Connection | The gateway connects to the main server | The central FUXA connects to the edge |
+| Where the configuration is | On the main server, in the project | On each edge bSCADA, edited there |
+| Edge user interface | None (backend only) | Full bSCADA with editor and views |
+| Connection | The gateway connects to the main server | The central bSCADA connects to the edge |
 | Inbound port on the edge | Not needed | Needed |
 | Tags | Every tag of the assigned devices | The tags you choose to mirror |
 

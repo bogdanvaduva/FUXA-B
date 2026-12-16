@@ -5,7 +5,7 @@ Design: [design.md](design.md) (approved 2026-12-16). Status: **approved 2026-12
 | Task | Status | Commit |
 |---|---|---|
 | TASK-001 | Done | feat commit, Build commit |
-| TASK-002 | To do | |
+| TASK-002 | Done | docs commit; `mkdocs build --strict` clean (two older link warnings fixed), redirect keeps the anchor; SECURITY.md left as is (upstream policy and address) |
 | TASK-003 | To do | |
 
 Order: TASK-001 → TASK-002 → TASK-003, one at a time (AGENTS.md). Rule for every edit: design §1, one

@@ -44,7 +44,7 @@ table lists every project; every scoped table has a `project_id` column referenc
 | `projects` | — | `id` (auto), `name` unique | `title` | — | no |
 | `general` | `GENERAL` | project property (`version`, `layout`, ...) | property value | yes | yes |
 | `views` | `VIEWS` | view id | view | yes | yes |
-| `devices` | `DEVICES` | device id (`server` for the FUXA server device) | device | yes | yes |
+| `devices` | `DEVICES` | device id (`server` for the bSCADA server device) | device | yes | yes |
 | `devicesSecurity` | `DEVICESSECURITY` | device id | device security (credentials) | yes | **no** |
 | `texts` | `TEXTS` | text name | text | yes | yes |
 | `alarms` | `ALARMS` | alarm name | alarm definition | yes | yes |
@@ -155,7 +155,7 @@ Notes:
 
 ## PostgreSQL
 
-See [`server/runtime/project/storage/postgres/schema.sql`](../server/runtime/project/storage/postgres/schema.sql).
+See [`server/runtime/project/storage/postgres/schema.sql`](https://github.com/bogdanvaduva/FUXA-B/blob/master/server/runtime/project/storage/postgres/schema.sql).
 The same tables and columns — including `alarmstate`, `alarmchronicle` (times `BIGINT`, `sn`
 `BIGSERIAL`), `alarmmeta` and `schedulerstate`, which are also created on every init so older schemas gain them —
 plus a `seq` column that reproduces the SQLite insertion order on the key/value tables:
@@ -174,8 +174,8 @@ plus a `seq` column that reproduces the SQLite insertion order on the key/value 
 A view element can bind its visibility to a user-defined PostgreSQL function stored in this
 database/schema, or to a view or table of rule rows on either store (see
 [Settings](Settings.md#element-visibility-by-database-function-or-view)). The function or view
-is an external object: FUXA-B never creates, alters or migrates it. At view load the server calls it
-read-only, with the signed-in user's identity, and applies the returned booleans. No FUXA table is
+is an external object: bSCADA never creates, alters or migrates it. At view load the server calls it
+read-only, with the signed-in user's identity, and applies the returned booleans. No bSCADA table is
 involved beyond the binding stored in the view items JSON (`visibility.fn`). [Settings](Settings.md#element-visibility-by-database-function-or-view)
 includes a ready-to-install, table-driven default function (`fuxa_element_visible` backed by a
 `fuxa_element_visibility` grant table) for integrators who do not want to encode the rules in SQL.

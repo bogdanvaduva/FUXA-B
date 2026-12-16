@@ -47,8 +47,8 @@ See [HowTo SNMP](HowTo-SNMP.md).
 
 **FuxaRemote**
 
-Add a **FuxaRemote** connection to use the tags of another FUXA server, started and configured on its own with its devices
-(several FUXA servers for many devices). See [HowTo Remote FUXA](HowTo-Remote-FUXA.md).
+Add a **FuxaRemote** connection to use the tags of another bSCADA server, started and configured on its own with its devices
+(several bSCADA servers for many devices). See [HowTo Remote bSCADA](HowTo-Remote-FUXA.md).
 
 **Tag list: value, timestamp, quality**
 
