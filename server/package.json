@@ -15,7 +15,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/bogdanvaduva/FUXA-B.git"
+    "url": "https://github.com/bogdanvaduva/bSCADA.git"
   },
   "dependencies": {
     "@influxdata/influxdb-client": "1.25.0",

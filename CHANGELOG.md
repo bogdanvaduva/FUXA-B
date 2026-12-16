@@ -12,7 +12,13 @@ redirects, docs build needs `mkdocs-redirects`). The client and server npm packa
 `bscada-server`. Technical names stay `fuxa` (data files, PostgreSQL tables and channels, `FUXA_*`
 variables, cookies, headers, device types, the built-in device `FUXA`, `fuxaScriptAPI`, Node-RED node
 types, desktop `appId` and profile folder), so an update needs no action. The repository and docs site
-keep their `FUXA-B` addresses for now. See [Names that stay "fuxa"](docs/Code-Architecture.md#names-that-stay-fuxa).
+kept their `FUXA-B` addresses until spec 026 (below). See [Names that stay "fuxa"](docs/Code-Architecture.md#names-that-stay-fuxa).
+
+**The repository is `bogdanvaduva/bSCADA`** and the docs site `https://bogdanvaduva.github.io/bSCADA/` (spec 026,
+`docs/specs/026-rebrand-repository`). GitHub redirects the old repository address (clones, remotes, links); old docs
+links land on the same page and anchor of the new site through the redirect pages below. Every link the project
+gives (README, docs, package metadata, the editor's and the desktop app's Help) uses the new addresses; update
+your clone with `git remote set-url origin https://github.com/bogdanvaduva/bSCADA.git`.
 
 **Security reports go to bSCADA.** `SECURITY.md` asks for private reports through the repository's GitHub security
 advisories instead of the FUXA maintainers' email, and points to the FUXA policy for issues that are also in upstream

@@ -458,7 +458,7 @@ function createWindow() {
             submenu: [
                 {
                     label: 'bSCADA Documentation',
-                    click: () => shell.openExternal('https://bogdanvaduva.github.io/FUXA-B/')
+                    click: () => shell.openExternal('https://bogdanvaduva.github.io/bSCADA/')
                 }
             ]
         }

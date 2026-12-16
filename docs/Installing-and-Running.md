@@ -5,7 +5,7 @@ bSCADA is developed with NodeJS (backend) and Angular (frontend).
 You will need to be logged into github to access the download button for Electron Action Builds, 
 click on the workflow and scroll down to Artifacts and click the download icon for you system
 
-[Electron Action Builds](https://github.com/bogdanvaduva/FUXA-B/actions/workflows/electron_latest.yml)
+[Electron Action Builds](https://github.com/bogdanvaduva/bSCADA/actions/workflows/electron_latest.yml)
 
 <img width="2082" height="531" alt="image" src="https://github.com/user-attachments/assets/cf0e5282-f1ef-48b3-a122-de2a2754cf19" />
 
@@ -28,7 +28,7 @@ These binaries are ideal for industrial environments, IoT devices, and automated
 
 Headless binaries are available as GitHub Actions artifacts. You need to be logged into GitHub to download them.
 
-[Headless Portable Builds](https://github.com/bogdanvaduva/FUXA-B/actions/workflows/headless_packaging.yml)
+[Headless Portable Builds](https://github.com/bogdanvaduva/bSCADA/actions/workflows/headless_packaging.yml)
 
 Click on the latest workflow run, scroll down to "Artifacts", and download the appropriate file for your platform:
 
@@ -134,7 +134,7 @@ cd docker/fuxa
 mkdir fuxa-build
 cd fuxa-build
 ```
-`wget https://raw.githubusercontent.com/bogdanvaduva/FUXA-B/master/Dockerfile`
+`wget https://raw.githubusercontent.com/bogdanvaduva/bSCADA/master/Dockerfile`
 
 `sudo docker build -t bscada-custom-image-name --no-cache .`
 
@@ -166,7 +166,7 @@ Docker.
 
 **Latest Release** (fifth option)
 
-[Download the latest release](https://github.com/bogdanvaduva/FUXA-B/releases) and unpack it
+[Download the latest release](https://github.com/bogdanvaduva/bSCADA/releases) and unpack it
 
 **WARNING** In Linux, installing native dependencies could be challenging. If you don't intend to communicate with Siemens PLCs via S7, you can remove the node-snap7 library from the server/package.json
 

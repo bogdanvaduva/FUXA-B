@@ -4,7 +4,7 @@
 
 If you discover a security vulnerability in bSCADA, please report it privately through GitHub:
 
-[Report a vulnerability](https://github.com/bogdanvaduva/FUXA-B/security/advisories/new) (repository **Security** tab → **Report a vulnerability**)
+[Report a vulnerability](https://github.com/bogdanvaduva/bSCADA/security/advisories/new) (repository **Security** tab → **Report a vulnerability**)
 
 bSCADA is based on [FUXA](https://github.com/frangoteam/FUXA). If the issue is also in upstream FUXA, report it to the FUXA maintainers as their [security policy](https://github.com/frangoteam/FUXA/blob/master/SECURITY.md) describes.
 

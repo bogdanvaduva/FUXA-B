@@ -217,7 +217,7 @@ worker the API answers 503 except the health and scale routes.
 Mocha tests in `server/test`, one folder per area. Modules are loaded with dependency maps (a `Module._load` hook or
 proxyquire style) so a test replaces what it doesn't test; helpers in `test/helpers` (a live runtime with sockets,
 in-memory lease, bus and control store, a scaled-mode cluster in one process). PostgreSQL and Redis tests run when
-`FUXA_TEST_PG` / `FUXA_TEST_REDIS` are set. See [CONTRIBUTING](https://github.com/bogdanvaduva/FUXA-B/blob/master/CONTRIBUTING.md).
+`FUXA_TEST_PG` / `FUXA_TEST_REDIS` are set. See [CONTRIBUTING](https://github.com/bogdanvaduva/bSCADA/blob/master/CONTRIBUTING.md).
 
 ## Names that stay "fuxa"
 
@@ -238,10 +238,10 @@ integrations depend on them (spec 025, ADR-001). Texts that people read say bSCA
 The client and server npm packages are named `bscada` / `bscada-server`. The desktop app is `bscada` too (spec 026,
 ADR-003): `appId` `com.bogdanvaduva.bscada`, profile folder `<appData>/bSCADA` (`bscada` with `electron .`) and config
 folder `<appData>/bscada-app`; `app/electron/migrate-profile.js` copies the folders of the FUXA-named app (`FUXA` /
-`fuxa`, `fuxa-app`) once, at the first start, before `main.js` uses them, and never changes the old ones. The repository and docs site links
-stay `FUXA-B` until the repository is renamed. The full list is in
-[the data model of spec 025](https://github.com/bogdanvaduva/FUXA-B/blob/master/docs/specs/025-rebrand-bscada/data-model.md);
-`client/test/brand.test.cjs` checks that these names are still there and that "FUXA-B" is not used as a name.
+`fuxa`, `fuxa-app`) once, at the first start, before `main.js` uses them, and never changes the old ones. The repository is `bogdanvaduva/bSCADA` and the docs site
+`bogdanvaduva.github.io/bSCADA` (spec 026; old links redirect). The full list is in
+[the data model of spec 025](https://github.com/bogdanvaduva/bSCADA/blob/master/docs/specs/025-rebrand-bscada/data-model.md);
+`client/test/brand.test.cjs` checks that these names are still there and that the old name is used neither as a name nor in an address.
 
 ## Client
 

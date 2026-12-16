@@ -155,7 +155,7 @@ Notes:
 
 ## PostgreSQL
 
-See [`server/runtime/project/storage/postgres/schema.sql`](https://github.com/bogdanvaduva/FUXA-B/blob/master/server/runtime/project/storage/postgres/schema.sql).
+See [`server/runtime/project/storage/postgres/schema.sql`](https://github.com/bogdanvaduva/bSCADA/blob/master/server/runtime/project/storage/postgres/schema.sql).
 The same tables and columns — including `alarmstate`, `alarmchronicle` (times `BIGINT`, `sn`
 `BIGSERIAL`), `alarmmeta` and `schedulerstate`, which are also created on every init so older schemas gain them —
 plus a `seq` column that reproduces the SQLite insertion order on the key/value tables:

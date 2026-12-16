@@ -32,15 +32,12 @@ const ALLOWED_FILES = [
     /^client\/test\/docs-redirects\.test\.cjs$/,
 ];
 const ALLOWED_MATCHES = [
-    /github\.com\/bogdanvaduva\/FUXA-B/g,           // repository link, until it is renamed (PRD FR-9)
-    /bogdanvaduva\.github\.io\/FUXA-B/g,            // docs site link
-    /githubusercontent\.com\/bogdanvaduva\/FUXA-B/g, // raw file link of the repository
-    /^cd FUXA-B\/server$/gm,                        // the folder a clone of the repository creates
     /`FUXA-B`|"FUXA-B"/g,                          // the old name quoted, where the docs explain the rename
     /^\s+Using-FUXA-B\.md: Using-bSCADA\.md$/gm,    // mkdocs redirect key (ADR-002)
 ];
 
-test('no "FUXA-B" left outside the history and the repository / site links', () => {
+// spec 026: the repository and the site moved, so no address with the old name either
+test('no "FUXA-B" left outside the history', () => {
     const found = [];
     for (const file of trackedTextFiles()) {
         if (ALLOWED_FILES.some(re => re.test(file))) continue;
@@ -131,3 +128,17 @@ test('device types that name the product are shown with bSCADA labels', () => {
 });
 
 // the desktop app's identity moved to bSCADA in spec 026 (ADR-003): checked in desktop-migrate.test.cjs
+
+test('the project links to the renamed repository and docs site (spec 026)', () => {
+    const repo = 'https://github.com/bogdanvaduva/bSCADA';
+    for (const file of ['client/package.json', 'server/package.json']) {
+        assert.equal(JSON.parse(read(file)).repository.url, repo + '.git', file);
+    }
+    const mkdocs = read('mkdocs.yml');
+    assert.match(mkdocs, /^site_url: https:\/\/bogdanvaduva\.github\.io\/bSCADA\/$/m);
+    assert.ok(mkdocs.includes('link: ' + repo + '\n') || mkdocs.includes('link: ' + repo + '\r\n'));
+    assert.ok(read('README.md').includes('git clone ' + repo + '.git'));
+    assert.ok(read('SECURITY.md').includes(repo + '/security/advisories/new'));
+    assert.ok(read('app/electron/main.js').includes("shell.openExternal('https://bogdanvaduva.github.io/bSCADA/')"));
+    assert.ok(read('client/src/app/editor/setup/setup.component.ts').includes("window.open('https://bogdanvaduva.github.io/bSCADA/'"));
+});

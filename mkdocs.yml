@@ -1,6 +1,6 @@
 site_name: bSCADA Documentation
 site_description: bSCADA is a web-based SCADA / HMI / Dashboard / IIoT platform, based on FUXA (an open-source fork) with OpenID Connect SSO, PostgreSQL project storage and migration, scheduler, remote bSCADA servers and Node-RED.
-site_url: https://bogdanvaduva.github.io/FUXA-B/
+site_url: https://bogdanvaduva.github.io/bSCADA/
 
 theme:
   name: material
@@ -75,7 +75,7 @@ plugins:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/bogdanvaduva/FUXA-B
+      link: https://github.com/bogdanvaduva/bSCADA
       name: GitHub Repository
 
     - icon: fontawesome/brands/discord
@@ -83,6 +83,6 @@ extra:
       name: Discord Community
 
 copyright: >
-  <a href="https://github.com/bogdanvaduva/FUXA-B" target="_blank" rel="noopener">bSCADA</a>
+  <a href="https://github.com/bogdanvaduva/bSCADA" target="_blank" rel="noopener">bSCADA</a>
   — based on <a href="https://github.com/frangoteam/FUXA" target="_blank" rel="noopener">FUXA</a>
   by frangoteam

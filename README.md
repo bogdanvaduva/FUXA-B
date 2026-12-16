@@ -8,7 +8,7 @@
 
 > Upstream reference: [FUXA](https://github.com/frangoteam/FUXA) · [FUXA documentation](https://frangoteam.github.io/FUXA/)
 
-**Documentation:** [bSCADA documentation](https://bogdanvaduva.github.io/FUXA-B/) — installation, devices and tags, Repeater, project storage (SQLite/PostgreSQL), OIDC, scheduler, remote bSCADA servers and more.
+**Documentation:** [bSCADA documentation](https://bogdanvaduva.github.io/bSCADA/) — installation, devices and tags, Repeater, project storage (SQLite/PostgreSQL), OIDC, scheduler, remote bSCADA servers and more.
 
 ## Why bSCADA
 
@@ -54,8 +54,8 @@ In addition to upstream FUXA capabilities (Modbus, OPC UA, MQTT, Siemens S7, BAC
 ### Install from source
 
 ```bash
-git clone https://github.com/bogdanvaduva/FUXA-B.git
-cd FUXA-B/server
+git clone https://github.com/bogdanvaduva/bSCADA.git
+cd bSCADA/server
 npm install
 npm start
 ```

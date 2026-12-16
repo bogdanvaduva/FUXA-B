@@ -470,7 +470,7 @@ export class SetupComponent implements OnInit, OnDestroy {
     }
 
     openDocs() {
-        window.open('https://bogdanvaduva.github.io/FUXA-B/', '_blank', 'noopener');
+        window.open('https://bogdanvaduva.github.io/bSCADA/', '_blank', 'noopener');
     }
 
     private showNotice(message: string) {
