@@ -19,7 +19,8 @@
     .work-home {
         background-color: #FFFFFF;
         height: 100%;
-        min-width: 640px;
+        // bSCADA: spec 027, no minimum width: on a phone the views (and controls sized in percent) use the screen width
+        min-width: 0;
     }
 
     .header {

@@ -97,8 +97,8 @@ resolves to the designed pixels already in the SVG: no code in the repeater.
 
 ### Size section (`editor/control-sizing/control-sizing.component.*`, declared in `AppModule`)
 
-In the right bar, an expansion panel **Size** after *Interactivity*, shown when `selectedElement` is one control
-with `isSizable(type)`.
+In the right bar, a **Size** block inside the *Transform* panel, below its last row (the project owner's choice,
+2026-12-16: "size should be under Transform"), shown when `selectedElement` is one control with `isSizable(type)`.
 
 ```ts
 @Input() sizing: GaugeSizing;          // the selected control's GaugeSettings.sizing

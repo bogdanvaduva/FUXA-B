@@ -177,6 +177,11 @@ test('editor wiring: panel, sync before save, load and view size, copy/paste, te
     assert.match(read('_models/hmi.ts'), /sizing\?: GaugeSizing;/);
     assert.match(template, /<app-control-sizing[^>]*\(changed\)="onSizingChanged\(\$event\)"/);
     assert.match(template, /id="sizing_panel"[^>]*\*ngIf="sizingState"/);
+    // the Size controls are inside the Transform panel, after its last row (the owner's choice)
+    const transform = template.indexOf("{{'editor.transform' | translate}}");
+    const sizingAt = template.indexOf('id="sizing_panel"');
+    const transformEnd = template.indexOf('</mat-expansion-panel>', transform);
+    assert.ok(transform > 0 && sizingAt > transform && sizingAt < transformEnd, 'Size is under Transform');
     assert.match(module, /declarations[\s\S]*ControlSizingComponent,/);
     // the percentages follow the canvas right before the SVG is read for saving
     assert.match(editor, /this\.syncSizingFromCanvas\(\);\s*return RepeaterComponent\.stripRenderedContent\(this\.winRef\.nativeWindow\.svgEditor\.getSvgString\(\)\);/);

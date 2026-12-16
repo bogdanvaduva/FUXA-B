@@ -22,7 +22,7 @@ that draw themselves at a given size (chart, graph, bag, …) are told the new s
 `GaugesManager.checkElementToResize`, the same call the editor makes after a mouse resize; the repeater,
 table, iframe, image and video reflow by CSS.
 
-In the editor the settings are edited in a **Size** section of the side panel, shown for the controls of
+In the editor the settings are edited in a **Size** section inside the *Transform* panel of the side panel, shown for the controls of
 FR-1 only. The canvas always shows the control as on a screen of the designed size; a mouse resize or move
 recomputes the percentages from the new pixels (ADR-004).
 
@@ -31,11 +31,11 @@ recomputes the percentages from the new pixels (ADR-004).
 | Part | What |
 |---|---|
 | `_models/hmi.ts` | `GaugeSizing` (`width`, `height`, `left`, `top`: each `{ unit: 'px' \| '%', value, min?, max? }`), optional `GaugeSettings.sizing`. |
-| `_helpers/control-sizing.ts` | Pure rules, tested with `node --test`: `SIZABLE_TYPES` (FR-1), `isSizable(type)`, `resolve(sizing, designed, area)` → rectangle in px (percent, min/max, translate offset), `toSizing(rect, area, sizing)` (editor: px → %), `contentExtent(rects)`. |
+| `_helpers/control-sizing.ts` | Pure rules, tested with `node --test`: `SIZABLE_TYPES` (FR-1), `isSizable(type)`, `resolve(sizing, designed, area)` → rectangle in px (percent, min/max, translate offset), `syncSizing(sizing, rect, area)` (editor: px → %), `contentExtent(rects)`. |
 | `_helpers/view-sizing-layout.ts` | Runtime layout pass for one view: collects the sized controls of the view, observes the reference area, applies the rectangles to `rect` + `foreignObject`, resizes the SVG, calls the resize callback for the controls that need it. One frame per burst of changes (`requestAnimationFrame`). |
 | `fuxa-view/fuxa-view.component.ts` | Creates the layout after `loadHmi` when the view has sized controls, disposes it on view change and destroy; reference area = host container (window view), the panel / dialog / card container (child view, FR-8), designed size with "auto resize". |
 | Repeater | Item views have the template's fixed size: a percent of it is the designed pixels already in the SVG, so the items need no code (FR-8, design §3). |
-| `editor/` | Size section in the side panel (unit px/%, value, min, max per dimension, note for "auto resize"); on a canvas resize/move of a sized control, `toSizing` updates the percentages; a mark on percent-sized controls (dashed outline in the editor only). |
+| `editor/` | Size section inside the Transform panel of the side panel (unit px/%, value, min, max per dimension, note for "auto resize"); on a canvas resize/move of a sized control, `syncSizing` updates the percentages; a mark on percent-sized controls (dashed outline in the editor only). |
 | `assets/i18n/en.json` | Texts of the Size section. |
 | Tests | `client/test/control-sizing.test.cjs` (rules, compatibility of a view without `sizing`), `client/test/view-sizing.test.cjs` with Playwright Chromium (built app: 1280 / 768 / 390 px, rotation, side menu, panel, previous-build compatibility). |
 | Docs | `docs/HowTo-Views.md` section "Sizing controls in percent" with a phone-friendly main screen; `docs/Code-Architecture.md`; CHANGELOG; Known limitations (rotated controls, no breakpoints, drawn elements in px). |
