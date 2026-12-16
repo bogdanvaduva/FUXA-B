@@ -48,6 +48,18 @@ Redis (`hub.down()` / `hub.up()` simulate an outage), and `test/helpers/memory-c
 PostgreSQL store. `test/helpers/scale-cluster.js` starts several front servers and workers in one process
 (`test/scale/cluster.test.js`): in memory always, and over real Redis and PostgreSQL when both variables are set.
 
+### Docker image
+To build and try the image locally, from the root of the checkout:
+
+```bash
+docker build -t bscada:local .
+docker run --rm -p 1881:1881 bscada:local
+```
+
+Build arguments (`INSTALL_ODBC`, `NODE_SNAP`, `NODE_RED_VERSION`) are described in
+[Installing and running](docs/Installing-and-Running.md). The published image `ghcr.io/bogdanvaduva/bscada` is built
+by `.github/workflows/docker-publish.yml`.
+
 ### Load test
 A change on the path of the live values, the history or the alarms should keep the stage 1 targets of spec 021.
 `npm run loadtest` in `server` (`tools/loadtest`) plays simulated gateways and views against a running server and

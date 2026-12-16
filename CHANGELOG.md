@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+**Building the Docker image locally is documented.** [Installing and running](docs/Installing-and-Running.md) and
+CONTRIBUTING give the command (`docker build -t <name> .` from the root of a checkout) and the build arguments
+`INSTALL_ODBC`, `NODE_SNAP` and `NODE_RED_VERSION`. The old instructions downloaded only the `Dockerfile`, which cannot
+build: it copies the client and server source from the checkout.
+
+**A Docker image built from a checkout no longer contains the local data.** `.dockerignore` now leaves out the runtime
+folders (`_appdata`, `_db`, `_images`, `_logs`, `_pkg`, `_reports`, `_webcam_snapshots`, `_widgets`) at any depth.
+Before, a build from a checkout where the server had been run from source copied `server/_appdata` (settings and
+secrets), the project and history databases and the logs into the image.
+
 **Renamed to bSCADA** (spec 025, `docs/specs/025-rebrand-bscada`). Everything people read says bSCADA:
 the browser title, loading screen, sidenav, About dialog ("Based on FUXA by frangoteam"), help and
 tutorial titles, the device type labels "bSCADA server" / "Remote bSCADA server", messages in all 13

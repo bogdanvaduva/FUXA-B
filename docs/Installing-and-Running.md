@@ -124,19 +124,30 @@ docker run -d -p 1881:1881 -v bscada_appdata:/usr/src/app/FUXA/server/_appdata -
 ```
 **Build Custom Docker Image from Source** (fourth option)
 
-This will build from the latest master branch ( you can edit the docker file to change the branch )
+The `Dockerfile` builds the client and the server from the source next to it, so build it from the root of a
+checkout (the Dockerfile on its own is not enough). Use the branch or commit you want to build:
 ```
-cd
-mkdir -p docker/bscada
-cd docker/bscada
-mkdir bscada-build
-cd bscada-build
+git clone https://github.com/bogdanvaduva/bSCADA.git
+cd bSCADA
+docker build -t bscada-custom-image-name .
 ```
-`wget https://raw.githubusercontent.com/bogdanvaduva/bSCADA/master/Dockerfile`
+Add `--no-cache` to rebuild every step (for example after a change to the ODBC drivers or the Node-RED version). Build
+arguments:
 
-`sudo docker build -t bscada-custom-image-name --no-cache .`
+| Argument | Default | What |
+|---|---|---|
+| `INSTALL_ODBC` | `true` | ODBC libraries and drivers (MariaDB/MySQL, PostgreSQL, SQLite, SQL Server). `false` gives a smaller image without the ODBC device. |
+| `NODE_SNAP` | `false` | `true` installs `node-snap7` for Siemens S7 PLCs. |
+| `NODE_RED_VERSION` | `4` | Node-RED version preinstalled in the image. |
 
-Once the build is complete, you can now use the custom image for example:
+For example `docker build -t bscada-custom-image-name --build-arg NODE_SNAP=true --build-arg INSTALL_ODBC=false .`
+
+The build does not need Node on the machine, only Docker; it takes several minutes. The image has the version already
+in `server/package.json` (the `.git` folder is not sent to the build). Run it like the published image:
+```
+docker run -d -p 1881:1881 -v bscada_appdata:/usr/src/app/FUXA/server/_appdata -v bscada_db:/usr/src/app/FUXA/server/_db bscada-custom-image-name
+```
+or use it in a compose file, for example:
 
 ```
 version: '3.5'
