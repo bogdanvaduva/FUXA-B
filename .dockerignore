@@ -5,3 +5,13 @@
 app/electron
 docs
 screenshot
+
+# Runtime data of a server run from source (project, databases, settings with secrets, logs)
+**/_appdata
+**/_db
+**/_images
+**/_logs
+**/_pkg
+**/_reports
+**/_webcam_snapshots
+**/_widgets
