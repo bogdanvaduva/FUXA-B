@@ -1,6 +1,6 @@
 {
   "name": "bscada-server",
-  "version": "1.3.7-3567",
+  "version": "1.3.7-3570",
   "description": "Web-based Process Visualization (SCADA/HMI/Dashboard) software",
   "main": "main.js",
   "scripts": {

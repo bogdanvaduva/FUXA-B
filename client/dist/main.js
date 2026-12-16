@@ -10820,7 +10820,7 @@ let HmiService = class HmiService {
         // a change of a project this client does not show
         return;
       }
-      this.onProjectChanged();
+      this.onProjectChanged(!!message?.storage);
     });
     // the running project and the access to its live data (after connect and after a project switch)
     this.socket.on(IoEventTypes.PROJECT_ACCESS, message => {
@@ -11315,8 +11315,12 @@ let HmiService = class HmiService {
       this.projectAccessToast = null;
     }
   }
-  onProjectChanged() {
-    if (/\/editor\/?$/.test(location.pathname)) {
+  /**
+   * @param storageSwitched the project storage was switched: what the client shows comes from the old storage,
+   * reload at once (also in the editor)
+   */
+  onProjectChanged(storageSwitched = false) {
+    if (!storageSwitched && /\/editor\/?$/.test(location.pathname)) {
       const msg = this.translateService.instant('msg.project-changed-external-editor');
       this.toastr.info(msg, '', {
         disableTimeOut: true,
@@ -11560,6 +11564,10 @@ var __metadata = undefined && undefined.__metadata || function (k, v) {
 
 
 
+const FALLBACK_LANGUAGE = {
+  id: 'EN',
+  name: 'English'
+};
 let LanguageService = class LanguageService {
   projectService;
   authService;
@@ -11567,61 +11575,69 @@ let LanguageService = class LanguageService {
   languages;
   languageConfig;
   languageConfig$ = new rxjs__WEBPACK_IMPORTED_MODULE_4__.BehaviorSubject(null);
-  texts = {};
   constructor(projectService, authService) {
     this.projectService = projectService;
     this.authService = authService;
-    this.projectService.onLoadHmi.subscribe(() => {
-      let storageLanguage = this.getStorageLanguage();
-      this.languages = this.projectService.getLanguages();
-      this.languageConfig = {
-        currentLanguage: storageLanguage || this.languages?.default || {
-          id: 'EN',
-          name: 'English'
-        },
-        ...this.languages
-      };
-      const user = this.authService.getUser();
-      const userLanguageId = new _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_2__.UserInfo(user?.info).languageId;
-      if (userLanguageId) {
-        this.languageConfig.currentLanguage ??= this.getLanguage(userLanguageId);
-      }
-      this.setCurrentLanguage(this.languageConfig.currentLanguage);
-      this.texts = this.projectService.getTexts().reduce((acc, text) => {
-        acc[text.name] = text;
-        return acc;
-      }, {});
-    });
+    this.projectService.onLoadHmi.subscribe(() => this.load());
+    // bSCADA: onLoadHmi does not replay; a service created after the project was loaded
+    // (lab, a view opened later) would otherwise never know the languages
+    if (this.projectService.getLanguages()) {
+      this.load();
+    }
   }
+  /**
+   * Picks the current language: the one chosen in the header (if it still exists),
+   * else the language of the user, else the project default.
+   */
+  load() {
+    this.languages = this.projectService.getLanguages();
+    const user = this.authService.getUser();
+    const current = this.getLanguage(this.getStorageLanguage()?.id) || this.getLanguage(new _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_2__.UserInfo(user?.info).languageId) || this.languages?.default || FALLBACK_LANGUAGE;
+    this.languageConfig = {
+      ...this.languages,
+      currentLanguage: current
+    };
+    this.languageConfig$.next(this.languageConfig);
+  }
+  /** Language chosen in the header: remembered for this user on this browser. */
   setCurrentLanguage(lang) {
     const username = this.authService.getUser()?.username || '';
-    this.languageConfig.currentLanguage = lang;
+    this.languageConfig = {
+      ...(this.languageConfig || this.languages),
+      currentLanguage: lang
+    };
     this.languageConfig$.next(this.languageConfig);
     localStorage.setItem(`${this.localStorageItem}-${username}`, JSON.stringify(lang));
   }
   getStorageLanguage() {
     const username = this.authService.getUser()?.username || '';
-    return JSON.parse(localStorage.getItem(`${this.localStorageItem}-${username}`));
+    try {
+      return JSON.parse(localStorage.getItem(`${this.localStorageItem}-${username}`));
+    } catch {
+      return null;
+    }
   }
   getTranslation(textKey) {
     if (!textKey || !textKey.startsWith(_models_language__WEBPACK_IMPORTED_MODULE_1__.LANGUAGE_TEXT_KEY_PREFIX)) {
       return null;
     }
-    const text = this.texts[textKey.substring(1)];
-    if (text) {
-      if (text.translations[this.languageConfig.currentLanguage.id]) {
-        return text.translations[this.languageConfig.currentLanguage.id];
-      } else {
-        return text.value;
-      }
+    // read from the project each time: texts edited in the editor apply without a reload
+    const name = textKey.substring(_models_language__WEBPACK_IMPORTED_MODULE_1__.LANGUAGE_TEXT_KEY_PREFIX.length);
+    const text = (this.projectService.getTexts() || []).find(t => t.name === name);
+    if (!text) {
+      return null;
     }
-    return null;
+    const languageId = this.languageConfig?.currentLanguage?.id;
+    return languageId && text.translations?.[languageId] || text.value;
   }
   getLanguage(id) {
+    if (!id) {
+      return null;
+    }
     if (this.languages?.default?.id === id) {
       return this.languages.default;
     }
-    return this.languages?.options?.find(lang => lang.id === id);
+    return this.languages?.options?.find(lang => lang.id === id) || null;
   }
   static ctorParameters = () => [{
     type: _project_service__WEBPACK_IMPORTED_MODULE_0__.ProjectService
@@ -28195,13 +28211,13 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _app_settings_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./app-settings.component.html?ngResource */ 21516);
 /* harmony import */ var _app_settings_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./app-settings.component.scss?ngResource */ 57296);
 /* harmony import */ var _app_settings_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_app_settings_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__);
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! @angular/core */ 37580);
-/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
-/* harmony import */ var _angular_common_http__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! @angular/common/http */ 46443);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
+/* harmony import */ var _angular_common_http__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! @angular/common/http */ 46443);
 /* harmony import */ var _services_settings_service__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../_services/settings.service */ 25174);
 /* harmony import */ var _services_diagnose_service__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../../_services/diagnose.service */ 70087);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! @ngx-translate/core */ 597);
-/* harmony import */ var ngx_toastr__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! ngx-toastr */ 96371);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var ngx_toastr__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! ngx-toastr */ 96371);
 /* harmony import */ var _models_settings__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../../_models/settings */ 18329);
 /* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ../../_helpers/utils */ 23728);
 /* harmony import */ var _models_language__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ../../_models/language */ 1394);
@@ -28211,7 +28227,8 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _services_scale_settings_service__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ../../_services/scale-settings.service */ 74091);
 /* harmony import */ var _helpers_scale_settings__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ../../_helpers/scale-settings */ 8845);
 /* harmony import */ var _services_server_settings_service__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! ../../_services/server-settings.service */ 14138);
-/* harmony import */ var _helpers_server_settings__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! ../../_helpers/server-settings */ 71482);
+/* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! ../../_services/project.service */ 27324);
+/* harmony import */ var _helpers_server_settings__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! ../../_helpers/server-settings */ 71482);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -28241,6 +28258,7 @@ var __metadata = undefined && undefined.__metadata || function (k, v) {
 
 
 
+
 let AppSettingsComponent = class AppSettingsComponent {
   settingsService;
   diagnoseService;
@@ -28250,6 +28268,7 @@ let AppSettingsComponent = class AppSettingsComponent {
   dialog;
   scaleSettingsService;
   serverSettingsService;
+  projectService;
   dialogRef;
   languageType = _models_language__WEBPACK_IMPORTED_MODULE_6__.APP_LANGUAGES.map(language => ({
     ...language
@@ -28362,10 +28381,10 @@ let AppSettingsComponent = class AppSettingsComponent {
     label: 'dlg.app-settings-scale-daq-batch'
   }];
   // Server, Availability and Single sign-on tabs (spec 023): own Save per tab, not sent by OK
-  logApiLevels = _helpers_server_settings__WEBPACK_IMPORTED_MODULE_13__.LOG_API_LEVELS;
-  oidcTokenMethods = _helpers_server_settings__WEBPACK_IMPORTED_MODULE_13__.OIDC_TOKEN_METHODS;
+  logApiLevels = _helpers_server_settings__WEBPACK_IMPORTED_MODULE_14__.LOG_API_LEVELS;
+  oidcTokenMethods = _helpers_server_settings__WEBPACK_IMPORTED_MODULE_14__.OIDC_TOKEN_METHODS;
   refreshExpirations = ['12h', '1d', '7d', '30d'];
-  serverForm = (0,_helpers_server_settings__WEBPACK_IMPORTED_MODULE_13__.toServerForm)({});
+  serverForm = (0,_helpers_server_settings__WEBPACK_IMPORTED_MODULE_14__.toServerForm)({});
   serverInfo = null;
   serverErrors = [];
   serverBusy = false;
@@ -28384,7 +28403,7 @@ let AppSettingsComponent = class AppSettingsComponent {
     key: 'authRateLimitMax',
     label: 'dlg.app-settings-server-auth-max'
   }];
-  constructor(settingsService, diagnoseService, translateService, toastr, http, dialog, scaleSettingsService, serverSettingsService, dialogRef) {
+  constructor(settingsService, diagnoseService, translateService, toastr, http, dialog, scaleSettingsService, serverSettingsService, projectService, dialogRef) {
     this.settingsService = settingsService;
     this.diagnoseService = diagnoseService;
     this.translateService = translateService;
@@ -28393,6 +28412,7 @@ let AppSettingsComponent = class AppSettingsComponent {
     this.dialog = dialog;
     this.scaleSettingsService = scaleSettingsService;
     this.serverSettingsService = serverSettingsService;
+    this.projectService = projectService;
     this.dialogRef = dialogRef;
   }
   ngOnInit() {
@@ -28479,7 +28499,7 @@ let AppSettingsComponent = class AppSettingsComponent {
   }
   applyServerAnswer(result) {
     this.serverInfo = result;
-    this.serverForm = (0,_helpers_server_settings__WEBPACK_IMPORTED_MODULE_13__.toServerForm)(result?.settings);
+    this.serverForm = (0,_helpers_server_settings__WEBPACK_IMPORTED_MODULE_14__.toServerForm)(result?.settings);
     this.serverErrors = [];
     const open = result?.openProject ?? '';
     const known = (result?.projects || []).filter(name => name !== open);
@@ -28491,7 +28511,7 @@ let AppSettingsComponent = class AppSettingsComponent {
   }
   /** the settings of a tab waiting for a restart */
   serverChanges(group) {
-    return (0,_helpers_server_settings__WEBPACK_IMPORTED_MODULE_13__.groupChanges)(this.serverInfo?.changes || [], group).join(', ');
+    return (0,_helpers_server_settings__WEBPACK_IMPORTED_MODULE_14__.groupChanges)(this.serverInfo?.changes || [], group).join(', ');
   }
   serverEnvText() {
     const env = this.serverInfo?.env || {};
@@ -28509,13 +28529,13 @@ let AppSettingsComponent = class AppSettingsComponent {
     return name || this.translateService.instant('dlg.app-settings-availability-default-project');
   }
   onServerSave(group) {
-    this.serverErrors = (0,_helpers_server_settings__WEBPACK_IMPORTED_MODULE_13__.checkServerForm)(this.serverForm, group);
+    this.serverErrors = (0,_helpers_server_settings__WEBPACK_IMPORTED_MODULE_14__.checkServerForm)(this.serverForm, group);
     if (this.serverErrors.length) {
       this.notifyError(this.translateService.instant('msg.server-settings-invalid'));
       return;
     }
     this.serverBusy = true;
-    this.serverSettingsService.save((0,_helpers_server_settings__WEBPACK_IMPORTED_MODULE_13__.toServerBody)(this.serverForm, group)).subscribe(result => {
+    this.serverSettingsService.save((0,_helpers_server_settings__WEBPACK_IMPORTED_MODULE_14__.toServerBody)(this.serverForm, group)).subscribe(result => {
       this.serverBusy = false;
       // the other tabs keep what is typed in them
       const typed = this.serverForm;
@@ -28540,7 +28560,7 @@ let AppSettingsComponent = class AppSettingsComponent {
           oidc: typed.oidc
         });
       }
-      const key = (0,_helpers_server_settings__WEBPACK_IMPORTED_MODULE_13__.groupChanges)(result?.changes || [], group).length ? 'msg.server-settings-saved-restart' : 'msg.server-settings-saved';
+      const key = (0,_helpers_server_settings__WEBPACK_IMPORTED_MODULE_14__.groupChanges)(result?.changes || [], group).length ? 'msg.server-settings-saved-restart' : 'msg.server-settings-saved';
       this.toastr.success(this.translateService.instant(key), '', {
         timeOut: 8000,
         closeButton: true
@@ -28755,6 +28775,8 @@ let AppSettingsComponent = class AppSettingsComponent {
           closeButton: true
         });
         this.loadPrjStorage();
+        // bSCADA: the project now comes from the other storage (the other clients get 'project-changed')
+        this.projectService.reload();
       }, err => {
         this.prjStorageBusy = false;
         this.toastr.error(err?.error?.message || err?.message || 'Switch failed', '', {
@@ -28844,26 +28866,28 @@ let AppSettingsComponent = class AppSettingsComponent {
   }, {
     type: _services_diagnose_service__WEBPACK_IMPORTED_MODULE_3__.DiagnoseService
   }, {
-    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_14__.TranslateService
+    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_15__.TranslateService
   }, {
-    type: ngx_toastr__WEBPACK_IMPORTED_MODULE_15__.ToastrService
+    type: ngx_toastr__WEBPACK_IMPORTED_MODULE_16__.ToastrService
   }, {
-    type: _angular_common_http__WEBPACK_IMPORTED_MODULE_16__.HttpClient
+    type: _angular_common_http__WEBPACK_IMPORTED_MODULE_17__.HttpClient
   }, {
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_17__.MatDialog
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_18__.MatDialog
   }, {
     type: _services_scale_settings_service__WEBPACK_IMPORTED_MODULE_10__.ScaleSettingsService
   }, {
     type: _services_server_settings_service__WEBPACK_IMPORTED_MODULE_12__.ServerSettingsService
   }, {
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_17__.MatDialogRef
+    type: _services_project_service__WEBPACK_IMPORTED_MODULE_13__.ProjectService
+  }, {
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_18__.MatDialogRef
   }];
 };
-AppSettingsComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_18__.Component)({
+AppSettingsComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_19__.Component)({
   selector: 'app-app-settings',
   template: _app_settings_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__,
   styles: [(_app_settings_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
-}), __metadata("design:paramtypes", [_services_settings_service__WEBPACK_IMPORTED_MODULE_2__.SettingsService, _services_diagnose_service__WEBPACK_IMPORTED_MODULE_3__.DiagnoseService, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_14__.TranslateService, ngx_toastr__WEBPACK_IMPORTED_MODULE_15__.ToastrService, _angular_common_http__WEBPACK_IMPORTED_MODULE_16__.HttpClient, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_17__.MatDialog, _services_scale_settings_service__WEBPACK_IMPORTED_MODULE_10__.ScaleSettingsService, _services_server_settings_service__WEBPACK_IMPORTED_MODULE_12__.ServerSettingsService, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_17__.MatDialogRef])], AppSettingsComponent);
+}), __metadata("design:paramtypes", [_services_settings_service__WEBPACK_IMPORTED_MODULE_2__.SettingsService, _services_diagnose_service__WEBPACK_IMPORTED_MODULE_3__.DiagnoseService, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_15__.TranslateService, ngx_toastr__WEBPACK_IMPORTED_MODULE_16__.ToastrService, _angular_common_http__WEBPACK_IMPORTED_MODULE_17__.HttpClient, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_18__.MatDialog, _services_scale_settings_service__WEBPACK_IMPORTED_MODULE_10__.ScaleSettingsService, _services_server_settings_service__WEBPACK_IMPORTED_MODULE_12__.ServerSettingsService, _services_project_service__WEBPACK_IMPORTED_MODULE_13__.ProjectService, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_18__.MatDialogRef])], AppSettingsComponent);
 
 
 /***/ }),
@@ -92049,7 +92073,7 @@ module.exports = "<div id=\"container\"  class=\"view-container\" #container>\r\
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"bscada","version":"1.3.7-3567","keywords":[],"author":"Bogdan Vaduva <11473648+bogdanvaduva@users.noreply.github.com>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/bSCADA.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"bscada","version":"1.3.7-3570","keywords":[],"author":"Bogdan Vaduva <11473648+bogdanvaduva@users.noreply.github.com>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/bSCADA.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
 
 /***/ })
 
