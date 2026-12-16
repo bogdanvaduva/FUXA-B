@@ -99,6 +99,24 @@ moves while the tag is on.
 A click on a control or a shape can do more than write a value: open another view or a popup, toggle a value, run a
 script. See [Configure Events](HowTo-configure-events.md).
 
+## 6. Texts in several languages
+
+The texts of a project (labels, buttons, menu and header items, alarm texts) can be shown in more than one language.
+This is separate from the language of the editor itself (Settings → System → Language).
+
+1. In **Setup → Language**, set the default language (for example `EN`) and add the others (for example `RO`,
+   *Română*). The id is what the translations are keyed by: keep it the same once texts are translated.
+2. In the same list, add a text: a name (`start`), its default value (`Start`) and a translation per language
+   (`RO`: `Pornire`).
+3. On the control or the text, write `@start` in the **Text or @TextID** field. A text that does not start with `@` is
+   shown as written.
+4. To let operators switch, turn on **Layout → Header → Show language** (it is hidden by default). The header then
+   offers the languages; a choice is remembered for that user on that browser.
+5. To give a user a language without the header, set **Language** on the user. A choice made in the header wins
+   over it.
+
+A text with no translation for the current language shows its default value.
+
 ## Next
 
 * Trends of the history: [Chart Control](HowTo-Chart-Control.md).

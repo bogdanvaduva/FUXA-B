@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Project languages work everywhere.** The project texts (`@TextID`) were not translated in views opened after the
+project had loaded (the lab, for example). A user's own language was never applied, a language chosen in the header
+stayed in use after it was renamed or removed, and texts edited in the editor needed a reload. Now the texts are
+translated wherever a view opens and follow the editor's changes. The language is the one chosen in the header (if
+it still exists), else the user's language, else the project default. Loading a view no longer stores a choice. See
+[Views and controls](docs/HowTo-Views.md#6-texts-in-several-languages).
+
 **Romanian interface.** The editor and the views can be shown in Romanian (`ro.json`): choose *Română* in
 Settings → System → Language, in a user's language or in a notification's language.
 
