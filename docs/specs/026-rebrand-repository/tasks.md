@@ -21,7 +21,7 @@ Status: Approved 2026-12-16 in advance by the project owner ("approve everything
   `:<tag>`.
 - **Given** the workflows folder **then** no workflow pushes another image name or waits for `main`.
 - **Given** the install docs **then** they use the bscada image and call the npm packages upstream.
-- Status: open
+- Status: committed (475fe063): workflow YAML parses (release + workflow_dispatch); the local image build stopped inside Docker Desktop (client build step hung, Docker unresponsive), so the image is checked on GHCR after the first run (TASK-005, AC-5)
 
 ## TASK-003 — Redirect pages generator
 
@@ -45,7 +45,7 @@ Status: Approved 2026-12-16 in advance by the project owner ("approve everything
   `origin` points to the new address, the redirect pages are pushed to `bogdanvaduva.github.io`.
 - **Owner after the push:** Actions → Publish Docker image → Run workflow (tag `latest`); then Packages →
   `bscada` → Package settings → Change visibility → Public.
-- Status: open
+- Status: links switched and committed locally (7644263a, Build 1adf3022; client 227/0, built app checked in Chromium); push, remote, redirect repository and image run wait for TASK-004
 
 ## TASK-006 — Verify
 
