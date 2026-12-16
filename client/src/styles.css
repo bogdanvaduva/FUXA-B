@@ -1293,3 +1293,9 @@ mat-toolbar-row {
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3), inset 0 1px 2px rgba(0, 0, 0, 0.15) !important;
     filter: brightness(0.93);
 }
+
+/* bSCADA: spec 027, a control sized in percent (editor canvas only) */
+#svgcanvas g[data-sizing] > foreignObject {
+    outline: 1px dashed #3b90ff;
+    outline-offset: -1px;
+}

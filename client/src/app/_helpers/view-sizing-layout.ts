@@ -23,14 +23,91 @@ export interface ViewSizingOptions {
 interface ControlState {
     id: string;
     sizing: GaugeSizing;
-    elements: Element[];
-    offset: { x: number; y: number };
+    geometry: ControlGeometry;
     designed: Rect;
     rect?: Rect;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const attr = (element: Element, name: string) => parseFloat(element.getAttribute(name)) || 0;
+
+export interface ControlGeometry {
+    /** the rect and the foreignObject of the control, written together */
+    elements: Element[];
+    /** translation from the foreignObject's coordinates to the root's */
+    offset: { x: number; y: number };
+    /** rectangle of the control in the root's coordinates */
+    rect: Rect;
+}
+
+/** transform from an element's coordinates to the root's (the transforms of its ancestors and its own) */
+function matrixToRoot(element: Element, root: Element): DOMMatrix {
+    const chain: Element[] = [];
+    for (let current: Element = element; current && current !== root; current = current.parentElement) {
+        chain.unshift(current);
+    }
+    let matrix = new DOMMatrix();
+    for (const current of chain) {
+        // read the items one by one: consolidate() would rewrite the element's transform
+        const transform = (current as SVGGraphicsElement).transform?.baseVal;
+        for (let i = 0; i < (transform?.numberOfItems || 0); i++) {
+            const m = transform.getItem(i).matrix;
+            matrix = matrix.multiply(new DOMMatrix([m.a, m.b, m.c, m.d, m.e, m.f]));
+        }
+    }
+    return matrix;
+}
+
+/**
+ * the parts and the rectangle of a control group (g > rect + foreignObject) in the coordinates of root;
+ * null without a foreignObject or when the control is rotated, skewed or scaled
+ */
+export function controlGeometry(group: Element, root: Element): ControlGeometry {
+    if (!group) {
+        return null;
+    }
+    const children = Array.from(group.children);
+    const foreignObject = children.find(child => child.localName === 'foreignObject');
+    const rect = children.find(child => child.localName === 'rect' && child.namespaceURI === SVG_NS);
+    if (!foreignObject) {
+        return null;
+    }
+    const matrix = matrixToRoot(foreignObject, root);
+    if (!isTranslation(matrix)) {
+        return null;
+    }
+    const offset = { x: matrix.e, y: matrix.f };
+    return {
+        elements: [rect, foreignObject].filter(element => !!element),
+        offset,
+        rect: {
+            x: attr(foreignObject, 'x') + offset.x,
+            y: attr(foreignObject, 'y') + offset.y,
+            width: attr(foreignObject, 'width'),
+            height: attr(foreignObject, 'height'),
+        },
+    };
+}
+
+/** writes a rectangle (root coordinates) into the parts of a control; true when something changed */
+export function applyRect(geometry: ControlGeometry, rect: Rect): boolean {
+    const values = {
+        x: String(rect.x - geometry.offset.x),
+        y: String(rect.y - geometry.offset.y),
+        width: String(rect.width),
+        height: String(rect.height),
+    };
+    let changed = false;
+    geometry.elements.forEach(element => {
+        Object.entries(values).forEach(([name, value]) => {
+            if (element.getAttribute(name) !== value) {
+                element.setAttribute(name, value);
+                changed = true;
+            }
+        });
+    });
+    return changed;
+}
 
 export class ViewSizingLayout {
 
@@ -88,19 +165,7 @@ export class ViewSizingLayout {
         this.controls.forEach(control => {
             const rect = resolveRect(control.sizing, control.designed, area);
             rects.push(rect);
-            const values = {
-                x: String(rect.x - control.offset.x),
-                y: String(rect.y - control.offset.y),
-                width: String(rect.width),
-                height: String(rect.height),
-            };
-            control.elements.forEach(element => {
-                Object.entries(values).forEach(([name, value]) => {
-                    if (element.getAttribute(name) !== value) {
-                        element.setAttribute(name, value);
-                    }
-                });
-            });
+            applyRect(control.geometry, rect);
             const previous = control.rect || control.designed;
             control.rect = rect;
             if (previous.width !== rect.width || previous.height !== rect.height) {
@@ -162,54 +227,18 @@ export class ViewSizingLayout {
         if (!group) {
             return null;        // removed by visibility (spec 008) or not in this view
         }
-        const children = Array.from(group.children);
-        const foreignObject = children.find(child => child.localName === 'foreignObject');
-        const rect = children.find(child => child.localName === 'rect' && child.namespaceURI === SVG_NS);
-        if (!foreignObject) {
-            return null;
-        }
-        const matrix = this.matrixToRoot(foreignObject);
-        if (!isTranslation(matrix)) {
+        const geometry = controlGeometry(group, this.svg);
+        if (!geometry) {
             console.warn(`Control '${control.id}' is rotated, skewed or scaled: its percent size is ignored.`);
             return null;
         }
-        const offset = { x: matrix.e, y: matrix.f };
-        return {
-            id: control.id,
-            sizing: control.sizing,
-            elements: [rect, foreignObject].filter(element => !!element),
-            offset,
-            designed: {
-                x: attr(foreignObject, 'x') + offset.x,
-                y: attr(foreignObject, 'y') + offset.y,
-                width: attr(foreignObject, 'width'),
-                height: attr(foreignObject, 'height'),
-            },
-        };
-    }
-
-    /** transform from the foreignObject's coordinates to the root's (the transforms of its ancestors and its own) */
-    private matrixToRoot(foreignObject: Element): DOMMatrix {
-        const chain: Element[] = [];
-        for (let element: Element = foreignObject; element && element !== this.svg; element = element.parentElement) {
-            chain.unshift(element);
-        }
-        let matrix = new DOMMatrix();
-        for (const element of chain) {
-            // read the items one by one: consolidate() would rewrite the element's transform
-            const transform = (element as SVGGraphicsElement).transform?.baseVal;
-            for (let i = 0; i < (transform?.numberOfItems || 0); i++) {
-                const m = transform.getItem(i).matrix;
-                matrix = matrix.multiply(new DOMMatrix([m.a, m.b, m.c, m.d, m.e, m.f]));
-            }
-        }
-        return matrix;
+        return { id: control.id, sizing: control.sizing, geometry, designed: geometry.rect };
     }
 
     /** right/bottom of everything that is not sized, measured once (the sized groups hidden meanwhile) */
     private measureFixed(): Area {
         const designed = this.options.designed;
-        const groups = this.controls.map(control => control.elements[0]?.parentElement as unknown as SVGElement).filter(group => !!group);
+        const groups = this.controls.map(control => control.geometry.elements[0]?.parentElement as unknown as SVGElement).filter(group => !!group);
         const displays = groups.map(group => group.style.display);
         groups.forEach(group => group.style.display = 'none');
         try {

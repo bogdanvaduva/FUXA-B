@@ -667,6 +667,22 @@
                             <gauge-base #gaugepanel *ngIf="selectedElement" [settings]="getGaugeSettings(selectedElement)" (edit)="onGaugeEdit($event)"></gauge-base>
                         </div>
                     </mat-expansion-panel>
+                    <!-- bSCADA: spec 027, size in percent of the controls with a page element -->
+                    <mat-expansion-panel id="sizing_panel" class="svg-workarea-fly-p" *ngIf="sizingState" (opened)="panelSizingOpenState = true"
+                        (closed)="panelSizingOpenState = false" hideToggle="true" expanded="true">
+                        <mat-expansion-panel-header class="svg-workarea-leftbar-h">
+                            <mat-panel-title>
+                                <mat-icon aria-label="Select" *ngIf="panelSizingOpenState">expand_less</mat-icon>
+                                <mat-icon aria-label="Select" *ngIf="!panelSizingOpenState">expand_more</mat-icon>
+                                <span>{{'editor.sizing' | translate}}</span>
+                            </mat-panel-title>
+                        </mat-expansion-panel-header>
+                        <div class="rightbar_panel">
+                            <app-control-sizing [sizing]="sizingState.sizing" [rect]="sizingState.rect" [designed]="sizingState.designed"
+                                [autoResize]="sizingState.autoResize" [disabled]="sizingState.disabled" (changed)="onSizingChanged($event)">
+                            </app-control-sizing>
+                        </div>
+                    </mat-expansion-panel>
                 </div>
                 <!-- END RIGHT BAR -->
                 <!-- Work Area -->

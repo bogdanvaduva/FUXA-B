@@ -95,6 +95,7 @@ import { LazyForDirective } from './_directives/lazyFor.directive';
 
 import { GaugesManager } from './gauges/gauges.component';
 import { GaugeBaseComponent } from './gauges/gauge-base/gauge-base.component';
+import { ControlSizingComponent } from './editor/control-sizing/control-sizing.component';
 import { ValueComponent } from './gauges/controls/value/value.component';
 
 import { FlexVariablesMappingComponent } from './gauges/gauge-property/flex-variables-mapping/flex-variables-mapping.component';
@@ -317,6 +318,7 @@ export const myCustomTooltipDefaults: MatTooltipDefaultOptions = {
         DialogInfo,
         DaterangeDialogComponent,
         GaugeBaseComponent,
+        ControlSizingComponent,
         HtmlInputComponent,
         HtmlButtonComponent,
         InputPropertyComponent,

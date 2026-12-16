@@ -1,0 +1,55 @@
+.control-sizing {
+    color: var(--toolboxFlyColor);
+    font-size: 11px;
+    padding: 0 6px 6px 10px;
+}
+
+.sizing-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 6px;
+}
+
+.sizing-label {
+    flex: 0 0 42px;
+    font-size: 10px;
+}
+
+.sizing-unit,
+.sizing-value,
+.sizing-bound {
+    background-color: inherit;
+    color: inherit;
+    border: unset;
+    border-bottom: 1px solid var(--toolboxFlyColor);
+    font-size: 11px;
+}
+
+.sizing-unit option {
+    color: initial;
+}
+
+.sizing-value {
+    width: 52px;
+}
+
+.sizing-bound {
+    width: 48px;
+}
+
+.sizing-px {
+    opacity: 0.8;
+}
+
+.error {
+    border-bottom-color: #f44336;
+    color: #f44336;
+}
+
+.sizing-note {
+    font-size: 10px;
+    opacity: 0.8;
+    margin: 4px 0;
+}

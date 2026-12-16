@@ -101,7 +101,8 @@ In the right bar, an expansion panel **Size** after *Interactivity*, shown when 
 with `isSizable(type)`.
 
 ```ts
-@Input() settings: GaugeSettings;
+@Input() sizing: GaugeSizing;          // the selected control's GaugeSettings.sizing
+@Input() rect: Rect;                   // its rectangle on the canvas
 @Input() designed: Area;               // current view's profile
 @Input() autoResize: boolean;          // layout zoom = autoresize → note
 @Input() disabled: boolean;            // not a translation (rotated / skewed) → note
@@ -118,11 +119,15 @@ dimension to `%` starts at its designed pixels in percent; switching back to `px
   `resolveRect(sizing, current, designed)` into the control's `rect` and `foreignObject` (minus the translation
   of its ancestors), sets/removes `data-sizing="%"` on the group, refreshes the selection box
   (`svgEditor.selectOnly([group])`), calls `gaugesManager.checkElementToResize`, then `onSaveProject()`.
-- `onSaveProject()`: before `getContent()`, `syncSizingFromCanvas()`: for every item of the current view with
-  `sizing`, `syncSizing(sizing, rectOf(group), designed)`; this covers mouse resize, move, arrow keys and undo
-  (the SVG pixels are the truth on the canvas).
-- `onViewPropertyChanged(view)`: before `setDocProperty`, rewrites the pixels of the percent controls for the new
-  designed size (`resolveRect` with the new area), so the stored percentages are kept.
+- `getContent()` (every save and view switch reads the SVG through it): first `syncSizingFromCanvas()`: for every
+  item of the current view with `sizing`, `syncSizing(sizing, rectOf(group), designed)`; this covers mouse resize,
+  move, arrow keys and undo (the SVG pixels are the truth on the canvas). The `eleresized` callback also runs it,
+  so the Size section shows the new percentage at once.
+- `applySizingToCanvas()`: writes the pixels of the percent controls for the designed size (`resolveRect`) and sets
+  `data-sizing`; run when a view is loaded (after its controls are initialised) and by
+  `onViewPropertyChanged(view)` before `setDocProperty`, so a change of the view size keeps the stored percentages.
+- The geometry of a control (parts, translation, rectangle) comes from `controlGeometry` in
+  `view-sizing-layout.ts`, shared with the runtime; `applyRect` writes it.
 - `onCopyAndPaste`: `gaDest.sizing` = deep copy of `gaSrc.sizing`.
 - Mark: `styles.css` — `#svgcanvas g[data-sizing] > foreignObject { outline: 1px dashed #3b90ff; outline-offset: -1px; }`
   (editor canvas only; the runtime view is not inside `#svgcanvas`).
@@ -131,7 +136,7 @@ dimension to `%` starts at its designed pixels in percent; switching back to `px
 
 `editor.sizing` "Size", `editor.sizing-width` "Width", `editor.sizing-height` "Height", `editor.sizing-left`
 "Left", `editor.sizing-top` "Top", `editor.sizing-min` "Min px", `editor.sizing-max` "Max px",
-`editor.sizing-unit` "Unit", `editor.sizing-autoresize` "With zoom 'auto resize' the view is scaled: percentages
+`editor.sizing-autoresize` "With zoom 'auto resize' the view is scaled: percentages
 follow the view's designed size.", `editor.sizing-disabled` "A rotated or skewed control cannot be sized in
 percent.", `editor.sizing-help` "Percent of the space where the view is shown (window without header and menu, or
 the panel / card / dialog)."

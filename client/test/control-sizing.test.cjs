@@ -119,3 +119,77 @@ test('translations and the extent of the view', () => {
         [{ x: 0, y: 0, width: 390, height: 400 }, { x: 0, y: 410, width: 390, height: 400.4 }])), { width: 390, height: 811 });
     assert.deepEqual(plain(sizing.contentExtent({ width: 390, height: 700 }, { width: 1020, height: 300 }, [])), { width: 1020, height: 700 });
 });
+
+// the Size section of the editor (TASK-003): component logic with Angular stubbed
+function loadComponent() {
+    const filename = path.join(app, 'editor/control-sizing/control-sizing.component.ts');
+    const { outputText } = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true }
+    });
+    class EventEmitter { constructor() { this.values = []; } emit(value) { this.values.push(value); } }
+    const angular = { Component: () => () => {}, Input: () => () => {}, Output: () => () => {}, EventEmitter };
+    const exports = {};
+    vm.runInNewContext(outputText, {
+        exports,
+        require: id => id === '@angular/core' ? angular : id.endsWith('control-sizing') ? sizing : {}
+    }, { filename });
+    return exports.ControlSizingComponent;
+}
+
+test('Size section: rows, switch to percent from the drawn pixels, invalid input not emitted', () => {
+    const Component = loadComponent();
+    const c = new Component();
+    c.sizing = { width: { unit: '%', value: 100, min: 320 } };
+    c.rect = { x: 100, y: 50, width: 512, height: 300 };
+    c.designed = { width: 1024, height: 768 };
+    c.ngOnChanges();
+    assert.deepEqual(plain(c.rows.map(r => [r.dim, r.unit, r.value, r.min, r.bounds])),
+        [['width', '%', 100, 320, true], ['height', 'px', null, null, true], ['left', 'px', null, null, false], ['top', 'px', null, null, false]]);
+    assert.equal(c.pixels(c.rows[2]), 100);
+    // left to percent: 100 / 1024
+    c.rows[2].unit = '%';
+    c.onUnit(c.rows[2]);
+    assert.equal(c.rows[2].value, 9.77);
+    assert.deepEqual(plain(c.changed.values.pop()), { width: { unit: '%', value: 100, min: 320 }, left: { unit: '%', value: 9.77 } });
+    // min greater than max: marked, nothing emitted
+    c.rows[0].max = 100;
+    c.emit();
+    assert.equal(c.changed.values.length, 0);
+    assert.equal(c.hasError(c.rows[0], 'min'), true);
+    assert.equal(c.hasError(c.rows[0], 'value'), false);
+    // empty value: marked
+    c.rows[0].max = '';
+    c.rows[0].value = '';
+    c.emit();
+    assert.equal(c.hasError(c.rows[0], 'value'), true);
+    // back to px everywhere: no sizing
+    c.rows.forEach(row => row.unit = 'px');
+    c.emit();
+    assert.equal(c.changed.values.pop(), null);
+});
+
+test('editor wiring: panel, sync before save, load and view size, copy/paste, texts, mark', () => {
+    const editor = read('editor/editor.component.ts');
+    const template = read('editor/editor.component.html');
+    const module = read('app.module.ts');
+    const styles = fs.readFileSync(path.join(app, '../styles.css'), 'utf8');
+    const en = JSON.parse(fs.readFileSync(path.join(app, '../assets/i18n/en.json'), 'utf8'));
+    assert.match(read('_models/hmi.ts'), /sizing\?: GaugeSizing;/);
+    assert.match(template, /<app-control-sizing[^>]*\(changed\)="onSizingChanged\(\$event\)"/);
+    assert.match(template, /id="sizing_panel"[^>]*\*ngIf="sizingState"/);
+    assert.match(module, /declarations[\s\S]*ControlSizingComponent,/);
+    // the percentages follow the canvas right before the SVG is read for saving
+    assert.match(editor, /this\.syncSizingFromCanvas\(\);\s*return RepeaterComponent\.stripRenderedContent\(this\.winRef\.nativeWindow\.svgEditor\.getSvgString\(\)\);/);
+    assert.match(editor, /onViewPropertyChanged\(view: View\) \{[\s\S]{0,300}this\.applySizingToCanvas\(\);/);
+    assert.match(editor, /this\.applySizingToCanvas\(\);\s*this\.winRef\.nativeWindow\.svgEditor\.refreshCanvas\(\);/);
+    assert.match(editor, /gaDest\.sizing = gaSrc\.sizing \? JSON\.parse\(JSON\.stringify\(gaSrc\.sizing\)\) : undefined;/);
+    assert.match(editor, /eleresized[\s\S]{0,500}this\.syncSizingFromCanvas\(\);/);
+    for (const key of ['sizing', 'sizing-width', 'sizing-height', 'sizing-left', 'sizing-top', 'sizing-min', 'sizing-max',
+        'sizing-help', 'sizing-autoresize', 'sizing-disabled']) {
+        assert.equal(typeof en['editor.' + key], 'string', key);
+    }
+    for (const key of (read('editor/control-sizing/control-sizing.component.html').match(/'editor\.[a-z-]*[a-z]'/g) || [])) {
+        assert.equal(typeof en[key.slice(1, -1)], 'string', key);
+    }
+    assert.match(styles, /#svgcanvas g\[data-sizing\] > foreignObject \{/);
+});

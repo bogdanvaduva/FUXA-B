@@ -1,0 +1,24 @@
+<div class="control-sizing">
+    <div class="sizing-note" *ngIf="disabled">{{'editor.sizing-disabled' | translate}}</div>
+    <ng-container *ngIf="!disabled">
+        <div class="sizing-row" *ngFor="let row of rows">
+            <span class="sizing-label">{{('editor.sizing-' + row.dim) | translate}}</span>
+            <select class="sizing-unit" [(ngModel)]="row.unit" (ngModelChange)="onUnit(row)"
+                    [attr.aria-label]="('editor.sizing-' + row.dim) | translate" [attr.data-dim]="row.dim">
+                <option value="px">px</option>
+                <option value="%">%</option>
+            </select>
+            <span *ngIf="row.unit === 'px'" class="sizing-px">{{pixels(row)}}</span>
+            <input *ngIf="row.unit === '%'" class="sizing-value" type="number" step="any"
+                   [(ngModel)]="row.value" (change)="emit()" [class.error]="hasError(row, 'value')" [attr.data-dim]="row.dim" />
+            <ng-container *ngIf="row.unit === '%' && row.bounds">
+                <input class="sizing-bound" type="number" min="0" [placeholder]="'editor.sizing-min' | translate"
+                       [title]="'editor.sizing-min' | translate" [(ngModel)]="row.min" (change)="emit()" [class.error]="hasError(row, 'min')" />
+                <input class="sizing-bound" type="number" min="0" [placeholder]="'editor.sizing-max' | translate"
+                       [title]="'editor.sizing-max' | translate" [(ngModel)]="row.max" (change)="emit()" [class.error]="hasError(row, 'max')" />
+            </ng-container>
+        </div>
+        <div class="sizing-note">{{'editor.sizing-help' | translate}}</div>
+        <div class="sizing-note" *ngIf="autoResize">{{'editor.sizing-autoresize' | translate}}</div>
+    </ng-container>
+</div>

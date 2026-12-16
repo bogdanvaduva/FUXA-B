@@ -9,7 +9,9 @@ import { TranslateService } from '@ngx-translate/core';
 
 import { HmiService } from '../_services/hmi.service';
 import { ProjectService, SaveMode } from '../_services/project.service';
-import { Hmi, View, GaugeSettings, SelElement, LayoutSettings, ViewType, ISvgElement, GaugeProperty, DocProfile } from '../_models/hmi';
+import { Hmi, View, GaugeSettings, SelElement, LayoutSettings, ViewType, ISvgElement, GaugeProperty, DocProfile, GaugeSizing, ZoomModeType } from '../_models/hmi';
+import { Area, Rect, isSizable, normalizeSizing, resolveRect, syncSizing } from '../_helpers/control-sizing';
+import { applyRect, controlGeometry } from '../_helpers/view-sizing-layout';
 import { WindowRef } from '../_helpers/windowref';
 import { GaugePropertyComponent, GaugeDialogType, GaugePropertyData } from '../gauges/gauge-property/gauge-property.component';
 
@@ -117,6 +119,9 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     panelEventOpenState: boolean;
     panelMarkerOpenState: boolean;
     panelHyperlinkOpenState: boolean;
+    panelSizingOpenState = true;
+    /** bSCADA: spec 027, Size section of the selected control (null: not a control that can be sized) */
+    sizingState: { id: string; sizing: GaugeSizing; rect: Rect; designed: Area; autoResize: boolean; disabled: boolean } = null;
     gaugeSettingsHide: boolean = false;
     gaugeSettingsLock: boolean = false;
     gaugeSettingsVisibility: boolean = false;
@@ -249,6 +254,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
                     this.onSelectedElement(selected);
                     this.getGaugeSettings(selected);
                     this.checkSelectedGaugeSettings();
+                    this.checkSizingSelected();
                 },
                 (type, args) => {
                     this.onExtensionLoaded(args);
@@ -292,6 +298,9 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
                     if (eleresized && eleresized.id) {
                         let ga: GaugeSettings = this.getGaugeSettings(eleresized);
                         this.gaugesManager.checkElementToResize(ga, this.resolver, this.viewContainerRef, eleresized.size);
+                        // bSCADA: spec 027, the percentages follow the pixels drawn
+                        this.syncSizingFromCanvas();
+                        this.checkSizingSelected();
                     }
                 },
                 (copiedPasted) => {
@@ -413,8 +422,115 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
         } else if (this.currentView.type === ViewType.maps) {
             return this.currentView.svgcontent;
         }
+        // bSCADA: spec 027, percentages of the controls moved or resized on the canvas (mouse, keys, undo)
+        this.syncSizingFromCanvas();
         return RepeaterComponent.stripRenderedContent(this.winRef.nativeWindow.svgEditor.getSvgString());
     }
+
+    //#region bSCADA: spec 027, controls sized in percent (docs/specs/027-percentage-sizing, ADR-004)
+    private designedArea(): Area {
+        return { width: Number(this.currentView?.profile?.width) || 0, height: Number(this.currentView?.profile?.height) || 0 };
+    }
+
+    private sizingGeometry(id: string) {
+        const group = id ? document.getElementById(id) : null;
+        return group ? controlGeometry(group, (group as unknown as SVGElement).ownerSVGElement) : null;
+    }
+
+    /** the SVG pixels are the truth on the canvas: a percent dimension whose pixels changed follows them */
+    syncSizingFromCanvas() {
+        const designed = this.designedArea();
+        if (!this.currentView?.items || !(designed.width > 0) || !(designed.height > 0)) {
+            return;
+        }
+        Object.values(this.currentView.items).forEach((ga: GaugeSettings) => {
+            if (!ga?.sizing || !isSizable(ga.type)) {
+                return;
+            }
+            const geometry = this.sizingGeometry(ga.id);
+            if (geometry) {
+                ga.sizing = normalizeSizing(syncSizing(ga.sizing, geometry.rect, designed)) ?? undefined;
+            }
+        });
+    }
+
+    /** writes the pixels of the percent controls for the view's designed size (view loaded, view size changed) */
+    applySizingToCanvas() {
+        const designed = this.designedArea();
+        if (!this.currentView?.items || !(designed.width > 0) || !(designed.height > 0)) {
+            return;
+        }
+        Object.values(this.currentView.items).forEach((ga: GaugeSettings) => {
+            const sizing = isSizable(ga?.type) ? normalizeSizing(ga.sizing) : null;
+            const group = sizing ? document.getElementById(ga.id) : null;
+            if (!group) {
+                return;
+            }
+            group.setAttribute('data-sizing', '%');
+            const geometry = this.sizingGeometry(ga.id);
+            if (geometry) {
+                const rect = resolveRect(sizing, geometry.rect, designed);
+                if (applyRect(geometry, rect)) {
+                    this.gaugesManager.checkElementToResize(ga, this.resolver, this.viewContainerRef, { width: rect.width, height: rect.height } as any);
+                }
+            }
+        });
+    }
+
+    /** state of the Size section for the selected element */
+    checkSizingSelected() {
+        this.sizingState = null;
+        const element = this.selectedElement;
+        const group = element?.id ? document.getElementById(element.id) : null;
+        const type = group?.getAttribute('type') || element?.type;
+        if (!group || !this.currentView || !isSizable(type)) {
+            return;
+        }
+        const geometry = this.sizingGeometry(element.id);
+        const ga = this.currentView.items[element.id];
+        this.sizingState = {
+            id: element.id,
+            sizing: ga?.sizing,
+            rect: geometry?.rect || null,
+            designed: this.designedArea(),
+            autoResize: ZoomModeType[this.hmi?.layout?.zoom] === ZoomModeType.autoresize,
+            disabled: !geometry,
+        };
+    }
+
+    /** a change in the Size section */
+    onSizingChanged(sizing: GaugeSizing) {
+        const id = this.sizingState?.id;
+        const group = id ? document.getElementById(id) : null;
+        if (!group) {
+            return;
+        }
+        let ga = this.currentView.items[id];
+        if (!ga) {
+            ga = this.gaugesManager.createSettings(id, group.getAttribute('type'));
+            this.setGaugeSettings(ga);
+        }
+        const normalized = normalizeSizing(sizing);
+        if (normalized) {
+            ga.sizing = normalized;
+            group.setAttribute('data-sizing', '%');
+        } else {
+            delete ga.sizing;
+            group.removeAttribute('data-sizing');
+        }
+        const geometry = this.sizingGeometry(id);
+        if (geometry && normalized) {
+            const rect = resolveRect(normalized, geometry.rect, this.designedArea());
+            if (applyRect(geometry, rect)) {
+                this.gaugesManager.checkElementToResize(ga, this.resolver, this.viewContainerRef, { width: rect.width, height: rect.height } as any);
+            }
+            // the selection box follows the new rectangle
+            this.winRef.nativeWindow.svgEditor.selectOnly([group], true);
+        }
+        this.checkSizingSelected();
+        this.onSaveProject();
+    }
+    //#endregion
 
     private destroyRemovedGauges() {
         Object.keys(this.removedGaugeSettings).forEach(id => {
@@ -594,6 +710,8 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
                             this.checkGaugeAdded(ga);
                         }
                     }
+                    // bSCADA: spec 027, the canvas shows the percent controls at the designed size
+                    this.applySizingToCanvas();
                     this.winRef.nativeWindow.svgEditor.refreshCanvas();
                     this.checkSvgElementsMap(true);
                     this.winRef.nativeWindow.svgEditor.resetUndoStack();
@@ -782,6 +900,8 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
                                     gaDest.property = JSON.parse(JSON.stringify(gaSrc.property));
                                     gaDest.hide = gaSrc.hide;
                                     gaDest.visibility = gaSrc.visibility ? { fn: gaSrc.visibility.fn } : undefined;
+                                    // bSCADA: spec 027
+                                    gaDest.sizing = gaSrc.sizing ? JSON.parse(JSON.stringify(gaSrc.sizing)) : undefined;
                                     this.setGaugeSettings(gaDest);
                                     this.checkGaugeAdded(gaDest);
                                 }
@@ -1202,6 +1322,10 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     onViewPropertyChanged(view: View) {
+        // bSCADA: spec 027, the percent controls keep their percentages in the new designed size
+        if (view?.id && view.id === this.currentView?.id && this.isSvgEditMode(this.editorMode)) {
+            this.applySizingToCanvas();
+        }
         this.winRef.nativeWindow.svgEditor.setDocProperty(view.name, view.profile.width, view.profile.height, view.profile.bkcolor);
         this.onSelectView(view);
     }
