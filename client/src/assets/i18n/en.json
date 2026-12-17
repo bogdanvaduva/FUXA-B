@@ -2528,7 +2528,15 @@
     },
     "server": {
         "notification-login": "User \"{{user}}\" logged in (Login)",
-        "notification-logout": "User \"{{user}}\" logged out (Logout)"
+        "notification-logout": "User \"{{user}}\" logged out (Logout)",
+        "report-chart-not-found": "Chart '{{chart}}': its definition or its Repeater data line no longer exists.",
+        "report-chart-timeout": "Chart '{{chart}}': the data took longer than the time per load and was not drawn.",
+        "report-chart-failed": "Chart '{{chart}}': the data could not be loaded ({{reason}}).",
+        "report-chart-cut": "Chart '{{chart}}': only the first {{count}} rows are drawn (Rows per load).",
+        "report-chart-skipped": "Chart '{{chart}}': {{count}} rows were left out (no time or no number).",
+        "report-chart-no-rows": "Chart '{{chart}}': no data in this period.",
+        "report-chart-placeholder": "Chart '{{chart}}': the line '{{line}}' is a placeholder and has no tag in a report.",
+        "report-chart-no-image": "Chart '{{chart}}': the image could not be drawn (plugin Chart image for Report)."
     },
     "setup.group-all": "All",
     "setup.group-design": "Design",

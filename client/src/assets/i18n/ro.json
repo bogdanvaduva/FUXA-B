@@ -2477,7 +2477,15 @@
     },
     "server": {
         "notification-login": "Utilizatorul \"{{user}}\" s-a autentificat (Login)",
-        "notification-logout": "Utilizatorul \"{{user}}\" s-a deconectat (Logout)"
+        "notification-logout": "Utilizatorul \"{{user}}\" s-a deconectat (Logout)",
+        "report-chart-not-found": "Graficul '{{chart}}': definiția sau linia sa de date Repeater nu mai există.",
+        "report-chart-timeout": "Graficul '{{chart}}': datele au depășit timpul permis pentru o încărcare și nu au fost desenate.",
+        "report-chart-failed": "Graficul '{{chart}}': datele nu au putut fi încărcate ({{reason}}).",
+        "report-chart-cut": "Graficul '{{chart}}': sunt desenate doar primele {{count}} rânduri (Rânduri per încărcare).",
+        "report-chart-skipped": "Graficul '{{chart}}': {{count}} rânduri au fost omise (fără timp sau fără număr).",
+        "report-chart-no-rows": "Graficul '{{chart}}': nu există date în această perioadă.",
+        "report-chart-placeholder": "Graficul '{{chart}}': linia '{{line}}' este un substituent și nu are tag într-un raport.",
+        "report-chart-no-image": "Graficul '{{chart}}': imaginea nu a putut fi desenată (pluginul Chart image for Report)."
     },
     "setup.group-all": "Toate",
     "setup.group-design": "Design",

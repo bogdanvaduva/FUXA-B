@@ -957,6 +957,13 @@ function setProject(prjcontent, pid) {
 }
 
 /**
+ * Return the chart definitions (Line charts) of the project (spec 029: PDF reports draw the current definition)
+ */
+function getCharts() {
+    return data.charts || [];
+}
+
+/**
  * Return Repeaters data list
  */
 function getRepeaters() {
@@ -1512,6 +1519,7 @@ module.exports = {
     resolveRuntimeScope: resolveRuntimeScope,
     getDevices: getDevices,
     getRepeaters: getRepeaters,
+    getCharts: getCharts,
     getLayout: getLayout,
     getServer: getServer,
     getDevice: getDevice,

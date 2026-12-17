@@ -156,6 +156,14 @@ module.exports = {
                 try {
                     var query = JSON.parse(req.query.param);
                     const report = Report.create(null, runtime);
+                    if (req.query.notes === '1') {
+                        // bSCADA (spec 029): the image with the notes the PDF will print, the rows of a
+                        // Repeater data chart for the item's period
+                        return report.getChartPreview(query).then(result => res.json(result)).catch(function (err) {
+                            res.status(400).json({ error: (err && err.code) || "unexpected_error", message: ((err && err.message) || err || '').toString() });
+                            runtime.logger.error("createImage: " + ((err && err.message) || err));
+                        });
+                    }
                     report.getChartImage(query).then((content) => {
                         res.end(content.toString('base64'));
                     }).catch(function (err) {

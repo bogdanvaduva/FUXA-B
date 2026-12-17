@@ -6,14 +6,19 @@ const Pdfmake = require('pdfmake');
 var fs = require('fs')
 var path = require('path');
 var imageGenerator = require('./helper/image-generator');
+const repeaterRowsModule = require('../project/repeater-rows');
+const chartRows = require('../project/report-chart-rows');
 const { time } = require('console');
 
 'use strict';
 
-function Report(_property, _runtime) {
+function Report(_property, _runtime, _deps) {
     var property = _property;
     var runtime = _runtime;
     var logger = runtime.logger;
+    // bSCADA (spec 029): replaceable for tests
+    var images = (_deps && _deps.imageGenerator) || imageGenerator;
+    var repeaterRows = (_deps && _deps.repeaterRows) || repeaterRowsModule;
     var currentTime = 0;
     var lastExecuted;
 
@@ -52,6 +57,18 @@ function Report(_property, _runtime) {
 
     this.getChartImage = function (itemChart, values) {
         return _getChartImage(itemChart, values);
+    }
+
+    /**
+     * bSCADA (spec 029): the preview of a chart item in the report editor: { image (base64 or null), notes };
+     * a Repeater data chart draws the rows of the item's period, a tag chart sample values (as getChartImage)
+     */
+    this.getChartPreview = function (item) {
+        currentTime = Date.now();
+        return _getChartData(item, true).then(async data => {
+            const image = await _drawChart(data);
+            return { image: image ? image.toString('base64') : null, notes: data.notes };
+        });
     }
 
     var _getSampleValues = function (lines, timeRange) {
@@ -182,38 +199,160 @@ function Report(_property, _runtime) {
         });
     }
 
+    /**
+     * The chart of a report item (spec 029): the image (as before for tag charts) and, under it, a note for
+     * every problem; never rejects for missing data or a missing image, so the rest of the report is produced
+     */
     var _getChartContent = function (itemChart) {
         return new Promise(async function (resolve, reject) {
             try {
-                let values = {};
-                let tagsids = itemChart.chart.lines.map(line => line.id);
-                let timeRange = _getDateRange(itemChart.range);
-                await runtime.daqStorage.getNodesValues(tagsids, timeRange.begin.getTime(), timeRange.end.getTime(), null).then(result => {
-                    if (!result) {
-                        values = {};
-                    } else {
-                        values = result;
-                    }
-                }).catch(function (err) {
-                    values = {};
-                });
-                await _getChartImage(itemChart, values).then((imageData) => {
-                    const content = {
+                const data = await _getChartData(itemChart, false);
+                const image = await _drawChart(data);
+                const content = [];
+                if (image) {
+                    content.push({
                         layout: 'lightHorizontalLines',
-                        image: `data:image/png;base64,${imageData.toString('base64')}`,
+                        image: `data:image/png;base64,${image.toString('base64')}`,
                         // if you specify both width and height - image will be stretched
                         width: itemChart.width || 500,
                         height: itemChart.height || 350,
                         // height: 70
-                    }
-                    resolve(content);
-                }).catch(function (err) {
-                    reject(err);
-                });
+                    });
+                }
+                const fontSize = Math.max(6, (Number(itemChart.size) || 14) - 2);
+                data.notes.forEach(note => content.push({ text: note, style: [{ fontSize, color: '#aa3333', alignment: itemChart.align || 'left' }] }));
+                resolve(content.length === 1 ? content[0] : { stack: content });
             } catch (err) {
                 reject(err);
             }
         });
+    }
+
+    /** the image of the chart data (a Buffer) or null; a missing plugin adds a note */
+    var _drawChart = async function (data) {
+        let image = null;
+        try {
+            image = await images.createImage(data.chartItem, data.values, data.layout);
+        } catch (err) {
+            logger.error('createImage: ' + err);
+        }
+        if (!image) {
+            data.notes.push(_note('report-chart-no-image', { chart: data.name }));
+        }
+        return image;
+    }
+
+    /**
+     * What a chart item draws (ADR-003): a definition with Repeater data -> its rows for the item's period;
+     * else the tag lines of the item's copy (placeholder lines left out, ADR-004)
+     * -> { chartItem, values, layout, notes, name }
+     */
+    var _getChartData = async function (item, preview) {
+        const chart = _chartOf(item);
+        const name = (chart.chart && chart.chart.name) || (item.chart && item.chart.name) || '';
+        const notes = [];
+        if (chart.kind === 'missing') {
+            notes.push(_note('report-chart-not-found', { chart: name }));
+            return { chartItem: Object.assign({}, item, { chart: Object.assign({}, item.chart, { lines: [] }) }), values: {}, layout: null, notes, name };
+        }
+        if (chart.kind === 'source') {
+            const source = chart.chart.source;
+            const period = _reportPeriod(item.range);
+            const layout = { series: [], range: period };
+            const chartItem = Object.assign({}, item, { chart: chart.chart });
+            const found = repeaterRows.findLine(runtime.project.getRepeaters ? runtime.project.getRepeaters() : [], source.repeater, source.line);
+            if (!repeaterRows.kindOf(found.line)) {
+                notes.push(_note('report-chart-not-found', { chart: name }));
+                return { chartItem, values: [], layout, notes, name };
+            }
+            try {
+                const result = await repeaterRows.load(runtime, found.line, { from: period.begin.getTime(), to: period.end.getTime() + 1, item: {} },
+                    { getProject: repeaterRows.serverProject(runtime) });
+                const data = chartRows.toChartSeries(result.rows, source);
+                layout.series = data.series;
+                if (!result.rows.length) {
+                    notes.push(_note('report-chart-no-rows', { chart: name }));
+                }
+                if (result.cut) {
+                    notes.push(_note('report-chart-cut', { chart: name, count: result.rows.length }));
+                }
+                if (data.skipped) {
+                    notes.push(_note('report-chart-skipped', { chart: name, count: data.skipped }));
+                }
+                return { chartItem, values: data.points, layout, notes, name };
+            } catch (err) {
+                const reason = ((err && err.message) || err || 'error').toString().substring(0, 200);
+                logger.error(`report '${property && property.name}' chart '${name}': ${reason}`);
+                notes.push(err && err.code === 'timeout' ? _note('report-chart-timeout', { chart: name }) : _note('report-chart-failed', { chart: name, reason }));
+                layout.series = chartRows.toChartSeries([], source).series;
+                return { chartItem, values: [], layout, notes, name };
+            }
+        }
+        // tag lines (as before spec 029); placeholder lines ('@...') have no tag in a report
+        let chartItem = item;
+        const lines = (chart.chart && chart.chart.lines) || [];
+        const placeholders = lines.filter(_isPlaceholder);
+        if (placeholders.length || chart.chart !== item.chart) {
+            chartItem = Object.assign({}, item, { chart: Object.assign({}, chart.chart, { lines: lines.filter(line => !_isPlaceholder(line)) }) });
+        }
+        placeholders.forEach(line => notes.push(_note('report-chart-placeholder', { chart: name, line: line.name || line.id })));
+        if (preview) {
+            return { chartItem, values: _getSampleValues(chartItem.chart.lines, _getDateRange(chartItem.range)), layout: null, notes, name };
+        }
+        let values = {};
+        let tagsids = chartItem.chart.lines.map(line => line.id);
+        let timeRange = _getDateRange(chartItem.range);
+        await runtime.daqStorage.getNodesValues(tagsids, timeRange.begin.getTime(), timeRange.end.getTime(), null).then(result => {
+            if (!result) {
+                values = {};
+            } else {
+                values = result;
+            }
+        }).catch(function (err) {
+            values = {};
+        });
+        return { chartItem, values, layout: null, notes, name };
+    }
+
+    /** ADR-003: the current definition when it has Repeater data, else the item's copy */
+    var _chartOf = function (item) {
+        const copy = item.chart || { lines: [] };
+        const charts = (runtime.project && typeof runtime.project.getCharts === 'function') ? (runtime.project.getCharts() || []) : null;
+        const def = charts ? charts.find(chart => chart && chart.id === copy.id) : null;
+        if (def && chartRows.isSource(def.source)) {
+            return { kind: 'source', chart: def };
+        }
+        if (charts && chartRows.isSource(copy.source)) {
+            return def ? { kind: 'tags', chart: def } : { kind: 'missing' };
+        }
+        return { kind: 'tags', chart: copy };
+    }
+
+    var _isPlaceholder = function (line) {
+        return !!line && (line.device === '@' || (typeof line.id === 'string' && line.id.startsWith('@')));
+    }
+
+    /** ADR-004: the period of a Repeater data chart; 'none' = the 24 hours before the run */
+    var _reportPeriod = function (range) {
+        if (range === ReportDateRangeType.day || range === ReportDateRangeType.week || range === ReportDateRangeType.month) {
+            return _getDateRange(range);
+        }
+        const now = currentTime ? new Date(currentTime).getTime() : Date.now();
+        return { begin: new Date(now - 24 * 3600 * 1000), end: new Date(now) };
+    }
+
+    /** a note in the server's language (client i18n 'server' keys), English when not available */
+    var _note = function (key, params) {
+        let text = null;
+        try {
+            if (runtime.localization && typeof runtime.localization.translate === 'function') {
+                text = runtime.localization.translate(runtime.settings && runtime.settings.language, key, params);
+            }
+        } catch (err) { }
+        if (!text || text === key) {
+            text = (NOTES_EN[key] || key).replace(/{{\s*(\w+)\s*}}/g, (all, name) => (params && params[name] !== undefined) ? String(params[name]) : all);
+        }
+        return text;
     }
 
     var _getChartImage = function (itemChart, values) {
@@ -339,6 +478,18 @@ const ReportSchedulingType = {
     month: 'month',
 }
 
+/** bSCADA (spec 029): the notes under a chart, when the server translations are not available */
+const NOTES_EN = {
+    'report-chart-not-found': "Chart '{{chart}}': its definition or its Repeater data line no longer exists.",
+    'report-chart-timeout': "Chart '{{chart}}': the data took longer than the time per load and was not drawn.",
+    'report-chart-failed': "Chart '{{chart}}': the data could not be loaded ({{reason}}).",
+    'report-chart-cut': "Chart '{{chart}}': only the first {{count}} rows are drawn (Rows per load).",
+    'report-chart-skipped': "Chart '{{chart}}': {{count}} rows were left out (no time or no number).",
+    'report-chart-no-rows': "Chart '{{chart}}': no data in this period.",
+    'report-chart-placeholder': "Chart '{{chart}}': the line '{{line}}' is a placeholder and has no tag in a report.",
+    'report-chart-no-image': "Chart '{{chart}}': the image could not be drawn (plugin Chart image for Report)."
+};
+
 const ReportDateRangeType = {
     none: 'none',
     day: 'day',
@@ -347,8 +498,8 @@ const ReportDateRangeType = {
 }
 
 module.exports = {
-    create: function (property, runtime) {
-        return new Report(property, runtime);
+    create: function (property, runtime, deps) {
+        return new Report(property, runtime, deps);
     },
     ReportSchedulingType: ReportSchedulingType
 }
