@@ -45,3 +45,25 @@
         transform-origin: center center;
     }
 }
+
+/* bSCADA: toolbar of a graph fed by Repeater data (spec 028) */
+.report-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+
+    .report-range {
+        min-width: 0;
+        height: 24px;
+        line-height: 24px;
+        padding: 0 6px;
+        font-size: 12px;
+    }
+
+    .report-note {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        cursor: help;
+    }
+}

@@ -1,0 +1,53 @@
+
+
+/* bSCADA: toolbar of a graph fed by Repeater data (spec 028) */
+.graph-toolbar {
+    position: fixed;
+    right: 0px;
+    top: 0px;
+    z-index: 9999;
+}
+
+.report-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.report-toolbar .report-range {
+    min-width: 0;
+    height: 24px;
+    line-height: 24px;
+    padding: 0 6px;
+    font-size: 12px;
+}
+
+.report-toolbar .report-note {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    cursor: help;
+}
+
+.small-icon-button {
+    width: 24px;
+    height: 24px;
+    line-height: 24px;
+    padding: 0;
+}
+
+.small-icon-button .mat-icon {
+    width: 20px;
+    height: 20px;
+    line-height: 20px;
+    font-size: 20px;
+}
+
+.reload-active {
+    animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}

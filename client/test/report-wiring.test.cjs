@@ -75,3 +75,87 @@ test('chart control: a source chart loads the rows instead of the DAQ, keeps the
     ['report.export', 'report.note-cut', 'report.note-skipped', 'report.error-not-allowed', 'report.error-timeout', 'report.error-not-found']
         .forEach(key => assert.ok(en[key], key));
 });
+
+function loadGraphBase(service) {
+    const filename = path.join(app, 'gauges/controls/html-graph/graph-base/graph-base.component.ts');
+    const { outputText } = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+        fileName: filename,
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true }
+    });
+    const exports = {};
+    const ChartRangeType = { last8h: 'chart.rangetype-last8h', last1d: 'chart.rangetype-last1d', last3d: 'chart.rangetype-last3d', last1w: 'chart.rangetype-last1w' };
+    const hours = { last8h: 8, last1d: 24, last3d: 72, last1w: 168 };
+    const stubs = {
+        '@angular/core': { Component: () => cls => cls, Output: () => () => {}, EventEmitter: class {}, inject: token => token.instance ?? null },
+        'rxjs': require('rxjs'),
+        'rxjs/operators': require('rxjs/operators'),
+        '../../../../_models/chart': { ChartRangeType, ChartRangeConverter: { ChartRangeToHours: key => hours[key] || 0 } },
+        '../../../../_models/report-source': { REPORT_MIN_REFRESH_SEC: 10 },
+        '../../../../_services/report-data.service': { ReportDataService: { instance: service } },
+        '@ngx-translate/core': { TranslateService: { instance: { instant: (key, params) => params ? `${key}:${params.value}` : key } } },
+        '@angular/material/dialog': { MatDialog: {} }
+    };
+    vm.runInNewContext(outputText, { exports, require: name => stubs[name] || {}, Date, Number, Math, Object }, { filename });
+    return exports.GraphBaseComponent;
+}
+
+test('graph control: a report graph loads its rows for the menu period (default the last day, or its last range), notes cut, skipped and errors', () => {
+    const { of } = require('rxjs');
+    const calls = [];
+    let answer = { rows: [{ a: 1 }], count: 1, cut: true };
+    const GraphBase = loadGraphBase({ load: (source, from, to, item) => { calls.push({ source, from, to, item }); return of(answer); } });
+    const graph = new GraphBase();
+    graph.isEditor = false;
+    graph.setReportRows = () => 2;
+    const source = { type: 'repeater', repeater: 'r', line: 'l', axis: 'day', values: [{ column: 'm3' }] };
+    graph.setReport(source, { site: 'A' });
+    graph.loadReport();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].to - calls[0].from, 24 * 3600 * 1000, 'the last day by default');
+    assert.deepEqual(plain(calls[0].item), { site: 'A' });
+    assert.equal(graph.reportRangeLabel(), 'chart.rangetype-last1d');
+    assert.equal(graph.reportNote, 'report.note-cut:1\nreport.note-skipped:2');
+    assert.equal(graph.reportNoteWarn, true);
+
+    graph.onReportRange('last1w');
+    assert.equal(calls[1].to - calls[1].from, 168 * 3600 * 1000);
+    answer = { rows: [], count: 0, cut: false, error: 'timeout' };
+    graph.onReportRange('last3d');
+    assert.equal(graph.reportNote, 'report.error-timeout');
+    answer = { rows: [], count: 0, cut: false };
+    graph.setReportRows = () => 0;
+    graph.reportRange = { from: 1000, to: 2000 };
+    graph.loadReport();
+    assert.deepEqual([calls[3].from, calls[3].to], [1000, 2000], 'the dates of the date range dialog');
+    assert.equal(graph.reportNote, '');
+
+    // the period at start follows the graph's last range when the menu has it
+    const other = new GraphBase();
+    assert.equal(other.initialReportRange('last3d'), 'last3d');
+    assert.equal(other.initialReportRange('last1h'), 'last1d');
+    // in the editor: no load
+    const editor = new GraphBase();
+    editor.isEditor = true;
+    editor.setReport(source);
+    editor.loadReport();
+    assert.equal(calls.length, 4);
+});
+
+test('graph controls: bar and pie draw the rows with toGraphData, own toolbar only for a report graph; tag graphs as before', () => {
+    const bar = read('gauges/controls/html-graph/graph-bar/graph-bar.component.ts');
+    assert.match(bar, /onRefresh\(user\?: boolean\) \{\s*if \(this\.report\) \{[\s\S]*?this\.loadReport\(user\);\s*return;/);
+    assert.match(bar, /toGraphData\(rows, this\.report, false\)/);
+    assert.match(bar, /if \(this\.property && !this\.report\)/);
+    assert.match(bar, /this\.stopReport\(\)/);
+    const pie = read('gauges/controls/html-graph/graph-pie/graph-pie.component.ts');
+    assert.match(pie, /toGraphData\(rows, this\.report, true\)/);
+    assert.match(pie, /this\.stopReport\(\)/);
+    for (const file of ['graph-bar/graph-bar.component.html', 'graph-pie/graph-pie.component.html']) {
+        const html = read(`gauges/controls/html-graph/${file}`);
+        assert.match(html, /\*ngIf="report && !isEditor"[\s\S]*?onReportRange\(ev\.key\)[\s\S]*?onReportDateRange\(\)[\s\S]*?onRefresh\(true\)[\s\S]*?reportNote/, file);
+    }
+    assert.match(read('gauges/controls/html-graph/graph-bar/graph-bar.component.html'), /\*ngIf="barChartOptions\.offline && !report"/);
+    const gauges = read('gauges/gauges.component.ts');
+    assert.match(gauges, /if \(isReportSource\(graph\.source\)\) \{[\s\S]*?gauge\.setReport\(GaugesManager\.translatedReport\(graph\.source, translate\), itemValues\);/);
+    assert.ok(en['report.range-custom']);
+});

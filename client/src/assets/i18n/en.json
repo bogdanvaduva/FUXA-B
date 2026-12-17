@@ -305,6 +305,7 @@
     "report.error-not-allowed": "Not allowed to read this Repeater data line",
     "report.error-timeout": "The query took too long and was stopped (server setting \"Time per load\")",
     "report.error-not-found": "The Repeater data line of this chart was not found",
+    "report.range-custom": "Chosen dates",
     "chart.config-title": "Charts settings",
     "chart.config-charts": "Charts",
     "chart.config-devices": "Devices",

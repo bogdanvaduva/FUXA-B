@@ -6,3 +6,23 @@
             [type]="pieChartType">
     </canvas>
 </div>
+<!-- bSCADA: the period, refresh and note of a graph fed by Repeater data (spec 028) -->
+<div class="graph-toolbar report-toolbar" *ngIf="report && !isEditor" [style.color]="pieChartOptions.plugins?.title?.color || 'black'">
+    <button mat-button class="report-range" [matMenuTriggerFor]="reportRangeMenu" [style.color]="pieChartOptions.plugins?.title?.color || 'black'">
+        {{ reportRangeLabel() | translate }}
+    </button>
+    <mat-menu #reportRangeMenu="matMenu" [overlapTrigger]="false">
+        <button mat-menu-item *ngFor="let ev of reportRangeTypes | enumToArray" (click)="onReportRange(ev.key)">
+            {{ ev.value | translate }}
+        </button>
+    </mat-menu>
+    <button mat-icon-button (click)="onReportDateRange()" class="small-icon-button" [style.color]="pieChartOptions.plugins?.title?.color || 'black'">
+        <mat-icon aria-label="time range">access_time</mat-icon>
+    </button>
+    <button mat-icon-button (click)="onRefresh(true)" class="small-icon-button" [style.color]="pieChartOptions.plugins?.title?.color || 'black'">
+        <mat-icon [ngClass]="{'reload-active': reloadActive}">autorenew</mat-icon>
+    </button>
+    <mat-icon *ngIf="reportNote" class="report-note" [title]="reportNote" [style.color]="reportNoteWarn ? '#e6a100' : null">
+        {{ reportNoteWarn ? 'warning' : 'info' }}
+    </mat-icon>
+</div>

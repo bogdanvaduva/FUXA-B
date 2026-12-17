@@ -5,6 +5,7 @@ import { BaseChartDirective } from 'ng2-charts';
 import { GraphPieProperty, GraphSource } from '../../../../_models/graph';
 import { ChartData, ChartType } from 'chart.js';
 import DataLabelsPlugin from 'chartjs-plugin-datalabels';
+import { toGraphData, ReportGraphData } from '../../../../_helpers/report-rows';
 
 @Component({
     selector: 'app-graph-pie',
@@ -66,6 +67,7 @@ export class GraphPieComponent extends GraphBaseComponent implements OnInit, Aft
 
     ngOnDestroy() {
         try {
+            this.stopReport();
         } catch (e) {
             console.error(e);
         }
@@ -119,7 +121,49 @@ export class GraphPieComponent extends GraphBaseComponent implements OnInit, Aft
                 this.resize(this.pieChartOptions.panel.height, this.pieChartOptions.panel.width);
             }
             this.pieChartOptions.plugins.title.text = GraphBaseComponent.getTitle(options, this.title);
+            if (this.report) {
+                // bSCADA: the rows of the Repeater line for the period (spec 028)
+                if (this.isEditor) {
+                    this.setReportDemo();
+                } else {
+                    this.loadReport();
+                }
+            }
         }
+    }
+
+    onRefresh(user?: boolean) {
+        this.loadReport(user);
+    }
+
+    /** bSCADA: one slice per row, labels from the axis column, values from the first value column (spec 028) */
+    protected setReportRows(rows: any[]): number {
+        const data = toGraphData(rows, this.report, true);
+        this.drawReport(data);
+        return data.skipped;
+    }
+
+    protected setReportDemo() {
+        if (!this.report) {
+            return;
+        }
+        const column = this.report.values[0].column;
+        const rows = [30, 50, 20].map((value, i) => ({ [this.report.axis]: `${i + 1}`, [column]: value }));
+        this.drawReport(toGraphData(rows, this.report, true));
+    }
+
+    private drawReport(data: ReportGraphData) {
+        const decimals = this.pieChartOptions.decimals;
+        const dataset = data.datasets[0];
+        this.pieData = dataset ? dataset.data.map(v => this.roundReport(v, decimals)) : [];
+        this.pieChartData = {
+            labels: data.labels,
+            datasets: [{
+                data: this.pieData,
+                backgroundColor: dataset?.fill || dataset?.color,
+            }]
+        };
+        this.chart?.update();
     }
 
     public static DefaultOptions() {

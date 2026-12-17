@@ -8,6 +8,7 @@ import { ChartType, ChartDataset } from 'chart.js';
 import { BaseChartDirective } from 'ng2-charts';
 import { DaqQuery, DaqValue } from '../../../../_models/hmi';
 import DataLabelsPlugin from 'chartjs-plugin-datalabels';
+import { toGraphData, ReportGraphData } from '../../../../_helpers/report-rows';
 
 @Component({
     selector: 'graph-bar',
@@ -53,7 +54,6 @@ export class GraphBarComponent extends GraphBaseComponent implements OnInit, Aft
     dateGroupTemplate;
 
     currentQuery: DaqQuery;
-    reloadActive = false;
     static demoValues = [];
 
     constructor() {
@@ -80,6 +80,7 @@ export class GraphBarComponent extends GraphBaseComponent implements OnInit, Aft
 
     ngOnDestroy() {
         try {
+            this.stopReport();
         } catch (e) {
             console.error(e);
         }
@@ -125,8 +126,8 @@ export class GraphBarComponent extends GraphBaseComponent implements OnInit, Aft
                     this.barChartData[i].borderWidth = options.borderWidth;
                 }
             }
-            // check labels x axes
-            if (this.property) {
+            // check labels x axes (a report graph takes them from its rows)
+            if (this.property && !this.report) {
                 if (this.property.xtype === this.xTypeValue) {
                     this.barChartLabels = [''];
                 } else if (this.property.xtype === this.xTypeDate) {
@@ -146,11 +147,20 @@ export class GraphBarComponent extends GraphBaseComponent implements OnInit, Aft
                     this.onRefresh();
                 }, 500);
             }
-            this.setDemo();
+            if (this.report) {
+                this.setReportDemo();
+            } else {
+                this.setDemo();
+            }
         }
     }
 
     onRefresh(user?: boolean) {
+        if (this.report) {
+            // bSCADA: the rows of the Repeater line for the period, not the DAQ of tags (spec 028)
+            this.loadReport(user);
+            return;
+        }
         if (this.isEditor || !this.property) {return false;}
         this.currentQuery = this.getQuery();
         this.onReload.emit(this.currentQuery);
@@ -216,6 +226,46 @@ export class GraphBarComponent extends GraphBaseComponent implements OnInit, Aft
 
     isOffline() {
         return this.barChartOptions.offline;
+    }
+
+    /** bSCADA: one bar per row (per series value and value column), labels from the axis column (spec 028) */
+    protected setReportRows(rows: any[]): number {
+        const data = toGraphData(rows, this.report, false);
+        this.drawReport(data);
+        return data.skipped;
+    }
+
+    /** the period of the menu at start follows the graph's last range */
+    protected initialReportRange(): string {
+        return super.initialReportRange(this.barChartOptions?.lastRange);
+    }
+
+    protected setReportDemo() {
+        if (!this.report) {
+            return;
+        }
+        const rows = [1, 2, 3].map(i => {
+            const row = { [this.report.axis]: `${i}` };
+            if (this.report.series) {
+                row[this.report.series] = this.report.series;
+            }
+            this.report.values.forEach((column, c) => row[column.column] = GraphBarComponent.demoValues[i + c * 3] ?? (i + c) * 10);
+            return row;
+        });
+        this.drawReport(toGraphData(rows, this.report, false));
+    }
+
+    private drawReport(data: ReportGraphData) {
+        const decimals = this.barChartOptions.decimals;
+        this.barChartLabels = data.labels;
+        this.barChartData = data.datasets.map(ds => <ChartDataset>{
+            label: ds.label,
+            data: ds.data.map(v => this.roundReport(v, decimals)),
+            backgroundColor: ds.fill || ds.color, borderColor: ds.color,
+            hoverBackgroundColor: ds.fill || ds.color, hoverBorderColor: ds.color,
+            borderWidth: this.barChartOptions.borderWidth
+        });
+        this.chart?.update();
     }
 
     private setDemo() {

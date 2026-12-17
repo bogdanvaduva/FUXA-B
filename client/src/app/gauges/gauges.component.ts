@@ -1183,10 +1183,17 @@ export class GaugesManager {
                         }
                         gauge.sourceMap = updatedSourceMap;
                     }
+                    if (isReportSource(graph.source)) {
+                        // bSCADA: the rows of a Repeater data line, not the tags of the sources (spec 028)
+                        const translate = (text: string) => this.languageService?.getTranslation(text) ?? text;
+                        gauge.setReport(GaugesManager.translatedReport(graph.source, translate), itemValues);
+                    }
                 }
             }
             if (property.options) {
                 gauge.setOptions(property.options);
+            } else if (gauge.report && !gauge.isEditor) {
+                gauge.loadReport();
             }
         }
     }
