@@ -240,3 +240,41 @@ test('a rotated control is skipped with a warning; a missing one is ignored', as
     assert.equal(await p.evaluate(() => document.getElementById('OXC_1').getAttribute('transform')), 'rotate(30 400 200)', 'transform not rewritten');
     assert.equal((await p.evaluate(() => window.__warnings)).length, 1);
 });
+
+// A view that overflows its area by a few px (a control at x = 3 that is 100 % wide, the gap under an inline
+// SVG) made the area's scrollbars come and go every frame: the page flickered. Needs real scrollbars, which
+// headless Chromium hides by default.
+test('a view a few px larger than its area does not loop with the scrollbars', async t => {
+    const scrolling = await chromium.launch({ channel: process.env.FUXA_TEST_BROWSER || 'chromium', headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
+    t.after(() => scrolling.close());
+    const p = await scrolling.newPage({ viewport: { width: 1280, height: 800 } });
+    await p.setContent(page(view(control('OXC_1', 3, 0, 900, 300))));
+    const loaded = await p.evaluate(async ({ sources }) => {
+        const modules = {};
+        const load = (name, source) => {
+            const exports = {};
+            new Function('require', 'exports', source)(() => modules.sizing, exports);
+            modules[name] = exports;
+        };
+        load('sizing', sources.sizing);
+        load('layout', sources.layout);
+        const area = document.querySelector('#container');
+        const { ViewSizingLayout } = modules.layout;
+        const layout = new ViewSizingLayout(document.querySelector('#view'), area, ViewSizingLayout.controlsOf({
+            OXC_1: { id: 'OXC_1', type: 'svg-ext-own_ctrl-repeat',
+                sizing: { width: { unit: '%', value: 100 }, height: { unit: '%', value: 100 }, top: { unit: '%', value: 0 } } } }), {
+            designed: { width: 1024, height: 768 }, scaled: false
+        });
+        layout.start();
+        window.__layout = layout;
+        await new Promise(resolve => setTimeout(resolve, 1500));     // settle: the loop is noticed after one round
+        let changes = 0;
+        new MutationObserver(list => { changes += list.length; }).observe(document.querySelector('#view'), { attributes: true, subtree: true });
+        await new Promise(resolve => setTimeout(resolve, 500));
+        return { changes };
+    }, { sources });
+    assert.equal(loaded.changes, 0, 'the view keeps its size once laid out');
+    const s = await sizes(p);
+    const b = await box(p, '#H-OXC_1');
+    assert.ok(b.width >= s.clientWidth - 20 && b.width <= s.clientWidth + 3, `the control still fills the area (${b.width} / ${s.clientWidth})`);
+});

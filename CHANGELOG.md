@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**No more flicker on a view with controls sized in percent.** When such a view was a few pixels larger than the
+window (a control 100 % wide that does not start at the left edge), the page's scrollbars appeared and disappeared
+every frame and the whole page flickered. The layout now notices when it keeps returning to the same sizes and
+stays at the smallest of them; it follows the window again as soon as the window changes size.
+
 **The header date and time fit on a phone.** When the header's date and time did not fit on one line (a narrow
 screen), the date was pushed above the header and the time below it. They now wrap onto two lines centred inside
 the header, in the views and in the layout preview of the editor.

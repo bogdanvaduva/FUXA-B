@@ -116,6 +116,10 @@ export class ViewSizingLayout {
     private observer: ResizeObserver = null;
     private frame: number = null;
     private started = false;
+    /** the last areas laid out, to notice a loop with the scrollbars of the area */
+    private recent: Area[] = [];
+    /** areas of a loop: the layout stays at their smallest size while the area is one of them */
+    private pinned: Area[] = null;
 
     /** the controls of a view that can be sized and have a valid percent dimension */
     static controlsOf(items: { [id: string]: { id?: string; type?: string; sizing?: GaugeSizing } }): SizedControl[] {
@@ -160,7 +164,7 @@ export class ViewSizingLayout {
         if (!this.started) {
             return;
         }
-        const area = this.currentArea();
+        const area = this.stableArea();
         const rects: Rect[] = [];
         this.controls.forEach(control => {
             const rect = resolveRect(control.sizing, control.designed, area);
@@ -199,6 +203,41 @@ export class ViewSizingLayout {
             this.frame = null;
             this.layout();
         });
+    }
+
+    /**
+     * the area to lay out in. A view that fills its area exactly can make the area's scrollbars appear (the
+     * area gets smaller, the view fits, the scrollbars go, the area grows, the view overflows...): a loop that
+     * redraws the page every frame. When the area comes back to a size laid out just before, the layout keeps
+     * the smallest of those sizes until the area takes another size (a window resize).
+     */
+    private stableArea(): Area {
+        const area = this.currentArea();
+        if (this.options.scaled) {
+            return area;
+        }
+        const same = (a: Area, b: Area) => a.width === b.width && a.height === b.height;
+        const smallest = (areas: Area[]) => ({
+            width: Math.min(...areas.map(item => item.width)),
+            height: Math.min(...areas.map(item => item.height)),
+        });
+        if (this.pinned) {
+            if (this.pinned.some(item => same(item, area))) {
+                return smallest(this.pinned);
+            }
+            this.pinned = null;
+        }
+        const last = this.recent[this.recent.length - 1];
+        const index = this.recent.findIndex(item => same(item, area));
+        if (last && !same(last, area) && index >= 0) {
+            this.pinned = this.recent.slice(index).concat(area);
+            this.recent = [];
+            return smallest(this.pinned);
+        }
+        if (!last || !same(last, area)) {
+            this.recent = [...this.recent.slice(-3), area];
+        }
+        return area;
     }
 
     private currentArea(): Area {

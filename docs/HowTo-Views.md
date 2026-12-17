@@ -159,7 +159,10 @@ and use the browser's device mode (F12, then the phone icon).
 **Limits:** a rotated or skewed control cannot be sized in percent (the Size panel says so). Controls are not
 rearranged on a small screen: if two controls side by side don't fit, put them under each other, or use a separate
 view for phones. Drawn elements keep their pixels; a view with a control sized in percent gets as wide as the
-window, so empty designed space no longer makes the page scroll, but elements drawn further right still can.
+window, so empty designed space no longer makes the page scroll, but elements drawn further right still can. A
+control 100 % wide that does not start at the left edge (left in px, not 0) is a few pixels wider than the window:
+the view then settles a scrollbar's width narrower than the window instead of making the page scroll. Set **Left**
+to 0 % to make it exactly as wide as the window.
 
 ## Next
 

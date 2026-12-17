@@ -41,6 +41,14 @@ view load; the view property dialog itself was not driven in the browser.
   layout itself was right. The minimum width is removed (design gap; recorded in the design and the CHANGELOG).
 - **Placement of the Size panel**: changed on the owner's request during the work, from a panel after Interactivity
   to its own panel right under Transform.
+- **Flicker with the scrollbars** (found in use, 2026-12-17): a view a few px larger than its area (a 100 % wide
+  repeater at x = 3, the gap under the inline SVG) made the area's scrollbars come and go; each change resized the
+  view again, so the page was redrawn every frame (120 attribute changes in 2 s on the built app with real
+  scrollbars; headless Chromium hides scrollbars by default, which is why the checks above missed it). Fixed in
+  `ViewSizingLayout.stableArea`: when the area returns to a size laid out just before, the layout stays at the
+  smallest of those sizes until the area takes another size. Test `view-sizing.test.cjs` "does not loop with the
+  scrollbars" (launched without `--hide-scrollbars`: 186 changes in 0.5 s before the fix, 0 after); built app: no
+  layout change in 2 s.
 - Browser checks must select with real mouse clicks: `svgEditor.selectOnly` called from a test runs outside the
   Angular zone and the side panel does not refresh (noted in `AGENTS.md`).
 
