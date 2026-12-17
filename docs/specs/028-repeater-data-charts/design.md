@@ -36,7 +36,7 @@ is followed (after spaces) by `IS` gets `$N::text`.
 - `from` / `to`: local date-time of the server, `YYYY-MM-DD HH:MM:SS` (SQLite) or `YYYY-MM-DD HH:MM:SS+HH:MM`
   (PostgreSQL, offset of that instant); `from_ms` / `to_ms`: integers.
 - `itemValues(item)`: for each key of `item` (names `@x` or `x`, the leading `@` removed): string, finite number
-  and boolean kept; a string that is JSON of an object is also flattened into `key.sub` (depth 3, scalar
+  and boolean kept; an object, or a string that is JSON of an object, is flattened into `key.sub` (depth 3, scalar
   leaves); everything else dropped. Names that do not match the parameter pattern are dropped.
 - The period names win over item fields of the same name.
 

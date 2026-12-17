@@ -5,7 +5,7 @@ with its tests and a commit; the state of each is kept here.
 
 | Task | Title | ACs | State |
 |---|---|---|---|
-| TASK-001 | Parameter compiler `report-params.js` | AC-7 | todo |
+| TASK-001 | Parameter compiler `report-params.js` | AC-7 | done |
 | TASK-002 | Runner options: bound values and time limit | AC-7, AC-11 | todo |
 | TASK-003 | Settings `reportMaxRows` / `reportTimeoutSec` | AC-11 | todo |
 | TASK-004 | Rows endpoint and line Test with `report` | AC-5, AC-7, AC-8, AC-10, AC-11, AC-13 | todo |
