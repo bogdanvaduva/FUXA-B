@@ -1,6 +1,7 @@
 import { Injectable, Output, EventEmitter, Optional } from '@angular/core';
 import { HmiService } from '../_services/hmi.service';
 import { ChartRangeType, ChartViewType } from '../_models/chart';
+import { isReportSource, ReportSource } from '../_models/report-source';
 
 import { GaugeSettings, Variable, Event, GaugeEvent, GaugeEventType, GaugeStatus, Size, DaqQuery, TableType, GaugeVideoProperty } from '../_models/hmi';
 import { ValueComponent } from './controls/value/value.component';
@@ -1134,6 +1135,12 @@ export class GaugesManager {
                     const translate = (text: string) => this.languageService?.getTranslation(text) ?? text;
                     const opt = <ChartOptions>{ ...property.options, ...{ title: translate(chart.name), id: chart.name, scales: { x: { time: true } } } };
                     gauge.setOptions(opt, true);
+                    if (isReportSource(chart.source)) {
+                        // bSCADA: the rows of a Repeater data line, not the tags of the lines (spec 028)
+                        gauge.setReport(GaugesManager.translatedReport(chart.source, translate), itemValues);
+                        gauge.redraw();
+                        return;
+                    }
                     let yaxisNotOne = chart.lines.find(line => line.yaxis > 1);
                     for (let i = 0; i < chart.lines.length; i++) {
                         let line = chart.lines[i];
@@ -1154,6 +1161,11 @@ export class GaugesManager {
                 gauge.setOptions(property.options, true);
             }
         }
+    }
+
+    /** bSCADA: the labels '@TextID' of the value columns in the current language (spec 028) */
+    static translatedReport(source: ReportSource, translate: (text: string) => string): ReportSource {
+        return { ...source, values: source.values.map(column => ({ ...column, label: column.label ? translate(column.label) : column.label })) };
     }
 
     private setGraphPropety(gauge: GraphBaseComponent, property: any, targetSignalsId?: Record<string, string>, itemValues?: Record<string, any>) {

@@ -56,3 +56,22 @@ test('item values: the Repeater passes the item, a view its placeholder values, 
     const repeater = read('gauges/controls/repeater/repeater.component.ts');
     assert.match(repeater, /itemSignals,\s*RepeaterComponent\.getPlaceholderValues\(item\)\);/);
 });
+
+const en = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/assets/i18n/en.json'), 'utf8'));
+
+test('chart control: a source chart loads the rows instead of the DAQ, keeps the period toolbar, a timer, a note and an export', () => {
+    const chart = read('gauges/controls/html-chart/chart-uplot/chart-uplot.component.ts');
+    assert.match(chart, /onDaqQuery\(daqQuery\?: DaqQuery\) \{\s*if \(this\.report\) \{[\s\S]*?this\.loadReport\(\);\s*return;/);
+    assert.match(chart, /this\.reportDataService\.load\(this\.report, from, to, this\.reportItem\)/);
+    assert.match(chart, /interval\(Math\.max\(REPORT_MIN_REFRESH_SEC, seconds\) \* 1000\)/);
+    assert.match(chart, /this\.reportStop\$\.complete\(\)/);
+    assert.match(chart, /if \(result\.error\) \{\s*this\.setReportNote/);
+    assert.match(chart, /this\.property\?\.type === ChartViewType\.history \|\| this\.report/);
+    const html = read('gauges/controls/html-chart/chart-uplot/chart-uplot.component.html');
+    assert.match(html, /\*ngIf="report"[\s\S]*?onExportData\(\)/);
+    assert.match(html, /class="report-note"/);
+    const gauges = read('gauges/gauges.component.ts');
+    assert.match(gauges, /if \(isReportSource\(chart\.source\)\) \{[\s\S]*?gauge\.setReport\(GaugesManager\.translatedReport\(chart\.source, translate\), itemValues\);[\s\S]*?return;/);
+    ['report.export', 'report.note-cut', 'report.note-skipped', 'report.error-not-allowed', 'report.error-timeout', 'report.error-not-found']
+        .forEach(key => assert.ok(en[key], key));
+});

@@ -28,6 +28,10 @@
                 (click)="onClick('F')">
                 <mat-icon aria-label="forward">skip_next</mat-icon>
             </button>
+            <button *ngIf="report" mat-flat-button class="mychart-toolbar-step" [style.color]="options.axisLabelColor" [style.background-color]="options.colorBackground"
+                (click)="onExportData()" [title]="'report.export' | translate">
+                <mat-icon aria-label="export">download</mat-icon>
+            </button>
         </div>
     </div>
     <ngx-uplot class="mychart-graph" #nguplot></ngx-uplot>
@@ -35,6 +39,10 @@
         <button mat-icon-button (click)="onRefresh(true)" class="small-icon-button default-color" [style.color]="options.axisLabelColor">
             <mat-icon  [ngClass]="{'reload-active': reloadActive}">autorenew</mat-icon>
         </button>
+    </div>
+    <!-- bSCADA: what a chart fed by Repeater data left out, or why it could not load (spec 028) -->
+    <div *ngIf="reportNote" class="report-note" [title]="reportNote" [style.color]="reportNoteWarn ? '#e6a100' : options.axisLabelColor">
+        <mat-icon>{{ reportNoteWarn ? 'warning' : 'info' }}</mat-icon>
     </div>
     <div *ngIf="loading" class="spinner">
         <mat-spinner style="margin: auto" diameter="40"></mat-spinner>

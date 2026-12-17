@@ -14,6 +14,9 @@ import { ScriptService } from '../../../../_services/script.service';
 import { ProjectService } from '../../../../_services/project.service';
 import { ScriptParam, ScriptParamType } from '../../../../_models/script';
 import { HmiService } from '../../../../_services/hmi.service';
+import { ReportDataService } from '../../../../_services/report-data.service';
+import { REPORT_MIN_REFRESH_SEC, ReportRows, ReportSource } from '../../../../_models/report-source';
+import { ReportChartData, ReportSeries, toChartData, toCsv } from '../../../../_helpers/report-rows';
 
 @Component({
     selector: 'chart-uplot',
@@ -45,6 +48,16 @@ export class ChartUplotComponent implements OnInit, AfterViewInit, OnDestroy {
     zoomSize = 0;
     eventChartClick = Utils.getEnumKey(GaugeEventType, GaugeEventType.click);
 
+    // bSCADA: a chart fed by the rows of a Repeater data line (spec 028)
+    report: ReportSource = null;
+    reportNote = '';
+    reportNoteWarn = false;
+    private reportItem: Record<string, any> = null;
+    private reportSeriesKey: string = null;
+    private reportData: ReportChartData = null;
+    private reportLoad$ = new Subject<void>();
+    private reportStop$ = new Subject<void>();
+
     private destroy$ = new Subject<void>();
     private daqCancel$ = new Subject<void>();
     private cancel$() {
@@ -56,7 +69,8 @@ export class ChartUplotComponent implements OnInit, AfterViewInit, OnDestroy {
         private hmiService: HmiService,
         private scriptService: ScriptService,
         public dialog: MatDialog,
-        private translateService: TranslateService) {
+        private translateService: TranslateService,
+        private reportDataService: ReportDataService) {
     }
 
     ngOnInit() {
@@ -67,7 +81,7 @@ export class ChartUplotComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     ngAfterViewInit() {
-        if (!this.isEditor && this.property?.type === ChartViewType.custom) {
+        if (!this.isEditor && this.property?.type === ChartViewType.custom && !this.report) {
             this.getCustomData();
         }
         if (this.nguplot) {
@@ -86,6 +100,8 @@ export class ChartUplotComponent implements OnInit, AfterViewInit, OnDestroy {
             delete this.nguplot;
             this.destroy$.next(null);
             this.destroy$.complete();
+            this.reportStop$.next();
+            this.reportStop$.complete();
         } catch (e) {
             console.error(e);
         }
@@ -158,6 +174,11 @@ export class ChartUplotComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     onDaqQuery(daqQuery?: DaqQuery) {
+        if (this.report) {
+            // bSCADA: the rows of the Repeater line for the period, not the DAQ of tags (spec 028)
+            this.loadReport();
+            return;
+        }
         this.daqCancel$.next();
         if (daqQuery) {
             this.lastDaqQuery = <DaqQuery>Utils.mergeDeep(this.lastDaqQuery, daqQuery);
@@ -204,6 +225,15 @@ export class ChartUplotComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     onRefresh(fromRefresh?: boolean) {
+        if (this.report) {
+            // a relative period moves on with the time, a chosen date range is loaded again
+            if (this.lastDaqQuery.event) {
+                this.onRangeChanged(this.lastDaqQuery.event, true);
+            } else {
+                this.loadReport();
+            }
+            return;
+        }
         if (this.property?.type === ChartViewType.custom) {
             this.getCustomData();
         } else {
@@ -213,6 +243,10 @@ export class ChartUplotComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     onExportData() {
+        if (this.report) {
+            this.exportReport();
+            return;
+        }
         // let data = <DataTableContent>{ name: 'data', columns: [] };
         // let columns = {};
         // Object.values(this.columnsStyle).forEach((column: TableColumn) => {
@@ -293,7 +327,7 @@ export class ChartUplotComponent implements OnInit, AfterViewInit, OnDestroy {
                 this.rangeTypeValue = this.options.lastRange;
             }
         }
-        if (this.property?.type === ChartViewType.history) {
+        if (this.property?.type === ChartViewType.history || this.report) {
             this.onRangeChanged(this.rangeTypeValue);
         } else if (this.options.loadOldValues && this.options.realtime) {
             this.lastDaqQuery.gid = this.id;
@@ -717,6 +751,106 @@ export class ChartUplotComponent implements OnInit, AfterViewInit, OnDestroy {
         setTimeout(() => {
             this.setLoading(false);
         }, 500);
+    }
+
+    /**
+     * bSCADA: feed the chart with the rows of a Repeater data line (spec 028): the series come from the value
+     * columns (and the series column), the rows are loaded for the period of the toolbar
+     * @param item the fields of the Repeater item or of the view, parameters of the line
+     */
+    public setReport(source: ReportSource, item?: Record<string, any>) {
+        this.report = source;
+        this.reportItem = item || null;
+        this.reportSeriesKey = null;
+        this.reportStop$.next();
+        if (this.isEditor) {
+            this.setReportSeries(toChartData([], source).series);
+            return;
+        }
+        this.withToolbar = true;
+        const seconds = Number(source.refreshSec) || 0;
+        if (seconds > 0) {
+            interval(Math.max(REPORT_MIN_REFRESH_SEC, seconds) * 1000).pipe(
+                takeUntil(this.reportStop$)
+            ).subscribe(() => this.onRefresh(true));
+        }
+    }
+
+    private loadReport() {
+        if (!this.report || this.isEditor) {
+            return;
+        }
+        this.reportLoad$.next();
+        const from = this.range.from;
+        const to = this.range.to;
+        this.setLoading(true);
+        this.reportDataService.load(this.report, from, to, this.reportItem).pipe(
+            takeUntil(this.reportLoad$),
+            takeUntil(this.reportStop$)
+        ).subscribe(result => this.setReportRows(result, from, to));
+    }
+
+    /** draw the rows of a load; on an error the drawn figures stay and the note says why */
+    private setReportRows(result: ReportRows, from: number, to: number) {
+        this.setLoading(false);
+        this.reloadActive = false;
+        if (result.error) {
+            this.setReportNote(this.reportErrorText(result.error), true);
+            return;
+        }
+        const data = toChartData(result.rows, this.report);
+        this.reportData = data;
+        this.setReportSeries(data.series);
+        this.setCustomValues(data.lines);
+        this.nguplot?.setXScala(from / 1e3, to / 1e3);
+        const notes = [];
+        if (result.cut) {
+            notes.push(this.translateService.instant('report.note-cut', { value: result.count }));
+        }
+        if (data.skipped) {
+            notes.push(this.translateService.instant('report.note-skipped', { value: data.skipped }));
+        }
+        this.setReportNote(notes.join('\n'), result.cut);
+    }
+
+    /** the series of the chart, rebuilt only when they change (a new series value in the rows) */
+    private setReportSeries(series: ReportSeries[]) {
+        const key = series.map(s => s.id).join('\n');
+        if (key === this.reportSeriesKey) {
+            return;
+        }
+        this.reportSeriesKey = key;
+        this.setOptions(this.options, true);
+        const yaxisNotOne = series.some(s => s.yaxis > 1);
+        series.forEach(s => this.addLine(s.id, s.label, <ChartLine>{ id: s.id, label: s.label, color: s.color, fill: s.fill, yaxis: s.yaxis, spanGaps: true },
+            yaxisNotOne));
+        this.redraw();
+    }
+
+    private setReportNote(text: string, warn: boolean) {
+        this.reportNote = text || '';
+        this.reportNoteWarn = !!text && warn;
+    }
+
+    private reportErrorText(error: string): string {
+        const key = { 'not-allowed': 'report.error-not-allowed', 'timeout': 'report.error-timeout', 'not-found': 'report.error-not-found' }[error];
+        return key ? this.translateService.instant(key) : error;
+    }
+
+    /** the drawn rows as CSV (time and one column per series) */
+    private exportReport() {
+        if (!this.reportData) {
+            return;
+        }
+        const csv = toCsv(this.reportData.series, this.reportData.lines);
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `${(this.options?.title || 'chart').toString().replace(/[\\/:*?"<>|]+/g, '_')}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     }
 
     handleChartClick(x: number, y: number) {

@@ -55,13 +55,13 @@ test('an object column works as well as JSON text', () => {
 test('the Repeater gives the resolved lines to the chart it creates for each item', () => {
     const repeater = fs.readFileSync(path.join(app, 'gauges/controls/repeater/repeater.component.ts'), 'utf8');
     assert.match(repeater, /const itemSignals = this\.resolveItemSignals\(gaugeManager\.getBindSignals\(template\), item\)/);
-    assert.match(repeater, /initRepeaterGauge\([^;]*itemSignals\)/s);
+    assert.match(repeater, /initRepeaterGauge\([^;]*itemSignals,\s*RepeaterComponent\.getPlaceholderValues\(item\)\)/s);
     assert.match(repeater, /RepeaterUtils\.getItemTagId\(item, signal\)/);
 
     const manager = fs.readFileSync(path.join(app, 'gauges/gauges.component.ts'), 'utf8');
     // the chart lines use the item's tags, and the chart is registered for their values
     assert.match(manager, /targetSignalsId\[signalId\] = itemSignals\?\.\[signalId\] \?\? tag\?\.id \?\? signalId;/);
-    assert.match(manager, /this\.initElementAdded\(ga, res, ref, isview, parent, undefined, undefined, visibility, itemSignals\)/);
+    assert.match(manager, /this\.initElementAdded\(ga, res, ref, isview, parent, undefined, undefined, visibility, itemSignals, itemValues\)/);
     assert.match(manager, /getBindSignals\(ga\) \|\| \[\]\)\.map\(id => itemSignals\?\.\[id\] \?\? id\)/);
 });
 

@@ -93,6 +93,14 @@
         right: 5px;
         z-index: 9999;
     }
+
+    .report-note {
+        position: absolute;
+        top: 8px;
+        right: 48px;
+        z-index: 9999;
+        cursor: help;
+    }
 }
 
 ::ng-deep .my-select-panel-class {
