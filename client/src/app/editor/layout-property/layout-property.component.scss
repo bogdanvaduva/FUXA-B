@@ -210,7 +210,13 @@
             border-left-style: solid;
             padding-left: 10px;
             padding-right: 10px;
-            display: inline-block;
+            // bSCADA: same as the runtime header (home.component.scss): a wrapped
+            // date and time stay inside the header.
+            display: flex;
+            align-items: center;
+            height: var(--header-height, var(--default-header-height));
+            line-height: normal;
+            text-align: center;
         }
 
         .header-language {

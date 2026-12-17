@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**The header date and time fit on a phone.** When the header's date and time did not fit on one line (a narrow
+screen), the date was pushed above the header and the time below it. They now wrap onto two lines centred inside
+the header, in the views and in the layout preview of the editor.
+
 **Controls sized in percent of the screen.** A Repeater, Table, Chart, Graph, Iframe, Image, Video, Scheduler,
 Recipe or Panel can have its width, height, left and top in percent of the space where the view is shown (the
 window without the header and the side menu, or the panel, card or dialog), with a minimum and a maximum in px. At

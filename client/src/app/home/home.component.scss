@@ -202,7 +202,14 @@
         border-left-style: solid;
         padding-left: 10px;
         padding-right: 10px;
-        display: inline-block;
+        // bSCADA: the box inherits a line height as tall as the header, so a date and
+        // time wrapped on a narrow screen put the date above the header and the time
+        // below it. Centre the text in the header and keep its own line height.
+        display: flex;
+        align-items: center;
+        height: var(--header-height, var(--default-header-height));
+        line-height: normal;
+        text-align: center;
     }
 
     .header-language {
