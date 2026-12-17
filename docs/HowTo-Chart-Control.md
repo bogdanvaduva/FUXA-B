@@ -4,10 +4,36 @@ To add a **Chart** Control to a View:: going in editor and select the View.
 In **Design > Line charts** (editor Setup rail) you can define your diagrams to be attached to the chart control.
 ![](images/setup-charts.png)
 
-A chart (and a bar or pie graph of **Bar & Pie charts**) can also draw the rows of a Repeater data line instead
-of tags: a report from your own tables or from a web service, for the period chosen in its toolbar. In the
-definition's menu choose **Data source…** → **Repeater data**. See
-[Charts and graphs from Repeater data](HowTo-Repeater.md#6-charts-and-graphs-from-repeater-data-reports).
+## What a definition draws: tag lines or Repeater data
+
+A definition (of **Line charts**, or of **Bar & Pie charts** for a bar or pie graph) draws **one** of two kinds of
+data. Its menu (⋮ on the definition) shows the entries of the kind it uses:
+
+- **Tag lines** (the default). The definition draws tags with their history. Add them with:
+    - **Add Line (tag)** (on a graph **Add Source Tag**): a fixed tag of a device. Every chart using the definition
+      shows this same tag.
+    - **Add Placeholder (tag)**: a line with no fixed tag, only a name such as `@flow` (device **@** in the line
+      list). Where the chart is shown, the name is replaced by a real tag: by the tag of each item in a
+      [Repeater](HowTo-Repeater.md#3-use-the-item-values-in-the-template), or by the tag of that name of the device
+      a view was [opened for](HowTo-use-same-view.md). One design then shows pump 1 in one place and pump 2 in
+      another.
+- **Repeater data**. The definition draws the rows that a Repeater data line returns (SQL or URL): sums and counts
+  from your own tables or a web service, for the period chosen in the chart's toolbar. Choose
+  **Use Repeater data…** at the bottom of the menu, then **Rows of a Repeater data line**, the line and its
+  columns. The menu then shows **Repeater data: <data set> / <line>…** to change it, and the tag entries are
+  hidden. Tags you added before are kept, not drawn; choosing **Tag lines (Add Line, Add Placeholder)** in the same
+  dialog draws them again. See
+  [Charts and graphs from Repeater data](HowTo-Repeater.md#6-charts-and-graphs-from-repeater-data-reports).
+
+| You want, e.g. per pump | Use |
+|---|---|
+| Pump 1's flow tag, everywhere the chart is shown | **Add Line (tag)** |
+| Each pump's own flow tag, from one chart design in a Repeater or a shared view | **Add Placeholder (tag)** `@flow` |
+| The daily volume of each pump, computed by a SQL query | **Use Repeater data…** with `@site` (an item field) in the line's SQL |
+
+Placeholders and Repeater data parameters both start with `@` but are different things: a placeholder such as
+`@flow` stands for a **tag**; a parameter such as `@site` or `@from` stands for a **value** inside the SQL or
+the URL of a Repeater data line.
 
 ## Machine states alongside trends
 

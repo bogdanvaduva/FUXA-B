@@ -173,6 +173,12 @@ the chart and graph branches pass `itemValues ?? parent?.placeholderValues` to `
 
 - `editor/report-source/report-source.component` (new dialog, declared with `ChartConfigComponent`), opened from a
   new menu entry **Data source…** of a chart in Line charts and of a graph in Bar & Pie charts.
+  *Amended 2026-12-17 (owner's choice, the menu read as three equal choices):* the tag entries come first and
+  read **Add Line (tag)** / **Add Placeholder (tag)** (a graph keeps **Add Source Tag**); the source entry is last,
+  under a separator, and reads **Use Repeater data…** on a tag definition and **Repeater data: <data set> /
+  <line>…** on a report definition (keys `report.source-menu`, `report.source-menu-change`, `report.menu-tag`).
+  The dialog's choices read **Tag lines (Add Line, Add Placeholder)** / **Rows of a Repeater data line**, and the
+  second says that the tags already added are kept, hidden (`report.source-repeater-hint`).
 - Fields: source (*Tags* / *Repeater data*); data set; line; **Load columns** (DB line: `RepeaterUtils.testSql(daq,
   sql, true)` — admins — showing the parameters found and the columns of the first row; URL line: the items of
   `RepeaterUtils.getItems`); axis column; series column (optional); value columns (add / remove: column, label,

@@ -15,17 +15,18 @@
                 </span>
                 <mat-icon (click)="onSelectGraph(graph)" [matMenuTriggerFor]="optionsgMenu">more_vert</mat-icon>
                 <mat-menu #optionsgMenu [overlapTrigger]="false">
-                    <button mat-menu-item (click)="onEditSource(graph)" style="font-size: 14px;">
-                        <mat-icon style="margin-right: unset">table_rows</mat-icon>
-                        {{'report.source-menu' | translate}}
-                    </button>
+                    <!-- bSCADA: tag sources first, then the switch to Repeater data, which hides them (spec 028) -->
                     <button mat-menu-item *ngIf="!graph.source" (click)="onAddGraphSource(graph)" style="font-size: 14px;">
                         <mat-icon style="margin-right: unset">link</mat-icon>
                         {{'graph.config-source-tag' | translate}}
                     </button>
                     <button mat-menu-item *ngIf="!graph.source" (click)="onAddGraphSourcePlaceholder(graph)" style="font-size: 14px;">
                         <mat-icon style="margin-right: unset">link</mat-icon>
-                        {{'chart.config-addlinePlaceholder' | translate}}
+                        {{'chart.config-addlinePlaceholder' | translate}} {{'report.menu-tag' | translate}}
+                    </button>
+                    <button mat-menu-item [style.border-top]="graph.source ? null : '1px solid rgba(128,128,128,0.3)'" (click)="onEditSource(graph)" style="font-size: 14px;">
+                        <mat-icon style="margin-right: unset">table_rows</mat-icon>
+                        {{(graph.source ? 'report.source-menu-change' : 'report.source-menu') | translate: { value: graph.source ? getSourceName(graph.source) : '' } }}
                     </button>
                     <button mat-menu-item (click)="onEditGraph(graph)" style="font-size: 14px;">{{'graph.config-rename' | translate}}</button>
                 </mat-menu>

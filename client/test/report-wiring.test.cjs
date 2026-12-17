@@ -191,12 +191,13 @@ test('editor: Data source... of a chart and of a graph opens the source dialog; 
 
     for (const [name, item] of [['chart', 'chart'], ['graph', 'graph']]) {
         const html = read(`editor/${name}-config/${name}-config.component.html`);
-        assert.match(html, new RegExp(`onEditSource\\(${item}\\)[\\s\\S]*?'report\\.source-menu'`), name);
+        assert.match(html, new RegExp(`onEditSource\\(${item}\\)[\\s\\S]*?\\(${item}\\.source \\? 'report\\.source-menu-change' : 'report\\.source-menu'\\)`), name);
+        assert.ok(html.indexOf('onAdd') < html.indexOf(`onEditSource(${item})`), `${name}: tag entries come before the switch to Repeater data`);
         assert.match(html, new RegExp(`\\*ngIf="!${item}\\.source" \\(click\\)="onAdd`), `${name}: adding tags hidden with a source`);
         assert.match(html, /'report\.source-list' \| translate/);
         const code = read(`editor/${name}-config/${name}-config.component.ts`);
         assert.match(code, new RegExp(`if \\(result\\.source\\) \\{\\s*${item}\\.source = result\\.source;\\s*\\} else \\{\\s*delete ${item}\\.source;`));
     }
-    ['report.source-menu', 'report.source-title', 'report.source-tags', 'report.source-repeater', 'report.source-load', 'report.source-list',
+    ['report.source-menu', 'report.source-menu-change', 'report.menu-tag', 'report.source-repeater-hint', 'report.source-title', 'report.source-tags', 'report.source-repeater', 'report.source-load', 'report.source-list',
         'report.source-error-line', 'report.source-error-axis', 'report.source-error-values'].forEach(key => assert.ok(en[key], key));
 });

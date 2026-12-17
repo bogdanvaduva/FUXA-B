@@ -285,7 +285,7 @@ committed and served by the server.
 | `_models/` | The shared types: `hmi.ts` (views, gauges, variables), `device.ts` (devices, tags, `DeviceType`), `alarm.ts`, `script.ts`, `settings.ts`, `project.ts`, ... |
 | `_services/` | Services (below). `rcgi/`: the storage behind the project service. |
 | `_helpers/` | Utilities: `endpointapi.ts` (server URL), `runtime-project.ts` (`?project=`), `tag-live-value.ts`, `scale-settings.ts` and `server-settings.ts` (same limits as the server), `dialog-drag.ts`, `control-sizing.ts` and `view-sizing-layout.ts` (controls sized in percent), `report-rows.ts` (rows of a Repeater line → chart / graph data, CSV), ... |
-| `editor/` | The editor: `EditorComponent`, the settings dialog (`app-settings`), layout, view properties, chart and graph setup (`report-source`: their **Data source…** dialog), the Setup panel. |
+| `editor/` | The editor: `EditorComponent`, the settings dialog (`app-settings`), layout, view properties, chart and graph setup (`report-source`: their **Use Repeater data…** dialog), the Setup panel. |
 | `gauges/` | Everything that can be placed in a view: `controls/` (value, button, switch, input, select, chart, graph, table, iframe, video, image, scheduler, recipe, slider, pipe, panel, repeater, bag, progress, semaphore), `shapes/` (SVG shapes and process-engineering symbols), `gauge-property/` (their property dialogs), `gauges.component.ts` (`GaugesManager`). |
 | `fuxa-view/`, `home/`, `view/`, `cards-view/`, `sidenav/`, `header/` | The runtime: a view, the home page with the layout and navigation, cards. |
 | `device/`, `device-adapter/` | Device list, device and tag property dialogs, browsing. |

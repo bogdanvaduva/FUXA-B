@@ -185,14 +185,17 @@ view repeated per item (or opened from an item) for that item.
     `'; DROP TABLE x; --` is only a value. A field the item doesn't have is `NULL`, so one line can serve "all
     pumps" and "this pump": `WHERE @device IS NULL OR device = @device`. In a URL the values are URL-encoded.
 2. Open **Design → Line charts** (or **Bar & Pie charts**), open the menu of a definition and choose
-   **Data source…** → **Repeater data**. Pick the data set and the line, press **Load columns** (it runs the line
+   **Use Repeater data…** → **Rows of a Repeater data line**. Pick the data set and the line, press **Load columns** (it runs the line
    for the last 24 hours and lists the parameters it found and the columns of the rows), then fill in:
     - **Time column** (chart) or **Label column** (graph): the x axis. A time can be milliseconds, seconds,
       `YYYY-MM-DD HH:MM:SS` (local time) or ISO text.
     - **Series column** (optional): its values split the rows into series, e.g. one bar per pump.
     - **Value columns**: the numbers drawn, each with its label, color, fill and, on a chart, its y-axis.
     - **Refresh (s)**: reload every N seconds (0 = only on open, period change and refresh; at least 10).
-3. Put the chart or graph on a view as usual. Choosing **Data source…** → **Tags** goes back to the tag lines.
+3. Put the chart or graph on a view as usual. The menu entry is now **Repeater data: <data set> / <line>…**;
+   choosing **Tag lines** there goes back to the tags of the definition, which were kept. How Repeater data
+   differs from **Add Line** and **Add Placeholder**:
+   [What a definition draws](HowTo-Chart-Control.md#what-a-definition-draws-tag-lines-or-repeater-data).
 
 At runtime the toolbar's period menu, the date range (clock icon) and refresh reload the rows; the figures drawn
 stay until the new rows arrive. A chart's export button downloads the drawn data as CSV. A small icon in the
@@ -221,7 +224,7 @@ ORDER BY 1, pump
 (On SQLite: `strftime('%Y-%m-%d', ts / 1000, 'unixepoch', 'localtime') AS day` for a time in milliseconds,
 and `ts >= @from_ms AND ts < @to_ms`.)
 
-In **Bar & Pie charts** add a definition **Volume**, **Data source…** → **Repeater data**, the line
+In **Bar & Pie charts** add a definition **Volume**, **Use Repeater data…** → **Rows of a Repeater data line**, the line
 **Volume per day**, **Load columns**, label column `day`, series column `pump`, value column `m3` with the
 label `m³`. A bar graph with this definition draws one group of bars per day and one colored bar per pump,
 with the pumps in the legend. To see a month, open the date range (clock icon) and choose its first and last day.

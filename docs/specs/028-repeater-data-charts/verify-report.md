@@ -52,6 +52,15 @@ ahead with the design, I also approve tasks, implementation and verify").
   **Data source** dialog fits at 360 px. Known limitation "only the Settings and Layout dialogs are checked for small
   screens" stays.
 
+## Addendum 2026-12-17: clearer menu
+
+The owner found the definition menu confusing (**Data source…** next to **Add Line** / **Add Placeholder** as if
+they were three choices). Design §2.7 amended: tag entries first, marked "(tag)", then **Use Repeater data…** /
+**Repeater data: <data set> / <line>…**; dialog choices **Tag lines (Add Line, Add Placeholder)** / **Rows of a
+Repeater data line**. Evidence: `report-wiring` test (entry text by source, tag entries before the source entry,
+new keys in `en.json`); docs `HowTo-Chart-Control.md` "What a definition draws: tag lines or Repeater data"
+explains tag lines, placeholders and Repeater data with an example table. Gate stays green.
+
 ## Remaining limitations (docs/index.md)
 
 Open project only (also with `?project=`); one load is capped by **Rows per load** and **Time per load**; a

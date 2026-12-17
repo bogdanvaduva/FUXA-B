@@ -15,17 +15,18 @@
                 </span>
                 <mat-icon (click)="onSelectChart(chart)" [matMenuTriggerFor]="optionsgMenu">more_vert</mat-icon>
                 <mat-menu #optionsgMenu [overlapTrigger]="false">
-                    <button mat-menu-item (click)="onEditSource(chart)" style="font-size: 14px;">
-                        <mat-icon style="margin-right: unset">table_rows</mat-icon>
-                        {{'report.source-menu' | translate}}
-                    </button>
+                    <!-- bSCADA: tag lines first, then the switch to Repeater data, which hides them (spec 028) -->
                     <button mat-menu-item *ngIf="!chart.source" (click)="onAddChartLine(chart)" style="font-size: 14px;">
                         <mat-icon style="margin-right: unset">link</mat-icon>
-                        {{'chart.config-addline' | translate}}
+                        {{'chart.config-addline' | translate}} {{'report.menu-tag' | translate}}
                     </button>
                     <button mat-menu-item *ngIf="!chart.source" (click)="onAddChartLinePlaceholder(chart)" style="font-size: 14px;">
                         <mat-icon style="margin-right: unset">link</mat-icon>
-                        {{'chart.config-addlinePlaceholder' | translate}}
+                        {{'chart.config-addlinePlaceholder' | translate}} {{'report.menu-tag' | translate}}
+                    </button>
+                    <button mat-menu-item [style.border-top]="chart.source ? null : '1px solid rgba(128,128,128,0.3)'" (click)="onEditSource(chart)" style="font-size: 14px;">
+                        <mat-icon style="margin-right: unset">table_rows</mat-icon>
+                        {{(chart.source ? 'report.source-menu-change' : 'report.source-menu') | translate: { value: chart.source ? getSourceName(chart.source) : '' } }}
                     </button>
                     <button mat-menu-item (click)="onEditChart(chart)" style="font-size: 14px;">{{'chart.config-rename' | translate}}</button>
                 </mat-menu>
