@@ -208,6 +208,35 @@ export class RepeaterUtils {
     }
 
     /**
+     * bSCADA: id of the tag a placeholder names in an item: a field path ('@tags.PR') or, when no field has that
+     * name, a tag name inside a field holding tag entries ('@PR' -> the entry 'PR' of the 'tags' column); null if none
+     */
+    static getItemTagId(item: any, placeholder: string): string {
+        if (typeof placeholder !== 'string' || !placeholder.startsWith('@') || placeholder.length < 2) {
+            return null;
+        }
+        const field = placeholder.substring(1);
+        const byPath = RepeaterUtils.getFieldTagId(item, field);
+        if (byPath) {
+            return byPath;
+        }
+        const decoded = RepeaterUtils.decodeJson(item);
+        if (decoded === null || typeof decoded !== 'object') {
+            return null;
+        }
+        for (const value of Object.values(decoded)) {
+            const tags = RepeaterUtils.decodeJson(value);
+            if (tags && typeof tags === 'object' && !RepeaterUtils.isTagEntry(tags)) {
+                const tagId = RepeaterUtils.getFieldTagId(tags, field);
+                if (tagId) {
+                    return tagId;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * tag id for a placeholder path of the values passed to a view (e.g. by a Repeater item click):
      * '@tags.Temperature' with { '@tags': '{"Temperature":{"id":"t1","value":..}}' } -> 't1'
      */

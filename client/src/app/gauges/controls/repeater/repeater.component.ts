@@ -588,6 +588,21 @@ export class RepeaterComponent extends GaugeBaseComponent {
     }
 
     /**
+     * bSCADA: the '@' signals of a control's own definition (the lines of a chart or graph) resolved to the tags of
+     * the item: '@tags.PR' or '@PR' (the tag named PR in the item's tags) -> the tag id; unresolved ones are left out
+     */
+    static resolveItemSignals(signals: string[], item: any): Record<string, string> {
+        const resolved: Record<string, string> = {};
+        (signals || []).forEach(signal => {
+            const tagId = RepeaterUtils.getItemTagId(item, signal);
+            if (tagId) {
+                resolved[signal] = tagId;
+            }
+        });
+        return resolved;
+    }
+
+    /**
      * Create the components of the template controls drawn by a component (gauge, chart, graph, slider, switch,
      * table, ...) in every item, bound to their tags (fixed or '@' item tags), updated like the other item controls
      */
@@ -607,8 +622,9 @@ export class RepeaterComponent extends GaugeBaseComponent {
                 }
                 const first = viewContainerRef.length;
                 try {
+                    const itemSignals = this.resolveItemSignals(gaugeManager.getBindSignals(template), item);
                     const result = gaugeManager.initRepeaterGauge(resolved.settings, resolver, viewContainerRef, isview, parent,
-                        visibility ? Object.assign({}, visibility, { templateId: template.id }) : null);
+                        visibility ? Object.assign({}, visibility, { templateId: template.id }) : null, itemSignals);
                     const tags = Array.from(new Set([...resolved.tags, ...result.tags]));
                     if (tags.length) {
                         bindings.push({ id: resolved.settings.id, settings: resolved.settings, status: new GaugeStatus(), tags });

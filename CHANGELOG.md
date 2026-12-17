@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**A chart in a Repeater item draws that item's tags.** A Chart (or bar Graph) placed in the template view of a
+Repeater had its placeholder lines (`@PR`, `@tags.PR`) left unresolved, so it stayed empty. Each item now
+replaces them with its own tags, like a gauge bound to `@tags.PR`: one pressure chart per pump, for example. A
+line `@PR` is the tag named PR in the item's tag field (the `tags` column of a DB line).
+
 **Layout settings fit the window.** The dialog had a minimum size of 950 × 700 px and, on a window less than 920 px
 tall, a fixed height of 700 px, so on a laptop or a small window its title, tabs or OK / Cancel went off screen. It
 now takes the window's size, as the Settings dialog does: the fields shrink and wrap, a long tab scrolls inside the

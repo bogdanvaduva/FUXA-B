@@ -882,9 +882,12 @@ export class GaugesManager {
      * already in the DOM) and bind it to its tags as in a view (values with processValue, user input as events)
      * Return the component and the tag ids it shows
      */
-    initRepeaterGauge(ga: GaugeSettings, res: any, ref: any, isview: boolean, parent?: FuxaViewComponent, visibility?: ElementVisibilityContext): { gauge: any, tags: string[] } {
-        const gauge = this.initElementAdded(ga, res, ref, isview, parent, undefined, undefined, visibility);
-        const tags = (this.getBindSignals(ga) || []).filter(id => typeof id === 'string' && id && !id.startsWith('@'));
+    initRepeaterGauge(ga: GaugeSettings, res: any, ref: any, isview: boolean, parent?: FuxaViewComponent, visibility?: ElementVisibilityContext,
+        itemSignals?: Record<string, string>): { gauge: any, tags: string[] } {
+        // bSCADA: itemSignals = the '@' lines of a chart or graph resolved to the tags of the Repeater item
+        const gauge = this.initElementAdded(ga, res, ref, isview, parent, undefined, undefined, visibility, itemSignals);
+        const tags = (this.getBindSignals(ga) || []).map(id => itemSignals?.[id] ?? id)
+            .filter(id => typeof id === 'string' && id && !id.startsWith('@'));
         if (gauge) {
             tags.forEach(tag => {
                 this.memorySigGauges[tag] = this.memorySigGauges[tag] || {};
@@ -959,7 +962,8 @@ export class GaugesManager {
         return ids;
     }
 
-    initElementAdded(ga: GaugeSettings, res: any, ref: any, isview: boolean, parent?: FuxaViewComponent, textTranslation?: string, sourceDeviceTags?: Tag[], visibility?: ElementVisibilityContext) {
+    initElementAdded(ga: GaugeSettings, res: any, ref: any, isview: boolean, parent?: FuxaViewComponent, textTranslation?: string, sourceDeviceTags?: Tag[], visibility?: ElementVisibilityContext,
+        itemSignals?: Record<string, string>) {
         if (!ga || !ga.type) {
             console.error('!TOFIX', ga);
             return null;
@@ -975,7 +979,7 @@ export class GaugesManager {
             signalsId.forEach(signalId => {
                 if (isview) {
                     const tag = DevicesUtils.placeholderToTag(signalId, sourceDeviceTags);
-                    targetSignalsId[signalId] = tag?.id ?? signalId;
+                    targetSignalsId[signalId] = itemSignals?.[signalId] ?? tag?.id ?? signalId;
                     this.hmiService.addSignal(targetSignalsId[signalId]);
                 } else {
                     this.hmiService.addSignal(signalId);

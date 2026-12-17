@@ -92,6 +92,17 @@ them so that every item shows its own values:
 Live tag values work per item: a tag entry (`{ id, name, value, timestamp }`) is bound to the live value, so a
 gauge with tag `@tags.Level` shows the live value of the tag of that item.
 
+A **Chart** (or bar **Graph**) in the template view draws the tags of each item too. Its lines are placeholder
+tags (device **@** in the chart's line list); every item replaces them with its own tags:
+
+- a line named `tags.PR` (`@tags.PR`) is the field path, as for a gauge;
+- a line named `PR` (`@PR`) is the tag named PR inside the item's tag field (for example the `tags` column of
+  `d.tagList AS tags`).
+
+Example, a pressure line under each pump's gauge: make the template view taller, add a Chart control under the
+gauge, choose a chart whose line is `@PR`, and enable DAQ on the PR tags so the chart also shows the time before
+the page was opened. A line that names no tag of the item is left out of that item's chart.
+
 The FUXA Project DB also exposes `devices.tagList` (its entries are live tags in the Repeater) and
 `tags.tagValue`, `tags.timestamp` and `tags.tag`.
 
