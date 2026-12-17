@@ -887,9 +887,10 @@ export class GaugesManager {
      * Return the component and the tag ids it shows
      */
     initRepeaterGauge(ga: GaugeSettings, res: any, ref: any, isview: boolean, parent?: FuxaViewComponent, visibility?: ElementVisibilityContext,
-        itemSignals?: Record<string, string>): { gauge: any, tags: string[] } {
+        itemSignals?: Record<string, string>, itemValues?: Record<string, any>): { gauge: any, tags: string[] } {
         // bSCADA: itemSignals = the '@' lines of a chart or graph resolved to the tags of the Repeater item
-        const gauge = this.initElementAdded(ga, res, ref, isview, parent, undefined, undefined, visibility, itemSignals);
+        // bSCADA: itemValues = the fields of the Repeater item, parameters of a chart fed by Repeater data (spec 028)
+        const gauge = this.initElementAdded(ga, res, ref, isview, parent, undefined, undefined, visibility, itemSignals, itemValues);
         const tags = (this.getBindSignals(ga) || []).map(id => itemSignals?.[id] ?? id)
             .filter(id => typeof id === 'string' && id && !id.startsWith('@'));
         if (gauge) {
@@ -967,7 +968,7 @@ export class GaugesManager {
     }
 
     initElementAdded(ga: GaugeSettings, res: any, ref: any, isview: boolean, parent?: FuxaViewComponent, textTranslation?: string, sourceDeviceTags?: Tag[], visibility?: ElementVisibilityContext,
-        itemSignals?: Record<string, string>) {
+        itemSignals?: Record<string, string>, itemValues?: Record<string, any>) {
         if (!ga || !ga.type) {
             console.error('!TOFIX', ga);
             return null;
@@ -1000,7 +1001,8 @@ export class GaugesManager {
             // prepare attribute
             let gauge: ChartUplotComponent = HtmlChartComponent.initElement(ga, res, ref, isview, ChartRangeType);
             if (gauge) {
-                this.setChartPropety(gauge, ga.property, targetSignalsId);
+                // bSCADA: the item of a Repeater, or of the view (opened from an item, a map point, a Panel)
+                this.setChartPropety(gauge, ga.property, targetSignalsId, itemValues ?? parent?.placeholderValues);
                 this.mapChart[ga.id] = gauge;
                 gauge.onTimeRange.subscribe(data => {
                     this.hmiService.queryDaqValues(data);
@@ -1014,7 +1016,7 @@ export class GaugesManager {
         } else if (ga.type.startsWith(HtmlGraphComponent.TypeTag)) {
             let gauge: GraphBaseComponent = HtmlGraphComponent.initElement(ga, res, ref, isview);
             if (gauge) {
-                this.setGraphPropety(gauge, ga.property, targetSignalsId);
+                this.setGraphPropety(gauge, ga.property, targetSignalsId, itemValues ?? parent?.placeholderValues);
                 gauge.onReload.subscribe((query: DaqQuery) => {
                     this.hmiService.getDaqValues(query).subscribe(result => {
                         gauge.setValues(query.sids, result);
@@ -1123,7 +1125,7 @@ export class GaugesManager {
      * @param chart
      * @param property
      */
-    private setChartPropety(gauge: ChartUplotComponent, property: any, targetSignalsId?: Record<string, string>) {
+    private setChartPropety(gauge: ChartUplotComponent, property: any, targetSignalsId?: Record<string, string>, itemValues?: Record<string, any>) {
         if (property) {
             if (property.id) {
                 let chart = this.hmiService.getChart(property.id);
@@ -1154,7 +1156,7 @@ export class GaugesManager {
         }
     }
 
-    private setGraphPropety(gauge: GraphBaseComponent, property: any, targetSignalsId?: Record<string, string>) {
+    private setGraphPropety(gauge: GraphBaseComponent, property: any, targetSignalsId?: Record<string, string>, itemValues?: Record<string, any>) {
         if (property) {
             if (property.id) {
                 let graph = this.hmiService.getGraph(property.id);

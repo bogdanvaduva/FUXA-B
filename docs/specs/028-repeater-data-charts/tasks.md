@@ -10,7 +10,7 @@ with its tests and a commit; the state of each is kept here.
 | TASK-003 | Settings `reportMaxRows` / `reportTimeoutSec` | AC-11 | done |
 | TASK-004 | Rows endpoint and line Test with `report` | AC-5, AC-7, AC-8, AC-10, AC-11, AC-13 | done |
 | TASK-005 | Client models and `report-rows.ts` | AC-2, AC-3, AC-4, AC-10 | done |
-| TASK-006 | `ReportDataService` and item values plumbing | AC-6, AC-8 | todo |
+| TASK-006 | `ReportDataService` and item values plumbing | AC-6, AC-8 | done |
 | TASK-007 | Chart control with a Repeater data source | AC-4, AC-5, AC-9, AC-10, AC-11, AC-12 | todo |
 | TASK-008 | Bar and Pie graph with a Repeater data source | AC-2, AC-3, AC-5, AC-9 | todo |
 | TASK-009 | Editor: Data source dialog | AC-1, AC-14 | todo |

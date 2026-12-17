@@ -624,7 +624,8 @@ export class RepeaterComponent extends GaugeBaseComponent {
                 try {
                     const itemSignals = this.resolveItemSignals(gaugeManager.getBindSignals(template), item);
                     const result = gaugeManager.initRepeaterGauge(resolved.settings, resolver, viewContainerRef, isview, parent,
-                        visibility ? Object.assign({}, visibility, { templateId: template.id }) : null, itemSignals);
+                        visibility ? Object.assign({}, visibility, { templateId: template.id }) : null, itemSignals,
+                        RepeaterComponent.getPlaceholderValues(item));
                     const tags = Array.from(new Set([...resolved.tags, ...result.tags]));
                     if (tags.length) {
                         bindings.push({ id: resolved.settings.id, settings: resolved.settings, status: new GaugeStatus(), tags });
