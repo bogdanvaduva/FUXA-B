@@ -1,8 +1,11 @@
+import { ReportSource } from './report-source';
 
 export class Chart {
     id: string;
     name: string;
     lines: ChartLine[];
+    /** bSCADA: the rows of a Repeater data line instead of the tags of the lines (spec 028) */
+    source?: ReportSource;
 }
 
 export class ChartLine {

@@ -1,9 +1,13 @@
+import { ReportSource } from './report-source';
+
 export class Graph {
     id: string;
     name: string;
     type: GraphType;
     property: any;
     sources: GraphSource[] = [];
+    /** bSCADA: the rows of a Repeater data line instead of the tags of the sources (spec 028) */
+    source?: ReportSource;
 
     constructor(_type: GraphType, _id?: string, _name?: string) {
         this.type = _type;
