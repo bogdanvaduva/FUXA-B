@@ -37754,6 +37754,45 @@ let FuxaViewComponent = class FuxaViewComponent {
       _helpers_utils__WEBPACK_IMPORTED_MODULE_5__.Utils.resizeViewRev(this.dataContainer.nativeElement, this.dataContainer.nativeElement.parentElement?.parentElement, 'stretch');
     }
   }
+  /** text of a passed value, objects as JSON (as the Repeater shows its '@field' texts) */
+  static fieldText(value) {
+    if (value === undefined || value === null) {
+      return '';
+    }
+    return typeof value === 'object' ? JSON.stringify(value) : String(value);
+  }
+  /** bSCADA: the value passed to the view for a text '@field' (also a dotted path), null otherwise */
+  placeholderText(text) {
+    if (!this.placeholderValues || typeof text !== 'string' || !text.startsWith('@') || text.length < 2) {
+      return null;
+    }
+    if (this.placeholderValues.hasOwnProperty(text)) {
+      return FuxaViewComponent_1.fieldText(this.placeholderValues[text]);
+    }
+    const item = {};
+    Object.keys(this.placeholderValues).forEach(key => item[key.startsWith('@') ? key.substring(1) : key] = this.placeholderValues[key]);
+    const value = _models_repeater__WEBPACK_IMPORTED_MODULE_20__.RepeaterUtils.getField(item, text.substring(1));
+    return value === undefined ? null : FuxaViewComponent_1.fieldText(value);
+  }
+  /**
+   * bSCADA: the '@' signals of a control's own definition (lines of a chart or graph) resolved to the tags of the
+   * placeholder values passed to the view (a Repeater item: { '@tags': '{"PR":{"id":..}}', ... }); null without
+   */
+  placeholderSignals(settings) {
+    if (!this.placeholderValues || !_gauges_gauges_component__WEBPACK_IMPORTED_MODULE_4__.GaugesManager.isComponentGauge(settings?.type)) {
+      return null;
+    }
+    const item = {};
+    Object.keys(this.placeholderValues).forEach(key => item[key.startsWith('@') ? key.substring(1) : key] = this.placeholderValues[key]);
+    const resolved = {};
+    (this.gaugesManager.getBindSignals(settings) || []).forEach(signal => {
+      const tagId = _models_repeater__WEBPACK_IMPORTED_MODULE_20__.RepeaterUtils.getItemTagId(item, signal);
+      if (tagId) {
+        resolved[signal] = tagId;
+      }
+    });
+    return Object.keys(resolved).length ? resolved : null;
+  }
   /**
    * main function to check placeholder of property, events, action
    * load all gauge settings, bind gauge with signals, bind gauge event
@@ -37790,9 +37829,14 @@ let FuxaViewComponent = class FuxaViewComponent {
             continue;
           }
           // check language translation
-          const textTranslated = this.languageService.getTranslation(items[key].property?.text);
+          // bSCADA: a text '@field' that is no project text shows the value passed to the view (a Repeater
+          // item or a map point: '@device' -> PMP_Siromex), as the Repeater does in its items
+          const textTranslated = this.languageService.getTranslation(items[key].property?.text) ?? this.placeholderText(items[key].property?.text);
+          // bSCADA: the '@' lines of a chart or graph take the tags of the values passed to the view
+          // (e.g. the item of a Repeater whose button opened it: '@PR' or '@tags.PR' -> that item's tag)
+          const itemSignals = this.placeholderSignals(items[key]);
           // init gauge and TagId
-          let gauge = this.gaugesManager.initElementAdded(items[key], this.resolver, this.viewContainerRef, true, this, textTranslated, sourceTags, visibility);
+          let gauge = this.gaugesManager.initElementAdded(items[key], this.resolver, this.viewContainerRef, true, this, textTranslated, sourceTags, visibility, itemSignals);
           if (gauge) {
             this.mapControls[key] = gauge;
           }
@@ -37811,7 +37855,7 @@ let FuxaViewComponent = class FuxaViewComponent {
                 gaToBindHtmlEvent.dom.focus();
               };
             }
-          });
+          }, itemSignals);
           if (items[key].property) {
             let gaugeSetting = items[key];
             let gaugeStatus = this.getGaugeStatus(gaugeSetting);
@@ -55395,7 +55439,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   GaugesManager: () => (/* binding */ GaugesManager)
 /* harmony export */ });
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_31__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_32__ = __webpack_require__(/*! @angular/core */ 37580);
 /* harmony import */ var _services_hmi_service__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ../_services/hmi.service */ 83131);
 /* harmony import */ var _models_chart__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../_models/chart */ 27170);
 /* harmony import */ var _models_hmi__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../_models/hmi */ 53276);
@@ -55425,8 +55469,9 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__ = __webpack_require__(/*! ./controls/html-image/html-image.component */ 29324);
 /* harmony import */ var _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__ = __webpack_require__(/*! ./controls/panel/panel.component */ 16880);
 /* harmony import */ var _services_auth_service__WEBPACK_IMPORTED_MODULE_28__ = __webpack_require__(/*! ../_services/auth.service */ 14205);
-/* harmony import */ var _models_device__WEBPACK_IMPORTED_MODULE_29__ = __webpack_require__(/*! ../_models/device */ 67546);
-/* harmony import */ var _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_30__ = __webpack_require__(/*! ./controls/html-video/html-video.component */ 52248);
+/* harmony import */ var _services_language_service__WEBPACK_IMPORTED_MODULE_29__ = __webpack_require__(/*! ../_services/language.service */ 28645);
+/* harmony import */ var _models_device__WEBPACK_IMPORTED_MODULE_30__ = __webpack_require__(/*! ../_models/device */ 67546);
+/* harmony import */ var _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__ = __webpack_require__(/*! ./controls/html-video/html-video.component */ 52248);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -55470,6 +55515,7 @@ var GaugesManager_1;
 
 
 
+
 let GaugesManager = class GaugesManager {
   static {
     GaugesManager_1 = this;
@@ -55477,10 +55523,11 @@ let GaugesManager = class GaugesManager {
   hmiService;
   authService;
   winRef;
+  languageService;
   static SvgShapeElements = 'path, rect, circle, ellipse, line, polyline, polygon, text, image, use';
   static ShapeTypeTags = [_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_13__.ShapesComponent.TypeTag, _shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_14__.ProcEngComponent.TypeTag, _shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_15__.ApeShapesComponent.TypeTag];
-  onchange = new _angular_core__WEBPACK_IMPORTED_MODULE_31__.EventEmitter();
-  onevent = new _angular_core__WEBPACK_IMPORTED_MODULE_31__.EventEmitter();
+  onchange = new _angular_core__WEBPACK_IMPORTED_MODULE_32__.EventEmitter();
+  onevent = new _angular_core__WEBPACK_IMPORTED_MODULE_32__.EventEmitter();
   // signalGaugeMap = new ViewSignalGaugeMap();      // map of all gauges (GaugeSettings) pro signals
   // map of gauges that have a click/html event
   eventGauge = {};
@@ -55498,13 +55545,14 @@ let GaugesManager = class GaugesManager {
   // list of gauges tags to check who as events like mouse click
   static GaugeWithEvents = [_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent.TypeTag, _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_12__.GaugeSemaphoreComponent.TypeTag, ...GaugesManager_1.ShapeTypeTags, _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent.TypeTag, _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.TypeTag, _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent.TypeTag, _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.TypeTag, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent.TypeTag];
   // list of gauges tags to check who as events like mouse click
-  static GaugeWithActions = [_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_15__.ApeShapesComponent, _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_16__.PipeComponent, _shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_14__.ProcEngComponent, _shapes_shapes_component__WEBPACK_IMPORTED_MODULE_13__.ShapesComponent, _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent, _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent, _controls_value_value_component__WEBPACK_IMPORTED_MODULE_3__.ValueComponent, _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent, _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_12__.GaugeSemaphoreComponent, _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent, _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent, _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_30__.HtmlVideoComponent];
+  static GaugeWithActions = [_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_15__.ApeShapesComponent, _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_16__.PipeComponent, _shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_14__.ProcEngComponent, _shapes_shapes_component__WEBPACK_IMPORTED_MODULE_13__.ShapesComponent, _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent, _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent, _controls_value_value_component__WEBPACK_IMPORTED_MODULE_3__.ValueComponent, _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent, _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_12__.GaugeSemaphoreComponent, _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent, _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent, _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent];
   // list of gauges components
-  static Gauges = [_controls_value_value_component__WEBPACK_IMPORTED_MODULE_3__.ValueComponent, _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent, _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent, _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_9__.HtmlBagComponent, _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent, _controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__.HtmlChartComponent, _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent, _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_12__.GaugeSemaphoreComponent, _shapes_shapes_component__WEBPACK_IMPORTED_MODULE_13__.ShapesComponent, _shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_14__.ProcEngComponent, _shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_15__.ApeShapesComponent, _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_16__.PipeComponent, _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent, _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__.HtmlGraphComponent, _controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_21__.HtmlIframeComponent, _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_22__.HtmlTableComponent, _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent, _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent, _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_30__.HtmlVideoComponent, _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_23__.HtmlSchedulerComponent, _controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_24__.HtmlRecipeComponent, _controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_18__.RepeaterComponent];
-  constructor(hmiService, authService, winRef) {
+  static Gauges = [_controls_value_value_component__WEBPACK_IMPORTED_MODULE_3__.ValueComponent, _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent, _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent, _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_9__.HtmlBagComponent, _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent, _controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__.HtmlChartComponent, _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent, _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_12__.GaugeSemaphoreComponent, _shapes_shapes_component__WEBPACK_IMPORTED_MODULE_13__.ShapesComponent, _shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_14__.ProcEngComponent, _shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_15__.ApeShapesComponent, _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_16__.PipeComponent, _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent, _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__.HtmlGraphComponent, _controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_21__.HtmlIframeComponent, _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_22__.HtmlTableComponent, _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent, _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent, _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent, _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_23__.HtmlSchedulerComponent, _controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_24__.HtmlRecipeComponent, _controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_18__.RepeaterComponent];
+  constructor(hmiService, authService, winRef, languageService) {
     this.hmiService = hmiService;
     this.authService = authService;
     this.winRef = winRef;
+    this.languageService = languageService;
     // subscription to the change of variable value, then emit to the gauges of fuxa-view
     this.hmiService.onVariableChanged.subscribe(sig => {
       try {
@@ -55648,8 +55696,8 @@ let GaugesManager = class GaugesManager {
       this.mapGauges[ga.id] = gauge;
     } else if (ga.type.startsWith(_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent.TypeTag)) {
       _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent.detectChange(ga, true);
-    } else if (ga.type.startsWith(_controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_30__.HtmlVideoComponent.TypeTag)) {
-      _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_30__.HtmlVideoComponent.initElement(ga);
+    } else if (ga.type.startsWith(_controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent.TypeTag)) {
+      _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent.initElement(ga);
     } else if (ga.type.startsWith(_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent.TypeTag)) {
       _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent.detectChange(ga);
     } else if (elementWithLanguageText) {
@@ -55696,8 +55744,9 @@ let GaugesManager = class GaugesManager {
    * @param bindclick
    * @param bindhtmlevent
    */
-  bindGauge(gauge, domViewId, ga, sourceDeviceTags, bindMouseEvent, bindhtmlevent) {
-    let sigsId = this.getBindSignals(ga, sourceDeviceTags);
+  bindGauge(gauge, domViewId, ga, sourceDeviceTags, bindMouseEvent, bindhtmlevent, itemSignals) {
+    // bSCADA: itemSignals = '@' lines resolved to the tags of the values passed to the view
+    let sigsId = this.getBindSignals(ga, sourceDeviceTags)?.map(id => itemSignals?.[id] ?? id);
     if (sigsId) {
       for (let i = 0; i < sigsId.length; i++) {
         this.hmiService.addSignalGaugeToMap(domViewId, sigsId[i], ga);
@@ -55858,7 +55907,7 @@ let GaugesManager = class GaugesManager {
             let sigsId = this.hmiService.getChartSignal(gaugeSettings.property.id);
             if (sourceDeviceTags) {
               sigsId = sigsId.map(signalId => {
-                const tag = _models_device__WEBPACK_IMPORTED_MODULE_29__.DevicesUtils.placeholderToTag(signalId, sourceDeviceTags);
+                const tag = _models_device__WEBPACK_IMPORTED_MODULE_30__.DevicesUtils.placeholderToTag(signalId, sourceDeviceTags);
                 return tag?.id ?? signalId;
               });
             }
@@ -55867,7 +55916,7 @@ let GaugesManager = class GaugesManager {
             let sigsId = this.hmiService.getGraphSignal(gaugeSettings.property.id);
             if (sourceDeviceTags) {
               sigsId = sigsId.map(signalId => {
-                const tag = _models_device__WEBPACK_IMPORTED_MODULE_29__.DevicesUtils.placeholderToTag(signalId, sourceDeviceTags);
+                const tag = _models_device__WEBPACK_IMPORTED_MODULE_30__.DevicesUtils.placeholderToTag(signalId, sourceDeviceTags);
                 return tag?.id ?? signalId;
               });
             }
@@ -56327,7 +56376,7 @@ let GaugesManager = class GaugesManager {
     if (signalsId) {
       signalsId.forEach(signalId => {
         if (isview) {
-          const tag = _models_device__WEBPACK_IMPORTED_MODULE_29__.DevicesUtils.placeholderToTag(signalId, sourceDeviceTags);
+          const tag = _models_device__WEBPACK_IMPORTED_MODULE_30__.DevicesUtils.placeholderToTag(signalId, sourceDeviceTags);
           targetSignalsId[signalId] = itemSignals?.[signalId] ?? tag?.id ?? signalId;
           this.hmiService.addSignal(targetSignalsId[signalId]);
         } else {
@@ -56433,8 +56482,8 @@ let GaugesManager = class GaugesManager {
       let gauge = _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_16__.PipeComponent.initElement(ga, isview, parent?.getGaugeStatus(ga));
       this.mapGauges[ga.id] = gauge;
       return gauge || true;
-    } else if (ga.type.startsWith(_controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_30__.HtmlVideoComponent.TypeTag)) {
-      let gauge = _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_30__.HtmlVideoComponent.initElement(ga, isview);
+    } else if (ga.type.startsWith(_controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent.TypeTag)) {
+      let gauge = _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent.initElement(ga, isview);
       this.mapGauges[ga.id] = gauge;
       return gauge || true;
     } else if (ga.type.startsWith(_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_24__.HtmlRecipeComponent.TypeTag)) {
@@ -56454,7 +56503,7 @@ let GaugesManager = class GaugesManager {
     if (!param) {
       return;
     }
-    if (ga?.type === _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_30__.HtmlVideoComponent.TypeTag) {
+    if (ga?.type === _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent.TypeTag) {
       ga.property = ga.property || new _models_hmi__WEBPACK_IMPORTED_MODULE_2__.GaugeVideoProperty();
       ga.property.options = ga.property.options || {};
       ga.property.options.address = param;
@@ -56471,10 +56520,12 @@ let GaugesManager = class GaugesManager {
       if (property.id) {
         let chart = this.hmiService.getChart(property.id);
         if (chart) {
+          // bSCADA: a title or line label '@TextID' shows the project text in the current language
+          const translate = text => this.languageService?.getTranslation(text) ?? text;
           const opt = {
             ...property.options,
             ...{
-              title: chart.name,
+              title: translate(chart.name),
               id: chart.name,
               scales: {
                 x: {
@@ -56495,7 +56546,10 @@ let GaugesManager = class GaugesManager {
             }
             let sigProperty = this.hmiService.getMappedVariable(sigid, true);
             if (sigProperty) {
-              gauge.addLine(sigid, sigProperty.name, line, yaxisNotOne ? true : false);
+              gauge.addLine(sigid, sigProperty.name, {
+                ...line,
+                label: translate(line.label)
+              }, yaxisNotOne ? true : false);
             }
           }
           gauge.redraw();
@@ -56554,17 +56608,22 @@ let GaugesManager = class GaugesManager {
     type: _services_auth_service__WEBPACK_IMPORTED_MODULE_28__.AuthService
   }, {
     type: _helpers_windowref__WEBPACK_IMPORTED_MODULE_19__.WindowRef
+  }, {
+    type: _services_language_service__WEBPACK_IMPORTED_MODULE_29__.LanguageService,
+    decorators: [{
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_32__.Optional
+    }]
   }];
   static propDecorators = {
     onchange: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_31__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_32__.Output
     }],
     onevent: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_31__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_32__.Output
     }]
   };
 };
-GaugesManager = GaugesManager_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_31__.Injectable)(), __metadata("design:paramtypes", [_services_hmi_service__WEBPACK_IMPORTED_MODULE_0__.HmiService, _services_auth_service__WEBPACK_IMPORTED_MODULE_28__.AuthService, _helpers_windowref__WEBPACK_IMPORTED_MODULE_19__.WindowRef])], GaugesManager);
+GaugesManager = GaugesManager_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_32__.Injectable)(), __metadata("design:paramtypes", [_services_hmi_service__WEBPACK_IMPORTED_MODULE_0__.HmiService, _services_auth_service__WEBPACK_IMPORTED_MODULE_28__.AuthService, _helpers_windowref__WEBPACK_IMPORTED_MODULE_19__.WindowRef, _services_language_service__WEBPACK_IMPORTED_MODULE_29__.LanguageService])], GaugesManager);
 
 
 /***/ }),
@@ -93047,7 +93106,7 @@ module.exports = "<div id=\"container\"  class=\"view-container\" #container>\r\
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"bscada","version":"1.3.7-3587","keywords":[],"author":"Bogdan Vaduva <11473648+bogdanvaduva@users.noreply.github.com>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/bSCADA.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"bscada","version":"1.3.7-3590","keywords":[],"author":"Bogdan Vaduva <11473648+bogdanvaduva@users.noreply.github.com>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/bSCADA.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
 
 /***/ })
 
