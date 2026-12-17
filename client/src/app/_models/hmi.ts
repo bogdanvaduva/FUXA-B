@@ -247,6 +247,18 @@ export class ViewProperty {
     events: GaugeEvent[] = [];
     startLocation?: MapsLocation;
     startZoom?: number;
+    /** spec 030: the parameter interface of a view used as a template (filled by a Panel) */
+    parameters?: ViewParameter[];
+}
+
+/** spec 030: one parameter declared by a view (the template interface) */
+export interface ViewParameter {
+    /** placeholder name used by the view's controls, e.g. '@p1' */
+    name: string;
+    /** value used by an instance that leaves it empty (a static text) */
+    default?: string;
+    /** an instance should fill it */
+    required?: boolean;
 }
 export class GaugeProperty {
     variableId: string;
@@ -526,7 +538,30 @@ export interface GaugePanelProperty {
     viewName: string;
     variableId: string;
     scaleMode: PropertyScaleModeType;
+    /** legacy mapping rows { from: { variableId: '@name' }, to: { variableId, variableValue } } */
     variablesMapping?: any[];
+    /** spec 030: the named parameters an instance fills (the content view uses '@name') */
+    params?: GaugeTemplateParam[];
+    /** spec 030: pass the '@' values of the view that holds the control to the content view (default true) */
+    inheritPlaceholders?: boolean;
+}
+
+/** what an instance gives to a template parameter: a tag, a fixed value or a field of the hosting view/item */
+export enum TemplateParamKind {
+    tag = 'tag',
+    value = 'value',
+    item = 'item'
+}
+
+/** bSCADA: spec 030, one named parameter of a Template instance */
+export interface GaugeTemplateParam {
+    /** the placeholder name of the content view, with or without '@' */
+    name: string;
+    kind: TemplateParamKind;
+    /** kind tag: the tag id; kind item: the field placeholder of the hosting view, e.g. '@name' */
+    variableId?: string;
+    /** kind value: the fixed text; kind tag: the initial value */
+    value?: string;
 }
 
 export enum PropertyScaleModeType {

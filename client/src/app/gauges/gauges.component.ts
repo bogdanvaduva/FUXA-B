@@ -1081,7 +1081,7 @@ export class GaugesManager {
             this.mapGauges[ga.id] = gauge;
             return gauge;
         } else if (ga.type.startsWith(PanelComponent.TypeTag)) {
-            let gauge: FuxaViewComponent = PanelComponent.initElement(ga, res, ref, this, this.hmiService.hmi, isview, parent);
+            let gauge: FuxaViewComponent = PanelComponent.initElement(ga, res, ref, this, this.hmiService.hmi, isview, parent, this.hmiService, itemValues);
             this.mapGauges[ga.id] = gauge;
             return gauge;
         } else if (ga.type.startsWith(HtmlButtonComponent.TypeTag)) {
@@ -1117,6 +1117,13 @@ export class GaugesManager {
             ga.property = ga.property || new GaugeVideoProperty();
             ga.property.options = ga.property.options || {};
             ga.property.options.address = param;
+        }
+        // spec 030: a Panel inserted from the template library: its view and declared interface
+        if (param?.viewName && ga?.type?.startsWith(PanelComponent.TypeTag)) {
+            ga.property = ga.property || <any>{};
+            ga.property.viewName = param.viewName;
+            ga.property.params = param.params || [];
+            ga.property.inheritPlaceholders = true;
         }
     }
 

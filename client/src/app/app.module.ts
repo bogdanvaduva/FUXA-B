@@ -201,6 +201,7 @@ import { TagPropertyEditIothttpComponent } from './device/tag-property/tag-prope
 import { TagPropertyEditEthernetipComponent } from './device/tag-property/tag-property-edit-ethernetip/tag-property-edit-ethernetip.component';
 import { TagPropertyEditGenericEthernetIPComponent } from './device/tag-property/tag-property-edit-generic-ethernetip/tag-property-edit-generic-ethernetip.component';
 import { ViewPropertyComponent } from './editor/view-property/view-property.component';
+import { TemplateLibraryComponent } from './editor/template-library/template-library.component';
 import { ResizeDirective } from './_directives/resize.directive';
 import { EditorViewsListComponent } from './editor/editor-views-list/editor-views-list.component';
 import { SvgUtils } from './_helpers/svg-utils';
@@ -311,6 +312,7 @@ export const myCustomTooltipDefaults: MatTooltipDefaultOptions = {
         FuxaViewComponent,
         FuxaViewDialogComponent,
         ViewPropertyComponent,
+        TemplateLibraryComponent,
         DialogLinkProperty,
         EditNameComponent,
         ProjectsDialogComponent,

@@ -1,12 +1,23 @@
 import { Component, ComponentFactoryResolver, ViewContainerRef } from '@angular/core';
-import { GaugeActionsType, GaugeSettings, GaugeStatus, Hmi, Variable } from '../../../_models/hmi';
+import { GaugeActionsType, GaugeSettings, GaugeStatus, Hmi, Variable, GaugePanelProperty, GaugeTemplateParam } from '../../../_models/hmi';
+import { Tag } from '../../../_models/device';
 import { GaugeBaseComponent } from '../../gauge-base/gauge-base.component';
 import { GaugeDialogType } from '../../gauge-property/gauge-property.component';
 import { Utils } from '../../../_helpers/utils';
+import { TemplateParams } from '../../../_helpers/template-params';
 import { FuxaViewComponent } from '../../../fuxa-view/fuxa-view.component';
 import { GaugesManager } from '../../gauges.component';
 import { ProjectService } from '../../../_services/project.service';
+import { HmiService } from '../../../_services/hmi.service';
 
+/**
+ * bSCADA: spec 030 (docs/specs/030-panel-parameters). A Panel embeds a content view and can give it
+ * parameters: the content view is designed with names only ('@p1', '@label': '@name' placeholders,
+ * ADR-003), an instance fills each name with a tag of any device, a fixed value, or a field of the view
+ * that holds it (ADR-001). The other values of the hosting view are inherited unless a parameter binds the
+ * same name. The resolution is the one of FuxaViewComponent (ADR-002), the Panel only builds the values
+ * and the tag mapping. The legacy variablesMapping of a Panel still works and is read as parameters.
+ */
 @Component({
     selector: 'app-panel',
     templateUrl: './panel.component.html',
@@ -36,11 +47,22 @@ export class PanelComponent extends GaugeBaseComponent {
         return GaugeDialogType.Panel;
     }
 
+    /** the parameters of a Panel: the saved ones, or the legacy mapping rows read as parameters */
+    static getParams(property: GaugePanelProperty): GaugeTemplateParam[] {
+        return property?.params ?? TemplateParams.fromMapping(property?.variablesMapping);
+    }
+
+    /** the mapping of the content view: the legacy rows plus the tag parameters (not doubled) */
+    static getMapping(property: GaugePanelProperty): any[] {
+        const params = property?.params ? TemplateParams.toMapping(property.params) : [];
+        return [...(property?.variablesMapping ?? []), ...params];
+    }
+
     static processValue(ga: GaugeSettings, svgele: any, sig: Variable, gaugeStatus: GaugeStatus, gauge?: FuxaViewComponent) {
         try {
             const view = PanelComponent.hmi.views.find(x => x.name === sig.value);
             if (view) {
-                gauge?.loadVariableMapping(ga?.property?.variablesMapping ?? []);
+                gauge?.loadVariableMapping(PanelComponent.getMapping(ga?.property));
                 // bSCADA: spec 027, a scaled child view keeps the percent sizes at its designed size
                 if (gauge) {
                     gauge.scaledByParent = ga?.property?.scaleMode === 'contain' || ga?.property?.scaleMode === 'stretch';
@@ -61,7 +83,9 @@ export class PanelComponent extends GaugeBaseComponent {
                        gaugeManager: GaugesManager,
                        hmi: Hmi,
                        isview?: boolean,
-                       parent?: FuxaViewComponent): FuxaViewComponent {
+                       parent?: FuxaViewComponent,
+                       hmiService?: HmiService,
+                       itemValues?: Record<string, any>): FuxaViewComponent {
         if (hmi) {
             PanelComponent.hmi = hmi;
         }
@@ -88,6 +112,21 @@ export class PanelComponent extends GaugeBaseComponent {
                     svgPanelContainer.appendChild(span);
                     return null;
                 }
+                // spec 030: the template parameters, filled by this instance
+                const property = <GaugePanelProperty>gaugeSettings.property;
+                const getTag = (tagId: string): Tag => {
+                    const tag: Tag = hmiService?.projectService?.getTagFromId(tagId) ?? null;
+                    const value = hmiService?.variables?.[tagId]?.value;
+                    if (!tag && value === undefined) {
+                        return null;
+                    }
+                    return <Tag>{ ...(tag || { id: tagId, name: tagId }), value: value ?? tag?.value };
+                };
+                // the values of the hosting view, and those of the item of a Repeater
+                const source = { ...(parent?.placeholderValues || {}), ...(itemValues || {}) };
+                const inherited = property?.inheritPlaceholders !== false ? source : null;
+                componentRef.instance.placeholderValues = TemplateParams.values(PanelComponent.getParams(property), inherited, getTag, source);
+                componentRef.instance.loadVariableMapping(PanelComponent.getMapping(property));
                 PanelComponent.processValue(gaugeSettings,
                                             null,
                                             <Variable> {

@@ -9,7 +9,7 @@
             </div>
             <div class="my-form-field section-item section-item-block mt5">
                 <span>{{'panel.property-view-name' | translate}}</span>
-                <mat-select [(value)]="property.viewName">
+                <mat-select [(value)]="property.viewName" (selectionChange)="onViewChanged()">
                     <mat-option [value]="null">-- {{'panel.property-view-empty' | translate}} --</mat-option>
                     <mat-option *ngFor="let v of data.views" [value]="v.name">{{v.name}}</mat-option>
                 </mat-select>
@@ -24,7 +24,58 @@
                     </mat-option>
                 </mat-select>
             </div>
+            <div class="my-form-field section-item section-item-block mt5">
+                <mat-checkbox [(ngModel)]="property.inheritPlaceholders">{{'template.property-inherit' | translate}}</mat-checkbox>
+            </div>
+            <div class="params-wrapper mt10" *ngIf="getView(property.viewName)">
+                <div class="section-title">{{'template.property-params-title' | translate}}</div>
+                <div class="params-head">
+                    <button mat-icon-button (click)="addParam()" matTooltip="{{'template.property-add-param-tooltip' | translate}}">
+                        <mat-icon>add_circle_outline</mat-icon>
+                    </button>
+                    <span>{{'template.property-add-param' | translate}}</span>
+                    <button mat-icon-button class="params-add-all" (click)="addAllParams()" matTooltip="{{'template.property-add-all-param-tooltip' | translate}}">
+                        <mat-icon>playlist_add</mat-icon>
+                    </button>
+                    <span>{{'template.property-add-all-param' | translate}}</span>
+                </div>
+                <div class="params-placeholders" *ngIf="viewPlaceholders.length">
+                    <span class="params-placeholders-title">{{'template.property-view-placeholders' | translate}}</span>
+                    <button mat-button *ngFor="let p of viewPlaceholders" (click)="addParam(p)">{{p}}<span *ngIf="isRequired(p)"> *</span></button>
+                </div>
+                <div class="params-warning" *ngIf="missingRequired.length">
+                    {{'template.property-required-missing' | translate}} {{missingRequired.join(', ')}}
+                </div>
+                <div class="param-row" *ngFor="let param of property.params; index as i">
+                    <div class="param-field fw-s">
+                        <input [(ngModel)]="param.name" placeholder="&#64;p1" type="text">
+                    </div>
+                    <div class="param-field fw-s">
+                        <mat-select [(value)]="param.kind">
+                            <mat-option [value]="paramKind.tag">{{'template.property-kind-tag' | translate}}</mat-option>
+                            <mat-option [value]="paramKind.value">{{'template.property-kind-value' | translate}}</mat-option>
+                            <mat-option [value]="paramKind.item">{{'template.property-kind-item' | translate}}</mat-option>
+                        </mat-select>
+                    </div>
+                    <div class="param-field fw-m param-target" [ngSwitch]="param.kind">
+                        <flex-device-tag *ngSwitchCase="paramKind.tag" [variableId]="param.variableId" (onchange)="onParamTagChanged(param, $event)">
+                        </flex-device-tag>
+                        <input *ngSwitchCase="paramKind.value" [(ngModel)]="param.value" type="text">
+                        <input *ngSwitchCase="paramKind.item" [(ngModel)]="param.variableId" placeholder="&#64;name" type="text">
+                    </div>
+                    <button mat-icon-button class="param-remove" (click)="removeParam(i)">
+                        <mat-icon>clear</mat-icon>
+                    </button>
+                </div>
+                <div class="params-empty" *ngIf="!property.params.length">
+                    {{'template.property-no-param' | translate}}
+                </div>
+            </div>
             <div class="mapping-wrapper mt10" *ngIf="getView(property.viewName)">
+                <div class="section-title">
+                    {{'template.property-mapping-title' | translate}}
+                    <button mat-button *ngIf="property.variablesMapping.length" (click)="convertMapping()">{{'template.property-mapping-convert' | translate}}</button>
+                </div>
                 <flex-variables-mapping
                     [(mapping)]="property.variablesMapping"
                     [view]="getView(property.viewName)"
