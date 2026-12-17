@@ -215,6 +215,9 @@ A report on the recorded history of a tag (average, minimum and maximum per hour
 the SQL for PostgreSQL and SQLite, is in
 [Sample report: tank level per hour](HowTo-Chart-Control.md#sample-report-tank-level-per-hour-from-a-tags-history).
 
+The same charts in a scheduled **PDF report** (the report's period instead of the toolbar's, with a note under
+the chart for what could not be drawn): [Repeater data in a PDF report](HowTo-Chart-Control.md#repeater-data-in-a-pdf-report).
+
 ### Worked report: volume per pump per day
 
 A PostgreSQL DAQ storage (or **FUXA App DB**) has a table `pump_volume (ts timestamptz, site text, pump text, m3

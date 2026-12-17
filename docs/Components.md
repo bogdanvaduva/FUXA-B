@@ -292,13 +292,15 @@ batch processes. Not in most utilities. Recipes run only for the open project.
 
 ### Reports
 
-**Its job.** A PDF made every day, week or month (or when an engineer asks for it) from tag values, history and alarms, stored on the
+**Its job.** A PDF made every day, week or month (or when an engineer asks for it) from tag values, history, alarms and
+charts (also charts fed by Repeater data, drawn for the report's period), stored on the
 server and optionally sent by e-mail.
 
 **Do you need it?** When someone outside the control room wants the figures on paper: a customer, an authority,
 management.
 
-**What it needs.** The [history](#history) of the tags in the report; a mail server to send it. Reports are stored in
+**What it needs.** The [history](#history) of the tags in the report; a mail server to send it; for a chart item,
+the **Chart image for Report** plugin (**Settings → Plugins**). Reports are stored in
 `_reports` on the server and run only for the open project.
 
 **In the example plant:** the monthly volume report for the water authority, e-mailed on the first of the month.

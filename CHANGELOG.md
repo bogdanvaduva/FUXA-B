@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+**Repeater data in PDF reports.** A report's chart item now draws a Line charts definition fed by Repeater
+data: the PDF has the rows of the line for the report's period (previous day, week or month; the last 24 hours
+for *none*), with the definition as it is when the report runs. The report editor's preview shows the same
+chart and its notes, and under the chart the PDF says when the data was cut, rows were left out, the load
+failed or timed out, the period has no rows, the definition or line is missing, or a placeholder line has no
+tag. A report can show charts but no bar graph, and reports run only for the open project. See
+[Repeater data in a PDF report](docs/HowTo-Chart-Control.md#repeater-data-in-a-pdf-report).
+
+**The report chart plugin works on Node 22.** **Chart image for Report** is now chart.js 4 with
+chartjs-node-canvas 5, installed together: it draws on the supported Node 22 on Windows and Linux without build
+tools, also with an npm that asks to approve install scripts. A server with the old plugin shows **Update** on
+the Plugins page; until then a report chart prints a note asking for the update. Tag charts in reports keep
+their lines, labels and colors, drawn by chart.js 4.
+
 **Two quick edits of a view no longer look like another user's change.** Changing a view twice within one save
 round trip (for example **Chart to show** and then **Date range** in a chart's Property panel within half a second)
 showed "Project save failed" and "'Main' was changed by another user": both saves were sent with the revision the

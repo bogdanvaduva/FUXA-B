@@ -171,6 +171,43 @@ from the next start) or use a PostgreSQL DAQ storage. A device with its own **DA
 The queries above were run on both databases with the server's parameter binding: 48 hours of samples every
 10 minutes gave 49 hourly rows, and the daily query 3 rows.
 
+## Repeater data in a PDF report
+
+A **Report** (**Automate → Reports** in the editor) is a PDF built on the server and sent to its receiver: text,
+tables of tag history, alarms and charts. Each item uses the period of the report's **Report scheduling**
+(**Every Day**, **Every Week**, **Every Month**; **Disabled** for none), shown in the item dialog as
+**Data range**. A **chart** item draws any **Line charts** definition, also one fed by Repeater data: the PDF
+has the rows of the line for the report's period. The tank sample above becomes a weekly report.
+
+- The line gets the period as `@from` / `@to` / `@from_ms` / `@to_ms`, as on a view. With **Disabled** a
+  Repeater data chart uses the **last 24 hours** (a tag chart has no period then, as before). Item parameters
+  (`@site`) are empty: a report has no Repeater item, so give the line a default (`coalesce(@device, 'Tank1')`).
+- The report reads the definition **as it is when it runs**, not a copy: a changed line, SQL or column mapping
+  appears in the next PDF without editing the report.
+- The editor preview (right panel) draws what the PDF will: the chart with its rows and, below it, the notes.
+- A note under the chart says what could not be drawn: no rows in the period, data cut at **Rows per load**,
+  rows left out (no time or no number), a timeout or SQL error, a definition or line that no longer exists, or
+  a placeholder line (`@PR`: noted and left out, its other lines drawn). The rest of the report is always
+  produced. The notes are in the server's language.
+- The chart image needs the plugin **Chart image for Report** (**Settings → Plugins**); without it the chart
+  item is not offered. When an older version is installed the Plugins page shows **Update** for it: press it to
+  install the current chart.js and chartjs-node-canvas; until then the PDF prints a note asking for the update.
+- A report can show charts but no **bar or pie graph** item, and reports run only for the open project (see
+  [Known limitations](index.md#known-limitations)). Only an administrator can save a report; the chart list offers
+  the definitions whose lines you may read.
+
+### The tank sample as a weekly report
+
+1. Make the definition **Tank level** and its line **Level per hour** as in the sample above. Group by hour in
+   the SQL, so a week returns 168 rows, well under **Rows per load**.
+2. In **Automate → Reports** press ⊕: name it **Tank level weekly**, write the receiver's e-mail and set
+   **Report scheduling** to **Every Week** (the previous week).
+3. In **Content** press ⊕ → **Add Chart**: choose **Chart name** **Tank level** and a width and height. The
+   dialog shows **Data range** *Last week (Monday-Sunday)*, and under the name the data set and line it draws.
+4. The preview shows the chart of the previous week. Press **OK**, then save the report. The server runs it at
+   the start of each period (a weekly report on Monday, a monthly one on the 1st, a daily one every day) and
+   sends the PDF to the receiver.
+
 ## Machine states alongside trends
 
 Add the numeric and state tags to the same chart in **Line charts**. Edit each state

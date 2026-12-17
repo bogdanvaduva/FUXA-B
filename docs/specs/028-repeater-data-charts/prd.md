@@ -40,7 +40,8 @@ without code:
 
 ## Non-goals
 
-- PDF reports (the scheduled Reports of the server). A later spec may put these charts in them (Q-5).
+- PDF reports (the scheduled Reports of the server). A later spec may put these charts in them (Q-5). Done in
+  spec 029 ([`029-pdf-report-repeater-data`](../029-pdf-report-repeater-data/prd.md)).
 - Writing data: the lines stay read-only.
 - A visual query builder: the engineer writes the SQL or the address, as in a Repeater line today.
 - Mixing tag lines and data lines in the same chart (Q-4).

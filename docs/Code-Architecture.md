@@ -105,12 +105,14 @@ A socket handler first waits for `requireProject(socket, event)`. Live data goes
 
 | Module | Role |
 |---|---|
-| `runtime/project/index.js` | The open project in memory (views, devices, alarms, scripts, texts, ...). `setProjectData(cmd, value)` saves one item (`ProjectDataCmdType`) and tells the runtime. |
+| `runtime/project/index.js` | The open project in memory (views, devices, alarms, scripts, texts, ...). `setProjectData(cmd, value)` saves one item (`ProjectDataCmdType`) and tells the runtime; `getCharts()` answers the Line charts and Bar & Pie charts definitions like `getRepeaters()`. |
 | `runtime/project/prjstorage.js` | The project store: SQLite (`_db/project.fuxap.db`) or PostgreSQL (one schema), backends in `project/storage/sqlite` and `project/storage/postgres`. Several projects per store, each row scoped by `project_id`. `switchTo` copies or opens a project in another store; `_appdata/prjstorage.json` records which store holds it. |
 | `revisions.js` | A revision (sha1) per item: a save with an old revision answers 409. |
 | `external-change.js` | PostgreSQL `LISTEN fuxa_project`: changes saved by another server are reloaded here. |
 | `visibility-rules.js`, `navigation-rows.js`, `repeater-url.js` | Element visibility from the database, the navigation rows and URL repeaters filtered per user. |
 | `report-params.js` | Charts fed by Repeater data (spec 028): the `@name` parameters of a line's SQL compiled to bound parameters (`?N` SQLite, `$N` PostgreSQL, `IS` uses typed), the period and item values, the row-cap wrap, the URL substitution. Same URL rule as the client's `_helpers/report-rows.ts`. |
+| `repeater-rows.js` | The one loader of a saved Repeater line (spec 029): `findLine` / `kindOf` / `queryLine` (a "FUXA Project DB" line built from the project without credentials), `limits` (Rows per load, Time per load), `load` for a period and item (bound parameters, row cap, time limit; errors `not_found`, `timeout`, `query_error`, `load_error`) and `serverProject` for reports. The Repeater GET routes, `POST /api/daq/repeater/rows` and the PDF reports use it. |
+| `report-chart-rows.js` | The row rules of a Repeater data chart on the server (spec 029), the same as the client's `_helpers/report-rows.ts` `toChartData` (a parity test holds them equal): time and number parsing, one series per series value (× value column), the palette, the skipped rows. |
 
 Other projects of the store can run at the same time (`runtimeProjects`): `runtime/project-runtime` creates a
 `ProjectRuntime` per project, with its own devices, DAQ and, in scaled mode, alarms, scripts and scheduler. Views
@@ -159,7 +161,7 @@ query after the time limit (SQLite `interrupt`, PostgreSQL `statement_timeout`) 
 | Notificator | `runtime/notificator` | Sends e-mails (and webhooks) for alarms and events. |
 | Scripts | `runtime/scripts` | Server scripts written in the editor: `msm.js` compiles each one as a module; runs them at an interval, on a schedule (`node-schedule`) or on request (`/api/runscript`, gauge events). |
 | Scheduler | `runtime/scheduler` | Time programs that write tags; state in the project store (`schedulerstate`). |
-| Jobs | `runtime/jobs` | Reports (PDF with `pdfmake`, sent by mail) and the clean-up of old files. |
+| Jobs | `runtime/jobs` | Reports (PDF with `pdfmake`, sent by mail) and the clean-up of old files. A report chart item draws its definition as it is when the report runs: a Repeater data chart loads the line for the item's period (24 h for *none*) through `repeater-rows.js` and `report-chart-rows.js`, and the image comes from the chart plugin (chart.js 4 + chartjs-node-canvas 5, loaded by the plugin manager); notes for what could not be drawn go under the chart. |
 | Recipes | `runtime/recipes` | Recipe types and instances, download to and upload from the devices. |
 
 ### Users and security
@@ -188,7 +190,7 @@ check (`verifyGroups`), then one router per area:
 | `alarms` | `/api/alarms`, `/api/alarmsHistory`, `/api/alarmack`, `/api/alarmsClear` |
 | `scripts`, `scheduler`, `recipes` | `/api/runscript`, `/api/runSysFunction`, `/api/scheduler`, `/api/recipes/*` |
 | `users`, `apikeys` | `/api/users`, `/api/roles`, `/api/apikeys` |
-| `resources`, `plugins`, `diagnose` | `/api/resources/*`, `/api/plugins`, `/api/logs`, `/api/sendmail` |
+| `resources`, `plugins`, `diagnose` | `/api/resources/*`, `/api/plugins`, `/api/logs`, `/api/sendmail` (`generateImage` with `notes=1` answers `{ image, notes }` for the report editor preview) |
 | `gateways`, `live`, `ha`, `scale`, `server-settings` | `/api/gateways`, `/api/live/connections`, `/api/runtimes`, `/api/ha/*`, `/api/scale/*`, `/api/server-settings` |
 
 The alarms, scripts and scheduler routers take `?project=<name>` (`api/project-managers.js`). On a scaled-mode
@@ -303,7 +305,7 @@ committed and served by the server.
 | `AuthService`, `UserService` | Sign-in, token, current user and its permissions; users and roles. |
 | `SettingsService`, `ScaleSettingsService`, `ServerSettingsService` | The server settings dialogs. |
 | `ScriptService`, `CommandService`, `ReportsService`, `RecipeService`, `ResourcesService`, `PluginService`, `DiagnoseService` | Wrappers of the REST routes of the same name. |
-| `ReportDataService` | The rows of the Repeater line of a chart or graph with a `source` (`_models/report-source.ts`): `POST /api/daq/repeater/rows` for DB and server URL lines, the browser for other URL lines. The chart (`chart-uplot`) and the graphs (`graph-base`) load them for the period of their toolbar. |
+| `ReportDataService` | The rows of the Repeater line of a chart or graph with a `source` (`_models/report-source.ts`): `POST /api/daq/repeater/rows` for DB and server URL lines, the browser for other URL lines. The chart (`chart-uplot`) and the graphs (`graph-base`) load them for the period of their toolbar. The report editor previews its chart items with the same rows (`/api/resources/generateImage` with `notes=1`). |
 | `LanguageService`, `ThemeService`, `ToastNotifierService`, `HeartbeatService`, `DialogDragService` | Texts and translations, theme, messages, connection heartbeat, moving dialogs. |
 
 ### How a view shows live values
