@@ -30,6 +30,7 @@ import { LayoutPropertyComponent } from './editor/layout-property/layout-propert
 import { AppSettingsComponent } from './editor/app-settings/app-settings.component';
 import { SetupComponent } from './editor/setup/setup.component';
 import { ChartConfigComponent } from './editor/chart-config/chart-config.component';
+import { ReportSourceComponent } from './editor/report-source/report-source.component';
 import { GraphConfigComponent } from './editor/graph-config/graph-config.component';
 import { RepeaterConfigComponent, DialogRepeaterDataLine } from './editor/repeater-config/repeater-config.component';
 import { CardConfigComponent } from './editor/card-config/card-config.component';
@@ -372,6 +373,7 @@ export const myCustomTooltipDefaults: MatTooltipDefaultOptions = {
         LazyForDirective,
         NgxSwitchComponent,
         ChartConfigComponent,
+        ReportSourceComponent,
         GraphConfigComponent,
         RepeaterConfigComponent,
         DialogRepeaterDataLine,

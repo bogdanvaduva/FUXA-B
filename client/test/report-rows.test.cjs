@@ -119,3 +119,26 @@ test('the Chart and Graph models have the optional source', () => {
     assert.match(chart, /source\?: ReportSource;/);
     assert.match(graph, /source\?: ReportSource;/);
 });
+
+test('editor: the columns of loaded rows; the source cleaned and checked before it is stored', () => {
+    assert.deepEqual(plain(rows.columnsOf([{ day: 1, m3: 2 }, { day: 2, pump: 'P1' }, null, 'x'])), ['day', 'm3', 'pump']);
+    assert.deepEqual(plain(rows.columnsOf(undefined)), []);
+
+    const edited = {
+        type: 'repeater', repeater: ' r1 ', line: 'l1', axis: ' day ', series: '  ', refreshSec: 3,
+        values: [{ column: ' m3 ', label: ' Volume ', color: '#111', yaxis: 7 }, { column: '', label: 'empty' }]
+    };
+    const chart = rows.cleanReportSource(edited, true);
+    assert.deepEqual(plain(chart.errors), []);
+    assert.deepEqual(plain(chart.source), {
+        type: 'repeater', repeater: 'r1', line: 'l1', axis: 'day', refreshSec: 10,
+        values: [{ column: 'm3', label: 'Volume', color: '#111', yaxis: 1 }]
+    });
+    assert.equal(model.isReportSource(chart.source), true);
+    const graph = rows.cleanReportSource({ ...edited, refreshSec: 0, series: 'pump' }, false);
+    assert.equal(graph.source.values[0].yaxis, undefined, 'no y-axis for a graph');
+    assert.equal(graph.source.refreshSec, undefined, '0: no timer');
+    assert.equal(graph.source.series, 'pump');
+    assert.deepEqual(plain(rows.cleanReportSource({ type: 'repeater', values: [] }, true).errors),
+        ['report.source-error-line', 'report.source-error-axis', 'report.source-error-values']);
+});

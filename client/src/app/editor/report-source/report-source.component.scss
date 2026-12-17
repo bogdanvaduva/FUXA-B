@@ -1,0 +1,97 @@
+// bSCADA: data source of a chart or graph (spec 028); responsive per spec 023 ADR-004
+:host {
+    display: block;
+
+    .dialog-content {
+        width: 720px;
+        max-width: 100%;
+        box-sizing: border-box;
+        max-height: calc(100vh - 210px) !important; // over the global unset of material-overrides.scss
+        max-height: calc(100dvh - 210px) !important;
+        overflow-y: auto;
+        overflow-x: hidden;
+
+        .my-form-field > span {
+            white-space: normal;
+        }
+        .my-form-field {
+            max-width: 100%;
+        }
+    }
+
+    .form-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 10px 20px;
+    }
+    .fw-xs { width: 80px; }
+    .fw-s { width: 140px; }
+    .fw-m { width: 190px; }
+    .fw-l { width: 260px; }
+    .fw-xs, .fw-s, .fw-m, .fw-l {
+        max-width: 100%;
+        box-sizing: border-box;
+
+        input, mat-select {
+            width: 100%;
+            box-sizing: border-box;
+        }
+    }
+    .form-row > button {
+        align-self: flex-end;
+    }
+    .form-row > mat-spinner {
+        align-self: center;
+    }
+
+    .color-field .input-color {
+        width: 60px;
+        box-sizing: border-box;
+    }
+
+    .value-row {
+        gap: 6px 12px;
+        padding: 4px 0;
+        border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+    }
+
+    .values-header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+    }
+
+    .hint, .load-info {
+        font-size: 12px;
+        opacity: 0.8;
+        margin-top: 6px;
+        overflow-wrap: anywhere;
+    }
+
+    .load-error, .errors {
+        color: #e53935;
+    }
+
+    .errors {
+        font-size: 13px;
+        margin-top: 10px;
+    }
+}
+
+@media (max-width: 600px) {
+    :host {
+        .dialog-content {
+            padding-left: 12px;
+            padding-right: 12px;
+            max-height: calc(100vh - 150px) !important;
+            max-height: calc(100dvh - 150px) !important;
+        }
+        h1[mat-dialog-title] {
+            font-size: 18px;
+            padding-left: 12px;
+            padding-right: 40px;
+        }
+    }
+}

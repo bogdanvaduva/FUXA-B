@@ -14,6 +14,8 @@ import { EditNameComponent } from '../../gui-helpers/edit-name/edit-name.compone
 import { DeviceTagSelectionComponent, DeviceTagSelectionData } from '../../device/device-tag-selection/device-tag-selection.component';
 import { ChartLineAndInterpolationsType, ChartLinePropertyComponent } from './chart-line-property/chart-line-property.component';
 import { EditPlaceholderComponent } from '../../gui-helpers/edit-placeholder/edit-placeholder.component';
+import { ReportSourceComponent, ReportSourceData, ReportSourceResult } from '../report-source/report-source.component';
+import { ReportSource } from '../../_models/report-source';
 
 @Component({
   selector: 'app-chart-config',
@@ -179,6 +181,32 @@ export class ChartConfigComponent implements OnInit {
                 chart.lines.push(myCopiedObject);
             }
         });
+    }
+
+    /** bSCADA: the tags of the lines or the rows of a Repeater data line (spec 028) */
+    onEditSource(chart: Chart) {
+        this.onSelectChart(chart);
+        const dialogRef = this.dialog.open(ReportSourceComponent, {
+            disableClose: true,
+            position: { top: '60px' },
+            data: <ReportSourceData>{ source: chart.source, chart: true, name: chart.name }
+        });
+        dialogRef.afterClosed().subscribe((result: ReportSourceResult) => {
+            if (result) {
+                if (result.source) {
+                    chart.source = result.source;
+                } else {
+                    delete chart.source;
+                }
+            }
+        });
+    }
+
+    /** 'data set / line' of a Repeater data source */
+    getSourceName(source: ReportSource): string {
+        const repeater = this.projectService.getRepeater(source?.repeater);
+        const line = repeater?.lines?.find(l => l.id === source.line);
+        return `${repeater?.name ?? source?.repeater} / ${line?.name ?? source?.line}`;
     }
 
     editChartLine(line: ChartLine) {

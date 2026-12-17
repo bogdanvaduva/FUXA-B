@@ -15,11 +15,15 @@
                 </span>
                 <mat-icon (click)="onSelectChart(chart)" [matMenuTriggerFor]="optionsgMenu">more_vert</mat-icon>
                 <mat-menu #optionsgMenu [overlapTrigger]="false">
-                    <button mat-menu-item (click)="onAddChartLine(chart)" style="font-size: 14px;">
+                    <button mat-menu-item (click)="onEditSource(chart)" style="font-size: 14px;">
+                        <mat-icon style="margin-right: unset">table_rows</mat-icon>
+                        {{'report.source-menu' | translate}}
+                    </button>
+                    <button mat-menu-item *ngIf="!chart.source" (click)="onAddChartLine(chart)" style="font-size: 14px;">
                         <mat-icon style="margin-right: unset">link</mat-icon>
                         {{'chart.config-addline' | translate}}
                     </button>
-                    <button mat-menu-item (click)="onAddChartLinePlaceholder(chart)" style="font-size: 14px;">
+                    <button mat-menu-item *ngIf="!chart.source" (click)="onAddChartLinePlaceholder(chart)" style="font-size: 14px;">
                         <mat-icon style="margin-right: unset">link</mat-icon>
                         {{'chart.config-addlinePlaceholder' | translate}}
                     </button>
@@ -39,7 +43,38 @@
                     <span class="list-item-color">{{'chart.config-line-color' | translate}}</span>
                     <span class="list-item-color">{{'chart.config-line-fill' | translate}}</span>
                 </mat-list-item>
-                <div class="list-panel">
+                <!-- bSCADA: a chart fed by Repeater data shows its value columns (spec 028) -->
+                <div class="list-panel" *ngIf="selectedChart.source">
+                    <mat-list-item class="list-item list-item-hover" (click)="onEditSource(selectedChart)">
+                        <span class="list-item-remove"></span>
+                        <div class="list-item-text">
+                            <span>{{'report.source-list' | translate: { value: getSourceName(selectedChart.source) } }}</span>
+                        </div>
+                    </mat-list-item>
+                    <mat-list-item *ngFor="let value of selectedChart.source.values" class="list-item list-item-hover" (click)="onEditSource(selectedChart)">
+                        <span class="list-item-remove"></span>
+                        <div class="list-item-text list-item-name">
+                            <span>{{value.column}}</span>
+                        </div>
+                        <div class="list-item-text list-item-label">
+                            <span>{{value.label}}</span>
+                        </div>
+                        <div class="list-item-text list-item-device">
+                            <span>{{selectedChart.source.series}}</span>
+                        </div>
+                        <div class="list-item-text list-item-yaxis">
+                            <span>{{value.yaxis}}</span>
+                        </div>
+                        <div class="list-item-text list-item-interpolation"></div>
+                        <div [style.background-color]="value.color" class="list-item-color">
+                            &nbsp;
+                        </div>
+                        <div [style.background-color]="value.fill" class="list-item-color">
+                            &nbsp;
+                        </div>
+                    </mat-list-item>
+                </div>
+                <div class="list-panel" *ngIf="!selectedChart.source">
                     <mat-list-item *ngFor="let line of selectedChart.lines" class="list-item list-item-hover" (click)="editChartLine(line)">
                         <mat-icon (click)="$event.stopPropagation();removeChartLine(line)" class="list-item-remove" style="color:gray;font-size: 20px">delete</mat-icon>
                         <div class="list-item-text list-item-name">

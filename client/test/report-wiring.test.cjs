@@ -159,3 +159,31 @@ test('graph controls: bar and pie draw the rows with toGraphData, own toolbar on
     assert.match(gauges, /if \(isReportSource\(graph\.source\)\) \{[\s\S]*?gauge\.setReport\(GaugesManager\.translatedReport\(graph\.source, translate\), itemValues\);/);
     assert.ok(en['report.range-custom']);
 });
+
+test('editor: Data source... of a chart and of a graph opens the source dialog; Tags removes the source; the list shows the value columns', () => {
+    const dialog = read('editor/report-source/report-source.component.ts');
+    assert.match(dialog, /RepeaterUtils\.testSql\(line\.daq, line\.sql, true\)/, 'Load columns of a DB line: the SQL with its parameters');
+    assert.match(dialog, /this\.params = result\?\.params \|\| \[\];/);
+    assert.match(dialog, /this\.reportDataService\.load\(this\.form, /, 'URL lines: the rows of the last 24 h');
+    assert.match(dialog, /if \(this\.kind === 'tags'\) \{\s*this\.dialogRef\.close\(<ReportSourceResult>\{ source: null \}\);/);
+    assert.match(dialog, /cleanReportSource\(this\.form, !!this\.data\?\.chart\)/);
+    const html = read('editor/report-source/report-source.component.html');
+    assert.match(html, /mat-dialog-title/, 'draggable by its title (spec 024)');
+    assert.match(html, /class="form-row/);
+    assert.doesNotMatch(html, /style="width/, 'no fixed widths (spec 023 ADR-004)');
+    assert.match(html, /\[matAutocomplete\]="columnsAuto"/);
+    assert.match(read('app.module.ts'), /ChartConfigComponent,\s*ReportSourceComponent,/);
+    const repeater = read('_models/repeater.ts');
+    assert.match(repeater, /report \? \{ daq, sql, report: true \} : \{ daq, sql \}/);
+
+    for (const [name, item] of [['chart', 'chart'], ['graph', 'graph']]) {
+        const html = read(`editor/${name}-config/${name}-config.component.html`);
+        assert.match(html, new RegExp(`onEditSource\\(${item}\\)[\\s\\S]*?'report\\.source-menu'`), name);
+        assert.match(html, new RegExp(`\\*ngIf="!${item}\\.source" \\(click\\)="onAdd`), `${name}: adding tags hidden with a source`);
+        assert.match(html, /'report\.source-list' \| translate/);
+        const code = read(`editor/${name}-config/${name}-config.component.ts`);
+        assert.match(code, new RegExp(`if \\(result\\.source\\) \\{\\s*${item}\\.source = result\\.source;\\s*\\} else \\{\\s*delete ${item}\\.source;`));
+    }
+    ['report.source-menu', 'report.source-title', 'report.source-tags', 'report.source-repeater', 'report.source-load', 'report.source-list',
+        'report.source-error-line', 'report.source-error-axis', 'report.source-error-values'].forEach(key => assert.ok(en[key], key));
+});

@@ -1,0 +1,104 @@
+<div>
+    <h1 mat-dialog-title class="dialog-title">{{'report.source-title' | translate}}<span *ngIf="data?.name">: {{data.name}}</span></h1>
+    <mat-icon (click)="onNoClick()" class="dialog-close-btn">clear</mat-icon>
+    <div mat-dialog-content class="dialog-content">
+        <div class="form-row">
+            <div class="my-form-field fw-l">
+                <span>{{'report.source-kind' | translate}}</span>
+                <mat-select [(value)]="kind">
+                    <mat-option value="tags">{{'report.source-tags' | translate}}</mat-option>
+                    <mat-option value="repeater">{{'report.source-repeater' | translate}}</mat-option>
+                </mat-select>
+            </div>
+        </div>
+        <ng-container *ngIf="kind === 'repeater'">
+            <div class="form-row mt10">
+                <div class="my-form-field fw-m">
+                    <span>{{'report.source-dataset' | translate}}</span>
+                    <mat-select [(value)]="form.repeater" (selectionChange)="onRepeaterChanged()">
+                        <mat-option *ngFor="let repeater of repeaters" [value]="repeater.id">{{repeater.name}}</mat-option>
+                    </mat-select>
+                </div>
+                <div class="my-form-field fw-m">
+                    <span>{{'report.source-line' | translate}}</span>
+                    <mat-select [(value)]="form.line" (selectionChange)="onLineChanged()">
+                        <mat-option *ngFor="let line of lines" [value]="line.id">
+                            {{line.name || line.id}} ({{'report.source-line-' + lineType(line) | translate}})
+                        </mat-option>
+                    </mat-select>
+                </div>
+                <button mat-stroked-button (click)="onLoadColumns()" [disabled]="!line || loading">{{'report.source-load' | translate}}</button>
+                <mat-spinner *ngIf="loading" diameter="20"></mat-spinner>
+            </div>
+            <div class="load-info" *ngIf="loadCount !== null || loadError || params.length">
+                <span *ngIf="loadCount !== null">{{'report.source-loaded' | translate: { value: loadCount } }}</span>
+                <span *ngIf="params.length"> {{'report.source-params' | translate}}: {{params.join(', ')}}</span>
+                <span *ngIf="loadError" class="load-error">{{loadError}}</span>
+            </div>
+            <div class="hint">{{'report.source-hint' | translate}}</div>
+            <div class="form-row mt10">
+                <div class="my-form-field fw-m">
+                    <span>{{(data?.chart ? 'report.source-axis-time' : 'report.source-axis-label') | translate}}</span>
+                    <input [(ngModel)]="form.axis" type="text" [matAutocomplete]="columnsAuto">
+                </div>
+                <div class="my-form-field fw-m">
+                    <span>{{'report.source-series' | translate}}</span>
+                    <input [(ngModel)]="form.series" type="text" [matAutocomplete]="columnsAuto">
+                </div>
+                <div class="my-form-field fw-s">
+                    <span>{{'report.source-refresh' | translate}}</span>
+                    <input [(ngModel)]="form.refreshSec" type="number" min="0" step="1" [title]="'report.source-refresh-hint' | translate: { value: minRefresh }">
+                </div>
+            </div>
+            <div class="values-header mt10">
+                <span>{{'report.source-values' | translate}}</span>
+                <button mat-icon-button (click)="onAddValue()">
+                    <mat-icon>add_circle_outline</mat-icon>
+                </button>
+            </div>
+            <div class="hint" *ngIf="data?.pie">{{'report.source-value-pie' | translate}}</div>
+            <div class="form-row value-row" *ngFor="let value of form.values; index as i">
+                <div class="my-form-field fw-m">
+                    <span>{{'report.source-value-column' | translate}}</span>
+                    <input [(ngModel)]="value.column" type="text" [matAutocomplete]="columnsAuto">
+                </div>
+                <div class="my-form-field fw-m">
+                    <span>{{'report.source-value-label' | translate}}</span>
+                    <input [(ngModel)]="value.label" type="text">
+                </div>
+                <div class="my-form-field color-field">
+                    <span>{{'chart.config-line-color' | translate}}</span>
+                    <input [(colorPicker)]="value.color" [cpAlphaChannel]="'always'" class="input-color" [style.background]="value.color" [cpPresetColors]="defaultColor"
+                        [cpOKButton]="true" [cpCancelButton]="true" [cpCancelButtonClass]="'cpCancelButtonClass'" [cpCancelButtonText]="'Cancel'" [cpOKButtonText]="'OK'"
+                        [cpOKButtonClass]="'cpOKButtonClass'" [cpPosition]="'bottom'" />
+                </div>
+                <div class="my-form-field color-field">
+                    <span>{{'chart.config-line-fill' | translate}}</span>
+                    <input [(colorPicker)]="value.fill" [cpAlphaChannel]="'always'" class="input-color" [style.background]="value.fill" [cpPresetColors]="defaultColor"
+                        [cpOKButton]="true" [cpCancelButton]="true" [cpCancelButtonClass]="'cpCancelButtonClass'" [cpCancelButtonText]="'Cancel'" [cpOKButtonText]="'OK'"
+                        [cpOKButtonClass]="'cpOKButtonClass'" [cpPosition]="'bottom'" />
+                </div>
+                <div class="my-form-field fw-xs" *ngIf="data?.chart">
+                    <span>{{'chart.config-line-yaxis' | translate}}</span>
+                    <mat-select [(value)]="value.yaxis">
+                        <mat-option *ngFor="let y of yaxisList" [value]="y">{{y}}</mat-option>
+                    </mat-select>
+                </div>
+                <button mat-icon-button (click)="onRemoveValue(i)" [title]="'report.source-value-remove' | translate">
+                    <mat-icon>delete</mat-icon>
+                </button>
+            </div>
+            <mat-autocomplete #columnsAuto="matAutocomplete">
+                <mat-option *ngFor="let column of columns" [value]="column">{{column}}</mat-option>
+            </mat-autocomplete>
+            <div class="errors" *ngIf="errors.length">
+                <div *ngFor="let error of errors">{{error | translate}}</div>
+            </div>
+        </ng-container>
+        <div class="hint mt10" *ngIf="kind === 'tags'">{{'report.source-tags-hint' | translate}}</div>
+    </div>
+    <div mat-dialog-actions class="dialog-action">
+        <button mat-raised-button (click)="onNoClick()">{{'dlg.cancel' | translate}}</button>
+        <button mat-raised-button color="primary" (click)="onOkClick()" cdkFocusInitial>{{'dlg.ok' | translate}}</button>
+    </div>
+</div>

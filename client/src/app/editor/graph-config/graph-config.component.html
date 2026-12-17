@@ -15,11 +15,15 @@
                 </span>
                 <mat-icon (click)="onSelectGraph(graph)" [matMenuTriggerFor]="optionsgMenu">more_vert</mat-icon>
                 <mat-menu #optionsgMenu [overlapTrigger]="false">
-                    <button mat-menu-item (click)="onAddGraphSource(graph)" style="font-size: 14px;">
+                    <button mat-menu-item (click)="onEditSource(graph)" style="font-size: 14px;">
+                        <mat-icon style="margin-right: unset">table_rows</mat-icon>
+                        {{'report.source-menu' | translate}}
+                    </button>
+                    <button mat-menu-item *ngIf="!graph.source" (click)="onAddGraphSource(graph)" style="font-size: 14px;">
                         <mat-icon style="margin-right: unset">link</mat-icon>
                         {{'graph.config-source-tag' | translate}}
                     </button>
-                    <button mat-menu-item (click)="onAddGraphSourcePlaceholder(graph)" style="font-size: 14px;">
+                    <button mat-menu-item *ngIf="!graph.source" (click)="onAddGraphSourcePlaceholder(graph)" style="font-size: 14px;">
                         <mat-icon style="margin-right: unset">link</mat-icon>
                         {{'chart.config-addlinePlaceholder' | translate}}
                     </button>
@@ -28,7 +32,7 @@
             </div>
         </div>
         <div class="panelBottom">
-            <div class="section-panel section-category">
+            <div class="section-panel section-category" *ngIf="!selectedGraph.source">
                 <div class="section-header">
                     <span>{{'graph.property-xtype' | translate}}</span>
                 </div>
@@ -61,7 +65,31 @@
                     <span class="list-item-color">{{'graph.config-bar-color' | translate}}</span>
                     <span class="list-item-color">{{'graph.config-bar-fill' | translate}}</span> -->
                 </div>
-                <div class="section-list">
+                <!-- bSCADA: a graph fed by Repeater data shows its value columns (spec 028) -->
+                <div class="section-list" *ngIf="selectedGraph.source">
+                    <mat-list class="list">
+                        <mat-list-item class="list-item list-item-hover" (click)="onEditSource(selectedGraph)">
+                            <div class="list-item-text">
+                                <span>{{'report.source-list' | translate: { value: getSourceName(selectedGraph.source) } }}</span>
+                            </div>
+                        </mat-list-item>
+                        <mat-list-item *ngFor="let value of selectedGraph.source.values" class="list-item list-item-hover" (click)="onEditSource(selectedGraph)">
+                            <div class="list-item-text list-item-name">
+                                <span>{{value.column}}</span>
+                            </div>
+                            <div class="list-item-text list-item-label">
+                                <span>{{value.label}}</span>
+                            </div>
+                            <div class="list-item-text list-item-device">
+                                <span>{{selectedGraph.source.axis}}</span>
+                            </div>
+                            <div [style.border-color]="value.color" [style.background-color]="value.fill" class="list-item-color">
+                                &nbsp;
+                            </div>
+                        </mat-list-item>
+                    </mat-list>
+                </div>
+                <div class="section-list" *ngIf="!selectedGraph.source">
                     <mat-list class="list">
                         <mat-list-item *ngFor="let source of selectedGraph.sources" class="list-item list-item-hover" (click)="editGraphSource(source)">
                             <mat-icon (click)="$event.stopPropagation();removeGraphSource(source)" class="list-item-remove">delete</mat-icon>

@@ -13,6 +13,8 @@ import { ConfirmDialogComponent } from '../../gui-helpers/confirm-dialog/confirm
 import { DeviceTagSelectionComponent, DeviceTagSelectionData } from '../../device/device-tag-selection/device-tag-selection.component';
 import { GraphSourceEditComponent } from './graph-source-edit/graph-source-edit.component';
 import { EditPlaceholderComponent } from '../../gui-helpers/edit-placeholder/edit-placeholder.component';
+import { ReportSourceComponent, ReportSourceData, ReportSourceResult } from '../report-source/report-source.component';
+import { ReportSource } from '../../_models/report-source';
 
 @Component({
     selector: 'app-graph-config',
@@ -173,6 +175,32 @@ export class GraphConfigComponent implements OnInit {
                 this.selectedGraph = new Graph(GraphType.bar);
             }
         });
+    }
+
+    /** bSCADA: the tags of the sources or the rows of a Repeater data line (spec 028) */
+    onEditSource(graph: Graph) {
+        this.onSelectGraph(graph);
+        const dialogRef = this.dialog.open(ReportSourceComponent, {
+            disableClose: true,
+            position: { top: '60px' },
+            data: <ReportSourceData>{ source: graph.source, chart: false, pie: this.params?.type === 'pie', name: graph.name }
+        });
+        dialogRef.afterClosed().subscribe((result: ReportSourceResult) => {
+            if (result) {
+                if (result.source) {
+                    graph.source = result.source;
+                } else {
+                    delete graph.source;
+                }
+            }
+        });
+    }
+
+    /** 'data set / line' of a Repeater data source */
+    getSourceName(source: ReportSource): string {
+        const repeater = this.projectService.getRepeater(source?.repeater);
+        const line = repeater?.lines?.find(l => l.id === source.line);
+        return `${repeater?.name ?? source?.repeater} / ${line?.name ?? source?.line}`;
     }
 
     editGraphSource(source: GraphSource) {

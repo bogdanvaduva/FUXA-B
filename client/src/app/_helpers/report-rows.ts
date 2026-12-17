@@ -316,3 +316,65 @@ export function toCsv(series: ReportSeries[], lines: { x: number[]; y: number[] 
     times.forEach(t => out.push([localDateTime(t * 1000), ...byTime.map(map => map.get(t))].map(csvField).join(',')));
     return out.join('\r\n') + '\r\n';
 }
+
+/** the column names of loaded rows (in order of first appearance, at most `max`), offered in the editor */
+export function columnsOf(rows: any[], max = 100): string[] {
+    const names: string[] = [];
+    (Array.isArray(rows) ? rows : []).slice(0, 50).forEach(row => {
+        if (row && typeof row === 'object' && !Array.isArray(row)) {
+            Object.keys(row).forEach(name => {
+                if (names.length < max && !names.includes(name)) {
+                    names.push(name);
+                }
+            });
+        }
+    });
+    return names;
+}
+
+/** the minimum refresh interval in seconds (REPORT_MIN_REFRESH_SEC of the model) */
+const MIN_REFRESH_SEC = 10;
+
+/**
+ * The source edited in the editor, cleaned (trimmed names, empty value rows dropped, y-axis 1-4 for a Chart only,
+ * refresh 0 or at least 10 s) and its errors as translation keys (empty when it can be stored)
+ */
+export function cleanReportSource(source: ReportSource, chart: boolean): { source: ReportSource; errors: string[] } {
+    const text = (value: any) => (value === null || value === undefined) ? '' : String(value).trim();
+    const errors: string[] = [];
+    const values: ReportValueColumn[] = (source?.values || []).filter(v => text(v?.column)).map(v => {
+        const column: ReportValueColumn = { column: text(v.column) };
+        if (text(v.label)) {
+            column.label = text(v.label);
+        }
+        if (v.color) {
+            column.color = v.color;
+        }
+        if (v.fill) {
+            column.fill = v.fill;
+        }
+        if (chart) {
+            const yaxis = Math.round(Number(v.yaxis));
+            column.yaxis = yaxis >= 1 && yaxis <= 4 ? yaxis : 1;
+        }
+        return column;
+    });
+    const result: ReportSource = { type: 'repeater', repeater: text(source?.repeater), line: text(source?.line), axis: text(source?.axis), values };
+    if (text(source?.series)) {
+        result.series = text(source.series);
+    }
+    const refresh = Math.round(Number(source?.refreshSec) || 0);
+    if (refresh > 0) {
+        result.refreshSec = Math.max(MIN_REFRESH_SEC, refresh);
+    }
+    if (!result.repeater || !result.line) {
+        errors.push('report.source-error-line');
+    }
+    if (!result.axis) {
+        errors.push('report.source-error-axis');
+    }
+    if (!values.length) {
+        errors.push('report.source-error-values');
+    }
+    return { source: result, errors };
+}

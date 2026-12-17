@@ -256,10 +256,15 @@ export class RepeaterUtils {
             { headers: RepeaterUtils.getAuthHeaders(), withCredentials: true });
     }
 
-    /** run the SQL of a DB line not saved yet (editor test, admin only): the row count and the first rows */
-    static testSql(daq: string, sql: string): Observable<{ count: number; rows: any[] }> {
+    /**
+     * run the SQL of a DB line not saved yet (editor test, admin only): the row count and the first rows
+     * @param report the SQL of a line feeding a chart (spec 028): its @parameters are bound (period: the last 24 h)
+     * and their names come back in params
+     */
+    static testSql(daq: string, sql: string, report = false): Observable<{ count: number; rows: any[]; params?: string[] }> {
         const http = new HttpClient(new HttpXhrBackend({ build: () => new XMLHttpRequest() }));
-        return http.post<{ count: number; rows: any[] }>(EndPointApi.getURL() + '/api/daq/sql/test', { daq, sql },
+        const body: any = report ? { daq, sql, report: true } : { daq, sql };
+        return http.post<{ count: number; rows: any[]; params?: string[] }>(EndPointApi.getURL() + '/api/daq/sql/test', body,
             { headers: RepeaterUtils.getAuthHeaders(), withCredentials: true });
     }
 
