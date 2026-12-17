@@ -148,6 +148,14 @@ ODBC, WebSockets, widgets). The README shows how to run the bSCADA image instead
 Stored names (PostgreSQL database/user/schema `fuxa` of the examples, tables, `FUXA_*` variables, files) are
 unchanged. `client/test/brand.test.cjs` checks the compose image and the install pages.
 
+Merged with upstream FUXA (2026-12-17): **several map cards open at once** — each marker's card stays open beside the
+others and a click brings it to the front; a card's placeholder binding is saved (the location dialog got the
+devices as a list) and the dialog is wider. In this fork a card is kept per point, so each marker of a dynamic
+location has its own card at the marker's position, with its own element ids when the location maps variables.
+**Pie charts show their data labels** (the plugin was not registered), centred by default, and the data-label
+settings are offered for pie charts too. The line chart and bar/pie chart setup dialogs no longer close on a
+click outside them.
+
 Merged with upstream FUXA (2026-12-16): **variables mapping for map location cards** (#2784) — the location dialog
 shows a variables mapping editor when a card view is chosen, so one template card view can be bound to each location's
 own tags. Combined with this fork's dynamic locations: a dynamic marker's card gets both the location's mapping and

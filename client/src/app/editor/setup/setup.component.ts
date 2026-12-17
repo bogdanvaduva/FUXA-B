@@ -503,7 +503,8 @@ export class SetupComponent implements OnInit, OnDestroy {
     private onChartConfig() {
         this.dialog.open(ChartConfigComponent, {
             position: { top: '60px' },
-            minWidth: '1090px', width: '1090px'
+            minWidth: '1090px', width: '1090px',
+            disableClose: true
         });
     }
 
@@ -511,6 +512,7 @@ export class SetupComponent implements OnInit, OnDestroy {
         this.dialog.open(GraphConfigComponent, {
             position: { top: '60px' },
             minWidth: '1090px', width: '1090px',
+            disableClose: true,
             data: { type: type }
         });
     }

@@ -174,6 +174,11 @@ When a location opens a **card** view, the location dialog also shows a **variab
 variables of the card view to other tags, so one template card serves every location with its own tags. On a
 dynamic location the mapping applies to every marker's card, together with the item fields as `@field` placeholders.
 
+Several cards can be open at the same time, one per marker; a click on a card brings it to the front, and clicking
+the marker of an open card brings that card to the front instead of opening a second one. Cards of a view with a
+variables mapping each get their own element ids, so they can stay open side by side. Without a mapping, two cards
+of the same view would share the project ids: opening the second card closes the first.
+
 ## Permissions
 
 The Repeater uses the standard bSCADA permission dialog like other controls: it controls whether the Repeater and
