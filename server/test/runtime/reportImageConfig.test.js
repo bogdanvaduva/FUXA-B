@@ -71,6 +71,19 @@ describe('Report chart image configuration (spec 029)', function () {
         assert.deepEqual(config.options.scales.yAxes.map(a => a.id), ['y1']);
     });
 
+    it('createImage loads the renderer through the given loader (the plugin manager)', async function () {
+        const loaded = [];
+        const rendered = [];
+        const load = name => {
+            loaded.push(name);
+            return { ChartJSNodeCanvas: function () { this.renderToBuffer = async config => { rendered.push(config); return Buffer.from('png'); }; } };
+        };
+        const image = await generator.createImage({ chart: { lines: [{ id: 't1', label: 'L' }] } }, { t1: [] }, null, load);
+        assert.deepEqual(loaded, ['chartjs-node-canvas']);
+        assert.equal(image.toString(), 'png');
+        assert.equal(rendered[0].data.datasets[0].label, 'L');
+    });
+
     it('createImage without the plugin answers null', async function () {
         let installed = true;
         try { require.resolve('chartjs-node-canvas'); } catch (err) { installed = false; }

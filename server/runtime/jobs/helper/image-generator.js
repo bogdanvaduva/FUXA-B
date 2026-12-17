@@ -112,10 +112,14 @@ const configuration = (chartItem, chartValues, layout) => {
     return configuration;
 }
 
-const createImage = async (chartItem, chartValues, layout) => {
-    var ChartJSNodeCanvas;
+/**
+ * The PNG of a report chart, null without the plugin "Chart image for Report".
+ * loadModule (spec 029): how to load 'chartjs-node-canvas'; the plugins are installed in <userDir>/_pkg, which a
+ * plain require from here doesn't search (the report passes the plugin manager's require)
+ */
+const createImage = async (chartItem, chartValues, layout, loadModule) => {
     try {
-        const { ChartJSNodeCanvas } = require('chartjs-node-canvas');
+        const { ChartJSNodeCanvas } = (loadModule || require)('chartjs-node-canvas');
         const chartJSNodeCanvas = new ChartJSNodeCanvas({ width, height, backgroundColour });
         return await chartJSNodeCanvas.renderToBuffer(configuration(chartItem, chartValues, layout));
     } catch {}

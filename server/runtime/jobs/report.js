@@ -232,7 +232,7 @@ function Report(_property, _runtime, _deps) {
     var _drawChart = async function (data) {
         let image = null;
         try {
-            image = await images.createImage(data.chartItem, data.values, data.layout);
+            image = await images.createImage(data.chartItem, data.values, data.layout, _requirePlugin);
         } catch (err) {
             logger.error('createImage: ' + err);
         }
@@ -328,6 +328,17 @@ function Report(_property, _runtime, _deps) {
         return { kind: 'tags', chart: copy };
     }
 
+    /** a package of a plugin: through the plugin manager (<userDir>/_pkg), else the server's own modules */
+    var _requirePlugin = function (name) {
+        const manager = runtime.plugins && runtime.plugins.manager;
+        if (manager && typeof manager.require === 'function') {
+            try {
+                return manager.require(name);
+            } catch (err) { }
+        }
+        return require(name);
+    }
+
     var _isPlaceholder = function (line) {
         return !!line && (line.device === '@' || (typeof line.id === 'string' && line.id.startsWith('@')));
     }
@@ -363,7 +374,7 @@ function Report(_property, _runtime, _deps) {
             }
             try {
                 // TODO wait compatibility with arm
-                imageGenerator.createImage(itemChart, values).then((content) => {
+                imageGenerator.createImage(itemChart, values, null, _requirePlugin).then((content) => {
                     resolve(content.toString('base64'));
                 }).catch(function (err) {
                     reject(err);

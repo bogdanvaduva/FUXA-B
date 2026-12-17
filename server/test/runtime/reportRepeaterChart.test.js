@@ -183,6 +183,17 @@ describe('PDF report charts from Repeater data (spec 029)', function () {
         assert.ok(tagContent[0].image, 'the image object, as before');
     });
 
+    it('the image renderer is loaded through the plugin manager (<userDir>/_pkg)', async function () {
+        const env = setup();
+        const asked = [];
+        env.runtime.plugins = { manager: { require: name => { asked.push(name); return { marker: true }; } } };
+        let loader;
+        env.deps.imageGenerator = { async createImage(chartItem, values, layout, load) { loader = load; return PNG; } };
+        await run(env, [chartItem('week')]);
+        assert.deepEqual(loader('chartjs-node-canvas'), { marker: true });
+        assert.deepEqual(asked, ['chartjs-node-canvas']);
+    });
+
     it('a runtime without getCharts (older stubs) keeps the copy', async function () {
         const env = setup();
         delete env.runtime.project.getCharts;
