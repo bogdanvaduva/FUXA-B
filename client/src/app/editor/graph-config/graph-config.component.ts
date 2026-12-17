@@ -189,6 +189,8 @@ export class GraphConfigComponent implements OnInit {
             if (result) {
                 if (result.source) {
                     graph.source = result.source;
+                    // the owner's choice: Repeater data replaces the tag sources, they are not kept
+                    graph.sources = [];
                 } else {
                     delete graph.source;
                 }
@@ -196,9 +198,10 @@ export class GraphConfigComponent implements OnInit {
         });
     }
 
-    /** back to the tags of the definition, kept while it drew Repeater data */
+    /** back to tag sources: the definition starts with none (they were removed with Repeater data) */
     onUseTags(graph: Graph) {
         delete graph.source;
+        graph.sources = graph.sources || [];
     }
 
     /** 'data set / line' of a Repeater data source */

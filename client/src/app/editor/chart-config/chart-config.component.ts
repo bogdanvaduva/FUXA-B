@@ -195,6 +195,8 @@ export class ChartConfigComponent implements OnInit {
             if (result) {
                 if (result.source) {
                     chart.source = result.source;
+                    // the owner's choice: Repeater data replaces the tag lines, they are not kept
+                    chart.lines = [];
                 } else {
                     delete chart.source;
                 }
@@ -202,9 +204,10 @@ export class ChartConfigComponent implements OnInit {
         });
     }
 
-    /** back to the tags of the definition, kept while it drew Repeater data */
+    /** back to tag lines: the definition starts with none (they were removed with Repeater data) */
     onUseTags(chart: Chart) {
         delete chart.source;
+        chart.lines = chart.lines || [];
     }
 
     /** 'data set / line' of a Repeater data source */

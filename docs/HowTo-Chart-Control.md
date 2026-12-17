@@ -21,7 +21,8 @@ data. Its menu (⋮ on the definition) shows the entries of the kind it uses:
   from your own tables or a web service, for the period chosen in the chart's toolbar. Choose
   **Use Repeater data…** at the bottom of the menu, then the line and its columns. The menu then shows
   **Repeater data: <data set> / <line>…** to change it and **Use tag lines** to go back; the tag entries are
-  hidden. Tags you added before are kept, not drawn; **Use tag lines** draws them again. See
+  hidden. **The tags the definition had are removed** when you press OK; **Use tag lines** goes back to tags,
+  starting with none. See
   [Charts and graphs from Repeater data](HowTo-Repeater.md#6-charts-and-graphs-from-repeater-data-reports).
 
 | You want, e.g. per pump | Use |

@@ -57,7 +57,7 @@ ahead with the design, I also approve tasks, implementation and verify").
 The owner found the definition menu confusing (**Data source…** next to **Add Line** / **Add Placeholder** as if
 they were three choices). Design §2.7 amended: tag entries first, marked "(tag)", then **Use Repeater data…** /
 **Repeater data: <data set> / <line>…**; the dialog only sets up Repeater data, and **Use tag lines** in the
-report definition's menu goes back to tags. Evidence: browser check (both menus by source, the dialog without a Tags choice, Use tag lines brings the tags
+report definition's menu goes back to tags; OK removes the definition's tags (owner's choice). Evidence: browser check (both menus by source, the dialog without a Tags choice, Use tag lines brings the tags
 back), `report-wiring` test (entry text by source, tag entries before the source entry, Use tag lines, no `kind`
 in the dialog, new keys in `en.json`); docs `HowTo-Chart-Control.md` "What a definition draws: tag lines or Repeater data"
 explains tag lines, placeholders and Repeater data with an example table. Gate stays green.

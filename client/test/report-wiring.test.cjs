@@ -179,6 +179,8 @@ test('editor: Use Repeater data... of a chart and of a graph opens the source di
     assert.match(dialog, /this\.params = result\?\.params \|\| \[\];/);
     assert.match(dialog, /this\.reportDataService\.load\(this\.form, /, 'URL lines: the rows of the last 24 h');
     assert.doesNotMatch(dialog, /kind/, 'the dialog only sets up Repeater data');
+    assert.match(read('editor/chart-config/chart-config.component.ts'), /chart\.source = result\.source;[^}]*chart\.lines = \[\];/, 'Repeater data removes the tag lines');
+    assert.match(read('editor/graph-config/graph-config.component.ts'), /graph\.source = result\.source;[^}]*graph\.sources = \[\];/, 'Repeater data removes the tag sources');
     assert.doesNotMatch(read('editor/report-source/report-source.component.html'), /source-tags|kind/);
     assert.match(dialog, /cleanReportSource\(this\.form, !!this\.data\?\.chart\)/);
     const html = read('editor/report-source/report-source.component.html');
@@ -198,7 +200,7 @@ test('editor: Use Repeater data... of a chart and of a graph opens the source di
         assert.match(html, new RegExp(`\\*ngIf="!${item}\\.source" \\(click\\)="onAdd`), `${name}: adding tags hidden with a source`);
         assert.match(html, /'report\.source-list' \| translate/);
         const code = read(`editor/${name}-config/${name}-config.component.ts`);
-        assert.match(code, new RegExp(`if \\(result\\.source\\) \\{\\s*${item}\\.source = result\\.source;\\s*\\} else \\{\\s*delete ${item}\\.source;`));
+        assert.match(code, new RegExp(`if \\(result\\.source\\) \\{\\s*${item}\\.source = result\\.source;[^}]*\\} else \\{\\s*delete ${item}\\.source;`));
     }
     ['report.source-menu', 'report.source-menu-change', 'report.menu-tag', 'report.source-repeater-hint', 'report.menu-use-tags', 'report.source-title', 'report.source-load', 'report.source-list',
         'report.source-error-line', 'report.source-error-axis', 'report.source-error-values'].forEach(key => assert.ok(en[key], key));

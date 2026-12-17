@@ -311,7 +311,7 @@
     "report.menu-tag": "(tag)",
     "report.source-title": "Repeater data",
     "report.menu-use-tags": "Use tag lines",
-    "report.source-repeater-hint": "The definition draws the rows of the line below instead of its tags. Use tag lines in its menu goes back to the tags.",
+    "report.source-repeater-hint": "The definition draws the rows of the line below instead of tags. OK removes the tags it has; Use tag lines in its menu goes back to tags, starting with none.",
     "report.source-dataset": "Data set",
     "report.source-line": "Line",
     "report.source-line-db": "database",

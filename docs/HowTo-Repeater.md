@@ -193,7 +193,7 @@ view repeated per item (or opened from an item) for that item.
     - **Value columns**: the numbers drawn, each with its label, color, fill and, on a chart, its y-axis.
     - **Refresh (s)**: reload every N seconds (0 = only on open, period change and refresh; at least 10).
 3. Put the chart or graph on a view as usual. The menu entry is now **Repeater data: <data set> / <line>…**;
-   **Use tag lines** in the same menu goes back to the tags of the definition, which were kept. How Repeater data
+   The tags the definition had are removed; **Use tag lines** in the same menu goes back to tags, starting with none. How Repeater data
    differs from **Add Line** and **Add Placeholder**:
    [What a definition draws](HowTo-Chart-Control.md#what-a-definition-draws-tag-lines-or-repeater-data).
 
