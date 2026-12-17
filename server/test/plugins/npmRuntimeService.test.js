@@ -254,4 +254,29 @@ describe('npm runtime service', () => {
         }
         expect(service.getDirectPackages()).to.deep.equal({ 'node-opcua': '2.149.0' });
     });
+    // spec 029 (ADR-005): npm 12 runs only approved install scripts; an update is read again on the next require
+    it('approves the install scripts it is given in the runtime package.json, keeping other entries', () => {
+        const runtimeDir = path.join(tempDir, 'runtime');
+        fs.mkdirSync(runtimeDir, { recursive: true });
+        fs.writeFileSync(path.join(runtimeDir, 'package.json'), JSON.stringify({ name: 'x', private: true, allowScripts: { other: true } }));
+        createRuntimeService({ packageDir: tempDir, allowScripts: ['canvas'] });
+        const pkg = JSON.parse(fs.readFileSync(path.join(runtimeDir, 'package.json'), 'utf8'));
+        expect(pkg.allowScripts).to.deep.equal({ other: true, canvas: true });
+        expect(pkg.name).to.equal('x');
+        const fresh = createRuntimeService({ packageDir: path.join(tempDir, 'fresh'), allowScripts: ['canvas'] });
+        expect(JSON.parse(fs.readFileSync(fresh.getPaths().runtimePackageJson, 'utf8')).allowScripts).to.deep.equal({ canvas: true });
+    });
+
+    it('forgets the loaded modules of a package after installing it', async () => {
+        const service = createRuntimeService({ packageDir: tempDir, runNpmCommand: async () => '' });
+        const moduleDir = path.join(service.getPaths().runtimeDir, 'node_modules', 'demo');
+        fs.mkdirSync(moduleDir, { recursive: true });
+        fs.writeFileSync(path.join(moduleDir, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0', main: 'index.js' }));
+        fs.writeFileSync(path.join(moduleDir, 'index.js'), 'module.exports = 1;');
+        expect(service.require('demo')).to.equal(1);
+        fs.writeFileSync(path.join(moduleDir, 'index.js'), 'module.exports = 2;');
+        expect(service.require('demo')).to.equal(1, 'cached before the install');
+        await service.installPackage('demo', '2.0.0');
+        expect(service.require('demo')).to.equal(2);
+    });
 });

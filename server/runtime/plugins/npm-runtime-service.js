@@ -129,6 +129,8 @@ function findPackageRootInError(message, runtimeDir) {
  * @param {object} options { packageDir, logger, registry, offlineDir, runNpmCommand(args, { timeoutMs, cwd }) }
  *   registry: npm registry or mirror URL for installations (spec 020), '' = npm's own setting
  *   offlineDir: folder of plugin bundles (spec 020), default <packageDir>/offline, relative to packageDir
+ *   allowScripts: packages whose install script npm may run (spec 029: npm 12 runs only approved ones; written
+ *     in the runtime package.json "allowScripts", which other npm versions ignore)
  */
 function createRuntimeService(options) {
     const logger = options.logger;
@@ -153,7 +155,40 @@ function createRuntimeService(options) {
                 description: 'FUXA isolated runtime for dynamic npm packages',
             }, null, 2));
         }
+        _approveScripts();
         runtimeRequire = createRequire(runtimePackageJson);
+    }
+
+    /** the runtime package.json approves the install scripts of options.allowScripts (other entries kept) */
+    function _approveScripts() {
+        const names = Array.isArray(options.allowScripts) ? options.allowScripts.filter(name => typeof name === 'string' && name) : [];
+        if (!names.length) {
+            return;
+        }
+        try {
+            const pkg = JSON.parse(fs.readFileSync(runtimePackageJson, 'utf8'));
+            const allow = (pkg.allowScripts && typeof pkg.allowScripts === 'object' && !Array.isArray(pkg.allowScripts)) ? pkg.allowScripts : {};
+            const missing = names.filter(name => allow[name] !== true);
+            if (missing.length) {
+                missing.forEach(name => { allow[name] = true; });
+                pkg.allowScripts = allow;
+                fs.writeFileSync(runtimePackageJson, JSON.stringify(pkg, null, 2));
+            }
+        } catch (err) {
+            if (logger) {
+                logger.warn(`[plugin-runtime] approving install scripts in ${runtimePackageJson}: ${err.message || err}`);
+            }
+        }
+    }
+
+    /** spec 029: after an install, the modules of that package loaded before are read again on the next require */
+    function _forgetLoaded(name) {
+        const root = path.join(runtimeDir, 'node_modules', name) + path.sep;
+        Object.keys(require.cache).forEach(file => {
+            if (file.startsWith(root)) {
+                delete require.cache[file];
+            }
+        });
     }
 
     function getInstalledPackages() {
@@ -277,6 +312,7 @@ function createRuntimeService(options) {
                 args.push(version && version !== 'latest' ? `${name}@${version}` : name);
             }
             await _runNpmWithRecovery(args, { timeoutMs: timeoutMs });
+            _forgetLoaded(name);
             const installed = getInstalledPackages();
             return installed[name] || version || 'latest';
         });

@@ -171,14 +171,16 @@ describe('PDF report charts from Repeater data (spec 029)', function () {
         const content = await run(env, [item]);
         assert.deepEqual(env.calls.nodes.map(n => n.ids), [['t1']]);
         assert.deepEqual(env.calls.images[0].chartItem.chart.lines.map(l => l.id), ['t1']);
-        assert.equal(env.calls.images[0].layout, null);
+        // ADR-005: the lines are drawn from a layout too (label, color, the item's period)
+        assert.deepEqual(env.calls.images[0].layout.series, [{ label: 'Level', color: '#4484ef', fill: undefined, yaxis: 1 }]);
+        assert.equal(env.calls.images[0].layout.range.begin.getTime(), new Date(2025, 11, 29).getTime());
         assert.deepEqual(notesOf(content), ["Chart 'Presiuni': the line '@PR' is a placeholder and has no tag in a report."]);
         assert.equal(env.calls.load.length, 0);
         // without placeholders: the item itself, the copy's lines, as before spec 029
         const tagItem = chartItem('week', { id: 'c3', name: 'Flow', lines: [lines[0]] });
         const tagContent = await run(plain, [tagItem]);
         assert.equal(plain.calls.images[0].chartItem, tagItem);
-        assert.deepEqual(plain.calls.images[0].values, { t1: [{ x: new Date(2025, 11, 29).getTime(), y: 1 }] });
+        assert.deepEqual(plain.calls.images[0].values, [[{ x: new Date(2025, 11, 29).getTime(), y: 1 }]]);
         assert.deepEqual(plain.calls.nodes, [{ ids: ['t1'], from: new Date(2025, 11, 29).getTime(), to: new Date(2026, 0, 4, 23, 59, 59, 999).getTime() }]);
         assert.ok(tagContent[0].image, 'the image object, as before');
     });
@@ -192,6 +194,13 @@ describe('PDF report charts from Repeater data (spec 029)', function () {
         await run(env, [chartItem('week')]);
         assert.deepEqual(loader('chartjs-node-canvas'), { marker: true });
         assert.deepEqual(asked, ['chartjs-node-canvas']);
+    });
+
+    it('the old plugin (chart.js 2): a note asks to update it, the report is produced', async function () {
+        const env = setup();
+        env.deps.imageGenerator = { async createImage() { throw Object.assign(new Error('chart.js 2.9.4 is installed, 4 is needed'), { code: 'plugin_outdated' }); } };
+        const content = await run(env, [chartItem('week')]);
+        assert.deepEqual(notesOf(content), ["Chart 'Tank level': update the plugin Chart image for Report on the Plugins page to draw this chart."]);
     });
 
     it('a runtime without getCharts (older stubs) keeps the copy', async function () {
@@ -212,7 +221,7 @@ describe('PDF report charts from Repeater data (spec 029)', function () {
         const tagPreview = await Report.create(null, tags.runtime, tags.deps).getChartPreview(chartItem('day', { id: 'c9', name: 'Flow', lines: [{ id: 't1' }] }));
         assert.equal(tagPreview.image, null);
         assert.equal(tags.calls.nodes.length, 0, 'no history read for a preview');
-        assert.equal(tags.calls.images[0].values.t1.length, 2, 'sample values');
+        assert.equal(tags.calls.images[0].values[0].length, 2, 'sample values');
         assert.deepEqual(tagPreview.notes, ["Chart 'Flow': the image could not be drawn (plugin Chart image for Report)."]);
     });
 });

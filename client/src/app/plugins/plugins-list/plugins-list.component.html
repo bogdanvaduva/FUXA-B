@@ -47,6 +47,11 @@
                     </div>
                 </div>
 
+                <div class="card-install-error" *ngIf="needsUpdate(plugin)">
+                    <mat-icon>upgrade</mat-icon>
+                    <span>{{'dlg.plugins-outdated' | translate: { version: plugin.version } }}</span>
+                </div>
+
                 <div class="card-install-error" *ngIf="plugin.installError">
                     <mat-icon>warning_amber</mat-icon>
                     <span>{{'dlg.plugins-install-error' | translate}} {{ plugin.installError }}</span>
@@ -64,8 +69,9 @@
                             class="action-button install-button"
                             (click)="install(plugin)"
                             [disabled]="isInstallDisabled(plugin)">
-                        <mat-icon>download</mat-icon>
-                        <span>Install</span>
+                        <mat-icon>{{ needsUpdate(plugin) ? 'upgrade' : 'download' }}</mat-icon>
+                        <span *ngIf="!needsUpdate(plugin)">Install</span>
+                        <span *ngIf="needsUpdate(plugin)">{{'dlg.plugins-update' | translate}}</span>
                     </button>
 
                     <button mat-stroked-button

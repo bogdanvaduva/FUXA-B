@@ -44,7 +44,8 @@ function init(_settings, log, pluginStore) {
     settings = _settings;
     logger = log;
     const options = _pluginsSettings();
-    manager = createRuntimeService({ packageDir: settings.packageDir, logger, registry: options.registry, offlineDir: options.offlineDir });
+    manager = createRuntimeService({ packageDir: settings.packageDir, logger, registry: options.registry, offlineDir: options.offlineDir,
+        allowScripts: ALLOWED_INSTALL_SCRIPTS });
     errorStore = installErrorsModule.create(settings.packageDir);
     return syncWithStore(pluginStore);
 }
@@ -391,8 +392,27 @@ function _withStatus(pg) {
     const error = errorStore.get()[pg.name];
     return Object.assign(pg, {
         recorded: entry ? (entry.version || '') : '',
-        installError: error ? error.message : ''
+        installError: error ? error.message : '',
+        outdated: isOutdated(pg)
     });
+}
+
+/**
+ * spec 029 (ADR-005): a registry plugin installed at a lower major version than the registry's, offered as an
+ * update (the report chart plugin moved from chart.js 2 to 4)
+ */
+function isOutdated(pg) {
+    if (!pg || pg.custom || !pg.current) {
+        return false;
+    }
+    const known = createDefaultPlugins()[pg.name];
+    const wanted = known ? known.version : '';
+    const major = text => {
+        const match = /^(\d+)\.\d+\.\d+/.exec(String(text || ''));
+        return match ? Number(match[1]) : null;
+    };
+    const current = major(pg.current), target = major(wanted);
+    return current !== null && target !== null && current < target;
 }
 
 /**
@@ -404,12 +424,33 @@ async function addPlugin(plugin, options) {
     if (!normalized) {
         throw new Error('Invalid plugin');
     }
+    // spec 029 (ADR-005): only an install asked from the Plugins page (record) installs the companion package or
+    // updates an outdated one; loading the installed plugins at start never installs anything
+    const explicit = !!addOptions.record;
+    if (explicit && normalized.group === PluginGroupType.chartReport && !addOptions.single) {
+        // the two packages of the report chart plugin, chart.js first (npm refuses
+        // chartjs-node-canvas 5 next to chart.js 2: peer conflict)
+        const registry = createDefaultPlugins();
+        let asked = null;
+        for (const name of CHART_REPORT_PACKAGES) {
+            const added = await addPlugin(registry[name], Object.assign({}, addOptions, { single: true, installed: undefined }));
+            if (name === normalized.name) {
+                asked = added;
+            }
+        }
+        return asked || normalized;
+    }
     const installed = addOptions.installed || _checkPluginsSupported();
     const current = installed[normalized.name];
     const isInstalled = current && current.current;
     const needsRuntimeInstall = normalized.pkg || normalized.dynamicPackage || !isInstalled;
+    const outdated = explicit && !!isInstalled && isOutdated(current);
 
-    if (needsRuntimeInstall && !isInstalled) {
+    if ((needsRuntimeInstall && !isInstalled) || outdated) {
+        if (outdated) {
+            const known = createDefaultPlugins()[normalized.name];
+            normalized.version = known ? known.version : normalized.version;
+        }
         normalized.current = await manager.installPackage(normalized.name, normalized.version);
         normalized.pkg = true;
     } else if (current) {
@@ -565,8 +606,9 @@ function createDefaultPlugins() {
     registry['st-ethernet-ip'] = new Plugin('st-ethernet-ip', './genericethernetip', 'GenericEthernetIP', '2.7.5', PluginGroupType.connectionDevice, true);
     registry['omron-ethernet-ip'] = new Plugin('omron-ethernet-ip', './omron-ethernetip', 'OmronEthernetIP', '0.0.2', PluginGroupType.connectionDevice, true);
     registry['odbc'] = new Plugin('odbc', './odbc', 'ODBC', '2.4.9', PluginGroupType.connectionDatabase, true);
-    registry['chart.js'] = new Plugin('chart.js', './chartjs', 'Chart', '2.9.4', PluginGroupType.chartReport, true);
-    registry['chartjs-node-canvas'] = new Plugin('chartjs-node-canvas', 'chartjs-canvas', 'Chart', '3.2.0', PluginGroupType.chartReport, true);
+    // spec 029 (ADR-005): chart.js 4 / chartjs-node-canvas 5 (canvas 3 has binaries for Node 22; canvas 2 had none)
+    registry['chart.js'] = new Plugin('chart.js', './chartjs', 'Chart', '4.5.1', PluginGroupType.chartReport, true);
+    registry['chartjs-node-canvas'] = new Plugin('chartjs-node-canvas', 'chartjs-canvas', 'Chart', '5.0.0', PluginGroupType.chartReport, true);
     registry['onoff'] = new Plugin('onoff', './gpio', 'GPIO', '6.0.3', PluginGroupType.connectionDevice, true);
     registry['node-webcam'] = new Plugin('node-webcam', './webcam', 'WebCam', '0.8.2', PluginGroupType.connectionDevice, true);
     registry['mcprotocol'] = new Plugin('mcprotocol', './melsec', 'MELSEC', '0.1.2', PluginGroupType.connectionDevice, true);
@@ -576,8 +618,14 @@ function createDefaultPlugins() {
     return registry;
 }
 
+/** spec 029: the packages of the report chart plugin, in install order */
+const CHART_REPORT_PACKAGES = ['chart.js', 'chartjs-node-canvas'];
+/** spec 029: packages whose install script npm may run (canvas downloads its binary in it) */
+const ALLOWED_INSTALL_SCRIPTS = ['canvas'];
+
 module.exports = {
     init: init,
+    isOutdated: isOutdated,
     getPlugin: getPlugin,
     getPlugins: getPlugins,
     addPlugin: addPlugin,

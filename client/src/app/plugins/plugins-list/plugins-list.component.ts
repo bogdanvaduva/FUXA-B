@@ -4,6 +4,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { ProjectService } from '../../_services/project.service';
 import { GatewayInfo, PluginService } from '../../_services/plugin.service';
 import { Plugin, PluginGroupType, PluginType } from '../../_models/plugin';
+import { CHART_REPORT_GROUP, pluginInstallEnabled, pluginNeedsUpdate } from '../../_helpers/plugin-actions';
 
 interface PluginViewModel extends Plugin {
     working?: boolean;
@@ -65,7 +66,12 @@ export class PluginsListComponent implements OnInit, OnDestroy {
         this.pluginService.installPlugin(payload).subscribe(() => {
             plugin.status = this.installed;
             plugin.current = plugin.version;
+            plugin.outdated = false;
             plugin.working = false;
+            if (plugin.group === CHART_REPORT_GROUP) {
+                // spec 029: the server installs or updates the other package of the chart plugin too
+                this.loadPlugins();
+            }
         }, error => {
             plugin.status = this.error + error;
             plugin.working = false;
@@ -91,7 +97,11 @@ export class PluginsListComponent implements OnInit, OnDestroy {
     }
 
     isInstallDisabled(plugin: PluginViewModel) {
-        return plugin.working || this.isInstalled(plugin) || !plugin.dinamic;
+        return !pluginInstallEnabled(plugin);
+    }
+
+    needsUpdate(plugin: PluginViewModel) {
+        return pluginNeedsUpdate(plugin);
     }
 
     isRemoveDisabled(plugin: PluginViewModel) {

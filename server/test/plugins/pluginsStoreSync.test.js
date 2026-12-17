@@ -299,4 +299,65 @@ describe('Plugins recorded in the project store (spec 018)', function () {
             Module._load = saved;
         }
     });
+
+    // spec 029 (ADR-005): the report chart plugin on Node 22
+    const chartCanvas = { name: 'chartjs-node-canvas', version: '5.0.0', group: 'chart-report', type: 'Chart', module: 'chartjs-canvas', dinamic: true };
+
+    it('spec 029: the chart plugin is chart.js 4 + chartjs-node-canvas 5; an older major is outdated', async () => {
+        store = memoryStore([], true);
+        await start({ 'chart.js': '2.9.4', 'chartjs-node-canvas': '3.2.0', 'node-opcua': '2.150.1' });
+        const list = await plugins.getPlugins();
+        expect(list.find(pg => pg.name === 'chart.js')).to.include({ version: '4.5.1', current: '2.9.4', outdated: true });
+        expect(list.find(pg => pg.name === 'chartjs-node-canvas')).to.include({ version: '5.0.0', current: '3.2.0', outdated: true });
+        expect(list.find(pg => pg.name === 'node-opcua')).to.include({ outdated: false }, 'a newer minor is not outdated');
+        expect(manager.calls, 'loading at start never updates').to.deep.equal([]);
+        expect(plugins.isOutdated({ name: 'chart.js', current: '4.6.0' })).to.equal(false);
+        expect(plugins.isOutdated({ name: '@acme/helper', current: '0.1.0', custom: true })).to.equal(false);
+    });
+
+    it('spec 029: installing either chart package updates both, chart.js first, and records them', async () => {
+        store = memoryStore([], true);
+        await start({ 'chart.js': '2.9.4', 'chartjs-node-canvas': '3.2.0' });
+        const added = await plugins.addPlugin(Object.assign({}, chartCanvas, { version: '3.2.0' }), { record: true });
+        expect(manager.calls.map(c => c.slice(0, 3))).to.deep.equal([
+            ['install', 'chart.js', '4.5.1'],
+            ['install', 'chartjs-node-canvas', '5.0.0']
+        ]);
+        expect(added).to.include({ name: 'chartjs-node-canvas', current: '5.0.0' });
+        expect(store.list.get('chart.js')).to.include({ version: '4.5.1' });
+        expect(store.list.get('chartjs-node-canvas')).to.include({ version: '5.0.0' });
+        const list = await plugins.getPlugins();
+        expect(list.filter(pg => pg.group === 'chart-report').map(pg => pg.outdated)).to.deep.equal([false, false]);
+    });
+
+    it('spec 029: a missing chart plugin installs both; an up-to-date one installs nothing', async () => {
+        store = memoryStore([], true);
+        await start({});
+        await plugins.addPlugin(chartCanvas, { record: true });
+        expect(manager.calls.map(c => c[1])).to.deep.equal(['chart.js', 'chartjs-node-canvas']);
+        manager.calls.length = 0;
+        await plugins.addPlugin({ name: 'chart.js', version: '4.5.1', group: 'chart-report', type: 'Chart', module: './chartjs' }, { record: true });
+        expect(manager.calls).to.deep.equal([]);
+    });
+
+    it('spec 029: the manager approves the install script of canvas', async () => {
+        const Module = require('module');
+        let received = null;
+        const saved = Module._load;
+        Module._load = function (request, parent) {
+            if (parent && parent.filename === pluginsPath && request === './npm-runtime-service') {
+                const real = originalLoad.apply(this, arguments);
+                return Object.assign({}, real, { createRuntimeService: (options) => { received = options; return fakeManager({}); } });
+            }
+            return originalLoad.apply(this, arguments);
+        };
+        try {
+            delete require.cache[pluginsPath];
+            plugins = require('../../runtime/plugins');
+            await plugins.init({ packageDir: tempDir }, logger(), null);
+            expect(received.allowScripts).to.deep.equal(['canvas']);
+        } finally {
+            Module._load = saved;
+        }
+    });
 });

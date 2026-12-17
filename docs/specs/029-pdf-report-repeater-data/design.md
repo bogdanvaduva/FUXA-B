@@ -151,18 +151,24 @@ charts need the plugin; no bar graphs in reports; reports only for the open proj
   `getPlugins()` entries carry `outdated`.
 - `addPlugin`: installs when not installed **or outdated**. For the `chart-report` group it installs the group's
   registry packages in the order `chart.js`, `chartjs-node-canvas` (each when missing or outdated), and records
-  every package it installed (`{ record: true }`).
+  every package it installed (`{ record: true }`). Both the update and the group install happen only for an
+  install asked from the Plugins page (`{ record: true }`): loading the installed plugins at start (`init`,
+  `ensureInstalled`) never installs or updates anything, so an outdated plugin stays as it is until the admin
+  presses **Update**.
 - `createRuntimeService` gets `allowScripts: ['canvas']`.
 
 ### 6.2 `runtime/plugins/npm-runtime-service.js`
 
 `options.allowScripts` (names): before every install, the runtime `package.json` gets
-`allowScripts[name] = true` for each (kept: other entries and fields).
+`allowScripts[name] = true` for each (kept: other entries and fields). After an install, the modules of that
+package already loaded are dropped from `require.cache`, so the next report loads the new version without a restart.
 
 ### 6.3 Client `plugins/plugins-list`
 
-`isOutdated(plugin)` = `plugin.outdated`; the install button is enabled for an outdated plugin and reads
-**Update** (`dlg.plugins-update`).
+`_helpers/plugin-actions.ts`: `pluginNeedsUpdate(plugin)` = installed and `plugin.outdated`; `pluginInstallEnabled`:
+the install button is enabled for a missing dynamic plugin or an outdated one and reads **Update**
+(`dlg.plugins-update`), with the note `dlg.plugins-outdated`. After installing a `chart-report` plugin the list is
+loaded again (the server updated both packages).
 
 ### 6.4 `runtime/jobs/helper/image-generator.js` (replaces §1.6)
 

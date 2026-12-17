@@ -39,4 +39,5 @@ How-to section with the tank sample as a weekly report, Repeater pointer, Code-A
 4. **Given** an outdated plugin. **Then** the Plugins page enables **Update**.
 5. **Given** tag and Repeater data charts. **Then** the configuration is chart.js 4: datasets, axes, the period as x min/max, ticks at whole hours/days (≤ 12), labels in local time.
 6. **Given** chart.js below 4. **Then** the report prints the "update the plugin" note.
+7. **Given** an outdated chart plugin. **When** the server starts. **Then** nothing is installed or updated (only the Plugins page's Update does).
 7. **Given** a real server on Node 22 / npm 12. **When** the plugin is installed (and updated from the old one) from the Plugins API. **Then** a weekly report of the documented sample draws its chart.

@@ -12,6 +12,8 @@ export class Plugin {
     recorded?: string;
     /** last failed installation from the project store list on this server (spec 018) */
     installError?: string;
+    /** installed at an older major version than the server's list: the Plugins page offers Update (spec 029) */
+    outdated?: boolean;
 }
 
 export enum PluginType {

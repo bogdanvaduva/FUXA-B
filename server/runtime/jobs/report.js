@@ -234,12 +234,28 @@ function Report(_property, _runtime, _deps) {
         try {
             image = await images.createImage(data.chartItem, data.values, data.layout, _requirePlugin);
         } catch (err) {
-            logger.error('createImage: ' + err);
+            logger.error('createImage: ' + ((err && err.message) || err));
+            if (err && err.code === 'plugin_outdated') {
+                data.notes.push(_note('report-chart-plugin-outdated', { chart: data.name }));
+                return null;
+            }
         }
         if (!image) {
             data.notes.push(_note('report-chart-no-image', { chart: data.name }));
         }
         return image;
+    }
+
+    /** ADR-005: a tag chart is drawn from the same layout as a Repeater data chart (its lines, the item's period) */
+    var _linesLayout = function (chartItem, values, range) {
+        const lines = (chartItem.chart && chartItem.chart.lines) || [];
+        return {
+            layout: {
+                series: lines.map(line => ({ label: line.label || line.name || line.id, color: line.color, fill: line.fill, yaxis: Number(line.yaxis) || 1 })),
+                range: range
+            },
+            values: lines.map(line => (values && values[line.id]) || [])
+        };
     }
 
     /**
@@ -297,7 +313,8 @@ function Report(_property, _runtime, _deps) {
         }
         placeholders.forEach(line => notes.push(_note('report-chart-placeholder', { chart: name, line: line.name || line.id })));
         if (preview) {
-            return { chartItem, values: _getSampleValues(chartItem.chart.lines, _getDateRange(chartItem.range)), layout: null, notes, name };
+            const sample = _linesLayout(chartItem, _getSampleValues(chartItem.chart.lines, _previewRange(chartItem.range)), _previewRange(chartItem.range));
+            return { chartItem, values: sample.values, layout: sample.layout, notes, name };
         }
         let values = {};
         let tagsids = chartItem.chart.lines.map(line => line.id);
@@ -311,7 +328,8 @@ function Report(_property, _runtime, _deps) {
         }).catch(function (err) {
             values = {};
         });
-        return { chartItem, values, layout: null, notes, name };
+        const drawn = _linesLayout(chartItem, values, timeRange);
+        return { chartItem, values: drawn.values, layout: drawn.layout, notes, name };
     }
 
     /** ADR-003: the current definition when it has Repeater data, else the item's copy */
@@ -341,6 +359,11 @@ function Report(_property, _runtime, _deps) {
 
     var _isPlaceholder = function (line) {
         return !!line && (line.device === '@' || (typeof line.id === 'string' && line.id.startsWith('@')));
+    }
+
+    /** the period of a tag chart's preview: the item's period, the last 24 hours for 'none' */
+    var _previewRange = function (range) {
+        return _reportPeriod(range);
     }
 
     /** ADR-004: the period of a Repeater data chart; 'none' = the 24 hours before the run */
@@ -498,7 +521,8 @@ const NOTES_EN = {
     'report-chart-skipped': "Chart '{{chart}}': {{count}} rows were left out (no time or no number).",
     'report-chart-no-rows': "Chart '{{chart}}': no data in this period.",
     'report-chart-placeholder': "Chart '{{chart}}': the line '{{line}}' is a placeholder and has no tag in a report.",
-    'report-chart-no-image': "Chart '{{chart}}': the image could not be drawn (plugin Chart image for Report)."
+    'report-chart-no-image': "Chart '{{chart}}': the image could not be drawn (plugin Chart image for Report).",
+    'report-chart-plugin-outdated': "Chart '{{chart}}': update the plugin Chart image for Report on the Plugins page to draw this chart."
 };
 
 const ReportDateRangeType = {

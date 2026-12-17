@@ -1,95 +1,88 @@
 'use strict';
 
-// spec 029 TASK-003: the chart.js configuration of a report chart (runtime/jobs/helper/image-generator.js)
+// spec 029 TASK-003 / TASK-006: the chart.js 4 configuration of a report chart (runtime/jobs/helper/image-generator.js)
 
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
-const path = require('node:path');
-const Module = require('node:module');
 const generator = require('../../runtime/jobs/helper/image-generator');
 
-/** the image generator before spec 029 (its configuration as the renderer received it) */
-function previousConfiguration(chartItem, values) {
-    const root = path.resolve(__dirname, '../../..');
-    let source;
-    try {
-        source = execFileSync('git', ['show', '75a844c2:server/runtime/jobs/helper/image-generator.js'], { cwd: root, encoding: 'utf8' });
-    } catch (err) {
-        return null;    // no git history (e.g. a source archive)
-    }
-    const captured = [];
-    const mod = new Module('previous-image-generator.js');
-    mod.paths = module.paths;
-    const originalRequire = mod.require.bind(mod);
-    mod.require = name => name === 'chartjs-node-canvas'
-        ? { ChartJSNodeCanvas: function () { this.renderToBuffer = async config => { captured.push(config); return Buffer.alloc(1); }; } }
-        : originalRequire(name);
-    mod._compile(source, 'previous-image-generator.js');
-    return mod.exports.createImage(chartItem, values).then(() => captured[0]);
+function renderer(rendered) {
+    return { ChartJSNodeCanvas: function (size) { this.size = size; this.renderToBuffer = async config => { rendered.push(config); return Buffer.from('png'); }; } };
 }
 
 describe('Report chart image configuration (spec 029)', function () {
 
-    it('a tag chart gets exactly the configuration of before', async function () {
-        const item = { size: 12, chart: { lines: [
-            { id: 't1', label: 'Level', color: '#4484ef' },
-            { id: 't2', label: 'Flow', color: '#ff0000', fill: '#ff000033' }
-        ] } };
-        const values = { t1: [{ x: 1, y: 2 }], t2: [{ x: 1, y: 3 }] };
-        const before = await previousConfiguration(item, values);
-        if (!before) {
-            this.skip();
-        }
-        assert.deepEqual(generator.configuration(item, values), before);
-    });
-
-    it('a Repeater data chart: one dataset per series with its axis, axes per used number, the period', function () {
+    it('one dataset per series with its color, fill and y-axis; points read as numbers in ms', function () {
         const begin = new Date(2026, 0, 1), end = new Date(2026, 0, 1, 23, 59, 59, 999);
         const series = [
-            { id: 'avg', label: 'Average', color: '#111111', yaxis: 1 },
-            { id: 'max', label: 'Max', color: '#222222', fill: '#22222233', yaxis: 2 },
-            { id: 'min', label: 'Min', color: '#333333', yaxis: 4 }
+            { label: 'Average', color: '#111111', yaxis: 1 },
+            { label: 'Max', color: '#222222', fill: '#22222233', yaxis: 2 },
+            { label: 'Min', color: '#333333', yaxis: 9 }
         ];
-        const config = generator.configuration({ size: 10 }, [[{ x: begin.getTime(), y: 1 }], [], [{ x: end.getTime(), y: 0 }]],
-            { series, range: { begin, end } });
+        const values = [
+            [{ x: begin.getTime(), y: 1 }, { x: new Date(begin.getTime() + 60000), y: '2.5' }, { x: 'soon', y: 3 }, { x: end, y: null }],
+            [],
+            [{ x: '2026-01-01 12:00:00', y: 0 }]
+        ];
+        const config = generator.configuration({ size: 10 }, values, { series, range: { begin, end } });
+        assert.equal(config.type, 'line');
+        assert.equal(config.options.animation, false);
+        assert.equal(config.options.parsing, false);
+        assert.deepEqual(config.options.plugins.legend, { display: true, position: 'bottom', labels: { font: { size: 10 } } });
         const datasets = config.data.datasets;
         assert.deepEqual(datasets.map(d => [d.label, d.borderColor, d.fill, d.backgroundColor, d.yAxisID]), [
-            ['Average', '#111111', false, undefined, 'y1'], ['Max', '#222222', true, '#22222233', 'y2'], ['Min', '#333333', false, undefined, 'y4']]);
-        assert.deepEqual(datasets[0].data, [{ x: begin, y: 1 }]);
-        assert.deepEqual(config.options.scales.yAxes.map(a => [a.id, a.position]), [['y1', 'left'], ['y2', 'right'], ['y4', 'right']]);
-        const x = config.options.scales.xAxes[0];
-        assert.equal(x.type, 'time');
-        assert.equal(x.time.unit, 'hour');
-        assert.deepEqual([x.ticks.min, x.ticks.max], [begin, end]);
-        assert.equal(x.ticks.fontSize, 10);
+            ['Average', '#111111', false, '#111111', 'y1'], ['Max', '#222222', true, '#22222233', 'y2'], ['Min', '#333333', false, '#333333', 'y4']]);
+        assert.deepEqual(datasets[0].data, [{ x: begin.getTime(), y: 1 }, { x: begin.getTime() + 60000, y: 2.5 }]);
+        assert.deepEqual(datasets[2].data, [{ x: new Date(2026, 0, 1, 12).getTime(), y: 0 }]);
+        const scales = config.options.scales;
+        assert.deepEqual(Object.keys(scales), ['x', 'y1', 'y2', 'y4']);
+        assert.deepEqual([scales.y1.position, scales.y2.position, scales.y4.position], ['left', 'right', 'right']);
+        assert.deepEqual([scales.x.type, scales.x.min, scales.x.max], ['linear', begin.getTime(), end.getTime()]);
+        const axis = {};
+        scales.x.afterBuildTicks(axis);
+        assert.deepEqual(axis.ticks.map(t => new Date(t.value).getHours()), [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22]);
+        assert.deepEqual(scales.x.ticks.callback(new Date(2026, 0, 1, 14).getTime()), '14:00');
     });
 
-    it('a period longer than 2 days is in days; no series keeps one y-axis', function () {
-        const begin = new Date(2025, 11, 29), end = new Date(2026, 0, 4, 23, 59, 59, 999);
-        const config = generator.configuration({}, [], { series: [], range: { begin, end } });
-        assert.equal(config.options.scales.xAxes[0].time.unit, 'day');
-        assert.deepEqual(config.options.scales.yAxes.map(a => a.id), ['y1']);
+    it('ticks: whole hours or days of the period, at most 12, labelled in local time', function () {
+        const at = (...p) => new Date(...p).getTime();
+        const hours = generator.ticksFor(at(2026, 2, 9, 10, 30), at(2026, 2, 10, 10, 30));
+        assert.deepEqual(hours.map(t => new Date(t).getHours()), [12, 14, 16, 18, 20, 22, 0, 2, 4, 6, 8, 10]);
+        const week = generator.ticksFor(at(2025, 11, 29), at(2026, 0, 4, 23, 59, 59, 999));
+        assert.deepEqual(week.map(t => new Date(t).getDate()), [29, 30, 31, 1, 2, 3, 4]);
+        const month = generator.ticksFor(at(2025, 11, 1), at(2025, 11, 31, 23, 59, 59, 999));
+        assert.ok(month.length <= 12 && month.length >= 4, String(month.length));
+        month.forEach(t => assert.equal(new Date(t).getHours(), 0));
+        assert.deepEqual(generator.ticksFor(5, 5), []);
+        assert.equal(generator.tickLabel(at(2026, 0, 5), false), '05/01/2026');
+        assert.deepEqual(generator.tickLabel(at(2026, 0, 5), true), ['00:00', '05/01']);
+        assert.equal(generator.tickLabel(at(2026, 0, 5, 7, 0), true), '07:00');
     });
 
-    it('createImage loads the renderer through the given loader (the plugin manager)', async function () {
+    it('without a layout (older callers): the lines of the chart, values by line id, range from the points', function () {
+        const t = new Date(2026, 0, 1).getTime();
+        const config = generator.configuration({ chart: { lines: [{ id: 't1', label: 'Level', color: '#4484ef' }, { id: 't2', name: 'Flow' }] } },
+            { t1: [{ x: new Date(t), y: '1' }, { x: new Date(t + 3600000), y: 2 }] });
+        assert.deepEqual(config.data.datasets.map(d => [d.label, d.data.length]), [['Level', 2], ['Flow', 0]]);
+        assert.deepEqual([config.options.scales.x.min, config.options.scales.x.max], [t, t + 3600000]);
+    });
+
+    it('createImage loads chart.js 4 then the renderer through the given loader', async function () {
         const loaded = [];
         const rendered = [];
         const load = name => {
             loaded.push(name);
-            return { ChartJSNodeCanvas: function () { this.renderToBuffer = async config => { rendered.push(config); return Buffer.from('png'); }; } };
+            return name === 'chart.js' ? { Chart: { version: '4.5.1' } } : renderer(rendered);
         };
-        const image = await generator.createImage({ chart: { lines: [{ id: 't1', label: 'L' }] } }, { t1: [] }, null, load);
-        assert.deepEqual(loaded, ['chartjs-node-canvas']);
+        const image = await generator.createImage({ size: 12 }, [[]], { series: [{ label: 'L', color: '#000' }], range: { begin: 0, end: 3600000 } }, load);
+        assert.deepEqual(loaded, ['chart.js', 'chartjs-node-canvas']);
         assert.equal(image.toString(), 'png');
         assert.equal(rendered[0].data.datasets[0].label, 'L');
     });
 
-    it('createImage without the plugin answers null', async function () {
-        let installed = true;
-        try { require.resolve('chartjs-node-canvas'); } catch (err) { installed = false; }
-        if (installed) {
-            this.skip();
-        }
-        assert.equal(await generator.createImage({ chart: { lines: [] } }, {}), null);
+    it('createImage with the old plugin (chart.js 2) rejects plugin_outdated; without the plugin answers null', async function () {
+        const old = name => name === 'chart.js' ? { version: '2.9.4' } : renderer([]);
+        await assert.rejects(generator.createImage({}, [], { series: [], range: { begin: 0, end: 1 } }, old), err => err.code === 'plugin_outdated');
+        const missing = () => { throw new Error("Cannot find module 'chart.js'"); };
+        assert.equal(await generator.createImage({}, [], { series: [], range: { begin: 0, end: 1 } }, missing), null);
     });
 });
