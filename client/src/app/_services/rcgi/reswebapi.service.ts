@@ -1,7 +1,7 @@
 
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { catchError, map, Observable, of, switchMap, tap, throwError } from 'rxjs';
+import { catchError, defer, finalize, from, map, Observable, of, switchMap, tap, throwError } from 'rxjs';
 
 import { EndPointApi } from '../../_helpers/endpointapi';
 import { RuntimeProject } from '../../_helpers/runtime-project';
@@ -25,6 +25,10 @@ export class ResWebApiService implements ResourceStorageService {
     /** revision of each project item the editor loaded: a save sends it (docs/specs/003-editing-together) */
     private revisions = new Map<string, string>();
     private conflictToastShown = false;
+    /** bSCADA: the save of each project item still waiting for its answer, by revision key: the next save of the
+     *  same item waits for it, so it is sent with the revision that save returned (otherwise two quick saves
+     *  of a view both send the old revision and the second is refused as changed by another user) */
+    private saving = new Map<string, Promise<void>>();
 
     constructor(
         private http: HttpClient,
@@ -101,9 +105,34 @@ export class ResWebApiService implements ResourceStorageService {
     }
 
     setServerProjectData(cmd: ProjectDataCmdType, data: any) {
+        const key = revisionKey(cmd, data);
+        if (!key) {
+            return this.postProjectData(cmd, data, key);
+        }
+        return defer(() => {
+            const before = this.saving.get(key) || Promise.resolve();
+            let release: () => void;
+            const mine = new Promise<void>(resolve => release = resolve);
+            const tail = before.then(() => mine);
+            this.saving.set(key, tail);
+            return from(before).pipe(
+                switchMap(() => this.postProjectData(cmd, data, key)),
+                finalize(() => {
+                    release();
+                    if (this.saving.get(key) === tail) {
+                        this.saving.delete(key);
+                    }
+                })
+            );
+        });
+    }
+
+    /**
+     * Send one save with the revision known when it is sent, and keep the revision of the answer
+     */
+    private postProjectData(cmd: ProjectDataCmdType, data: any, key: string | null) {
         let header = new HttpHeaders({ 'Content-Type': 'application/json' });
         let params: { cmd: ProjectDataCmdType; data: any; rev?: string } = { cmd: cmd, data: data };
-        const key = revisionKey(cmd, data);
         if (key && this.revisions.has(key)) {
             params.rev = this.revisions.get(key);
         }

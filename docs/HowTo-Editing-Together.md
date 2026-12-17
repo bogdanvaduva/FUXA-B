@@ -16,6 +16,8 @@ The editor saves each item you change on its own: a view, a device, a script, an
 
 Click the message to reload. You get their version and can make your change again. Items that only you changed were saved normally.
 
+Your own quick changes never cause this message: when you change the same item again before its previous save has answered, the editor waits for that answer and sends the next save with the new version.
+
 The check covers every item of a project: views, devices, texts, alarms, recipes, notifications, scripts, reports, map locations, AR markers, and the project-wide entries (layout, charts, graphs, languages, client access, repeaters).
 
 Not checked:

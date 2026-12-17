@@ -51,7 +51,7 @@ Admin (like `POST /api/projectData`), `?projectId=` honoured. `{ revisions: { ke
 ## 2. Client
 
 * `_helpers/project-revisions.ts`: `revisionKey(cmd, data)` with the server's rule.
-* `ResWebApiService`: `revisions: Map`; `getStorageProject` in the editor loads `/api/project/revisions` after the project; `setServerProjectData` adds `rev` when the map has the key, stores the answer's `rev`; on 409 shows `msg.project-save-conflict` (persistent, tap = reload) and rethrows.
+* `ResWebApiService`: `revisions: Map`; `getStorageProject` in the editor loads `/api/project/revisions` after the project; `setServerProjectData` adds `rev` when the map has the key, stores the answer's `rev`; the saves of one key are sent one after the other (`saving: Map<key, Promise>`), so a save made before the previous one of the same item answered carries that answer's `rev` (amendment 2026-12-17); on 409 shows `msg.project-save-conflict` (persistent, tap = reload) and rethrows.
 * `HmiService`: `editorPresence: BehaviorSubject<EditorPresence[]>` (without the own socket), `reportEditing(viewId)` (resent on reconnect).
 * `EditorComponent.onSelectView` → `reportEditing(view.id)`; `ngOnDestroy` → `reportEditing(null)`.
 * `EditorViewsListComponent`: a `group` icon with the users as tooltip next to a view edited by others.

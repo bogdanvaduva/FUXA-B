@@ -57,3 +57,15 @@
 |---|---|
 | AC-2 (across servers) | `server/test/runtime/projectRevisions.test.js` "holds the item lock of the store for an item save" (the save runs inside `withItemLock(pid, key)`; without it, as before); `server/test/storage/pgItemLock.test.js` (two backends of one schema: the saves of one item run one after the other and the second reads the first write; different items don't wait; a failing save releases the lock; needs `FUXA_TEST_PG`, not run here: no PostgreSQL on this machine). The existing `projectRevisionsApi.test.js` cases pass unchanged. |
 | AC-9 | Server suite: see the spec 015 verify report (same run). |
+
+## 8. Amendment 2026-12-17: quick saves of one item (TASK-009)
+
+Two edits of one view within one save round trip (a chart's Property panel: "Chart to show" then "Date range" within ~0.5 s) showed the conflict message: `ResWebApiService.setServerProjectData` attached the stored revision when the request was sent and stored the new one only when the answer arrived, so the second save carried the old revision and the server answered 409. The saves of one revision key are now sent one after the other.
+
+| AC | Evidence |
+|---|---|
+| TASK-009 1 | `client/test/project-revisions.test.cjs` "two quick saves of one view are sent one after the other…" (fake server that checks `rev` and answers after 20 ms; fails with the previous `reswebapi.service.ts`). |
+| TASK-009 2 | `project-revisions.test.cjs` "saves of different items do not wait for each other". |
+| TASK-009 3 | `project-revisions.test.cjs` "a change by another user is still a conflict, and a failed save does not block the next one", "an unsubscribed save releases the queue". |
+| Suite | Client `node --test test/*.test.cjs`: 286 passing, 0 failing. |
+| Browser | Built client on a scratch server (port 1891, security off), Playwright Chromium, every `/api/projectData` delayed 300 ms: chart Property panel, Show mode History, then "Chart to show" Chart2 and "Date range" Last week 380 ms apart. The three saves of `views:v_main` went out one after the other, each with the `rev` of the previous answer, all answered 200; no toast; the stored view has the chart on `c_2` with `last1w`. Without the delay, picking a chart alone sends two saves at once; they too were serialized and answered 200. |

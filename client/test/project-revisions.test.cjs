@@ -133,3 +133,76 @@ test('the revisions request skips the sign-out on 401 (no reload loop before sig
     assert.ok(request, 'revisions requested');
     assert.equal(request.options.headers.init['Skip-Error'], 'true');
 });
+
+// A fake server that checks the revision like server/api/projects (409 on a stale one) and answers later,
+// as a real round trip does.
+function revServer(r, store) {
+    let counter = 0;
+    const seen = [];
+    r.api['http'].post = (url, body) => rxjs.defer(() => {
+        const sent = JSON.parse(JSON.stringify(body));
+        seen.push(sent);
+        const key = `views:${sent.data.id}`;
+        if (sent.rev !== undefined && store[key] !== undefined && sent.rev !== store[key]) {
+            return rxjs.timer(20).pipe(rxjs.switchMap(() => rxjs.throwError(() => ({ status: 409, error: { error: 'conflict', key, rev: store[key] } }))));
+        }
+        store[key] = `s${++counter}`;
+        const answer = { key, rev: store[key] };
+        return rxjs.timer(20).pipe(rxjs.map(() => answer));
+    });
+    return seen;
+}
+
+test('two quick saves of one view are sent one after the other, each with the revision of the answer before', async () => {
+    const r = webapi();
+    await run(r.api.getStorageProject());
+    const store = { 'views:v1': 'r1' };
+    const seen = revServer(r, store);
+    // e.g. "Chart to show" then "Date range" in the Property panel within one round trip
+    const results = await Promise.all([
+        run(r.api.setServerProjectData('set-view', { id: 'v1', name: 'Main' })),
+        run(r.api.setServerProjectData('set-view', { id: 'v1', name: 'Main' })),
+        run(r.api.setServerProjectData('set-view', { id: 'v1', name: 'Main' }))
+    ]);
+    assert.deepEqual(results.map(res => res.rev), ['s1', 's2', 's3']);
+    assert.deepEqual(seen.map(s => s.rev), ['r1', 's1', 's2']);
+    assert.equal(r.toasts.length, 0);
+    // the queue is empty again: the next save goes out at once with the last revision
+    await run(r.api.setServerProjectData('set-view', { id: 'v1' }));
+    assert.equal(seen[3].rev, 's3');
+});
+
+test('saves of different items do not wait for each other', async () => {
+    const r = webapi();
+    await run(r.api.getStorageProject());
+    const seen = revServer(r, { 'views:v1': 'r1' });
+    const first = run(r.api.setServerProjectData('set-view', { id: 'v1' }));
+    const second = run(r.api.setServerProjectData('set-view', { id: 'v2' }));
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(seen.length, 2);           // both sent before either answered
+    await Promise.all([first, second]);
+});
+
+test('a change by another user is still a conflict, and a failed save does not block the next one', async () => {
+    const r = webapi();
+    await run(r.api.getStorageProject());
+    const store = { 'views:v1': 'other' };  // saved by someone else since this editor loaded it
+    const seen = revServer(r, store);
+    const first = run(r.api.setServerProjectData('set-view', { id: 'v1', name: 'Main' }));
+    const second = run(r.api.setServerProjectData('set-view', { id: 'v1', name: 'Main' }));
+    await assert.rejects(first, err => err.status === 409);
+    await assert.rejects(second, err => err.status === 409);
+    assert.deepEqual(seen.map(s => s.rev), ['r1', 'r1']);
+    assert.equal(r.toasts.length, 1);
+    assert.equal(r.toasts[0].message, 'msg.project-save-conflict {"name":"Main"}');
+});
+
+test('an unsubscribed save releases the queue', async () => {
+    const r = webapi();
+    await run(r.api.getStorageProject());
+    const seen = revServer(r, { 'views:v1': 'r1' });
+    const sub = r.api.setServerProjectData('set-view', { id: 'v1' }).subscribe();
+    sub.unsubscribe();
+    await run(r.api.setServerProjectData('set-view', { id: 'v1' }));
+    assert.equal(seen[seen.length - 1].rev, 'r1');
+});

@@ -45,3 +45,8 @@ The views list shows the other editors of a view; the editor reports the selecte
 ## TASK-008 (amendment 2026-12-14, ADR-005)
 1. **Given** a store with an item lock. **When** an item is saved through `withLock` with its `{ pid, key }`. **Then** the save runs inside `withItemLock(pid, key)`; a store without it (SQLite) runs the save as before.
 2. **Given** the PostgreSQL store (`FUXA_TEST_PG`). **When** two backends of the same schema save the same item at the same time. **Then** the saves run one after the other and the second reads the first write; different items don't wait for each other; a failing save releases the lock.
+
+## TASK-009 (amendment 2026-12-17)
+1. **Given** loaded revisions. **When** the same view is saved twice before the first save answered. **Then** the second save is sent after the first answer, with the `rev` of that answer, and both are saved without a conflict message.
+2. **Given** saves of two different items. **Then** neither waits for the other.
+3. **Given** an item changed by another user. **When** two saves of it are queued. **Then** both are refused with 409, the message is shown once, and the queue is released.

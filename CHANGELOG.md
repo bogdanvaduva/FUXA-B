@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Two quick edits of a view no longer look like another user's change.** Changing a view twice within one save
+round trip (for example **Chart to show** and then **Date range** in a chart's Property panel within half a second)
+showed "Project save failed" and "'Main' was changed by another user": both saves were sent with the revision the
+editor had before the first one answered, so the server refused the second. The editor now sends the saves of one
+item one after the other, each with the revision of the answer before; saves of different items still go out at once,
+and a real change by another user is still refused (see [Editing together](docs/HowTo-Editing-Together.md#your-change-was-not-saved)).
+
 **Charts and bar graphs from Repeater data (reports).** A Line chart and a bar or pie Graph can now draw the
 rows of a Repeater data line instead of tag history: in **Line charts** / **Bar & Pie charts** choose
 **Use Repeater data…** (see [Data sources](docs/HowTo-Chart-Control.md#data-sources) and the sample report on a tag's history, with the steps in the app and the SQL for PostgreSQL and SQLite; in the definition's menu, below **Add Line (tag)** / **Add Placeholder (tag)**; it removes the definition's tags, **Use tag lines** goes back; in the control's settings such a chart is always **Show mode: History** and a bar graph's **Date range** is the period it opens with), the line, the axis column, an optional series column and the value columns
