@@ -13,6 +13,8 @@ import { GraphOptions, GraphThemeType } from '../graph-base/graph-base.component
 import { GaugeGraphProperty } from '../../../../_models/hmi';
 import { Utils } from '../../../../_helpers/utils';
 import { GraphPieComponent } from '../graph-pie/graph-pie.component';
+import { ChartRangeType } from '../../../../_models/chart';
+import { isReportSource } from '../../../../_models/report-source';
 
 @Component({
     selector: 'app-graph-property',
@@ -34,6 +36,8 @@ export class GraphPropertyComponent implements OnInit, OnDestroy {
     defaultColor = Utils.defaultColor;
     lastRangeType = GraphRangeType;
     dateGroupType = GraphDateGroupType;
+    /** bSCADA: the periods of a graph fed by Repeater data, as in its toolbar (spec 028) */
+    reportRangeType = ChartRangeType;
     dataXType = Utils.getEnumKey(GraphBarXType, GraphBarXType.date);
 
     graphCtrl: UntypedFormControl = new UntypedFormControl();
@@ -104,7 +108,11 @@ export class GraphPropertyComponent implements OnInit, OnDestroy {
             this.data.settings.property.id = this.graphCtrl.value.id;
             this.data.settings.property.type = this.graphCtrl.value.type;
             if (this.data.settings.type.endsWith('bar')) {
-                if (!this.isDateTime(this.graphCtrl.value)) {
+                if (this.isReportGraph(this.graphCtrl.value)) {
+                    // bSCADA: Last range is the period a Repeater data graph opens with; group and offline don't apply
+                    this.options.lastRange = <any>(ChartRangeType[this.options.lastRange] ? this.options.lastRange : 'last1d');
+                    this.options.dateGroup = null;
+                } else if (!this.isDateTime(this.graphCtrl.value)) {
                     this.options.lastRange = null;
                     this.options.dateGroup = null;
                 } else {
@@ -165,6 +173,10 @@ export class GraphPropertyComponent implements OnInit, OnDestroy {
                 this.onGraphChanged();
             }
         });
+    }
+
+    isReportGraph(graph: Graph): boolean {
+        return isReportSource(graph?.source);
     }
 
     isDateTime(graph: Graph): boolean {

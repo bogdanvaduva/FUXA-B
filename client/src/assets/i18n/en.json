@@ -311,6 +311,8 @@
     "report.menu-tag": "(tag)",
     "report.source-title": "Repeater data",
     "report.menu-use-tags": "Use tag lines",
+    "report.chart-mode-hint": "Repeater data is drawn as History: Date range is the period the chart opens with, the toolbar changes it.",
+    "report.graph-range-hint": "Repeater data: the graph opens with this period, the toolbar changes it.",
     "report.source-repeater-hint": "The definition draws the rows of the line below instead of tags. OK removes the tags it has; Use tag lines in its menu goes back to tags, starting with none.",
     "report.source-dataset": "Data set",
     "report.source-line": "Line",

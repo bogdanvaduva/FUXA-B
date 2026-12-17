@@ -205,3 +205,22 @@ test('editor: Use Repeater data... of a chart and of a graph opens the source di
     ['report.source-menu', 'report.source-menu-change', 'report.menu-tag', 'report.source-repeater-hint', 'report.menu-use-tags', 'report.source-title', 'report.source-load', 'report.source-list',
         'report.source-error-line', 'report.source-error-axis', 'report.source-error-values'].forEach(key => assert.ok(en[key], key));
 });
+
+test('control settings: a chart fed by Repeater data is History with its Date range; a bar graph has its own period list', () => {
+    const en = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/assets/i18n/en.json'), 'utf8'));
+    const chart = read('gauges/controls/html-chart/chart-property/chart-property.component.ts');
+    assert.match(chart, /if \(this\.isReportChart\(\)\) \{[^}]*this\.chartViewValue = ChartViewType\.history;/, 'forced to History');
+    assert.match(chart, /if \(!ChartRangeType\[this\.options\.lastRange\]\) \{\s*this\.options\.lastRange = <any>Utils\.getEnumKey\(ChartRangeType, ChartRangeType\.last8h\);/);
+    assert.match(chart, /if \(this\.isReportChart\(\) && this\.chartViewValue !== ChartViewType\.history\) \{\s*this\.onChartChanged\(\);/, 'an older Realtime setting is corrected on open');
+    const chartHtml = read('gauges/controls/html-chart/chart-property/chart-property.component.html');
+    assert.match(chartHtml, /\[\(value\)\]="chartViewValue" \[disabled\]="isReportChart\(\)"/);
+    assert.match(chartHtml, /\*ngIf="isReportChart\(\)">\{\{'report\.chart-mode-hint'/);
+    const graph = read('gauges/controls/html-graph/graph-property/graph-property.component.ts');
+    assert.match(graph, /if \(this\.isReportGraph\(this\.graphCtrl\.value\)\) \{[^}]*ChartRangeType\[this\.options\.lastRange\] \? this\.options\.lastRange : 'last1d'[^}]*this\.options\.dateGroup = null;/);
+    const graphHtml = read('gauges/controls/html-graph/graph-property/graph-property.component.html');
+    assert.match(graphHtml, /graphType === graphBarType && isReportGraph\(graphCtrl\.value\)[\s\S]*?reportRangeType \| enumToArray[\s\S]*?'report\.graph-range-hint'/);
+    assert.match(graphHtml, /graphType === graphBarType && !isReportGraph\(graphCtrl\.value\)[\s\S]*?'graph\.property-date-group'[\s\S]*?'graph\.property-offline'/, 'group and offline only for tags');
+    // the bar graph opens with the period of its settings (keys of ChartRangeType)
+    assert.match(read('gauges/controls/html-graph/graph-bar/graph-bar.component.ts'), /super\.initialReportRange\(this\.barChartOptions\?\.lastRange\)/);
+    ['report.chart-mode-hint', 'report.graph-range-hint'].forEach(key => assert.ok(en[key], key));
+});

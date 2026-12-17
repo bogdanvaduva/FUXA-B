@@ -18,6 +18,7 @@ import { ProjectService } from '../../../../_services/project.service';
 import { SCRIPT_PARAMS_MAP, Script } from '../../../../_models/script';
 import { MatSelectChange as MatSelectChange } from '@angular/material/select';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../../../gui-helpers/confirm-dialog/confirm-dialog.component';
+import { isReportSource } from '../../../../_models/report-source';
 
 
 @Component({
@@ -93,9 +94,24 @@ export class ChartPropertyComponent implements OnInit, OnDestroy {
         }
         this.normalizeWheelModes();
         this.chartCtrl.setValue(chart);
+        if (this.isReportChart() && this.chartViewValue !== ChartViewType.history) {
+            this.onChartChanged();
+        }
+    }
+
+    /** bSCADA: the chosen definition draws the rows of a Repeater data line (spec 028) */
+    isReportChart(): boolean {
+        return isReportSource(this.chartCtrl.value?.source);
     }
 
     onChartChanged() {
+        if (this.isReportChart()) {
+            // bSCADA: Repeater data is drawn as History, Last range is the period it opens with (spec 028)
+            this.chartViewValue = ChartViewType.history;
+            if (!ChartRangeType[this.options.lastRange]) {
+                this.options.lastRange = <any>Utils.getEnumKey(ChartRangeType, ChartRangeType.last8h);
+            }
+        }
         this.normalizeWheelModes();
         if (this.chartCtrl.value) {
             this.property.id = this.chartCtrl.value.id;

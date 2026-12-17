@@ -193,7 +193,11 @@ view repeated per item (or opened from an item) for that item.
     - **Value columns**: the numbers drawn, each with its label, color, fill and, on a chart, its y-axis.
     - **Refresh (s)**: reload every N seconds (0 = only on open, period change and refresh; at least 10).
 3. Put the chart or graph on a view as usual. The menu entry is now **Repeater data: <data set> / <line>…**;
-   The tags the definition had are removed; **Use tag lines** in the same menu goes back to tags, starting with none. How Repeater data
+   The tags the definition had are removed; **Use tag lines** in the same menu goes back to tags, starting with none.
+   In the control's settings, a **chart** with such a definition is always **Show mode: History** (the field is
+   locked) and its **Date range** is the period it opens with; **Refresh interval** (minutes) also reloads the rows.
+   A **bar graph**'s **Date range** offers the same periods (8 hours, 1 day, 3 days, 1 week; default 1 day);
+   **Date group** and **Offline** don't apply and are hidden. A pie graph opens on the last day. How Repeater data
    differs from **Add Line** and **Add Placeholder**:
    [What a definition draws](HowTo-Chart-Control.md#what-a-definition-draws-tag-lines-or-repeater-data).
 

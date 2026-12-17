@@ -21,7 +21,19 @@
                     </mat-option>
                 </mat-select>
             </div>
-            <ng-container *ngIf="graphType === graphBarType">
+            <!-- bSCADA: a bar graph fed by Repeater data opens with this period, the toolbar changes it (spec 028) -->
+            <ng-container *ngIf="graphType === graphBarType && isReportGraph(graphCtrl.value)">
+                <div class="my-form-field section-item mt5 inbk" style="width: 120px">
+                    <span>{{'graph.property-date-last-range' | translate}}</span>
+                    <mat-select [(value)]="options.lastRange" (selectionChange)="onGraphChanged()">
+                        <mat-option *ngFor="let ev of reportRangeType | enumToArray" [value]="ev.key">
+                            {{ ev.value | translate }}
+                        </mat-option>
+                    </mat-select>
+                </div>
+                <div class="report-mode-hint">{{'report.graph-range-hint' | translate}}</div>
+            </ng-container>
+            <ng-container *ngIf="graphType === graphBarType && !isReportGraph(graphCtrl.value)">
                 <div class="my-form-field section-item mt5 inbk" style="width: 120px">
                     <span>{{'graph.property-date-last-range' | translate}}</span>
                     <mat-select [(value)]="options.lastRange" [disabled]="!isDateTime(graphCtrl.value)" (selectionChange)="onGraphChanged()">

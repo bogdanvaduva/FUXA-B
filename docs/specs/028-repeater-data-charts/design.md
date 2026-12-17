@@ -181,6 +181,12 @@ the chart and graph branches pass `itemValues ?? parent?.placeholderValues` to `
   a report definition's menu has **Use tag lines** (`report.menu-use-tags`), which removes `source`. OK in the
   dialog empties the definition's tags (`chart.lines = []`, `graph.sources = []`, owner's choice), so Use tag lines
   starts with none.
+  *Amended 2026-12-17 (owner's choice):* control settings. **Chart** (`chart-property`): when the chosen definition
+  has a `source`, `onChartChanged` sets `type = history` and a `lastRange` key of `ChartRangeType` (default
+  `last8h`); the Show mode field is disabled with the note `report.chart-mode-hint`; an older Realtime/Custom
+  setting is corrected when the panel opens (Custom drew the time axis as raw numbers). **Bar graph**
+  (`graph-property`): for such a definition **Date range** lists `ChartRangeType` (the toolbar's periods; default
+  `last1d`, read by `initialReportRange`), **Date group** and **Offline** are hidden, note `report.graph-range-hint`.
 - Fields: source (*Tags* / *Repeater data*); data set; line; **Load columns** (DB line: `RepeaterUtils.testSql(daq,
   sql, true)` — admins — showing the parameters found and the columns of the first row; URL line: the items of
   `RepeaterUtils.getItems`); axis column; series column (optional); value columns (add / remove: column, label,

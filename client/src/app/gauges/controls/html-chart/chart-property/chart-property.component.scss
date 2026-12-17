@@ -144,3 +144,12 @@
         font-size: 13px;
     }
 }
+/* bSCADA: the note of a control fed by Repeater data (spec 028) */
+.report-mode-hint {
+    display: block;
+    max-width: 280px;
+    margin-top: 4px;
+    font-size: 11px;
+    opacity: 0.75;
+    white-space: normal;
+}

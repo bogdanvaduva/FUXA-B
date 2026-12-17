@@ -22,7 +22,8 @@ data. Its menu (⋮ on the definition) shows the entries of the kind it uses:
   **Use Repeater data…** at the bottom of the menu, then the line and its columns. The menu then shows
   **Repeater data: <data set> / <line>…** to change it and **Use tag lines** to go back; the tag entries are
   hidden. **The tags the definition had are removed** when you press OK; **Use tag lines** goes back to tags,
-  starting with none. See
+  starting with none. In the chart's settings, **Show mode** is then always **History** (locked) and
+  **Date range** is the period the chart opens with; a bar graph's settings show only **Date range**. See
   [Charts and graphs from Repeater data](HowTo-Repeater.md#6-charts-and-graphs-from-repeater-data-reports).
 
 | You want, e.g. per pump | Use |

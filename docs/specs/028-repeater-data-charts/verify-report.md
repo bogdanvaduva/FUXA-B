@@ -62,6 +62,14 @@ back), `report-wiring` test (entry text by source, tag entries before the source
 in the dialog, new keys in `en.json`); docs `HowTo-Chart-Control.md` "What a definition draws: tag lines or Repeater data"
 explains tag lines, placeholders and Repeater data with an example table. Gate stays green.
 
+## Addendum 2026-12-17: control settings
+
+A chart fed by Repeater data is History in its settings (Show mode locked, Date range = opening period); a bar
+graph's settings show **Date range** with the toolbar's periods and hide Date group and Offline. Evidence:
+`report-wiring` test "control settings"; browser (editor, **Property** of the chart and of the bar graph of the test
+project): the chart shows Show mode *History* locked with the note and Date range *Last 8 hours … Last week*; the
+bar graph shows only Date range with the same periods and the note, no Date group or Offline; no page errors.
+
 ## Remaining limitations (docs/index.md)
 
 Open project only (also with `?project=`); one load is capped by **Rows per load** and **Time per load**; a
