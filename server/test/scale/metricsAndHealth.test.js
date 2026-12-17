@@ -24,9 +24,10 @@ function get(server, route, permission) {
 
 describe('Scaling: settings, metrics, health API (021 TASK-001)', () => {
 
-    it('merges the new settings with their defaults and version 1.9', () => {
+    it('merges the new settings with their defaults and version 1.9 or later', () => {
         const defaults = require('../../settings.default.js');
-        assert.equal(defaults.version, 1.9);
+        // 1.9 added these settings; later specs bump it again (028: 1.91)
+        assert.ok(defaults.version >= 1.9, `version ${defaults.version}`);
         const merged = utils.deepMerge(defaults, { version: 1.8, language: 'de' });
         assert.deepEqual(merged.liveValues, { windowMs: 100 });
         assert.deepEqual(merged.daqQueue, { maxSamples: 100000, flushMs: 500, batchSize: 5000 });

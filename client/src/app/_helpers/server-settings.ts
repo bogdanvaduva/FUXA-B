@@ -13,6 +13,8 @@ export const SERVER_RANGES: Record<string, [number, number]> = {
     authRateLimitMax: [5, 100000],
     daqTokenizer: [0, 8760],
     webcamSnapShotsRetain: [1, 3650],
+    reportMaxRows: [100, 1000000],
+    reportTimeoutSec: [1, 300],
     'plugins.installTimeout': [10, 3600],
     'ha.leaseSeconds': [3, 300],
     'oidc.clockTolerance': [0, 300]
@@ -27,7 +29,7 @@ export type ServerSettingsGroup = 'server' | 'availability' | 'sso';
 export const SERVER_GROUPS: Record<ServerSettingsGroup, string[]> = {
     server: ['logApiLevel', 'heartbeatIntervalSec', 'allowedOrigins', 'apiRateLimitWindowMs', 'apiRateLimitMax',
         'authRateLimitWindowMs', 'authRateLimitMax', 'daqEnabled', 'daqTokenizer', 'deviceStaleReadWatchdog',
-        'webcamSnapShotsCleanup', 'webcamSnapShotsRetain', 'plugins', 'nodeRedUnsafeModules'],
+        'webcamSnapShotsCleanup', 'webcamSnapShotsRetain', 'plugins', 'nodeRedUnsafeModules', 'reportMaxRows', 'reportTimeoutSec'],
     availability: ['ha', 'runtimeProjects'],
     sso: ['oidc']
 };
@@ -78,6 +80,8 @@ export interface ServerSettingsForm {
     pluginsRegistry: string;
     pluginsOfflineDir: string;
     nodeRedUnsafeModules: boolean;
+    reportMaxRows: number | string;
+    reportTimeoutSec: number | string;
     haEnabled: boolean;
     haNode: string;
     haLeaseSeconds: number | string;
@@ -95,7 +99,9 @@ export const SERVER_NUMBER_FIELDS: Record<ServerSettingsGroup, Record<string, st
         authRateLimitMax: 'authRateLimitMax',
         daqTokenizer: 'daqTokenizer',
         webcamSnapShotsRetain: 'webcamSnapShotsRetain',
-        pluginsInstallTimeout: 'plugins.installTimeout'
+        pluginsInstallTimeout: 'plugins.installTimeout',
+        reportMaxRows: 'reportMaxRows',
+        reportTimeoutSec: 'reportTimeoutSec'
     },
     availability: { haLeaseSeconds: 'ha.leaseSeconds' },
     sso: {}
@@ -165,6 +171,8 @@ export function toServerForm(settings: any): ServerSettingsForm {
         pluginsRegistry: text(plugins.registry),
         pluginsOfflineDir: text(plugins.offlineDir),
         nodeRedUnsafeModules: bool(s.nodeRedUnsafeModules, false),
+        reportMaxRows: s.reportMaxRows ?? 10000,
+        reportTimeoutSec: s.reportTimeoutSec ?? 15,
         haEnabled: bool(ha.enabled, false),
         haNode: text(ha.node),
         haLeaseSeconds: ha.leaseSeconds ?? 15,
@@ -221,7 +229,9 @@ export function toServerBody(form: ServerSettingsForm, group: ServerSettingsGrou
                 registry: text(form.pluginsRegistry).trim(),
                 offlineDir: text(form.pluginsOfflineDir).trim()
             },
-            nodeRedUnsafeModules: !!form.nodeRedUnsafeModules
+            nodeRedUnsafeModules: !!form.nodeRedUnsafeModules,
+            reportMaxRows: num(form.reportMaxRows),
+            reportTimeoutSec: num(form.reportTimeoutSec)
         };
     }
     if (group === 'availability') {

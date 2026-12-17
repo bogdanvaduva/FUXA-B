@@ -116,3 +116,17 @@ test('the tabs are wired: own Save per tab, the refresh-cookie fields, every key
     assert.deepEqual(missing, []);
     assert.ok('msg.settings-oidc-conflict' in en);
 });
+
+test('spec 028: the limits of the charts fed by Repeater data on the Server tab', () => {
+    const form = helper.toServerForm({});
+    assert.equal(form.reportMaxRows, 10000);
+    assert.equal(form.reportTimeoutSec, 15);
+    const body = plain(helper.toServerBody(Object.assign(form, { reportMaxRows: ' 500 ', reportTimeoutSec: '30' }), 'server'));
+    assert.equal(body.reportMaxRows, 500);
+    assert.equal(body.reportTimeoutSec, 30);
+    assert.deepEqual(plain(helper.checkServerForm(Object.assign(helper.toServerForm({}), { reportMaxRows: 50 }), 'server')).map(e => e.field), ['reportMaxRows']);
+    assert.match(template, /serverForm\.reportMaxRows/);
+    assert.match(template, /serverForm\.reportTimeoutSec/);
+    ['dlg.app-settings-server-reports', 'dlg.app-settings-server-report-rows', 'dlg.app-settings-server-report-timeout']
+        .forEach(key => assert.ok(en[key], key));
+});

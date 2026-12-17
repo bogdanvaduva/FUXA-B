@@ -1,7 +1,7 @@
 
 module.exports = {
     // Version to manage update
-    version: 1.9,
+    version: 1.91,
 
     // Standard language (editor)
     language: 'en',
@@ -251,6 +251,11 @@ module.exports = {
 
     // Heartbeat interval in seconds (1-20)
     heartbeatIntervalSec: 10,
+
+    // Charts and graphs fed by Repeater data (spec 028): at most these rows (100-1000000) and seconds (1-300)
+    // per load; a longer query is stopped, a larger result is cut
+    reportMaxRows: 10000,
+    reportTimeoutSec: 15,
 
     // Enable GPIO in Raspberry
     // To enable only by Raspberry Host

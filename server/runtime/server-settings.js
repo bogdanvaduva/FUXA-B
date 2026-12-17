@@ -18,7 +18,7 @@ const ORIGIN = /^(\*|https?:\/\/[A-Za-z0-9.*\-[\]:]+)$/;
 const GROUPS = {
     server: ['logApiLevel', 'heartbeatIntervalSec', 'allowedOrigins', 'apiRateLimitWindowMs', 'apiRateLimitMax',
         'authRateLimitWindowMs', 'authRateLimitMax', 'daqEnabled', 'daqTokenizer', 'deviceStaleReadWatchdog',
-        'webcamSnapShotsCleanup', 'webcamSnapShotsRetain', 'plugins', 'nodeRedUnsafeModules'],
+        'webcamSnapShotsCleanup', 'webcamSnapShotsRetain', 'plugins', 'nodeRedUnsafeModules', 'reportMaxRows', 'reportTimeoutSec'],
     availability: ['ha', 'runtimeProjects'],
     sso: ['oidc']
 };
@@ -40,6 +40,9 @@ const DEFAULTS = {
     webcamSnapShotsRetain: 7,
     plugins: { autoInstall: true, installTimeout: 300, registry: '', offlineDir: '' },
     nodeRedUnsafeModules: false,
+    // charts fed by Repeater data (spec 028): rows and seconds per load
+    reportMaxRows: 10000,
+    reportTimeoutSec: 15,
     ha: { enabled: false, node: '', leaseSeconds: 15 },
     runtimeProjects: [],
     oidc: {
@@ -59,6 +62,8 @@ const RANGES = {
     authRateLimitMax: [5, 100000],
     daqTokenizer: [0, 8760],
     webcamSnapShotsRetain: [1, 3650],
+    reportMaxRows: [100, 1000000],
+    reportTimeoutSec: [1, 300],
     'plugins.installTimeout': [10, 3600],
     'ha.leaseSeconds': [3, 300],
     'oidc.clockTolerance': [0, 300]
@@ -179,7 +184,7 @@ function validate(body, current) {
         }
     }
     ['heartbeatIntervalSec', 'apiRateLimitWindowMs', 'apiRateLimitMax', 'authRateLimitWindowMs', 'authRateLimitMax',
-        'daqTokenizer', 'webcamSnapShotsRetain'].forEach(key => {
+        'daqTokenizer', 'webcamSnapShotsRetain', 'reportMaxRows', 'reportTimeoutSec'].forEach(key => {
         if (body[key] !== undefined) {
             set(value, key, integer(key, body[key]));
         }

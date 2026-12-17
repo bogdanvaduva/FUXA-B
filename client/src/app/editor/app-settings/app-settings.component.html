@@ -183,6 +183,21 @@
                             </div>
                         </div>
 
+                        <!-- bSCADA: limits of the charts fed by Repeater data (spec 028) -->
+                        <div class="srv-section mt15">{{'dlg.app-settings-server-reports' | translate}}</div>
+                        <div class="form-row mt10">
+                            <div class="my-form-field fw-s">
+                                <span>{{'dlg.app-settings-server-report-rows' | translate}}</span>
+                                <input numberOnly [(ngModel)]="serverForm.reportMaxRows" type="text">
+                                <div class="srv-error" *ngIf="serverError('reportMaxRows')">{{ serverError('reportMaxRows') }}</div>
+                            </div>
+                            <div class="my-form-field fw-s">
+                                <span>{{'dlg.app-settings-server-report-timeout' | translate}}</span>
+                                <input numberOnly [(ngModel)]="serverForm.reportTimeoutSec" type="text">
+                                <div class="srv-error" *ngIf="serverError('reportTimeoutSec')">{{ serverError('reportTimeoutSec') }}</div>
+                            </div>
+                        </div>
+
                         <div class="srv-section mt15">{{'dlg.app-settings-server-plugins' | translate}}</div>
                         <div class="form-row mt10">
                             <div class="my-form-field">

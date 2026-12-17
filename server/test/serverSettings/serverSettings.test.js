@@ -96,6 +96,22 @@ describe('Server settings module (023 TASK-001)', () => {
         assert.deepEqual(ss.validate({ allowedOrigins: new Array(101).fill('*') }).errors.map(e => e.field), ['allowedOrigins']);
     });
 
+    it('spec 028: the limits of the charts fed by Repeater data, with their defaults and ranges', () => {
+        assert.equal(ss.pick({}).reportMaxRows, 10000);
+        assert.equal(ss.pick({}).reportTimeoutSec, 15);
+        assert.equal(defaults.reportMaxRows, 10000);
+        assert.equal(defaults.reportTimeoutSec, 15);
+        assert.ok(ss.GROUPS.server.includes('reportMaxRows') && ss.GROUPS.server.includes('reportTimeoutSec'));
+        const ok = ss.validate({ reportMaxRows: '500', reportTimeoutSec: 30 }, ss.pick(defaults));
+        assert.deepEqual(ok.errors, []);
+        assert.equal(ok.value.reportMaxRows, 500);
+        assert.equal(ok.value.reportTimeoutSec, 30);
+        const bad = ss.validate({ reportMaxRows: 50, reportTimeoutSec: 0 }, ss.pick(defaults));
+        assert.deepEqual(bad.errors.map(e => e.field).sort(), ['reportMaxRows', 'reportTimeoutSec']);
+        const settings = ss.fromUser({ reportMaxRows: 10000 }, { serverSettings: { reportMaxRows: 2000 } });
+        assert.equal(settings.reportMaxRows, 2000);
+    });
+
     it('mergeSecrets keeps the client secret when empty, replaces or clears it', () => {
         const current = Object.assign({}, ss.DEFAULTS.oidc, { clientSecret: 'saved', groupsMapping: { a: 'admin' } });
         assert.equal(ss.mergeSecrets({ clientSecret: '' }, current).clientSecret, 'saved');
