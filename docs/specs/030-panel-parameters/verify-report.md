@@ -47,6 +47,11 @@ are not run here: no browser session on this machine; the static, type and unit 
   600 px that stacks the parameter fields and removes the left paddings). The **Playwright overflow
   measurement at 360 / 768 / 1280 px was not run here** (no browser session in this environment): it is the
   remaining manual check, on the running app.
+- **A template error only the AOT build catches**: `panel-property.component.html` used
+  `<flex-device-tag>` instead of the `app-flex-device-tag` selector of `FlexDeviceTagComponent`. The default
+  `npm run build` is JIT (`aot: false` in `angular.json`), so it passed; `npx ng build --configuration
+  production` failed with NG8001 / NG8002. Fixed (`ca2145f1`, Build `19241c92`); the AOT production build
+  then passed (hash `7a9da953f3cabfdb`, only the pre-existing qrcode CommonJS warning).
 
 ## Remaining limitations (docs/index.md)
 
