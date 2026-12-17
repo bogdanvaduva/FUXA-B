@@ -11,10 +11,13 @@ const projectsApi = require('../projects');
 const tagPermission = require('../../runtime/devices/tag-permission');
 const navigationRows = require('../../runtime/project/navigation-rows');
 const repeaterUrl = require('../../runtime/project/repeater-url');
+const reportParams = require('../../runtime/project/report-params');
 
 const TIME_CHUNK_SIZE = 6 * 60 * 60 * 1000;
 const MAX_TIME_CHUNKS = 744; // Maximum history range: 186 days
 const TEST_MAX_ROWS = 20;
+const REPORT_DEFAULTS = { maxRows: 10000, timeoutSec: 15 };   // spec 028, as settings.default.js
+const URL_LOAD_TIMEOUT_MS = 10000;
 
 var runtime;
 var secureFnc;
@@ -155,22 +158,15 @@ module.exports = {
             if (!line || line.type !== 'db' || !line.daq || !line.sql) {
                 return res.status(404).json({ error: "not_found", message: "Repeater DB data line not found" });
             }
-            // line permission (spec 014): a DB line may be restricted to groups/roles like a gauge;
-            // unconfigured lines stay unrestricted (legacy behavior)
-            if ((line.permission || line.permissionRoles) && runtime.checkPermission) {
-                if (!runtime.checkPermission(checkGroupsFnc(req), line).enabled) {
-                    runtime.logger.error("api get daq sql repeater: Unauthorized");
-                    return res.status(403).json({ error: "unauthorized_error", message: "Unauthorized!" });
-                }
+            // line permission (spec 014) and the line of the layout navigation (spec 015: the rows of the menu
+            // items the requester may not open are dropped here), shared with the other line routes
+            const access = _lineAccess(req, res, repeater, line, 'api get daq sql repeater');
+            if (!access) {
+                return;
             }
-            // the line of the layout navigation (spec 015): the rows of the menu items the requester may not
-            // open are dropped here, not only hidden by the client
-            const layout = runtime.project.getLayout ? runtime.project.getLayout() : null;
-            const navigation = !!runtime.checkPermission && navigationRows.isNavigationLine(layout, repeater, line);
             _queryRepeaterLine(req, line).then(rows => {
-                if (navigation) {
-                    const permission = checkGroupsFnc(req);
-                    rows = navigationRows.filterRows(rows, context => !!runtime.checkPermission(permission, context).enabled);
+                if (access.navigation) {
+                    rows = navigationRows.filterRows(rows, context => !!runtime.checkPermission(access.permission, context).enabled);
                 }
                 res.json(rows);
             }).catch(err => {
@@ -189,21 +185,13 @@ module.exports = {
             if (!repeaterUrl.isServerLine(line)) {
                 return res.status(404).json({ error: "not_found", message: "Repeater URL data line loaded by the server not found" });
             }
-            const permission = checkGroupsFnc(req);
-            if (res.statusCode === 403) {
+            const access = _lineAccess(req, res, repeater, line, 'api get daq url repeater');
+            if (!access) {
                 return;
             }
-            if ((line.permission || line.permissionRoles) && runtime.checkPermission) {
-                if (!runtime.checkPermission(permission, line).enabled) {
-                    runtime.logger.error("api get daq url repeater: Unauthorized");
-                    return res.status(403).json({ error: "unauthorized_error", message: "Unauthorized!" });
-                }
-            }
-            const layout = runtime.project.getLayout ? runtime.project.getLayout() : null;
-            const navigation = !!runtime.checkPermission && navigationRows.isNavigationLine(layout, repeater, line);
             repeaterUrl.loadItems(line).then(items => {
-                if (navigation) {
-                    items = navigationRows.filterRows(items, context => !!runtime.checkPermission(permission, context).enabled);
+                if (access.navigation) {
+                    items = navigationRows.filterRows(items, context => !!runtime.checkPermission(access.permission, context).enabled);
                 }
                 res.json(items);
             }).catch(err => {
@@ -230,11 +218,78 @@ module.exports = {
             if (typeof line.daq !== 'string' || !line.daq || typeof line.sql !== 'string' || !line.sql.trim()) {
                 return res.status(400).json({ error: "invalid_request", message: "daq and sql are required" });
             }
-            _queryRepeaterLine(req, line).then(rows => {
+            // spec 028: the SQL of a line that feeds a chart, with its parameters (period: the last 24 h, no item)
+            let names = null;
+            let options;
+            if (req.body?.report === true) {
+                const limits = _reportLimits();
+                const dialect = _sqlDialect(line.daq);
+                const now = Date.now();
+                const compiled = reportParams.compile(line.sql, reportParams.periodValues(now - 24 * 3600 * 1000, now, dialect), dialect);
+                names = compiled.names;
+                line.sql = reportParams.wrapLimit(compiled.text, limits.maxRows + 1);
+                options = { params: compiled.params, timeoutMs: limits.timeoutMs };
+            }
+            _queryRepeaterLine(req, line, options).then(rows => {
                 rows = rows || [];
-                res.json({ count: rows.length, rows: rows.slice(0, TEST_MAX_ROWS) });
+                const result = { count: rows.length, rows: rows.slice(0, TEST_MAX_ROWS) };
+                if (names) {
+                    result.params = names;
+                }
+                res.json(result);
             }).catch(err => {
                 res.status(400).json({ error: "query_error", message: (err.message || err).toString() });
+            });
+        });
+
+        /**
+         * POST the rows of a Repeater data line for a Chart or Graph (spec 028, ADR-003): the line of the saved
+         * project (never SQL or a URL of the request) with the period and the item fields as bound parameters,
+         * cut at settings.reportMaxRows and stopped after settings.reportTimeoutSec
+         * body { repeater, line, from, to, item } -> { rows, count, cut }
+         */
+        daqApp.post("/api/daq/repeater/rows", secureFnc, function (req, res) {
+            const body = (req.body && typeof req.body === 'object') ? req.body : {};
+            const repeater = (runtime.project.getRepeaters() || []).find(r => r.id === body.repeater);
+            const line = repeater?.lines?.find(l => l.id === body.line) || (!body.line ? repeater?.lines?.[0] : null);
+            const isDb = !!(line && line.type === 'db' && line.daq && line.sql);
+            if (!isDb && !repeaterUrl.isServerLine(line)) {
+                return res.status(404).json({ error: "not_found", message: "Repeater DB line or URL line loaded by the server not found" });
+            }
+            const access = _lineAccess(req, res, repeater, line, 'api post daq repeater rows');
+            if (!access) {
+                return;
+            }
+            const limits = _reportLimits();
+            const item = reportParams.itemValues(body.item);
+            let load;
+            if (isDb) {
+                const dialect = _sqlDialect(line.daq);
+                const compiled = reportParams.compile(line.sql, Object.assign({}, item, reportParams.periodValues(body.from, body.to, dialect)), dialect);
+                load = _queryRepeaterLine(req, { daq: line.daq, sql: reportParams.wrapLimit(compiled.text, limits.maxRows + 1) },
+                    { params: compiled.params, timeoutMs: limits.timeoutMs });
+            } else {
+                const values = Object.assign({}, item, reportParams.periodValues(body.from, body.to, 'sqlite'));
+                load = repeaterUrl.loadItems(Object.assign({}, line, { url: reportParams.substituteUrl(line.url, values) }),
+                    { timeoutMs: Math.min(URL_LOAD_TIMEOUT_MS, limits.timeoutMs) }).then(items => Array.isArray(items) ? items : []);
+            }
+            load.then(rows => {
+                rows = rows || [];
+                const cut = rows.length > limits.maxRows;
+                if (cut) {
+                    rows = rows.slice(0, limits.maxRows);
+                }
+                if (access.navigation) {
+                    rows = navigationRows.filterRows(rows, context => !!runtime.checkPermission(access.permission, context).enabled);
+                }
+                res.json({ rows, count: rows.length, cut });
+            }).catch(err => {
+                const message = ((err && err.message) || err || 'error').toString();
+                runtime.logger.error(`api post daq repeater rows '${line.name || line.id}': ${message}`);
+                if (err && err.code === 'timeout') {
+                    return res.status(504).json({ error: "timeout", message });
+                }
+                res.status(isDb ? 400 : 502).json({ error: isDb ? "query_error" : "load_error", message });
             });
         });
         return daqApp;
@@ -248,7 +303,7 @@ module.exports = {
  * - 'FUXA Project DB (PostgreSQL)': the PostgreSQL project database with the reader login
  * - else the DAQ storage or the FUXA App DB
  */
-async function _queryRepeaterLine(req, line) {
+async function _queryRepeaterLine(req, line, options) {
     const daqStorage = runtime.daqStorage;
     if (line.daq === daqStorage.PROJECT_DB_ID || line.daq === daqStorage.PROJECT_PG_ID) {
         const permission = checkGroupsFnc(req);
@@ -259,7 +314,49 @@ async function _queryRepeaterLine(req, line) {
             values = runtime.devices.getDevicesValues() || {};
         } catch (err) { }
         const tables = projectTables.toTables(sanitized, values);
+        if (options) {
+            // spec 028: bound values and time limit of a chart load
+            return (line.daq === daqStorage.PROJECT_PG_ID) ? prjstorage.queryAsReader(line.sql, tables, options) : daqStorage.queryTables(tables, line.sql, options);
+        }
         return (line.daq === daqStorage.PROJECT_PG_ID) ? prjstorage.queryAsReader(line.sql, tables) : daqStorage.queryTables(tables, line.sql);
     }
-    return daqStorage.querySql(line.daq, line.sql);
+    return options ? daqStorage.querySql(line.daq, line.sql, options) : daqStorage.querySql(line.daq, line.sql);
+}
+
+/**
+ * The access to the rows of a Repeater line (spec 014, 015, 019, 028): false when answered (expired token,
+ * 403 of the line permission), else { permission, navigation } (navigation: the line of the layout menu, whose
+ * rows are filtered per requester)
+ */
+function _lineAccess(req, res, repeater, line, logName) {
+    const permission = checkGroupsFnc(req);
+    if (res.statusCode === 403 || res.headersSent) {
+        return false;
+    }
+    // unconfigured lines stay unrestricted (legacy behavior)
+    if ((line.permission || line.permissionRoles) && runtime.checkPermission) {
+        if (!runtime.checkPermission(permission, line).enabled) {
+            runtime.logger.error(`${logName}: Unauthorized`);
+            res.status(403).json({ error: "unauthorized_error", message: "Unauthorized!" });
+            return false;
+        }
+    }
+    const layout = runtime.project.getLayout ? runtime.project.getLayout() : null;
+    const navigation = !!runtime.checkPermission && navigationRows.isNavigationLine(layout, repeater, line);
+    return { permission, navigation };
+}
+
+/** spec 028: rows and time of a chart load (settings.reportMaxRows / reportTimeoutSec, server-settings ranges) */
+function _reportLimits() {
+    const settings = runtime.settings || {};
+    const rows = Number(settings.reportMaxRows);
+    const seconds = Number(settings.reportTimeoutSec);
+    const maxRows = Number.isInteger(rows) && rows >= 100 && rows <= 1000000 ? rows : REPORT_DEFAULTS.maxRows;
+    const timeoutSec = Number.isInteger(seconds) && seconds >= 1 && seconds <= 300 ? seconds : REPORT_DEFAULTS.timeoutSec;
+    return { maxRows, timeoutMs: timeoutSec * 1000 };
+}
+
+function _sqlDialect(daq) {
+    const daqStorage = runtime.daqStorage;
+    return (daqStorage && typeof daqStorage.sqlDialect === 'function') ? daqStorage.sqlDialect(daq) : 'sqlite';
 }

@@ -8,7 +8,7 @@ with its tests and a commit; the state of each is kept here.
 | TASK-001 | Parameter compiler `report-params.js` | AC-7 | done |
 | TASK-002 | Runner options: bound values and time limit | AC-7, AC-11 | done |
 | TASK-003 | Settings `reportMaxRows` / `reportTimeoutSec` | AC-11 | done |
-| TASK-004 | Rows endpoint and line Test with `report` | AC-5, AC-7, AC-8, AC-10, AC-11, AC-13 | todo |
+| TASK-004 | Rows endpoint and line Test with `report` | AC-5, AC-7, AC-8, AC-10, AC-11, AC-13 | done |
 | TASK-005 | Client models and `report-rows.ts` | AC-2, AC-3, AC-4, AC-10 | todo |
 | TASK-006 | `ReportDataService` and item values plumbing | AC-6, AC-8 | todo |
 | TASK-007 | Chart control with a Repeater data source | AC-4, AC-5, AC-9, AC-10, AC-11, AC-12 | todo |
