@@ -58,8 +58,8 @@
                         </mat-select>
                     </div>
                     <div class="param-field fw-m param-target" [ngSwitch]="param.kind">
-                        <flex-device-tag *ngSwitchCase="paramKind.tag" [variableId]="param.variableId" (onchange)="onParamTagChanged(param, $event)">
-                        </flex-device-tag>
+                        <app-flex-device-tag *ngSwitchCase="paramKind.tag" [variableId]="param.variableId" (onchange)="onParamTagChanged(param, $event)">
+                        </app-flex-device-tag>
                         <input *ngSwitchCase="paramKind.value" [(ngModel)]="param.value" type="text">
                         <input *ngSwitchCase="paramKind.item" [(ngModel)]="param.variableId" placeholder="&#64;name" type="text">
                     </div>
