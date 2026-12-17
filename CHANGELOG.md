@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+**A Panel with parameters: a view as an element with values.** The Panel control now fills the parameters of the view it embeds (spec 030). The content view is designed with **names only** (`@p1`, `@label`), never with a tag, and each instance fills them: a parameter can be a **tag of any device** (one can read device A, another device B), a **fixed value**, or a **field of the view or Repeater item** that holds the Panel. The other values of the hosting view are inherited unless a parameter binds the same name. A gauge of the content view bound to `@p1` is bound to that tag (live values, writes), a text `@label` shows the value: design a "Tank card" once, drop one per tank. A view can declare its parameters (name, default value, required) in its properties: the Panel lists them, fills the defaults and warns about a missing required one, and the **Insert a template** button of the Controls group lists the views that declare parameters (with a search and a preview) and inserts a Panel with one already configured, its dialog opened to fill the values. The older **Variable mapping** rows still work and can be converted to parameters. See [Templates](docs/HowTo-Templates.md#31-panel-with-parameters).
+
 **Repeater data in PDF reports.** A report's chart item now draws a Line charts definition fed by Repeater
 data: the PDF has the rows of the line for the report's period (previous day, week or month; the last 24 hours
 for *none*), with the definition as it is when the report runs. The report editor's preview shows the same
