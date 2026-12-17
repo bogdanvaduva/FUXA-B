@@ -34,6 +34,12 @@ To check a device that stays in error: the address and port of the device must b
 (for example `Test-NetConnection <ip> -Port 502` on Windows), and the **Slave ID** must be the one the PLC or
 gateway answers to.
 
+A Modbus TCP connection waits up to 10 s for the device to accept it (or the device's **Timeout**, when that is
+longer); the **Timeout** itself is the time limit of each read. A connection that fails is logged with its reason,
+`'<device>' connect failed! <reason>` followed by `'<device>' connect error! <reason> (<attempt>)`, and is
+tried again after 5, 10, 20 and then every 30 s. `TCP Connection Timed Out` means the device did not answer in
+that time: it is off, unreachable from the server, or its port is blocked.
+
 Add a **MQTT** connection and a topic subscription
 ![](images/fuxa-mqtt.gif)
 

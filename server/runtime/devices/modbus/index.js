@@ -11,6 +11,9 @@ const net = require("net");
 const TOKEN_LIMIT = 100;
 const Mutex = require("async-mutex").Mutex;
 
+/** bSCADA: minimum TCP connect timeout (the request timeout, 2 s by default, is too short for slow links) */
+const CONNECT_TIMEOUT_MS = 10000;
+
 function MODBUSclient(_data, _logger, _events, _runtime) {
     var memory = {};                        // Loaded Signal grouped by memory { memory index, start, size, ... }
     var data = JSON.parse(JSON.stringify(_data));                   // Current Device data { id, name, tags, enabled, ... }
@@ -43,45 +46,85 @@ function MODBUSclient(_data, _logger, _events, _runtime) {
             if (data.property && data.property.address && (type === ModbusTypes.TCP ||
                 (type === ModbusTypes.RTU && data.property.baudrate && data.property.databits && data.property.stopbits && data.property.parity))) {
                 try {
-                    if (!client.isOpen && _checkWorking(true)) {
+                    if (client.isOpen) {
+                        // bSCADA: the port is open although the device is not connected (e.g. a TCP connection that
+                        // completed after the connect timeout): use it instead of refusing every retry
+                        logger.info(`'${data.name}' already open, using the connection`, true);
+                        _setupConnected();
+                        resolve();
+                    } else if (!_checkWorking(true)) {
+                        _emitStatus('connect-error');
+                        reject(new Error('busy: a connection or a polling is still running'));
+                    } else {
                         logger.info(`'${data.name}' try to connect ${data.property.address}`, true);
+                        // bSCADA: the library uses the request timeout as the TCP connect timeout: give the
+                        // connection its own, longer one (the request timeout is set again once connected)
+                        client.setTimeout(_connectTimeout());
                         _connect(function (err) {
                             if (err) {
                                 logger.error(`'${data.name}' connect failed! ${err}`);
+                                // a connection still being opened must not complete later and leave the port open
+                                _dropPort();
                                 _emitStatus('connect-error');
                                 _clearVarsValue();
-                                reject();
+                                _checkWorking(false);
+                                reject(err instanceof Error ? err : new Error(String(err)));
                             } else {
-                                if (data.property.slaveid) {
-                                    // set the client's unit id
-                                    client.setID(parseInt(data.property.slaveid));
-                                }
-                                // set a timout for requests default is null (no timeout)
-                                client.setTimeout(data.property.timeout || 2000);
-                                logger.info(`'${data.name}' connected!`, true);
-                                _emitStatus('connect-ok');
+                                _setupConnected();
+                                _checkWorking(false);
                                 resolve();
                             }
-                            _checkWorking(false);
                         });
-                    } else {
-                        reject();
-                        _emitStatus('connect-error');
                     }
                 } catch (err) {
                     logger.error(`'${data.name}' try to connect error! ${err}`);
                     _checkWorking(false);
                     _emitStatus('connect-error');
                     _clearVarsValue();
-                    reject();
+                    reject(err);
                 }
             } else {
                 logger.error(`'${data.name}' missing connection data!`);
                 _emitStatus('connect-failed');
                 _clearVarsValue();
-                reject();
+                reject(new Error('missing connection data'));
             }
         });
+    }
+
+    /** bSCADA: the client is connected: unit id, request timeout, status */
+    var _setupConnected = function () {
+        if (data.property.slaveid) {
+            // set the client's unit id
+            client.setID(parseInt(data.property.slaveid));
+        }
+        // set a timout for requests default is null (no timeout)
+        client.setTimeout(data.property.timeout || 2000);
+        logger.info(`'${data.name}' connected!`, true);
+        _emitStatus('connect-ok');
+    }
+
+    /** bSCADA: TCP connect timeout: at least 10 s, or the request timeout when it is longer */
+    var _connectTimeout = function () {
+        return Math.max(parseInt(data.property.timeout) || 0, CONNECT_TIMEOUT_MS);
+    }
+
+    /**
+     * bSCADA: stop a failed connection: the library reports a TCP connect timeout but leaves the socket
+     * connecting, which then opens the port behind the driver's back. A shared socket (socket reuse) is left alone.
+     */
+    var _dropPort = function () {
+        if (data.property.socketReuse) {
+            return;
+        }
+        try {
+            const port = client._port;
+            if (port && typeof port.destroy === 'function') {
+                port.destroy(function () { });
+            }
+        } catch (err) {
+            logger.warn(`'${data.name}' cannot stop the failed connection: ${err}`);
+        }
     }
 
     /**

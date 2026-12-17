@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Modbus TCP reconnects to a slow device.** The connection to a Modbus TCP device had the 2 s read timeout as its
+connect timeout, and a connection that timed out was left opening: when it completed a moment later, every retry
+was refused as "already open" and logged as `connect error! undefined`, so the device stayed red without reading.
+The connection now waits up to 10 s (or the device's Timeout, if longer), a failed attempt is stopped, a connection
+that opened anyway is used, and every refused attempt is logged with its reason.
+
 **A chart in a Repeater item draws that item's tags.** A Chart (or bar Graph) placed in the template view of a
 Repeater had its placeholder lines (`@PR`, `@tags.PR`) left unresolved, so it stayed empty. Each item now
 replaces them with its own tags, like a gauge bound to `@tags.PR`: one pressure chart per pump, for example. A
