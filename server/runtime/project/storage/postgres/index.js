@@ -17,6 +17,7 @@ const { TableType, ScopedTables, ClearableTables, AlarmTableType, SchedulerTable
 const projectName = require('../project-name');
 const visibilityRules = require('../../visibility-rules');
 const pluginEntries = require('../plugin-entries');
+const sqlLimits = require('../../../storage/sql-limits');
 
 const SCHEMA_FILE = path.join(__dirname, 'schema.sql');
 const MIGRATION_FILE = path.join(__dirname, 'migrate-to-single-store.sql');
@@ -716,7 +717,7 @@ async function testConnection(_settings) {
  * of the transaction, dropped at the end, before the query: column names in lower case (unquoted SQL names
  * match them), types from the values (boolean, double precision, text, else jsonb), id/name text, value jsonb
  */
-async function queryAsReader(sql, tables) {
+async function queryAsReader(sql, tables, queryOptions) {
     const reader = settings && settings.storage && settings.storage.postgres && settings.storage.postgres.reader;
     if (!reader || !reader.user) {
         throw new Error('settings.storage.postgres.reader not defined');
@@ -730,7 +731,8 @@ async function queryAsReader(sql, tables) {
         readerPool.on('error', (err) => logger && logger.error(`prjstorage.postgres reader pool error: ${err}`));
         readerKey = key;
     }
-    const timeout = Number(reader.statementTimeout) || 30000;
+    // bSCADA: a chart load (spec 028) may set a smaller time limit and bound values
+    const timeout = sqlLimits.pgStatementTimeout(Number(reader.statementTimeout) || 30000, queryOptions);
     const client = await readerPool.connect();
     try {
         // read-write only for the temporary tables, then read only before the query
@@ -747,7 +749,9 @@ async function queryAsReader(sql, tables) {
             await client.query('SET TRANSACTION READ ONLY');
         }
         // extended protocol: a single statement (no 'COMMIT; ...')
-        const result = await client.query({ text: sql, queryMode: 'extended' });
+        const result = await client.query(sqlLimits.pgQuery(sql, queryOptions)).catch(err => {
+            throw sqlLimits.pgError(err, queryOptions && queryOptions.timeoutMs ? timeout : 0);
+        });
         return result.rows;
     } finally {
         await client.query('ROLLBACK').catch(() => {});

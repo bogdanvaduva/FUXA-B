@@ -16,6 +16,7 @@ const pgReaderCheck = require('../../project/storage/postgres');
 const projectScope = require('../project-scope');
 const tableNames = require('../table-name');
 const daqConnection = require('../daq-connection');
+const sqlLimits = require('../sql-limits');
 
 const DEFAULT_DATA_TABLE = 'data';
 const TABLE_IDENTIFIER = tableNames.TABLE_IDENTIFIER;
@@ -339,14 +340,18 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
      * Refused when the login can read the FUXA project tables (credentials, e.g. DAQ and project storage in the same
      * database with the same login) or is superuser; statement_timeout reader.statementTimeout (default 30 s)
      */
-    this.query = async function (sql) {
+    // bSCADA: the parameters of a Repeater line are compiled for PostgreSQL (spec 028)
+    this.sqlDialect = 'postgres';
+
+    this.query = async function (sql, options) {
         if (!client || status !== PostgreSQLStatusEnum.OPEN) {
             throw new Error('PostgreSQL is not connected');
         }
         const reader = settings.daqstore.reader;
         const pool = (reader && reader.user) ? getReaderPool(reader) : client;
         const login = (reader && reader.user) ? reader.user : daqConnection.connection(settings).user;
-        const timeout = Number(reader && reader.statementTimeout) || DEFAULT_STATEMENT_TIMEOUT;
+        // bSCADA: a chart load (spec 028) may set a smaller time limit and bound values
+        const timeout = sqlLimits.pgStatementTimeout(Number(reader && reader.statementTimeout) || DEFAULT_STATEMENT_TIMEOUT, options);
         const run = async () => {
             const conn = await pool.connect();
             try {
@@ -356,7 +361,9 @@ function PostgreSQL(_settings, _log, _currentStorate, _runtime) {
                     throw new Error(`the login '${login}' can read the FUXA project tables or is a superuser, SQL queries are refused: ` +
                         'set daqstore.reader to a login with SELECT only on the DAQ tables (see docs/storage-migration.md)');
                 }
-                const result = await conn.query({ text: sql, queryMode: 'extended' });
+                const result = await conn.query(sqlLimits.pgQuery(sql, options)).catch(err => {
+                    throw sqlLimits.pgError(err, options && options.timeoutMs ? timeout : 0);
+                });
                 return result.rows;
             } finally {
                 await conn.query('ROLLBACK').catch(() => {});

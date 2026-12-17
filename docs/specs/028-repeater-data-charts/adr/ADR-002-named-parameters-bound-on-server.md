@@ -35,8 +35,10 @@ Values:
   value, binds NULL.
 - In a URL the value is substituted encoded as a query value (`encodeURIComponent`), from the saved URL only.
 
-A name used only as `@x IS NULL` is given an explicit text type on PostgreSQL (`$N::text`) when the tokenizer
-sees no other use, so the documented pattern `@device IS NULL OR device = @device` works on both.
+On PostgreSQL every use of a name followed by `IS` is cast (`$N::text`; `::timestamptz` for `@from` / `@to`,
+`::bigint`, `::double precision` or `::boolean` from a number or boolean value), so the documented pattern
+`@device IS NULL OR device = @device` works on both. (Amended in TASK-002: casting only a name whose every use is
+`IS` was not enough, PostgreSQL types the parameter at its first use.)
 
 ## Consequences
 

@@ -94,6 +94,19 @@ describe('PostgreSQL DAQ SQL query', function () {
         expect(error, 'one statement').to.be.instanceOf(Error);
     });
 
+    it('spec 028: binds the values of a chart load and stops it at its time limit', async () => {
+        await create({ user: READER, password: READER_PASSWORD, statementTimeout: 30000 });
+        await admin.query(`GRANT USAGE ON SCHEMA ${SCHEMA} TO ${READER}`);
+        await admin.query(`GRANT SELECT ON ${SCHEMA}.data TO ${READER}`);
+        expect(await storage.query('SELECT $1::text AS a, $2::int AS b', { params: ['x', 2] })).to.deep.equal([{ a: 'x', b: 2 }]);
+        expect(storage.sqlDialect).to.equal('postgres');
+        let error;
+        const started = Date.now();
+        await storage.query('SELECT pg_sleep(3)', { params: [], timeoutMs: 300 }).catch(err => { error = err; });
+        expect(error && error.code).to.equal('timeout');
+        expect(Date.now() - started).to.be.below(2500);
+    });
+
     it('stops a query after reader.statementTimeout', async () => {
         await create({ user: READER, password: READER_PASSWORD, statementTimeout: 200 });
         let error;

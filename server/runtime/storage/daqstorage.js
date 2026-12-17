@@ -16,6 +16,7 @@ const projectTables = require('../project/project-tables');
 const tableNames = require('./table-name');
 const DaqQueue = require('./daq-queue');
 const metrics = require('../metrics');
+const sqlLimits = require('./sql-limits');
 // var DaqNode = require('./daqnode');
 var calculator = require('./calculator');
 var utils = require('../utils');
@@ -234,7 +235,7 @@ function _namesTable(sql, table) {
     return new RegExp('\\b' + table + '\\b', 'i').test(String(sql || ''));
 }
 
-async function _queryAppDb(sql) {
+async function _queryAppDb(sql, options) {
     const sqlite3 = require('sqlite3').verbose();
     const prjstorage = require('../project/prjstorage');
     const attach = [['notifications', 'notifications.fuxap.db'], ['recipes', 'recipes.db'], ['scheduler', 'scheduler.db']]
@@ -265,7 +266,8 @@ async function _queryAppDb(sql) {
         }
         await _fillAppDevices(db);
         await run('PRAGMA query_only = ON');
-        const rows = await all(sql);
+        // bSCADA: bound values and time limit of a chart load (spec 028)
+        const rows = options ? await sqlLimits.sqliteAll(db, sql, options) : await all(sql);
         db.close();
         return _parseJsonValues(rows);
     } catch (err) {
@@ -352,7 +354,7 @@ function _sqlValue(value) {
  * @param {*} tables { <table>: [{ <column>: <value> }] }, objects are stored as JSON text
  * @param {*} sql the query
  */
-function queryTables(tables, sql) {
+function queryTables(tables, sql, options) {
     const sqlite3 = require('sqlite3').verbose();
     return new Promise((resolve, reject) => {
         const db = new sqlite3.Database(':memory:', (err) => {
@@ -386,6 +388,17 @@ function queryTables(tables, sql) {
                         if (err) {
                             return fail(err);
                         }
+                        if (options) {
+                            // bSCADA: bound values and time limit of a chart load (spec 028)
+                            sqlLimits.sqliteAll(db, sql, options).then(rows => {
+                                db.close();
+                                resolve(_parseJsonValues(rows));
+                            }, err => {
+                                db.close();
+                                reject(err);
+                            });
+                            return;
+                        }
                         db.all(sql, (err, rows) => {
                             db.close();
                             err ? reject(err) : resolve(_parseJsonValues(rows));
@@ -397,15 +410,26 @@ function queryTables(tables, sql) {
     });
 }
 
-function querySql(id, sql) {
+function querySql(id, sql, options) {
     if (id === APP_DB_ID) {
-        return _queryAppDb(sql);
+        return options ? _queryAppDb(sql, options) : _queryAppDb(sql);
     }
     const node = daqDB[id];
     if (!node || typeof node.query !== 'function') {
         return Promise.reject(new Error(`DAQ storage '${id}' not found or without SQL support`));
     }
-    return node.query(sql);
+    return options ? node.query(sql, options) : node.query(sql);
+}
+
+/**
+ * bSCADA: the SQL dialect of a storage that runs Repeater queries (spec 028): 'postgres' or 'sqlite'
+ */
+function sqlDialect(id) {
+    if (id === PROJECT_PG_ID) {
+        return 'postgres';
+    }
+    const node = daqDB[id];
+    return (node && node.sqlDialect === 'postgres') ? 'postgres' : 'sqlite';
 }
 
 function getCurrentStorageFnc() {
@@ -476,6 +500,7 @@ var daqstorage = {
     getSqlNodes: getSqlNodes,
     querySql: querySql,
     queryTables: queryTables,
+    sqlDialect: sqlDialect,
     PROJECT_DB_ID: PROJECT_DB_ID,
     PROJECT_PG_ID: PROJECT_PG_ID,
 };

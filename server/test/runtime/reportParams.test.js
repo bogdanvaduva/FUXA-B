@@ -51,11 +51,13 @@ describe('report-params (spec 028)', function () {
             assert.equal(r.text, 'SELECT user@host, @@x, ?1');
         });
 
-        it('PostgreSQL: a name used only with IS gets a text type', function () {
+        it('PostgreSQL: a use with IS gets a type from the value, the period as timestamptz', function () {
             const r = params.compile('SELECT * FROM t WHERE @device IS NULL OR device = @device', {}, 'postgres');
-            assert.equal(r.text, 'SELECT * FROM t WHERE $1 IS NULL OR device = $1');
-            const only = params.compile('SELECT * FROM t WHERE @device IS NULL', {}, 'postgres');
-            assert.equal(only.text, 'SELECT * FROM t WHERE $1::text IS NULL');
+            assert.equal(r.text, 'SELECT * FROM t WHERE $1::text IS NULL OR device = $1');
+            const typed = params.compile('SELECT * FROM t WHERE (@n IS NULL OR n = @n) AND (@on IS NOT NULL) AND (@x IS NULL) AND (@from IS NULL OR dt >= @from)',
+                { n: 2, on: true, x: 1.5, from: '2026-12-01 00:00:00+02:00' }, 'postgres');
+            assert.equal(typed.text, 'SELECT * FROM t WHERE ($1::bigint IS NULL OR n = $1) AND ($2::boolean IS NOT NULL) AND ($3::double precision IS NULL) AND ($4::timestamptz IS NULL OR dt >= $4)');
+            assert.equal(params.compile('SELECT @device IS NULL', {}, 'sqlite').text, 'SELECT ?1 IS NULL');
         });
 
         it('dotted names are item paths', function () {

@@ -591,7 +591,8 @@ module.exports = {
     withItemLock: (pid, key, fn) => backend && backend.withItemLock ? backend.withItemLock(pid, key, fn) : fn(),
     notifyPresence: (message) => backend && backend.notifyPresence ? backend.notifyPresence(message) : Promise.resolve(false),
     // Repeater 'FUXA Project DB (PostgreSQL)': read-only query with the reader login (PostgreSQL storage only)
-    queryAsReader: (sql, tables) => backend && backend.queryAsReader ? backend.queryAsReader(sql, tables)
+    // spec 028: options { params, timeoutMs } of a chart load, absent otherwise
+    queryAsReader: (sql, tables, options) => backend && backend.queryAsReader ? (options ? backend.queryAsReader(sql, tables, options) : backend.queryAsReader(sql, tables))
         : Promise.reject(new Error('the project storage is not PostgreSQL')),
     TableType: TableType,
     // alarm state/history (spec 007): forwarded to the backend, scoped to a project (pid optional)

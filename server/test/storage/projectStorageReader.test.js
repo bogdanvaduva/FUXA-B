@@ -66,6 +66,18 @@ describe('Project storage PostgreSQL reader login', function () {
         assert.deepEqual(rows, [{ id: 1, name: 'Pump' }, { id: 2, name: 'Valve' }]);
     });
 
+    it('spec 028: binds the compiled parameters of a chart load, with and without project tables, and stops at its time limit', async function () {
+        const reportParams = require('../../runtime/project/report-params');
+        const q = reportParams.compile('SELECT id, name FROM plant_items WHERE @name IS NULL OR name = @name ORDER BY id', { name: 'Valve' }, 'postgres');
+        assert.deepEqual(await postgres.queryAsReader(q.text, null, { params: q.params, timeoutMs: 5000 }), [{ id: 2, name: 'Valve' }]);
+        const all = reportParams.compile('SELECT id FROM plant_items WHERE @name IS NULL OR name = @name ORDER BY id', {}, 'postgres');
+        assert.deepEqual(await postgres.queryAsReader(all.text, null, { params: all.params }), [{ id: 1 }, { id: 2 }]);
+        const tables = projectTables.toTables({ devices: { d1: { id: 'd1', name: 'PLC 1', tags: {} } }, hmi: { views: [] } });
+        const d = reportParams.compile('SELECT name FROM devices WHERE id = @device', { device: 'd1' }, 'postgres');
+        assert.deepEqual(await postgres.queryAsReader(d.text, tables, { params: d.params }), [{ name: 'PLC 1' }]);
+        await assert.rejects(postgres.queryAsReader('SELECT pg_sleep(3)', null, { params: [], timeoutMs: 300 }), err => err.code === 'timeout');
+    });
+
     it('cannot read the project tables', async function () {
         await assert.rejects(postgres.queryAsReader('SELECT * FROM devicessecurity'), /permission denied/);
         await assert.rejects(postgres.queryAsReader('SELECT * FROM devices'), /permission denied/);

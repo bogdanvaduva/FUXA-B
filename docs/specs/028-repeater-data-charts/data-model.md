@@ -76,7 +76,7 @@ Request `{ "daq": "…", "sql": "…", "report": true }`; answer `{ "count", "ro
 |---|---|---|
 | `@from`, `@to` | `'2026-12-01 00:00:00'` (server local time) | `'2026-12-01 00:00:00+02:00'` |
 | `@from_ms`, `@to_ms` | `1764540000000` | `1764540000000` |
-| `@<field>`, `@<field>.<sub>` | the item value or NULL | the item value or NULL (`::text` when only used with `IS`) |
+| `@<field>`, `@<field>.<sub>` | the item value or NULL | the item value or NULL (a use with `IS` cast to the value's type, design §1.1) |
 
 ## 6. Client (not stored)
 

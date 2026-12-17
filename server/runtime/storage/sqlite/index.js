@@ -17,6 +17,7 @@ const db_daqmap_prefix = 'daq-map_';
 const db_daqtoken = 3600000;    // 1 hour
 const archive_folder = 'archive';
 const projectScope = require('../project-scope');
+const sqlLimits = require('../sql-limits');
 
 function DaqNode(_settings, _log, _id, _currentStorate, _tableName) {
 
@@ -410,7 +411,7 @@ function DaqNode(_settings, _log, _id, _currentStorate, _tableName) {
      * Run a read-only SQL query on the current data database, the tags map is attached as 'map'
      * (e.g. SELECT m.name, d.value, d.dt FROM data d JOIN map.data m ON m.mapid = d.id)
      */
-    this.query = function (sql) {
+    this.query = function (sql, options) {
         return new Promise(function (resolve, reject) {
             var db = new sqlite3.Database(db_daqdata_file, sqlite3.OPEN_READONLY, function (err) {
                 if (err) {
@@ -423,6 +424,17 @@ function DaqNode(_settings, _log, _id, _currentStorate, _tableName) {
                     }
                     // no further ATTACH from the query (e.g. users.fuxap.db)
                     db.configure('limit', sqlite3.LIMIT_ATTACHED, 1);
+                    if (options) {
+                        // bSCADA: bound values and time limit of a chart load (spec 028)
+                        sqlLimits.sqliteAll(db, sql, options).then(rows => {
+                            db.close();
+                            resolve(rows);
+                        }, err => {
+                            db.close();
+                            reject(err);
+                        });
+                        return;
+                    }
                     db.all(sql, function (err, rows) {
                         db.close();
                         if (err) {

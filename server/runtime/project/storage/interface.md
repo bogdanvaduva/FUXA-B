@@ -180,8 +180,10 @@ Called only when the backend exports them (`prjstorage` checks):
   filters by project id (a change without `projects`, from an older version, concerns every project).
   The runtime applies the change with `project/external-change.js` (reload the project, update
   only the changed devices and managers); `reconnected: true` (changes may be lost) restarts it.
-- `queryAsReader(sql, tables)`: the Repeater **FUXA Project DB (PostgreSQL)** query with the
-  `storage.postgres.reader` login, read-only transaction, one statement, `statementTimeout`.
+- `queryAsReader(sql, tables, options?)`: the Repeater **FUXA Project DB (PostgreSQL)** query with the
+  `storage.postgres.reader` login, read-only transaction, one statement, `statementTimeout`. `options`
+  (spec 028, a chart load): `params` bound to `$1…$n` and `timeoutMs` (the smaller of it and `statementTimeout`;
+  a stopped query rejects with `code: 'timeout'`).
 - `isUnsafeReader(connection)`: `true` if a login is superuser, has a dangerous predefined role or
   can read a project table; used by `queryAsReader` and by the PostgreSQL DAQ storage query.
 

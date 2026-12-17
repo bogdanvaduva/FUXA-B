@@ -28,8 +28,11 @@ before `@` is not `@` or `[A-Za-z0-9_]`, and the character after the name is not
 are left as they are.
 
 Every parameter becomes `?N` (SQLite) or `$N` (PostgreSQL), numbered by first use of the name; the same name
-reuses its number. `params[N-1]` = `values[name]`, or `null` when missing. On PostgreSQL a name whose every use
-is followed (after spaces) by `IS` gets `$N::text`.
+reuses its number. `params[N-1]` = `values[name]`, or `null` when missing. On PostgreSQL every use followed
+(after spaces) by `IS` is cast, because PostgreSQL types a parameter where it is first used and `IS NULL` gives
+no type: `::timestamptz` for `from`/`to`, `::bigint` / `::double precision` / `::boolean` for a number / boolean
+value, else `::text` (found while implementing TASK-002: a cast only when every use is `IS` still failed for
+`@device IS NULL OR device = @device`).
 
 **Values**:
 

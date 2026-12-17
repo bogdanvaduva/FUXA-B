@@ -131,27 +131,31 @@ function compile(sql, values, dialect) {
     sql = typeof sql === 'string' ? sql : '';
     values = values || {};
     const pg = dialect === 'postgres';
-    const order = [];
-    const onlyIs = {};
-    _scan(sql, dialect, (name, end) => {
-        if (!order.includes(name)) {
-            order.push(name);
-            onlyIs[name] = true;
-        }
-        if (!/^\s+IS\b/i.test(sql.slice(end, end + 40))) {
-            onlyIs[name] = false;
-        }
-        return '';
-    });
-    const text = _scan(sql, dialect, (name) => {
+    const order = names(sql, dialect);
+    const params = order.map(name => _bindValue(Object.prototype.hasOwnProperty.call(values, name) ? values[name] : null));
+    const text = _scan(sql, dialect, (name, end) => {
         const index = order.indexOf(name) + 1;
         if (!pg) {
             return `?${index}`;
         }
-        return onlyIs[name] ? `$${index}::text` : `$${index}`;
+        // PostgreSQL types a parameter where it is first used: 'IS NULL' gives no type, so that use is cast
+        return /^\s+IS\b/i.test(sql.slice(end, end + 40)) ? `$${index}::${_pgType(name, params[index - 1])}` : `$${index}`;
     });
-    const params = order.map(name => _bindValue(Object.prototype.hasOwnProperty.call(values, name) ? values[name] : null));
     return { text, params, names: order };
+}
+
+/** the type of a parameter cast for PostgreSQL: the period as timestamptz, else from the value */
+function _pgType(name, value) {
+    if (name === 'from' || name === 'to') {
+        return 'timestamptz';
+    }
+    if (typeof value === 'number') {
+        return Number.isInteger(value) ? 'bigint' : 'double precision';
+    }
+    if (typeof value === 'boolean') {
+        return 'boolean';
+    }
+    return 'text';
 }
 
 /**
