@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+**Charts and bar graphs from Repeater data (reports).** A Line chart and a bar or pie Graph can now draw the
+rows of a Repeater data line instead of tag history: in **Line charts** / **Bar & Pie charts** choose
+**Data source…** → **Repeater data**, the line, the axis column, an optional series column and the value columns
+(**Load columns** lists them and the parameters of the query). The SQL or URL of the line can use `@from`, `@to`,
+`@from_ms`, `@to_ms` (the period of the chart's toolbar) and the fields of the Repeater item (`@site`), sent as
+bound parameters, never as text: one graph in a Repeater template draws, for example, the volume per pump per day of
+each site. The period menu, the date range, refresh and an optional timer reload the rows; a note tells when rows
+were left out, the data was cut or the query failed, and a chart exports the drawn data as CSV. The rows come from
+the saved project's line through `POST /api/daq/repeater/rows`, with the line's access groups. Two server settings
+limit a load: **Rows per load** (`reportMaxRows`, 10 000) and **Time per load** (`reportTimeoutSec`, 15 s).
+Existing charts and graphs are unchanged. See [Charts and graphs from Repeater data](docs/HowTo-Repeater.md#6-charts-and-graphs-from-repeater-data-reports).
+
 **A view opened from a Repeater item or a map point follows that item.** A chart in the view opened by a button
 of a Repeater item (or of a map point's popup) drew its placeholder lines (`@PR`) without values; they now take the
 clicked item's tags, so one chart view shows the pressure of the pump that was clicked. A button text `@device` in

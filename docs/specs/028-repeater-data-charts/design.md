@@ -184,8 +184,9 @@ the chart and graph branches pass `itemValues ?? parent?.placeholderValues` to `
 
 ### 2.8 Translations
 
-New keys under `report.*` in `en.json` (and the languages that have `chart.*` keys with a copy in English where
-not translated): source labels, field names, notes, errors.
+New keys under `report.*` in `en.json`: source labels, field names, notes, errors. (Amended at implementation:
+no English copies in the other languages; `SettingsService` sets `en` as the default language, so ngx-translate
+already shows the English text for a key a language lacks.)
 
 ## 3. Compatibility
 

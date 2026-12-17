@@ -1,7 +1,7 @@
 # Tasks 028 — Charts and bar graphs fed by Repeater data
 
-Status: Approved 2026-12-17 (approved in advance by the project owner with the plan). Done one at a time, each
-with its tests and a commit; the state of each is kept here.
+Status: Done 2026-12-17 (approved in advance by the project owner with the plan). Done one at a time, each
+with its tests and a commit; verification in [verify-report.md](verify-report.md).
 
 | Task | Title | ACs | State |
 |---|---|---|---|
@@ -14,7 +14,7 @@ with its tests and a commit; the state of each is kept here.
 | TASK-007 | Chart control with a Repeater data source | AC-4, AC-5, AC-9, AC-10, AC-11, AC-12 | done |
 | TASK-008 | Bar and Pie graph with a Repeater data source | AC-2, AC-3, AC-5, AC-9 | done |
 | TASK-009 | Editor: Data source dialog | AC-1, AC-14 | done |
-| TASK-010 | Docs, browser check, verify report | AC-15 and all | todo |
+| TASK-010 | Docs, browser check, verify report | AC-15 and all | done |
 
 ## TASK-001 — Parameter compiler
 

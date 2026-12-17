@@ -8,7 +8,7 @@ scrolls inside the dialog with **OK** and **Cancel** kept in view, and the tab b
 | Tab | What | Saved with |
 |---|---|---|
 | System | language, port (read only), authentication and its token expiration, secret, sign-in only for the editor, **refresh-cookie sign-in** and its expiration, lazy view loading, broadcast, log full mode, groups or roles, Node-RED, Swagger | OK |
-| Server | HTTP request log level, heartbeat, allowed origins (CORS), API and sign-in rate limits, history (DAQ) on/off and its file split, device stale-read watchdog, webcam snapshot clean-up, plugin install options (auto-install, time limit, registry, offline folder), Node-RED unsafe modules | its own **Save** |
+| Server | HTTP request log level, heartbeat, allowed origins (CORS), API and sign-in rate limits, history (DAQ) on/off and its file split, device stale-read watchdog, webcam snapshot clean-up, rows and time per load of the charts fed by Repeater data, plugin install options (auto-install, time limit, registry, offline folder), Node-RED unsafe modules | its own **Save** |
 | Single sign-on | every `oidc` option (below) | its own **Save** |
 | SMTP, DAQ storage, Alarms, Logs | as before | OK |
 | Project storage | switch, test, reader login | its buttons |
@@ -83,6 +83,8 @@ Saved with the tab's **Save**, in `mysettings.json` `serverSettings`.
 | Install time limit (s) | `plugins.installTimeout` | `300` | 10 – 3 600 | Time limit of one plugin install. | next start |
 | npm registry | `plugins.registry` | empty (npm's own) | an `http(s)://` address | Registry plugins are installed from, e.g. a company mirror. | next start |
 | Offline bundle folder | `plugins.offlineDir` | empty (`_pkg/offline`) | a folder | Folder searched first for plugin bundles (`.tgz`), for servers without internet. | next start |
+| Rows per load (at most) | `reportMaxRows` | `10000` | 100 – 1 000 000 | Charts and graphs fed by Repeater data: the rows one load may return; a load with more is drawn up to this number with a "data was cut" note. See [Charts and graphs from Repeater data](HowTo-Repeater.md#6-charts-and-graphs-from-repeater-data-reports). | next start |
+| Time per load (s) | `reportTimeoutSec` | `15` | 1 – 300 | Charts and graphs fed by Repeater data: a query that runs longer is stopped and the chart says so. | next start |
 | Node-RED unsafe modules | `nodeRedUnsafeModules` | off | on / off | Gives Node-RED flows `child_process`, `net` and other system modules. **Anyone who can edit flows can then run commands on the server.** | next start |
 
 ##### Single sign-on

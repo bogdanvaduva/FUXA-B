@@ -165,6 +165,70 @@ whoever can open the URL reads all its rows. When a data set is chosen, a succes
 static items edited in Layout remain as fallback. The menu is fetched when the layout is applied
 (project load), so save the project after changing a query, and a project reload refetches it.
 
+## 6. Charts and graphs from Repeater data (reports)
+
+A **Line chart** and a **bar or pie graph** can draw the rows of a data line instead of the history of tags: the
+sums and counts you keep in your own tables (volume per pump per day, alarms per area, production per shift), or
+the figures of another system's web service. The rows are loaded for the period of the chart's toolbar, and in a
+view repeated per item (or opened from an item) for that item.
+
+1. Write the line (DB or URL) so that it returns one row per point or bar. In the SQL, or in the URL, these
+   parameters are replaced:
+
+    | Parameter | Value |
+    |---|---|
+    | `@from`, `@to` | the period of the toolbar, local time of the server (`YYYY-MM-DD HH:MM:SS`; on PostgreSQL with its UTC offset) |
+    | `@from_ms`, `@to_ms` | the same in milliseconds |
+    | `@<field>` | a field of the Repeater item (or of the view opened from it), e.g. `@device`; `@tags.PR` for a field inside an object |
+
+    In SQL the values are **bound parameters**, never pasted into the text, so a value such as
+    `'; DROP TABLE x; --` is only a value. A field the item doesn't have is `NULL`, so one line can serve "all
+    pumps" and "this pump": `WHERE @device IS NULL OR device = @device`. In a URL the values are URL-encoded.
+2. Open **Design → Line charts** (or **Bar & Pie charts**), open the menu of a definition and choose
+   **Data source…** → **Repeater data**. Pick the data set and the line, press **Load columns** (it runs the line
+   for the last 24 hours and lists the parameters it found and the columns of the rows), then fill in:
+    - **Time column** (chart) or **Label column** (graph): the x axis. A time can be milliseconds, seconds,
+      `YYYY-MM-DD HH:MM:SS` (local time) or ISO text.
+    - **Series column** (optional): its values split the rows into series, e.g. one bar per pump.
+    - **Value columns**: the numbers drawn, each with its label, color, fill and, on a chart, its y-axis.
+    - **Refresh (s)**: reload every N seconds (0 = only on open, period change and refresh; at least 10).
+3. Put the chart or graph on a view as usual. Choosing **Data source…** → **Tags** goes back to the tag lines.
+
+At runtime the toolbar's period menu, the date range (clock icon) and refresh reload the rows; the figures drawn
+stay until the new rows arrive. A chart's export button downloads the drawn data as CSV. A small icon in the
+toolbar tells when rows were left out (no time or label, or no number), when the data was cut at the
+**Rows per load** limit, or why a load failed (not allowed, time limit, SQL error). Both limits are server
+settings (**Settings → Server**, [Charts from Repeater data](Settings.md#server)).
+
+The rows come from the line of the **saved** project and go through the same checks as the Repeater's: the
+line's **Access** groups (a user outside them sees "not allowed" and gets no rows), and the browser never sends
+SQL or a URL.
+
+### Worked report: volume per pump per day
+
+A PostgreSQL DAQ storage (or **FUXA App DB**) has a table `pump_volume (ts timestamptz, site text, pump text, m3
+numeric)`. A DB line **Volume per day** on it:
+
+```sql
+SELECT to_char(date_trunc('day', ts), 'YYYY-MM-DD') AS day, pump, sum(m3) AS m3
+FROM pump_volume
+WHERE ts >= @from AND ts < @to
+  AND (@site IS NULL OR site = @site)
+GROUP BY 1, pump
+ORDER BY 1, pump
+```
+
+(On SQLite: `strftime('%Y-%m-%d', ts / 1000, 'unixepoch', 'localtime') AS day` for a time in milliseconds,
+and `ts >= @from_ms AND ts < @to_ms`.)
+
+In **Bar & Pie charts** add a definition **Volume**, **Data source…** → **Repeater data**, the line
+**Volume per day**, **Load columns**, label column `day`, series column `pump`, value column `m3` with the
+label `m³`. A bar graph with this definition draws one group of bars per day and one colored bar per pump,
+with the pumps in the legend. To see a month, open the date range (clock icon) and choose its first and last day.
+
+Put the same graph in the template view of a Repeater whose items have a `site` field: each item draws the
+volumes of its own site. Placed on an ordinary view, `@site` is `NULL` and the graph draws every site.
+
 ## Dynamic map
 
 With the **dynamic map locations** feature, a map shows one marker per Repeater data item, with the live tag
@@ -201,3 +265,6 @@ The rows of the DB line that feeds the layout menu are also filtered per row on 
 - A Repeater nested inside its own repeated view is not repeated.
 - A wrong query that was saved produces an empty Repeater; use **Test** in the line dialog to see the SQL error
   before saving.
+- The parameters (`@from`, `@to`, `@<field>`) are replaced only for charts and graphs: a Repeater control or
+  the side menu runs the SQL of its line as written (on PostgreSQL `@from` is then an error, on SQLite `NULL`).
+  Keep separate lines for the Repeater and for the charts.

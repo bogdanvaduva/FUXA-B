@@ -110,6 +110,7 @@ A socket handler first waits for `requireProject(socket, event)`. Live data goes
 | `revisions.js` | A revision (sha1) per item: a save with an old revision answers 409. |
 | `external-change.js` | PostgreSQL `LISTEN fuxa_project`: changes saved by another server are reloaded here. |
 | `visibility-rules.js`, `navigation-rows.js`, `repeater-url.js` | Element visibility from the database, the navigation rows and URL repeaters filtered per user. |
+| `report-params.js` | Charts fed by Repeater data (spec 028): the `@name` parameters of a line's SQL compiled to bound parameters (`?N` SQLite, `$N` PostgreSQL, `IS` uses typed), the period and item values, the row-cap wrap, the URL substitution. Same URL rule as the client's `_helpers/report-rows.ts`. |
 
 Other projects of the store can run at the same time (`runtimeProjects`): `runtime/project-runtime` creates a
 `ProjectRuntime` per project, with its own devices, DAQ and, in scaled mode, alarms, scripts and scheduler. Views
@@ -146,7 +147,9 @@ client model and its property dialog.
 `runtime/storage/daqstorage.js` (a factory, like the devices) records the tag values in the backend chosen in
 **Settings → DAQ storage**: `sqlite` (files in `_db`), `postgresql`, `influxdb`, `questdb` or `tdengine`. Writes go
 through the batch queue `daq-queue.js`; `daq-connection.js` lets PostgreSQL use the project store's connection;
-`calculator.js` computes the aggregations of the charts and reports.
+`calculator.js` computes the aggregations of the charts and reports. The SQL runners (`querySql`, `queryTables`,
+the App DB, `prjstorage.queryAsReader`) take `{ params, timeoutMs }`; `sql-limits.js` binds them and stops a
+query after the time limit (SQLite `interrupt`, PostgreSQL `statement_timeout`) with the error code `timeout`.
 
 ### Alarms, notifications, scripts, scheduler, jobs, recipes
 
@@ -181,7 +184,7 @@ check (`verifyGroups`), then one router per area:
 | `project-list` | `/api/projects` (list, create, rename, delete, open, permission) |
 | `project-storage` | `/api/project-storage` (state, test, switch) |
 | `command` | `/api/getTagValue`, `/api/setTagValue`, `/api/download`, `/api/remote/*` |
-| `daq` | `/api/daq`, `/api/daq/sql/*`, `/api/daq/url/repeater` |
+| `daq` | `/api/daq`, `/api/daq/sql/*`, `/api/daq/url/repeater`, `/api/daq/repeater/rows` (the rows of a saved line for a chart: period and item bound, `reportMaxRows` / `reportTimeoutSec`) |
 | `alarms` | `/api/alarms`, `/api/alarmsHistory`, `/api/alarmack`, `/api/alarmsClear` |
 | `scripts`, `scheduler`, `recipes` | `/api/runscript`, `/api/runSysFunction`, `/api/scheduler`, `/api/recipes/*` |
 | `users`, `apikeys` | `/api/users`, `/api/roles`, `/api/apikeys` |
@@ -281,8 +284,8 @@ committed and served by the server.
 |---|---|
 | `_models/` | The shared types: `hmi.ts` (views, gauges, variables), `device.ts` (devices, tags, `DeviceType`), `alarm.ts`, `script.ts`, `settings.ts`, `project.ts`, ... |
 | `_services/` | Services (below). `rcgi/`: the storage behind the project service. |
-| `_helpers/` | Utilities: `endpointapi.ts` (server URL), `runtime-project.ts` (`?project=`), `tag-live-value.ts`, `scale-settings.ts` and `server-settings.ts` (same limits as the server), `dialog-drag.ts`, `control-sizing.ts` and `view-sizing-layout.ts` (controls sized in percent), ... |
-| `editor/` | The editor: `EditorComponent`, the settings dialog (`app-settings`), layout, view properties, chart and graph setup, the Setup panel. |
+| `_helpers/` | Utilities: `endpointapi.ts` (server URL), `runtime-project.ts` (`?project=`), `tag-live-value.ts`, `scale-settings.ts` and `server-settings.ts` (same limits as the server), `dialog-drag.ts`, `control-sizing.ts` and `view-sizing-layout.ts` (controls sized in percent), `report-rows.ts` (rows of a Repeater line → chart / graph data, CSV), ... |
+| `editor/` | The editor: `EditorComponent`, the settings dialog (`app-settings`), layout, view properties, chart and graph setup (`report-source`: their **Data source…** dialog), the Setup panel. |
 | `gauges/` | Everything that can be placed in a view: `controls/` (value, button, switch, input, select, chart, graph, table, iframe, video, image, scheduler, recipe, slider, pipe, panel, repeater, bag, progress, semaphore), `shapes/` (SVG shapes and process-engineering symbols), `gauge-property/` (their property dialogs), `gauges.component.ts` (`GaugesManager`). |
 | `fuxa-view/`, `home/`, `view/`, `cards-view/`, `sidenav/`, `header/` | The runtime: a view, the home page with the layout and navigation, cards. |
 | `device/`, `device-adapter/` | Device list, device and tag property dialogs, browsing. |
@@ -300,6 +303,7 @@ committed and served by the server.
 | `AuthService`, `UserService` | Sign-in, token, current user and its permissions; users and roles. |
 | `SettingsService`, `ScaleSettingsService`, `ServerSettingsService` | The server settings dialogs. |
 | `ScriptService`, `CommandService`, `ReportsService`, `RecipeService`, `ResourcesService`, `PluginService`, `DiagnoseService` | Wrappers of the REST routes of the same name. |
+| `ReportDataService` | The rows of the Repeater line of a chart or graph with a `source` (`_models/report-source.ts`): `POST /api/daq/repeater/rows` for DB and server URL lines, the browser for other URL lines. The chart (`chart-uplot`) and the graphs (`graph-base`) load them for the period of their toolbar. |
 | `LanguageService`, `ThemeService`, `ToastNotifierService`, `HeartbeatService`, `DialogDragService` | Texts and translations, theme, messages, connection heartbeat, moving dialogs. |
 
 ### How a view shows live values

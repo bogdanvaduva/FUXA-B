@@ -4,6 +4,11 @@ To add a **Chart** Control to a View:: going in editor and select the View.
 In **Design > Line charts** (editor Setup rail) you can define your diagrams to be attached to the chart control.
 ![](images/setup-charts.png)
 
+A chart (and a bar or pie graph of **Bar & Pie charts**) can also draw the rows of a Repeater data line instead
+of tags: a report from your own tables or from a web service, for the period chosen in its toolbar. In the
+definition's menu choose **Data source…** → **Repeater data**. See
+[Charts and graphs from Repeater data](HowTo-Repeater.md#6-charts-and-graphs-from-repeater-data-reports).
+
 ## Machine states alongside trends
 
 Add the numeric and state tags to the same chart in **Line charts**. Edit each state
