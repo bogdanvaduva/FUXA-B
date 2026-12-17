@@ -105,3 +105,19 @@ forwarding. Project runtimes don't run reports (unchanged; see the PRD correctio
 - [ADR-002](adr/ADR-002-row-rules-on-server.md) The row rules copied to the server, held equal by a test
 - [ADR-003](adr/ADR-003-current-definition.md) Current definition for Repeater data, the copy for tags
 - [ADR-004](adr/ADR-004-messages-and-period.md) Messages as text in the PDF; period *none* = last 24 h
+
+## Amendment 2026-12-17: the chart plugin on Node 22 (ADR-005)
+
+Found in the real check: the plugin **Chart image for Report** was pinned to `chartjs-node-canvas` 3.2.0 and
+`chart.js` 2.9.4; it pulls `canvas` 2.11.2, which has no binary for Node 22 (404 for Windows; Linux would have to
+compile it with the Cairo headers, which neither Docker image has). No PDF report could draw a chart on the
+supported Node version. Also, report charts loaded the plugin with a plain `require`, which doesn't search
+`<userDir>/_pkg` where plugins are installed (fixed: the plugin manager's `require`). The owner chose to upgrade
+the plugin within this spec.
+
+| Part | Where | Change |
+|---|---|---|
+| Registry | `runtime/plugins/index.js` | `chart.js` 4.5.1, `chartjs-node-canvas` 5.0.0 (`canvas` 3, precompiled for Windows, Linux and macOS). An installed plugin whose major version is below the registry's is **outdated**; installing a chart plugin installs both, `chart.js` first (the other order is refused by npm, peer conflict). |
+| Install scripts | `runtime/plugins/npm-runtime-service.js` | The runtime `package.json` gets `"allowScripts": { "canvas": true }` (npm 12 runs only approved install scripts; `canvas` downloads its binary in its install script; other npm versions ignore the field). |
+| Plugins page | client `plugins/plugins-list` | **Update** on an outdated plugin. |
+| Image | `runtime/jobs/helper/image-generator.js` | chart.js 4 configuration for tag and Repeater data charts: a numeric time axis (no date adapter needed) with ticks at whole hours or days of the period; an old chart.js (below 4) → error `plugin_outdated` → note in the PDF. |

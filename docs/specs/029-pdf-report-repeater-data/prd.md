@@ -1,7 +1,8 @@
 # PRD 029 — Repeater data in PDF reports
 
 Status: Approved 2026-12-17 by the project owner ("approved with the proposals, go ahead with the plan"), with
-the proposals of Q-1 to Q-4 as written. AC-7 and AC-10 corrected with the plan (approved 2026-12-17). Request: "add Repeater data support to PDF reports", after a
+the proposals of Q-1 to Q-4 as written. AC-7 and AC-10 corrected with the plan (approved 2026-12-17). FR-10 amended and FR-12 / AC-12 added on
+2026-12-17 (the chart plugin did not work on Node 22; owner's choice "Upgrade in spec 029"). Request: "add Repeater data support to PDF reports", after a
 report chart with a Repeater data source came out empty. Follow-up of spec 028 (non-goal and Q-5 there: "Should
 the scheduled PDF Reports get these charts next?").
 
@@ -63,9 +64,17 @@ usual way such reports reach people who don't open the app.
 - **FR-9 Several servers.** With project runtimes, horizontal scaling or HA, the report reads the line of the
   project it belongs to, on the server that runs the report, as Repeater rows do on a view (spec 028 FR-11).
 - **FR-10 Compatibility.** Reports with tag-line charts, tables, alarms and text produce the same PDF as before.
-  A report saved before this change needs no edit.
+  A report saved before this change needs no edit. *Amended 2026-12-17 (FR-12):* a tag-line chart draws the same
+  lines, labels, colors and fill over the item's period; its image comes from the upgraded plugin, so it looks
+  like a chart.js 4 chart.
 - **FR-11 Docs.** The reports how-to explains Repeater data charts in reports with the sample of the chart how-to
   (tank level per hour) sent as a weekly PDF; CHANGELOG, Known limitations and the spec 028 non-goal updated.
+
+- **FR-12 The chart plugin works on Node 22** (amendment 2026-12-17, owner's choice "Upgrade in spec 029"). The
+  plugin **Chart image for Report** installs and draws on the supported Node version (22) on Windows and Linux
+  without build tools, also with an npm that asks to approve install scripts. A server with the old plugin
+  installed offers it as an **update** on the Plugins page; until updated, a report chart prints a note asking for
+  it instead of failing.
 
 ## Acceptance criteria
 
@@ -88,6 +97,10 @@ usual way such reports reach people who don't open the app.
 - **AC-10** The report reads the lines and storages of the open project, on the active server (reports run only
   for the open project; corrected with the plan, approved 2026-12-17).
 - **AC-11** Docs of FR-11 exist; server and client suites pass at their baselines plus the new tests.
+
+- **AC-12** On Node 22 (Windows, npm 12) the Plugins page installs the chart plugin and a report draws its charts;
+  with the old plugin installed the page shows **Update** for it, the update installs both packages, and before
+  the update a report chart prints the note "update the plugin".
 
 ## Open questions (for approval)
 

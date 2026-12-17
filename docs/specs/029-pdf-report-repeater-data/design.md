@@ -141,3 +141,47 @@ report), `docs/HowTo-Repeater.md` (pointer), `docs/Code-Architecture.md` (`repea
 `report-chart-rows.js`, `getCharts`, the generateImage `notes=1`), `docs/index.md` Known limitations (report
 charts need the plugin; no bar graphs in reports; reports only for the open project), CHANGELOG Unreleased, spec
 028 PRD non-goal note pointing to 029, AGENTS.md notes and baselines.
+
+## 6. Amendment 2026-12-17: chart plugin upgrade (ADR-005)
+
+### 6.1 `runtime/plugins/index.js`
+
+- Registry: `chart.js` `4.5.1`, `chartjs-node-canvas` `5.0.0` (group `chart-report`).
+- `isOutdated(plugin)`: registry plugin, exact `x.y.z` `version`, installed `current` with a lower major → true.
+  `getPlugins()` entries carry `outdated`.
+- `addPlugin`: installs when not installed **or outdated**. For the `chart-report` group it installs the group's
+  registry packages in the order `chart.js`, `chartjs-node-canvas` (each when missing or outdated), and records
+  every package it installed (`{ record: true }`).
+- `createRuntimeService` gets `allowScripts: ['canvas']`.
+
+### 6.2 `runtime/plugins/npm-runtime-service.js`
+
+`options.allowScripts` (names): before every install, the runtime `package.json` gets
+`allowScripts[name] = true` for each (kept: other entries and fields).
+
+### 6.3 Client `plugins/plugins-list`
+
+`isOutdated(plugin)` = `plugin.outdated`; the install button is enabled for an outdated plugin and reads
+**Update** (`dlg.plugins-update`).
+
+### 6.4 `runtime/jobs/helper/image-generator.js` (replaces §1.6)
+
+- `configuration(chartItem, values, layout)`: `layout = { series: [{ label, color, fill, yaxis }], range: { begin,
+  end } }` for **every** chart; `values[i]` the points of `series[i]` (`{ x: ms | Date | text, y }`, x read with
+  `parseTime`, points without a time or a number dropped). Without `layout` (legacy `getChartImage`), the
+  layout is built from `chartItem.chart.lines` and `values` by line id.
+- chart.js 4: `type: 'line'`, `animation: false`, `plugins.legend` bottom with `font.size = size`,
+  `elements.point.radius = 0`, datasets with `borderColor`, `backgroundColor` = fill, `fill: !!fill`,
+  `borderWidth: 1`, `spanGaps: false`, `yAxisID: 'y' + yaxis`, `parsing: false`; `scales.x` linear,
+  `min`/`max` = the period, `afterBuildTicks` = `ticksFor(begin, end)`, tick label `HH:mm` (and `DD/MM` at
+  midnight) up to 2 days, else `DD/MM/YYYY`; `scales.y1`… one per used axis, 1 and 3 left, 2 and 4 right.
+- `ticksFor(begin, end)`: whole local hours every 1, 2, 3, 4, 6 or 12 hours, or whole local days every 1, 2, 7 or
+  14 days, the first step that gives at most 12 ticks.
+- `createImage(chartItem, values, layout, loadModule)`: loads `chart.js` first; major below 4 → rejects
+  `{ code: 'plugin_outdated' }`; then `chartjs-node-canvas`, renders 1200 × 900. Without the plugin → `null`.
+
+### 6.5 `runtime/jobs/report.js`
+
+Tag charts pass a layout too (series from the lines, the item's period); `plugin_outdated` → note
+`report-chart-plugin-outdated`: "Chart '{{chart}}': update the plugin Chart image for Report on the Plugins page
+to draw this chart."
