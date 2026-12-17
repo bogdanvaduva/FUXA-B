@@ -70,6 +70,18 @@ graph's settings show **Date range** with the toolbar's periods and hide Date gr
 project): the chart shows Show mode *History* locked with the note and Date range *Last 8 hours … Last week*; the
 bar graph shows only Date range with the same periods and the note, no Date group or Offline; no page errors.
 
+## Addendum 2026-12-17: sample report on a tag's history
+
+`docs/HowTo-Chart-Control.md` "Data sources" and "Sample report: tank level per hour from a tag's history" (steps in
+the app, SQL for PostgreSQL and SQLite). Evidence: the three queries run through `report-params` `compile` and
+`wrapLimit` on PostgreSQL (the test database, table of the DAQ layout) and SQLite (DAQ layout with the `map`
+database): 48 h of samples every 10 min gave 49 hourly rows and 3 daily rows, `@device` NULL and set. Browser, test
+server with 48 h of a `Level` tag in its SQLite DAQ (history file split 0): steps 3, 4 and 6 done in the editor and
+the app; **Load columns** "25 rows for the last 24 hours Parameters: from_ms, to_ms", the chart settings History /
+Last day, the app loads `Level per hour` once for 24 h (25 rows) and draws the three series; no page errors.
+Observed, not caused by this spec: two edits of the same view within one save round trip are refused as "changed by
+another user" (the second save carries the revision of before the first).
+
 ## Remaining limitations (docs/index.md)
 
 Open project only (also with `?project=`); one load is capped by **Rows per load** and **Time per load**; a

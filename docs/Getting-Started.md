@@ -85,7 +85,8 @@ device or on the PLC and watch it change.
 
 The history is stored in SQLite on the server by default; for production choose the database in **Settings → DAQ
 storage** (see [What each component does › History](Components.md#history)). See
-[Chart Control](HowTo-Chart-Control.md).
+[Chart Control](HowTo-Chart-Control.md); for figures computed from the history (an hourly average, minimum and
+maximum) see its [sample report](HowTo-Chart-Control.md#sample-report-tank-level-per-hour-from-a-tags-history).
 
 ## 6. Add an alarm
 

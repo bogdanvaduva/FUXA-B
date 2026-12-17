@@ -4,37 +4,172 @@ To add a **Chart** Control to a View:: going in editor and select the View.
 In **Design > Line charts** (editor Setup rail) you can define your diagrams to be attached to the chart control.
 ![](images/setup-charts.png)
 
-## What a definition draws: tag lines or Repeater data
+## Data sources
 
-A definition (of **Line charts**, or of **Bar & Pie charts** for a bar or pie graph) draws **one** of two kinds of
-data. Its menu (⋮ on the definition) shows the entries of the kind it uses:
+A chart or graph control shows a **definition**: a **Line charts** definition for a chart, a **Bar & Pie charts**
+definition for a bar or pie graph (editor **Design** rail). Each definition draws **one** of two kinds of data.
+Its menu (⋮ on the definition) shows only the entries of the kind it uses.
 
-- **Tag lines** (the default). The definition draws tags with their history. Add them with:
-    - **Add Line (tag)** (on a graph **Add Source Tag**): a fixed tag of a device. Every chart using the definition
-      shows this same tag.
-    - **Add Placeholder (tag)**: a line with no fixed tag, only a name such as `@flow` (device **@** in the line
-      list). Where the chart is shown, the name is replaced by a real tag: by the tag of each item in a
-      [Repeater](HowTo-Repeater.md#3-use-the-item-values-in-the-template), or by the tag of that name of the device
-      a view was [opened for](HowTo-use-same-view.md). One design then shows pump 1 in one place and pump 2 in
-      another.
-- **Repeater data**. The definition draws the rows that a Repeater data line returns (SQL or URL): sums and counts
-  from your own tables or a web service, for the period chosen in the chart's toolbar. Choose
-  **Use Repeater data…** at the bottom of the menu, then the line and its columns. The menu then shows
-  **Repeater data: <data set> / <line>…** to change it and **Use tag lines** to go back; the tag entries are
-  hidden. **The tags the definition had are removed** when you press OK; **Use tag lines** goes back to tags,
-  starting with none. In the chart's settings, **Show mode** is then always **History** (locked) and
-  **Date range** is the period the chart opens with; a bar graph's settings show only **Date range**. See
-  [Charts and graphs from Repeater data](HowTo-Repeater.md#6-charts-and-graphs-from-repeater-data-reports).
+### Tag lines (the default)
+
+The definition draws tags: their live values and their recorded history (DAQ). Add them with:
+
+- **Add Line (tag)** (on a graph **Add Source Tag**): a fixed tag of a device. Every control using the definition
+  shows this same tag.
+- **Add Placeholder (tag)**: a line with no fixed tag, only a name such as `@flow` (device **@** in the line list).
+  Where the control is shown, the name is replaced by a real tag: by the tag of each item in a
+  [Repeater](HowTo-Repeater.md#3-use-the-item-values-in-the-template), or by the tag of that name of the device a
+  view was [opened for](HowTo-use-same-view.md). One design then shows pump 1 in one place and pump 2 in another.
+
+A tag line draws the samples as they were recorded. For the history to exist, the tag must be recorded: **Tag
+Options → Registration Enabled** (see [Record a trend](Getting-Started.md#5-record-a-trend)).
+
+### Repeater data
+
+The definition draws the **rows** that a [Repeater data](HowTo-Repeater.md#1-define-the-data) line returns, for
+the period chosen in the control's toolbar. Use it for figures that are computed rather than recorded: an
+average, minimum and maximum per hour of a tag, a volume per day, counts of alarms, production per shift, or the
+figures of another system's web service. The line can be:
+
+- a **DB line** on a **DAQ storage**: the recorded history of the tags (see the sample report below) and, on
+  PostgreSQL, your own tables of the same database;
+- a **DB line** on **FUXA App DB** (alarm history, recipes, scheduler) or **FUXA Project DB** (devices, tags, views);
+- a **URL line**: JSON or CSV of a web service.
+
+The SQL or the URL can use `@from`, `@to`, `@from_ms`, `@to_ms` (the period of the toolbar) and `@<field>` (a field
+of the Repeater item the control is repeated in); they are bound as values, never pasted into the SQL. Details:
+[Charts and graphs from Repeater data](HowTo-Repeater.md#6-charts-and-graphs-from-repeater-data-reports).
+
+To switch a definition, choose **Use Repeater data…** at the bottom of its menu, then the data set, the line and
+its columns. **The tags the definition had are removed** when you press OK. The menu then shows
+**Repeater data: <data set> / <line>…** to change it and **Use tag lines** to go back to tags (starting with
+none).
+
+### Choosing
 
 | You want, e.g. per pump | Use |
 |---|---|
-| Pump 1's flow tag, everywhere the chart is shown | **Add Line (tag)** |
-| Each pump's own flow tag, from one chart design in a Repeater or a shared view | **Add Placeholder (tag)** `@flow` |
+| Pump 1's flow tag, everywhere the control is shown | **Add Line (tag)** |
+| Each pump's own flow tag, from one design in a Repeater or a shared view | **Add Placeholder (tag)** `@flow` |
+| The flow of a tag averaged per hour, with its minimum and maximum | **Use Repeater data…** on the tag's history ([sample](#sample-report-tank-level-per-hour-from-a-tags-history)) |
 | The daily volume of each pump, computed by a SQL query | **Use Repeater data…** with `@site` (an item field) in the line's SQL |
 
 Placeholders and Repeater data parameters both start with `@` but are different things: a placeholder such as
-`@flow` stands for a **tag**; a parameter such as `@site` or `@from` stands for a **value** inside the SQL or
-the URL of a Repeater data line.
+`@flow` stands for a **tag**; a parameter such as `@site` or `@from` stands for a **value** inside the SQL or the
+URL of a Repeater data line.
+
+### Settings of the control
+
+Select the control on the view and press **Property** (right panel).
+
+| Control | With tag lines | With Repeater data |
+|---|---|---|
+| Chart | **Show mode**: *Realtime* (live values, the last minutes), *History* (the recorded samples of **Date range**, with the period toolbar) or *Custom* (data from a script) | **Show mode** is always *History* (locked). **Date range** is the period the chart opens with; **Refresh interval** (minutes) reloads the rows |
+| Bar graph | **Date range**, **Date group** and **Offline** apply to a definition with a date-time X axis | Only **Date range**: the period the graph opens with (default *Last day*) |
+| Pie graph | — | Opens on the last day |
+
+At runtime a control with Repeater data has a toolbar: the period menu, the date range (clock icon), refresh and,
+on a chart, the export of the drawn data as CSV. A small icon tells when rows were left out, when the data was cut
+at **Rows per load**, or why a load failed.
+
+## Sample report: tank level per hour from a tag's history
+
+A tag **Level** of the device **Tank1** is recorded every minute. The report shows, per hour, its **average**,
+**minimum** and **maximum** as a chart, and the **daily average** as a bar graph. A tag line could only draw the
+raw samples; here the database computes the figures.
+
+### Steps in the app
+
+1. **Record the tag.** In **Connect → Connections**, open the tag **Level** of **Tank1**, **Tag Options**: turn on
+   **Registration Enabled** and set **Save value interval (sec.)** to `60`. The history goes to the DAQ storage of
+   **Settings → DAQ storage** (SQLite by default, or PostgreSQL). On PostgreSQL, give the queries a reader login
+   ([DAQ storage SQL queries](Settings.md#daq-storage-sql-queries-postgresql)).
+2. **Write the data line.** In **Design → Repeater data**, add a data set **Reports**; in its menu (⋮) **Add Line**:
+   name **Level per hour**, type **DB**, **DAQ** = **Tank1** (the history of that device), and the SQL of your
+   storage (below). Don't press **Test** for this line: it runs the SQL without the period; the chart dialog's
+   **Load columns** (step 3) runs it for the last 24 hours.
+3. **Make the chart definition.** In **Design → Line charts**, add (⊕) a definition **Tank level**. In its menu (⋮)
+   choose **Use Repeater data…**, data set **Reports**, line **Level per hour**, and press **Load columns**: it
+   shows the rows of the last 24 hours and *Parameters: from_ms, to_ms*. Fill in:
+    - **Time column**: `hour`
+    - **Value columns** (⊕ for each): `avg_level` label *Average*, `min_level` label *Min*, `max_level` label
+      *Max*, each with its color, all on y-axis 1
+    - **Refresh (s)**: `0` (load on open, on a period change and on refresh) or e.g. `300`
+
+    Press **OK**, then **OK** in **Line charts**.
+4. **Put the chart on a view.** Open the view in **Design → Views**, drag a **Chart** control from **Controls**,
+   select it and press **Property**: **Chart to show** = **Tank level**. **Show mode** is *History* (locked); set
+   **Date range** to *Last day*. Press **OK**.
+5. **Optional: daily average as bars.** Add a second line **Level per day** to **Reports** (the daily SQL below).
+   In **Design → Bar & Pie charts** add a definition **Daily level**, **Use Repeater data…**, line
+   **Level per day**, **Load columns**, **Label column** `day`, value column `avg_level` label *Average*. Drag a
+   **Bar graph** control onto the view, **Property** → **Graph to show** = **Daily level**, **Date range** =
+   *Last week*.
+6. **Save the project** and open the view in the app (`http://<server>:1881`). The chart shows the hourly figures of
+   the last day; choose *Last week* in the period menu or a date range with the clock icon, press refresh, or
+   export the data as CSV.
+
+### SQL on a PostgreSQL DAQ storage
+
+The history of all the devices is in one table: `data` (the **Table name** of the DAQ storage; `data_p_<project>`
+for a project other than the default one, or the device's **DAQ table** when it has one). The value is text, `dt`
+the time of the sample in milliseconds.
+
+Level per hour:
+
+```sql
+SELECT floor(dt / 3600000) * 3600000 AS hour,
+       round(avg(value::numeric), 2) AS avg_level,
+       min(value::numeric) AS min_level,
+       max(value::numeric) AS max_level
+FROM data
+WHERE devicename = 'Tank1' AND tagname = 'Level'
+  AND dt >= @from_ms AND dt < @to_ms
+GROUP BY 1
+ORDER BY 1
+```
+
+Level per day (days of the database's time zone):
+
+```sql
+SELECT to_char(to_timestamp(dt / 1000), 'YYYY-MM-DD') AS day,
+       round(avg(value::numeric), 2) AS avg_level
+FROM data
+WHERE devicename = coalesce(@device, 'Tank1') AND tagname = 'Level'
+  AND dt >= @from_ms AND dt < @to_ms
+GROUP BY 1
+ORDER BY 1
+```
+
+`coalesce(@device, 'Tank1')`: put the bar graph in the template view of a Repeater whose items have a `device`
+field (the device name) and each item draws its own tank; on an ordinary view `@device` is `NULL` and the graph
+draws Tank1.
+
+### SQL on a SQLite DAQ storage
+
+Each device has its own history files: **DAQ** = **Tank1** reads the samples of Tank1 (table `data`: `dt` in
+milliseconds, `id`, `value` text) and its tag names (table `map.data`: `mapid`, `name`).
+
+```sql
+SELECT (d.dt / 3600000) * 3600000 AS hour,
+       round(avg(CAST(d.value AS REAL)), 2) AS avg_level,
+       min(CAST(d.value AS REAL)) AS min_level,
+       max(CAST(d.value AS REAL)) AS max_level
+FROM data AS d
+JOIN map.data AS m ON m.mapid = d.id
+WHERE m.name = 'Level'
+  AND d.dt >= @from_ms AND d.dt < @to_ms
+GROUP BY 1
+ORDER BY 1
+```
+
+The SQLite history is split into one file per **History file split** hours (**Settings → Server**, default 24) and
+a query reads only the current file: for reports over more than the current day set the split to `0` (one file,
+from the next start) or use a PostgreSQL DAQ storage. A device with its own **DAQ table** uses that name instead of
+`data`.
+
+The queries above were run on both databases with the server's parameter binding: 48 hours of samples every
+10 minutes gave 49 hourly rows, and the daily query 3 rows.
 
 ## Machine states alongside trends
 

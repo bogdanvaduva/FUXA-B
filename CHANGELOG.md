@@ -4,7 +4,7 @@
 
 **Charts and bar graphs from Repeater data (reports).** A Line chart and a bar or pie Graph can now draw the
 rows of a Repeater data line instead of tag history: in **Line charts** / **Bar & Pie charts** choose
-**Use Repeater data…** (in the definition's menu, below **Add Line (tag)** / **Add Placeholder (tag)**; it removes the definition's tags, **Use tag lines** goes back; in the control's settings such a chart is always **Show mode: History** and a bar graph's **Date range** is the period it opens with), the line, the axis column, an optional series column and the value columns
+**Use Repeater data…** (see [Data sources](docs/HowTo-Chart-Control.md#data-sources) and the sample report on a tag's history, with the steps in the app and the SQL for PostgreSQL and SQLite; in the definition's menu, below **Add Line (tag)** / **Add Placeholder (tag)**; it removes the definition's tags, **Use tag lines** goes back; in the control's settings such a chart is always **Show mode: History** and a bar graph's **Date range** is the period it opens with), the line, the axis column, an optional series column and the value columns
 (**Load columns** lists them and the parameters of the query). The SQL or URL of the line can use `@from`, `@to`,
 `@from_ms`, `@to_ms` (the period of the chart's toolbar) and the fields of the Repeater item (`@site`), sent as
 bound parameters, never as text: one graph in a Repeater template draws, for example, the volume per pump per day of

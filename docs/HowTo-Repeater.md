@@ -199,7 +199,7 @@ view repeated per item (or opened from an item) for that item.
    A **bar graph**'s **Date range** offers the same periods (8 hours, 1 day, 3 days, 1 week; default 1 day);
    **Date group** and **Offline** don't apply and are hidden. A pie graph opens on the last day. How Repeater data
    differs from **Add Line** and **Add Placeholder**:
-   [What a definition draws](HowTo-Chart-Control.md#what-a-definition-draws-tag-lines-or-repeater-data).
+   [Data sources](HowTo-Chart-Control.md#data-sources).
 
 At runtime the toolbar's period menu, the date range (clock icon) and refresh reload the rows; the figures drawn
 stay until the new rows arrive. A chart's export button downloads the drawn data as CSV. A small icon in the
@@ -210,6 +210,10 @@ settings (**Settings → Server**, [Charts from Repeater data](Settings.md#serve
 The rows come from the line of the **saved** project and go through the same checks as the Repeater's: the
 line's **Access** groups (a user outside them sees "not allowed" and gets no rows), and the browser never sends
 SQL or a URL.
+
+A report on the recorded history of a tag (average, minimum and maximum per hour), with every step in the app and
+the SQL for PostgreSQL and SQLite, is in
+[Sample report: tank level per hour](HowTo-Chart-Control.md#sample-report-tank-level-per-hour-from-a-tags-history).
 
 ### Worked report: volume per pump per day
 
