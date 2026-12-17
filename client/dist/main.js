@@ -15106,21 +15106,24 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   ResWebApiService: () => (/* binding */ ResWebApiService)
 /* harmony export */ });
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! @angular/core */ 37580);
 /* harmony import */ var _angular_common_http__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! @angular/common/http */ 46443);
 /* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! rxjs */ 36647);
 /* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! rxjs */ 70271);
 /* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! rxjs */ 61318);
 /* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! rxjs */ 59452);
 /* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! rxjs */ 98764);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! rxjs */ 77919);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! rxjs */ 43942);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! rxjs */ 137);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! rxjs */ 95429);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! rxjs */ 89475);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! rxjs */ 77919);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! rxjs */ 43942);
 /* harmony import */ var _helpers_endpointapi__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ../../_helpers/endpointapi */ 68326);
 /* harmony import */ var _helpers_runtime_project__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../../_helpers/runtime-project */ 86693);
 /* harmony import */ var _helpers_project_revisions__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../_helpers/project-revisions */ 88119);
 /* harmony import */ var _resource_storage_service__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./resource-storage.service */ 53997);
-/* harmony import */ var ngx_toastr__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! ngx-toastr */ 96371);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var ngx_toastr__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! ngx-toastr */ 96371);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! @ngx-translate/core */ 597);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -15149,6 +15152,10 @@ let ResWebApiService = class ResWebApiService {
   /** revision of each project item the editor loaded: a save sends it (docs/specs/003-editing-together) */
   revisions = new Map();
   conflictToastShown = false;
+  /** bSCADA: the save of each project item still waiting for its answer, by revision key: the next save of the
+   *  same item waits for it, so it is sent with the revision that save returned (otherwise two quick saves
+   *  of a view both send the old revision and the second is refused as changed by another user) */
+  saving = new Map();
   constructor(http, translateService, toastr) {
     this.http = http;
     this.translateService = translateService;
@@ -15231,6 +15238,28 @@ let ResWebApiService = class ResWebApiService {
     }));
   }
   setServerProjectData(cmd, data) {
+    const key = (0,_helpers_project_revisions__WEBPACK_IMPORTED_MODULE_2__.revisionKey)(cmd, data);
+    if (!key) {
+      return this.postProjectData(cmd, data, key);
+    }
+    return (0,rxjs__WEBPACK_IMPORTED_MODULE_10__.defer)(() => {
+      const before = this.saving.get(key) || Promise.resolve();
+      let release;
+      const mine = new Promise(resolve => release = resolve);
+      const tail = before.then(() => mine);
+      this.saving.set(key, tail);
+      return (0,rxjs__WEBPACK_IMPORTED_MODULE_11__.from)(before).pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_4__.switchMap)(() => this.postProjectData(cmd, data, key)), (0,rxjs__WEBPACK_IMPORTED_MODULE_12__.finalize)(() => {
+        release();
+        if (this.saving.get(key) === tail) {
+          this.saving.delete(key);
+        }
+      }));
+    });
+  }
+  /**
+   * Send one save with the revision known when it is sent, and keep the revision of the answer
+   */
+  postProjectData(cmd, data, key) {
     let header = new _angular_common_http__WEBPACK_IMPORTED_MODULE_6__.HttpHeaders({
       'Content-Type': 'application/json'
     });
@@ -15238,7 +15267,6 @@ let ResWebApiService = class ResWebApiService {
       cmd: cmd,
       data: data
     };
-    const key = (0,_helpers_project_revisions__WEBPACK_IMPORTED_MODULE_2__.revisionKey)(cmd, data);
     if (key && this.revisions.has(key)) {
       params.rev = this.revisions.get(key);
     }
@@ -15256,7 +15284,7 @@ let ResWebApiService = class ResWebApiService {
       if (err?.status === 409) {
         this.onSaveConflict(data?.name || err?.error?.key || key);
       }
-      return (0,rxjs__WEBPACK_IMPORTED_MODULE_10__.throwError)(() => err);
+      return (0,rxjs__WEBPACK_IMPORTED_MODULE_13__.throwError)(() => err);
     }));
   }
   /**
@@ -15356,7 +15384,7 @@ let ResWebApiService = class ResWebApiService {
     // return this.http.get<any>(this.endPointConfig + '/api/alarmsHistory', { headers: header, params: params });
   }
   setAlarmAck(name) {
-    return new rxjs__WEBPACK_IMPORTED_MODULE_11__.Observable(observer => {
+    return new rxjs__WEBPACK_IMPORTED_MODULE_14__.Observable(observer => {
       let header = new _angular_common_http__WEBPACK_IMPORTED_MODULE_6__.HttpHeaders({
         'Content-Type': 'application/json'
       });
@@ -15549,7 +15577,7 @@ let ResWebApiService = class ResWebApiService {
     });
   }
   setRoles(roles) {
-    return new rxjs__WEBPACK_IMPORTED_MODULE_11__.Observable(observer => {
+    return new rxjs__WEBPACK_IMPORTED_MODULE_14__.Observable(observer => {
       let header = new _angular_common_http__WEBPACK_IMPORTED_MODULE_6__.HttpHeaders({
         'Content-Type': 'application/json'
       });
@@ -15583,7 +15611,7 @@ let ResWebApiService = class ResWebApiService {
     });
   }
   setApiKeys(apikeys) {
-    return new rxjs__WEBPACK_IMPORTED_MODULE_11__.Observable(observer => {
+    return new rxjs__WEBPACK_IMPORTED_MODULE_14__.Observable(observer => {
       let header = new _angular_common_http__WEBPACK_IMPORTED_MODULE_6__.HttpHeaders({
         'Content-Type': 'application/json'
       });
@@ -15634,7 +15662,7 @@ let ResWebApiService = class ResWebApiService {
     });
   }
   buildReport(report) {
-    return new rxjs__WEBPACK_IMPORTED_MODULE_11__.Observable(observer => {
+    return new rxjs__WEBPACK_IMPORTED_MODULE_14__.Observable(observer => {
       let header = new _angular_common_http__WEBPACK_IMPORTED_MODULE_6__.HttpHeaders({
         'Content-Type': 'application/json'
       });
@@ -15682,12 +15710,12 @@ let ResWebApiService = class ResWebApiService {
   static ctorParameters = () => [{
     type: _angular_common_http__WEBPACK_IMPORTED_MODULE_6__.HttpClient
   }, {
-    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_12__.TranslateService
+    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_15__.TranslateService
   }, {
-    type: ngx_toastr__WEBPACK_IMPORTED_MODULE_13__.ToastrService
+    type: ngx_toastr__WEBPACK_IMPORTED_MODULE_16__.ToastrService
   }];
 };
-ResWebApiService = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_14__.Injectable)(), __metadata("design:paramtypes", [_angular_common_http__WEBPACK_IMPORTED_MODULE_6__.HttpClient, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_12__.TranslateService, ngx_toastr__WEBPACK_IMPORTED_MODULE_13__.ToastrService])], ResWebApiService);
+ResWebApiService = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_17__.Injectable)(), __metadata("design:paramtypes", [_angular_common_http__WEBPACK_IMPORTED_MODULE_6__.HttpClient, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_15__.TranslateService, ngx_toastr__WEBPACK_IMPORTED_MODULE_16__.ToastrService])], ResWebApiService);
 
 
 /***/ }),
@@ -94709,7 +94737,7 @@ module.exports = "<div id=\"container\"  class=\"view-container\" #container>\r\
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"bscada","version":"1.3.7-3619","keywords":[],"author":"Bogdan Vaduva <11473648+bogdanvaduva@users.noreply.github.com>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/bSCADA.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"bscada","version":"1.3.7-3622","keywords":[],"author":"Bogdan Vaduva <11473648+bogdanvaduva@users.noreply.github.com>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/bSCADA.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
 
 /***/ })
 
