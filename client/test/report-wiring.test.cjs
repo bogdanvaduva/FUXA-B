@@ -133,23 +133,36 @@ test('graph control: a report graph loads its rows for the menu period (default 
     const other = new GraphBase();
     assert.equal(other.initialReportRange('last3d'), 'last3d');
     assert.equal(other.initialReportRange('last1h'), 'last1d');
+    // the start triggers (options set, the bar's refresh timer) load once
+    const started = new GraphBase();
+    started.isEditor = false;
+    started.setReportRows = () => 0;
+    started.setReport(source);
+    started.requestReportLoad();
+    started.requestReportLoad();
+    assert.equal(calls.length, 5, 'one load for two start triggers');
+    started.loadReport(true);
+    assert.equal(calls.length, 6, 'a refresh by the user always loads');
     // in the editor: no load
     const editor = new GraphBase();
     editor.isEditor = true;
     editor.setReport(source);
     editor.loadReport();
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 6);
 });
 
 test('graph controls: bar and pie draw the rows with toGraphData, own toolbar only for a report graph; tag graphs as before', () => {
     const bar = read('gauges/controls/html-graph/graph-bar/graph-bar.component.ts');
-    assert.match(bar, /onRefresh\(user\?: boolean\) \{\s*if \(this\.report\) \{[\s\S]*?this\.loadReport\(user\);\s*return;/);
+    assert.match(bar, /onRefresh\(user\?: boolean\) \{\s*if \(this\.report\) \{[\s\S]*?this\.loadReport\(true\);[\s\S]*?this\.requestReportLoad\(\);[\s\S]*?return;/);
     assert.match(bar, /toGraphData\(rows, this\.report, false\)/);
     assert.match(bar, /if \(this\.property && !this\.report\)/);
     assert.match(bar, /this\.stopReport\(\)/);
     const pie = read('gauges/controls/html-graph/graph-pie/graph-pie.component.ts');
     assert.match(pie, /toGraphData\(rows, this\.report, true\)/);
     assert.match(pie, /this\.stopReport\(\)/);
+    for (const file of ['graph-bar/graph-bar.component.scss', 'graph-pie/graph-pie.component.css']) {
+        assert.match(read(`gauges/controls/html-graph/${file}`), /\.report-toolbar \{[^}]*pointer-events: auto;/, `${file}: usable in the view`);
+    }
     for (const file of ['graph-bar/graph-bar.component.html', 'graph-pie/graph-pie.component.html']) {
         const html = read(`gauges/controls/html-graph/${file}`);
         assert.match(html, /\*ngIf="report && !isEditor"[\s\S]*?onReportRange\(ev\.key\)[\s\S]*?onReportDateRange\(\)[\s\S]*?onRefresh\(true\)[\s\S]*?reportNote/, file);

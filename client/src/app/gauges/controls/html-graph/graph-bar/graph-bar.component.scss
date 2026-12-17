@@ -48,6 +48,8 @@
 
 /* bSCADA: toolbar of a graph fed by Repeater data (spec 028) */
 .report-toolbar {
+    // the control group has pointer-events:none in the view
+    pointer-events: auto;
     display: flex;
     align-items: center;
     gap: 2px;

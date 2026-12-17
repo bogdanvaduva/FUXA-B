@@ -9,6 +9,8 @@
 }
 
 .report-toolbar {
+    /* the control group has pointer-events:none in the view */
+    pointer-events: auto;
     display: flex;
     align-items: center;
     gap: 2px;

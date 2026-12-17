@@ -31,6 +31,8 @@ export class GraphBaseComponent {
     reportRangeKey: string = null;
     reportRange: { from: number; to: number } = null;
     reloadActive = false;
+    /** when the last load started (ms): the start triggers (options, refresh timer) load once */
+    protected reportLoadedAt = 0;
     protected reportLoad$ = new Subject<void>();
     protected reportStop$ = new Subject<void>();
     protected reportDataService = inject(ReportDataService, { optional: true });
@@ -98,11 +100,20 @@ export class GraphBaseComponent {
         });
     }
 
+    /** an automatic load (view start, options set): skipped when one started less than a second ago */
+    requestReportLoad() {
+        if (Date.now() - this.reportLoadedAt < 1000) {
+            return;
+        }
+        this.loadReport();
+    }
+
     /** load the rows of the line for the period; the figures drawn stay until the answer */
     loadReport(user?: boolean) {
         if (!this.report || this.isEditor || !this.reportDataService) {
             return;
         }
+        this.reportLoadedAt = Date.now();
         const range = this.reportPeriod();
         this.reportLoad$.next();
         if (user) {

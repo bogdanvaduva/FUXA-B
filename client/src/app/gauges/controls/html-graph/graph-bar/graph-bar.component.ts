@@ -158,7 +158,11 @@ export class GraphBarComponent extends GraphBaseComponent implements OnInit, Aft
     onRefresh(user?: boolean) {
         if (this.report) {
             // bSCADA: the rows of the Repeater line for the period, not the DAQ of tags (spec 028)
-            this.loadReport(user);
+            if (user) {
+                this.loadReport(true);
+            } else {
+                this.requestReportLoad();
+            }
             return;
         }
         if (this.isEditor || !this.property) {return false;}

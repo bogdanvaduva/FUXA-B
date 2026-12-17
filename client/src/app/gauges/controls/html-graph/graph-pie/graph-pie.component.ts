@@ -126,7 +126,7 @@ export class GraphPieComponent extends GraphBaseComponent implements OnInit, Aft
                 if (this.isEditor) {
                     this.setReportDemo();
                 } else {
-                    this.loadReport();
+                    this.requestReportLoad();
                 }
             }
         }

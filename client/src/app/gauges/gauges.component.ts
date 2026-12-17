@@ -1193,7 +1193,7 @@ export class GaugesManager {
             if (property.options) {
                 gauge.setOptions(property.options);
             } else if (gauge.report && !gauge.isEditor) {
-                gauge.loadReport();
+                gauge.requestReportLoad();
             }
         }
     }
