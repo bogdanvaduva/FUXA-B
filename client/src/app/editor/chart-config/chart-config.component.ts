@@ -202,6 +202,11 @@ export class ChartConfigComponent implements OnInit {
         });
     }
 
+    /** back to the tags of the definition, kept while it drew Repeater data */
+    onUseTags(chart: Chart) {
+        delete chart.source;
+    }
+
     /** 'data set / line' of a Repeater data source */
     getSourceName(source: ReportSource): string {
         const repeater = this.projectService.getRepeater(source?.repeater);

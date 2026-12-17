@@ -28,6 +28,10 @@
                         <mat-icon style="margin-right: unset">table_rows</mat-icon>
                         {{(chart.source ? 'report.source-menu-change' : 'report.source-menu') | translate: { value: chart.source ? getSourceName(chart.source) : '' } }}
                     </button>
+                    <button mat-menu-item *ngIf="chart.source" (click)="onUseTags(chart)" style="font-size: 14px;">
+                        <mat-icon style="margin-right: unset">link</mat-icon>
+                        {{'report.menu-use-tags' | translate}}
+                    </button>
                     <button mat-menu-item (click)="onEditChart(chart)" style="font-size: 14px;">{{'chart.config-rename' | translate}}</button>
                 </mat-menu>
             </div>

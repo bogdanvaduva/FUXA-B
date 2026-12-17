@@ -173,12 +173,13 @@ test('graph controls: bar and pie draw the rows with toGraphData, own toolbar on
     assert.ok(en['report.range-custom']);
 });
 
-test('editor: Data source... of a chart and of a graph opens the source dialog; Tags removes the source; the list shows the value columns', () => {
+test('editor: Use Repeater data... of a chart and of a graph opens the source dialog; Use tag lines removes the source; the list shows the value columns', () => {
     const dialog = read('editor/report-source/report-source.component.ts');
     assert.match(dialog, /RepeaterUtils\.testSql\(line\.daq, line\.sql, true\)/, 'Load columns of a DB line: the SQL with its parameters');
     assert.match(dialog, /this\.params = result\?\.params \|\| \[\];/);
     assert.match(dialog, /this\.reportDataService\.load\(this\.form, /, 'URL lines: the rows of the last 24 h');
-    assert.match(dialog, /if \(this\.kind === 'tags'\) \{\s*this\.dialogRef\.close\(<ReportSourceResult>\{ source: null \}\);/);
+    assert.doesNotMatch(dialog, /kind/, 'the dialog only sets up Repeater data');
+    assert.doesNotMatch(read('editor/report-source/report-source.component.html'), /source-tags|kind/);
     assert.match(dialog, /cleanReportSource\(this\.form, !!this\.data\?\.chart\)/);
     const html = read('editor/report-source/report-source.component.html');
     assert.match(html, /mat-dialog-title/, 'draggable by its title (spec 024)');
@@ -193,11 +194,12 @@ test('editor: Data source... of a chart and of a graph opens the source dialog; 
         const html = read(`editor/${name}-config/${name}-config.component.html`);
         assert.match(html, new RegExp(`onEditSource\\(${item}\\)[\\s\\S]*?\\(${item}\\.source \\? 'report\\.source-menu-change' : 'report\\.source-menu'\\)`), name);
         assert.ok(html.indexOf('onAdd') < html.indexOf(`onEditSource(${item})`), `${name}: tag entries come before the switch to Repeater data`);
+        assert.match(html, new RegExp(`\\*ngIf="${item}\\.source" \\(click\\)="onUseTags\\(${item}\\)"[\\s\\S]*?'report\\.menu-use-tags'`), `${name}: Use tag lines`);
         assert.match(html, new RegExp(`\\*ngIf="!${item}\\.source" \\(click\\)="onAdd`), `${name}: adding tags hidden with a source`);
         assert.match(html, /'report\.source-list' \| translate/);
         const code = read(`editor/${name}-config/${name}-config.component.ts`);
         assert.match(code, new RegExp(`if \\(result\\.source\\) \\{\\s*${item}\\.source = result\\.source;\\s*\\} else \\{\\s*delete ${item}\\.source;`));
     }
-    ['report.source-menu', 'report.source-menu-change', 'report.menu-tag', 'report.source-repeater-hint', 'report.source-title', 'report.source-tags', 'report.source-repeater', 'report.source-load', 'report.source-list',
+    ['report.source-menu', 'report.source-menu-change', 'report.menu-tag', 'report.source-repeater-hint', 'report.menu-use-tags', 'report.source-title', 'report.source-load', 'report.source-list',
         'report.source-error-line', 'report.source-error-axis', 'report.source-error-values'].forEach(key => assert.ok(en[key], key));
 });

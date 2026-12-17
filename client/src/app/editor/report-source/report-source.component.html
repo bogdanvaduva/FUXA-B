@@ -2,17 +2,9 @@
     <h1 mat-dialog-title class="dialog-title">{{'report.source-title' | translate}}<span *ngIf="data?.name">: {{data.name}}</span></h1>
     <mat-icon (click)="onNoClick()" class="dialog-close-btn">clear</mat-icon>
     <div mat-dialog-content class="dialog-content">
-        <div class="form-row">
-            <div class="my-form-field fw-l">
-                <span>{{'report.source-kind' | translate}}</span>
-                <mat-select [(value)]="kind">
-                    <mat-option value="tags">{{'report.source-tags' | translate}}</mat-option>
-                    <mat-option value="repeater">{{'report.source-repeater' | translate}}</mat-option>
-                </mat-select>
-            </div>
-        </div>
-        <ng-container *ngIf="kind === 'repeater'">
-            <div class="hint mt10">{{'report.source-repeater-hint' | translate}}</div>
+        <!-- bSCADA: only Repeater data here; the definition's menu "Use tag lines" goes back to tags (spec 028) -->
+        <ng-container>
+            <div class="hint">{{'report.source-repeater-hint' | translate}}</div>
             <div class="form-row mt10">
                 <div class="my-form-field fw-m">
                     <span>{{'report.source-dataset' | translate}}</span>
@@ -96,7 +88,6 @@
                 <div *ngFor="let error of errors">{{error | translate}}</div>
             </div>
         </ng-container>
-        <div class="hint mt10" *ngIf="kind === 'tags'">{{'report.source-tags-hint' | translate}}</div>
     </div>
     <div mat-dialog-actions class="dialog-action">
         <button mat-raised-button (click)="onNoClick()">{{'dlg.cancel' | translate}}</button>

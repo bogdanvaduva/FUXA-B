@@ -196,6 +196,11 @@ export class GraphConfigComponent implements OnInit {
         });
     }
 
+    /** back to the tags of the definition, kept while it drew Repeater data */
+    onUseTags(graph: Graph) {
+        delete graph.source;
+    }
+
     /** 'data set / line' of a Repeater data source */
     getSourceName(source: ReportSource): string {
         const repeater = this.projectService.getRepeater(source?.repeater);

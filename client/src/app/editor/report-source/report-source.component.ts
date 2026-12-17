@@ -19,7 +19,6 @@ import { Utils } from '../../_helpers/utils';
 })
 export class ReportSourceComponent implements OnInit {
 
-    kind: 'tags' | 'repeater' = 'tags';
     repeaters: RepeaterData[] = [];
     form: ReportSource;
     columns: string[] = [];
@@ -42,7 +41,6 @@ export class ReportSourceComponent implements OnInit {
     ngOnInit() {
         this.repeaters = this.projectService.getRepeaters() || [];
         if (this.data?.source) {
-            this.kind = 'repeater';
             this.form = JSON.parse(JSON.stringify(this.data.source));
         } else {
             this.form = <ReportSource>{ type: REPORT_SOURCE_TYPE, repeater: '', line: '', axis: '', values: [] };
@@ -125,10 +123,6 @@ export class ReportSourceComponent implements OnInit {
     }
 
     onOkClick(): void {
-        if (this.kind === 'tags') {
-            this.dialogRef.close(<ReportSourceResult>{ source: null });
-            return;
-        }
         const clean = cleanReportSource(this.form, !!this.data?.chart);
         this.errors = clean.errors;
         if (!this.errors.length) {

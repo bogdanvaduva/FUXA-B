@@ -177,8 +177,9 @@ the chart and graph branches pass `itemValues ?? parent?.placeholderValues` to `
   read **Add Line (tag)** / **Add Placeholder (tag)** (a graph keeps **Add Source Tag**); the source entry is last,
   under a separator, and reads **Use Repeater data…** on a tag definition and **Repeater data: <data set> /
   <line>…** on a report definition (keys `report.source-menu`, `report.source-menu-change`, `report.menu-tag`).
-  The dialog's choices read **Tag lines (Add Line, Add Placeholder)** / **Rows of a Repeater data line**, and the
-  second says that the tags already added are kept, hidden (`report.source-repeater-hint`).
+  The dialog only sets up Repeater data (no *Tags* / *Repeater data* choice any more, FR-1 is met by the menu):
+  a report definition's menu has **Use tag lines** (`report.menu-use-tags`), which removes `source`; the tags
+  already added were kept and are drawn again.
 - Fields: source (*Tags* / *Repeater data*); data set; line; **Load columns** (DB line: `RepeaterUtils.testSql(daq,
   sql, true)` — admins — showing the parameters found and the columns of the first row; URL line: the items of
   `RepeaterUtils.getItems`); axis column; series column (optional); value columns (add / remove: column, label,

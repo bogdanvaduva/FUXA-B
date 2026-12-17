@@ -19,10 +19,9 @@ data. Its menu (⋮ on the definition) shows the entries of the kind it uses:
       another.
 - **Repeater data**. The definition draws the rows that a Repeater data line returns (SQL or URL): sums and counts
   from your own tables or a web service, for the period chosen in the chart's toolbar. Choose
-  **Use Repeater data…** at the bottom of the menu, then **Rows of a Repeater data line**, the line and its
-  columns. The menu then shows **Repeater data: <data set> / <line>…** to change it, and the tag entries are
-  hidden. Tags you added before are kept, not drawn; choosing **Tag lines (Add Line, Add Placeholder)** in the same
-  dialog draws them again. See
+  **Use Repeater data…** at the bottom of the menu, then the line and its columns. The menu then shows
+  **Repeater data: <data set> / <line>…** to change it and **Use tag lines** to go back; the tag entries are
+  hidden. Tags you added before are kept, not drawn; **Use tag lines** draws them again. See
   [Charts and graphs from Repeater data](HowTo-Repeater.md#6-charts-and-graphs-from-repeater-data-reports).
 
 | You want, e.g. per pump | Use |
