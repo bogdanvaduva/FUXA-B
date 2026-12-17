@@ -3799,6 +3799,36 @@ JsonUtils = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_0__.Injectable
 
 /***/ }),
 
+/***/ 19492:
+/*!********************************************!*\
+  !*** ./src/app/_helpers/plugin-actions.ts ***!
+  \********************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   CHART_REPORT_GROUP: () => (/* binding */ CHART_REPORT_GROUP),
+/* harmony export */   pluginInstallEnabled: () => (/* binding */ pluginInstallEnabled),
+/* harmony export */   pluginNeedsUpdate: () => (/* binding */ pluginNeedsUpdate)
+/* harmony export */ });
+// bSCADA: spec 029 (ADR-005): the Install / Update action of a plugin card on the Plugins page
+/** the plugin group of the report chart image (chart.js + chartjs-node-canvas, installed and updated together) */
+const CHART_REPORT_GROUP = 'chart-report';
+/** installed at an older major version than the server's list: the card offers Update */
+function pluginNeedsUpdate(plugin) {
+  return !!plugin?.current?.length && !!plugin.outdated;
+}
+/** the Install / Update button is enabled: a dynamic plugin not installed, or installed and outdated */
+function pluginInstallEnabled(plugin) {
+  if (!plugin || plugin.working || !plugin.dinamic) {
+    return false;
+  }
+  return !plugin.current?.length || pluginNeedsUpdate(plugin);
+}
+
+/***/ }),
+
 /***/ 88119:
 /*!***********************************************!*\
   !*** ./src/app/_helpers/project-revisions.ts ***!
@@ -3927,6 +3957,78 @@ function revisionKey(cmd, data) {
   return `${rule.table}:${name}`;
 }
 const REVISION_COMMANDS = Object.keys(COMMANDS);
+
+/***/ }),
+
+/***/ 16618:
+/*!********************************************!*\
+  !*** ./src/app/_helpers/report-preview.ts ***!
+  \********************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   applySchedulingRange: () => (/* binding */ applySchedulingRange),
+/* harmony export */   chartPreviewContent: () => (/* binding */ chartPreviewContent),
+/* harmony export */   chartPreviewKey: () => (/* binding */ chartPreviewKey),
+/* harmony export */   chartSourceNames: () => (/* binding */ chartSourceNames)
+/* harmony export */ });
+/**
+ * bSCADA: the chart items of the report editor's preview (spec 029). Pure functions, no Angular: tested with
+ * node (client/test/report-editor-preview.test.cjs). The notes have the style of the server's PDF
+ * (server/runtime/jobs/report.js _getChartContent).
+ */
+/** the cache key of a chart item's preview: a Repeater data chart draws the rows of the item's period */
+function chartPreviewKey(item) {
+  return item?.chart?.id ? `${item.chart.id}|${item.range || ''}` : null;
+}
+/** the pdfmake content of a chart item: the image (if any) and a text line per note */
+function chartPreviewContent(item, preview) {
+  const content = [];
+  if (!preview) {
+    return content;
+  }
+  if (preview.image) {
+    content.push({
+      image: `data:image/png;base64,${preview.image}`,
+      // if you specify both width and height - image will be stretched
+      width: item.width || 500,
+      height: item.height || 350
+    });
+  }
+  const fontSize = Math.max(6, (Number(item.size) || 14) - 2);
+  (preview.notes || []).forEach(note => content.push({
+    text: note,
+    style: [{
+      fontSize,
+      color: '#aa3333',
+      alignment: item.align || 'left'
+    }]
+  }));
+  return content;
+}
+/** the report period of the items with a period (tables, alarms and charts) follows the report's scheduling */
+function applySchedulingRange(items, scheduling, types) {
+  (items || []).forEach(item => {
+    if (types.includes(item.type)) {
+      item.range = scheduling;
+    }
+  });
+}
+/** the data set and line names of a chart definition with Repeater data, for the chart item dialog */
+function chartSourceNames(chart, repeaters) {
+  const source = chart?.source;
+  if (!source || source.type !== 'repeater') {
+    return null;
+  }
+  const repeater = (repeaters || []).find(r => r.id === source.repeater);
+  const line = repeater?.lines?.find(l => l.id === source.line);
+  return {
+    repeater: repeater?.name || source.repeater || '',
+    line: line?.name || source.line || ''
+  };
+}
 
 /***/ }),
 
@@ -9024,6 +9126,8 @@ class Plugin {
   recorded;
   /** last failed installation from the project store list on this server (spec 018) */
   installError;
+  /** installed at an older major version than the server's list: the Plugins page offers Update (spec 029) */
+  outdated;
 }
 var PluginType;
 (function (PluginType) {
@@ -16104,18 +16208,20 @@ let ResourcesService = class ResourcesService {
       headers: header
     });
   }
+  /**
+   * The image of a report chart item and the notes the PDF prints under it (spec 029): a chart with Repeater
+   * data draws the rows of the item's period
+   */
   generateImage(imageProperty) {
     let header = new _angular_common_http__WEBPACK_IMPORTED_MODULE_1__.HttpHeaders({
       'Content-Type': 'application/json'
     });
     const requestOptions = {
-      /* other options here */
-      responseType: 'text',
       headers: header,
       params: {
-        param: JSON.stringify(imageProperty)
+        param: JSON.stringify(imageProperty),
+        notes: '1'
       }
-      // observe: 'response'
     };
     return this.http.get(this.endPointConfig + '/api/resources/generateImage', requestOptions);
   }
@@ -68913,13 +69019,14 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _plugins_list_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./plugins-list.component.html?ngResource */ 54677);
 /* harmony import */ var _plugins_list_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./plugins-list.component.scss?ngResource */ 18683);
 /* harmony import */ var _plugins_list_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_plugins_list_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__);
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! @angular/core */ 37580);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! rxjs */ 10819);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! rxjs */ 33900);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! rxjs */ 10819);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! rxjs */ 33900);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! @ngx-translate/core */ 597);
 /* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../_services/project.service */ 27324);
 /* harmony import */ var _services_plugin_service__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../../_services/plugin.service */ 7732);
 /* harmony import */ var _models_plugin__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../../_models/plugin */ 33203);
+/* harmony import */ var _helpers_plugin_actions__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ../../_helpers/plugin-actions */ 19492);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -68930,6 +69037,7 @@ var __decorate = undefined && undefined.__decorate || function (decorators, targ
 var __metadata = undefined && undefined.__metadata || function (k, v) {
   if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+
 
 
 
@@ -68949,7 +69057,7 @@ let PluginsListComponent = class PluginsListComponent {
   installed;
   removed;
   error;
-  destroy$ = new rxjs__WEBPACK_IMPORTED_MODULE_5__.Subject();
+  destroy$ = new rxjs__WEBPACK_IMPORTED_MODULE_6__.Subject();
   constructor(translateService, projectService, pluginService) {
     this.translateService = translateService;
     this.projectService = projectService;
@@ -68962,8 +69070,8 @@ let PluginsListComponent = class PluginsListComponent {
     this.translateService.get('dlg.plugins-status-removed').subscribe(txt => this.removed = txt);
     this.translateService.get('dlg.plugins-status-error').subscribe(txt => this.error = txt);
     this.loadPlugins();
-    this.projectService.onLoadHmi.pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_6__.takeUntil)(this.destroy$)).subscribe(_ => this.loadPlugins());
-    this.pluginService.onPluginsChanged.pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_6__.takeUntil)(this.destroy$)).subscribe(_ => this.loadPlugins());
+    this.projectService.onLoadHmi.pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_7__.takeUntil)(this.destroy$)).subscribe(_ => this.loadPlugins());
+    this.pluginService.onPluginsChanged.pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_7__.takeUntil)(this.destroy$)).subscribe(_ => this.loadPlugins());
   }
   ngOnDestroy() {
     this.destroy$.next();
@@ -68977,7 +69085,12 @@ let PluginsListComponent = class PluginsListComponent {
     this.pluginService.installPlugin(payload).subscribe(() => {
       plugin.status = this.installed;
       plugin.current = plugin.version;
+      plugin.outdated = false;
       plugin.working = false;
+      if (plugin.group === _helpers_plugin_actions__WEBPACK_IMPORTED_MODULE_5__.CHART_REPORT_GROUP) {
+        // spec 029: the server installs or updates the other package of the chart plugin too
+        this.loadPlugins();
+      }
     }, error => {
       plugin.status = this.error + error;
       plugin.working = false;
@@ -68999,7 +69112,10 @@ let PluginsListComponent = class PluginsListComponent {
     return !!plugin.current?.length;
   }
   isInstallDisabled(plugin) {
-    return plugin.working || this.isInstalled(plugin) || !plugin.dinamic;
+    return !(0,_helpers_plugin_actions__WEBPACK_IMPORTED_MODULE_5__.pluginInstallEnabled)(plugin);
+  }
+  needsUpdate(plugin) {
+    return (0,_helpers_plugin_actions__WEBPACK_IMPORTED_MODULE_5__.pluginNeedsUpdate)(plugin);
   }
   isRemoveDisabled(plugin) {
     return plugin.working || !plugin.canRemove || !this.isInstalled(plugin);
@@ -69049,18 +69165,18 @@ let PluginsListComponent = class PluginsListComponent {
     return `${a.group}-${a.name}`.localeCompare(`${b.group}-${b.name}`);
   }
   static ctorParameters = () => [{
-    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_7__.TranslateService
+    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_8__.TranslateService
   }, {
     type: _services_project_service__WEBPACK_IMPORTED_MODULE_2__.ProjectService
   }, {
     type: _services_plugin_service__WEBPACK_IMPORTED_MODULE_3__.PluginService
   }];
 };
-PluginsListComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_8__.Component)({
+PluginsListComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_9__.Component)({
   selector: 'app-plugins-list',
   template: _plugins_list_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__,
   styles: [(_plugins_list_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
-}), __metadata("design:paramtypes", [_ngx_translate_core__WEBPACK_IMPORTED_MODULE_7__.TranslateService, _services_project_service__WEBPACK_IMPORTED_MODULE_2__.ProjectService, _services_plugin_service__WEBPACK_IMPORTED_MODULE_3__.PluginService])], PluginsListComponent);
+}), __metadata("design:paramtypes", [_ngx_translate_core__WEBPACK_IMPORTED_MODULE_8__.TranslateService, _services_project_service__WEBPACK_IMPORTED_MODULE_2__.ProjectService, _services_plugin_service__WEBPACK_IMPORTED_MODULE_3__.PluginService])], PluginsListComponent);
 
 
 /***/ }),
@@ -69683,10 +69799,10 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _report_editor_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./report-editor.component.html?ngResource */ 19360);
 /* harmony import */ var _report_editor_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./report-editor.component.scss?ngResource */ 75366);
 /* harmony import */ var _report_editor_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_report_editor_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__);
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! @angular/core */ 37580);
-/* harmony import */ var _angular_forms__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! @angular/forms */ 34456);
-/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_26__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_forms__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! @angular/forms */ 34456);
+/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(/*! @ngx-translate/core */ 597);
 /* harmony import */ var _models_report__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../_models/report */ 67426);
 /* harmony import */ var pdfmake_build_pdfmake__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! pdfmake/build/pdfmake */ 27888);
 /* harmony import */ var pdfmake_build_pdfmake__WEBPACK_IMPORTED_MODULE_3___default = /*#__PURE__*/__webpack_require__.n(pdfmake_build_pdfmake__WEBPACK_IMPORTED_MODULE_3__);
@@ -69699,15 +69815,17 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _models_alarm__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ../../_models/alarm */ 9395);
 /* harmony import */ var _report_item_chart_report_item_chart_component__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ./report-item-chart/report-item-chart.component */ 51403);
 /* harmony import */ var _services_resources_service__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ../../_services/resources.service */ 87064);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! rxjs */ 10819);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! rxjs */ 43942);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(/*! rxjs */ 59452);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! rxjs */ 61873);
-/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! rxjs/operators */ 33900);
-/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! rxjs/operators */ 70271);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! rxjs */ 10819);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(/*! rxjs */ 43942);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! rxjs */ 59452);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! rxjs */ 61873);
+/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! rxjs/operators */ 33900);
+/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! rxjs/operators */ 70271);
+/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! rxjs/operators */ 61318);
 /* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! ../../_services/project.service */ 27324);
 /* harmony import */ var _services_plugin_service__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! ../../_services/plugin.service */ 7732);
 /* harmony import */ var _models_plugin__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! ../../_models/plugin */ 33203);
+/* harmony import */ var _helpers_report_preview__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! ../../_helpers/report-preview */ 16618);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -69719,6 +69837,7 @@ var __metadata = undefined && undefined.__metadata || function (k, v) {
   if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 var ReportEditorComponent_1;
+
 
 
 
@@ -69762,7 +69881,8 @@ let ReportEditorComponent = class ReportEditorComponent {
   report;
   schedulingType = _models_report__WEBPACK_IMPORTED_MODULE_2__.ReportSchedulingType;
   chartImageAvailable$;
-  destroy$ = new rxjs__WEBPACK_IMPORTED_MODULE_15__.Subject();
+  destroy$ = new rxjs__WEBPACK_IMPORTED_MODULE_16__.Subject();
+  /** bSCADA (spec 029): the preview of each chart item by chartPreviewKey (definition and period) */
   imagesList = {};
   constructor(dialogRef, dialog, fb, projectService, translateService, resourcesService, pluginService, data) {
     this.dialogRef = dialogRef;
@@ -69776,8 +69896,8 @@ let ReportEditorComponent = class ReportEditorComponent {
     const existingReportNames = this.projectService.getReports()?.filter(report => report.id !== data.report.id)?.map(report => report.name);
     this.report = data.report;
     this.myForm = this.fb.group({
-      id: [this.report.id, _angular_forms__WEBPACK_IMPORTED_MODULE_16__.Validators.required],
-      name: [this.report.name, [_angular_forms__WEBPACK_IMPORTED_MODULE_16__.Validators.required, control => {
+      id: [this.report.id, _angular_forms__WEBPACK_IMPORTED_MODULE_17__.Validators.required],
+      name: [this.report.name, [_angular_forms__WEBPACK_IMPORTED_MODULE_17__.Validators.required, control => {
         if (existingReportNames?.indexOf(control.value) !== -1) {
           return {
             invalidName: true
@@ -69792,7 +69912,7 @@ let ReportEditorComponent = class ReportEditorComponent {
       marginRight: [this.report.docproperty.pageMargins[2]],
       marginBottom: [this.report.docproperty.pageMargins[3]]
     });
-    this.chartImageAvailable$ = this.pluginService.getPlugins().pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_17__.takeUntil)(this.destroy$), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_18__.map)(plugins => plugins.some(plugin => plugin.type === _models_plugin__WEBPACK_IMPORTED_MODULE_14__.PluginGroupType.Chart && plugin.current)));
+    this.chartImageAvailable$ = this.pluginService.getPlugins().pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_18__.takeUntil)(this.destroy$), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_19__.map)(plugins => plugins.some(plugin => plugin.type === _models_plugin__WEBPACK_IMPORTED_MODULE_14__.PluginGroupType.Chart && plugin.current)));
   }
   ngOnInit() {
     Object.keys(this.schedulingType).forEach(key => {
@@ -69824,13 +69944,8 @@ let ReportEditorComponent = class ReportEditorComponent {
     }
   }
   onSchedulingChanged() {
-    this.report.content.items.forEach(item => {
-      if (item.type === this.itemTableType) {
-        item.range = this.myForm.controls.scheduling.value;
-      } else if (item.type === this.itemAlarmsType) {
-        item.range = this.myForm.controls.scheduling.value;
-      }
-    });
+    // bSCADA (spec 029): charts too (a Repeater data chart draws the rows of its period)
+    (0,_helpers_report_preview__WEBPACK_IMPORTED_MODULE_15__.applySchedulingRange)(this.report.content.items, this.myForm.controls.scheduling.value, [this.itemTableType, this.itemAlarmsType, this.itemChartType]);
     this.onReportChanged();
   }
   onReportChanged() {
@@ -69848,7 +69963,7 @@ let ReportEditorComponent = class ReportEditorComponent {
     });
   }
   getPdfContent(report) {
-    return new rxjs__WEBPACK_IMPORTED_MODULE_19__.Observable(observer => {
+    return new rxjs__WEBPACK_IMPORTED_MODULE_20__.Observable(observer => {
       let docDefinition = {
         ...report.docproperty
       };
@@ -69905,14 +70020,9 @@ let ReportEditorComponent = class ReportEditorComponent {
             docDefinition['content'].push(itemTable);
           } else if (item.type === this.itemChartType) {
             const itemChart = item;
-            if (itemChart.chart && this.imagesList[itemChart.chart.id]) {
-              docDefinition['content'].push({
-                image: `data:image/png;base64,${this.imagesList[itemChart.chart.id]}`,
-                // if you specify both width and height - image will be stretched
-                width: itemChart.width || 500,
-                height: itemChart.height || 350
-                // height: 70
-              });
+            const key = (0,_helpers_report_preview__WEBPACK_IMPORTED_MODULE_15__.chartPreviewKey)(itemChart);
+            if (key) {
+              docDefinition['content'].push(...(0,_helpers_report_preview__WEBPACK_IMPORTED_MODULE_15__.chartPreviewContent)(itemChart, this.imagesList[key]));
             }
           }
         });
@@ -69925,19 +70035,35 @@ let ReportEditorComponent = class ReportEditorComponent {
   }
   checkImages(items) {
     if (items.length <= 0) {
-      return (0,rxjs__WEBPACK_IMPORTED_MODULE_20__.of)([]);
+      return (0,rxjs__WEBPACK_IMPORTED_MODULE_21__.of)([]);
     }
     let source = [];
+    const keys = new Set();
     items.forEach(item => {
       const chartItem = item;
-      if (chartItem.chart && !this.imagesList[chartItem.chart.id]) {
-        source.push(this.resourcesService.generateImage(item).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_18__.map)(result => ({
-          id: item.chart.id,
+      const key = (0,_helpers_report_preview__WEBPACK_IMPORTED_MODULE_15__.chartPreviewKey)(chartItem);
+      if (key && !this.imagesList[key] && !keys.has(key)) {
+        keys.add(key);
+        source.push(this.resourcesService.generateImage(item).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_19__.map)(result => ({
+          id: key,
           content: result
-        }))));
+        })), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_22__.catchError)(err => {
+          console.error('get Resources images error: ' + (err?.message || err));
+          return (0,rxjs__WEBPACK_IMPORTED_MODULE_21__.of)({
+            id: key,
+            content: {
+              image: null,
+              notes: []
+            }
+          });
+        })));
       }
     });
-    return (0,rxjs__WEBPACK_IMPORTED_MODULE_21__.forkJoin)(source).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_18__.map)(results => [...results]));
+    if (!source.length) {
+      // all cached: forkJoin of nothing would never answer and the preview would not be redrawn
+      return (0,rxjs__WEBPACK_IMPORTED_MODULE_21__.of)([]);
+    }
+    return (0,rxjs__WEBPACK_IMPORTED_MODULE_23__.forkJoin)(source).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_19__.map)(results => [...results]));
   }
   onAddItem(type, index = 0, edit = false) {
     let item = {
@@ -70084,8 +70210,9 @@ let ReportEditorComponent = class ReportEditorComponent {
   checkToRemoveImage(index) {
     if (this.report.content.items[index] && this.report.content.items[index].type === this.itemChartType) {
       const reportChart = this.report.content.items[index];
-      if (reportChart.chart) {
-        delete this.imagesList[reportChart.chart.id];
+      const key = (0,_helpers_report_preview__WEBPACK_IMPORTED_MODULE_15__.chartPreviewKey)(reportChart);
+      if (key) {
+        delete this.imagesList[key];
       }
     }
   }
@@ -70122,15 +70249,15 @@ let ReportEditorComponent = class ReportEditorComponent {
     }
   }
   static ctorParameters = () => [{
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_22__.MatDialogRef
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_24__.MatDialogRef
   }, {
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_22__.MatDialog
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_24__.MatDialog
   }, {
-    type: _angular_forms__WEBPACK_IMPORTED_MODULE_16__.UntypedFormBuilder
+    type: _angular_forms__WEBPACK_IMPORTED_MODULE_17__.UntypedFormBuilder
   }, {
     type: _services_project_service__WEBPACK_IMPORTED_MODULE_12__.ProjectService
   }, {
-    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_23__.TranslateService
+    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_25__.TranslateService
   }, {
     type: _services_resources_service__WEBPACK_IMPORTED_MODULE_11__.ResourcesService
   }, {
@@ -70138,16 +70265,16 @@ let ReportEditorComponent = class ReportEditorComponent {
   }, {
     type: undefined,
     decorators: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_24__.Inject,
-      args: [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_22__.MAT_DIALOG_DATA]
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_26__.Inject,
+      args: [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_24__.MAT_DIALOG_DATA]
     }]
   }];
 };
-ReportEditorComponent = ReportEditorComponent_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_24__.Component)({
+ReportEditorComponent = ReportEditorComponent_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_26__.Component)({
   selector: 'app-report-editor',
   template: _report_editor_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__,
   styles: [(_report_editor_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
-}), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_22__.MatDialogRef, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_22__.MatDialog, _angular_forms__WEBPACK_IMPORTED_MODULE_16__.UntypedFormBuilder, _services_project_service__WEBPACK_IMPORTED_MODULE_12__.ProjectService, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_23__.TranslateService, _services_resources_service__WEBPACK_IMPORTED_MODULE_11__.ResourcesService, _services_plugin_service__WEBPACK_IMPORTED_MODULE_13__.PluginService, Object])], ReportEditorComponent);
+}), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_24__.MatDialogRef, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_24__.MatDialog, _angular_forms__WEBPACK_IMPORTED_MODULE_17__.UntypedFormBuilder, _services_project_service__WEBPACK_IMPORTED_MODULE_12__.ProjectService, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_25__.TranslateService, _services_resources_service__WEBPACK_IMPORTED_MODULE_11__.ResourcesService, _services_plugin_service__WEBPACK_IMPORTED_MODULE_13__.PluginService, Object])], ReportEditorComponent);
 
 
 /***/ }),
@@ -70305,15 +70432,16 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _report_item_chart_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./report-item-chart.component.html?ngResource */ 66577);
 /* harmony import */ var _report_item_chart_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./report-item-chart.component.scss?ngResource */ 25515);
 /* harmony import */ var _report_item_chart_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_report_item_chart_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__);
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! @angular/core */ 37580);
-/* harmony import */ var _angular_forms__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! @angular/forms */ 34456);
-/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! @ngx-translate/core */ 597);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! rxjs */ 56042);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! rxjs */ 10819);
-/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! rxjs/operators */ 33900);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_forms__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! @angular/forms */ 34456);
+/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! rxjs */ 56042);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! rxjs */ 10819);
+/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! rxjs/operators */ 33900);
 /* harmony import */ var _models_report__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../../_models/report */ 67426);
 /* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../../../_services/project.service */ 27324);
+/* harmony import */ var _helpers_report_preview__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../../../_helpers/report-preview */ 16618);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -70334,17 +70462,18 @@ var __metadata = undefined && undefined.__metadata || function (k, v) {
 
 
 
+
 let ReportItemChartComponent = class ReportItemChartComponent {
   dialogRef;
   translateService;
   projectService;
   data;
-  chartCtrl = new _angular_forms__WEBPACK_IMPORTED_MODULE_4__.UntypedFormControl();
-  chartFilterCtrl = new _angular_forms__WEBPACK_IMPORTED_MODULE_4__.UntypedFormControl();
-  filteredChart = new rxjs__WEBPACK_IMPORTED_MODULE_5__.ReplaySubject(1);
+  chartCtrl = new _angular_forms__WEBPACK_IMPORTED_MODULE_5__.UntypedFormControl();
+  chartFilterCtrl = new _angular_forms__WEBPACK_IMPORTED_MODULE_5__.UntypedFormControl();
+  filteredChart = new rxjs__WEBPACK_IMPORTED_MODULE_6__.ReplaySubject(1);
   dateRangeType = _models_report__WEBPACK_IMPORTED_MODULE_2__.ReportDateRangeType;
   charts;
-  _onDestroy = new rxjs__WEBPACK_IMPORTED_MODULE_6__.Subject();
+  _onDestroy = new rxjs__WEBPACK_IMPORTED_MODULE_7__.Subject();
   constructor(dialogRef, translateService, projectService, data) {
     this.dialogRef = dialogRef;
     this.translateService = translateService;
@@ -70379,6 +70508,10 @@ let ReportItemChartComponent = class ReportItemChartComponent {
     // }
     // this.onPropChanged.emit(this.data.settings);
   }
+  /** bSCADA (spec 029): the data set and line of a chart definition with Repeater data, else null */
+  sourceNames() {
+    return (0,_helpers_report_preview__WEBPACK_IMPORTED_MODULE_4__.chartSourceNames)(this.chartCtrl.value, this.projectService.getRepeaters() || []);
+  }
   onNoClick() {
     this.dialogRef.close();
   }
@@ -70390,7 +70523,7 @@ let ReportItemChartComponent = class ReportItemChartComponent {
     // load the initial chart list
     this.filteredChart.next(this.charts.slice());
     // listen for search field value changes
-    this.chartFilterCtrl.valueChanges.pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_7__.takeUntil)(this._onDestroy)).subscribe(() => {
+    this.chartFilterCtrl.valueChanges.pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_8__.takeUntil)(this._onDestroy)).subscribe(() => {
       this.filterChart();
     });
     if (toset) {
@@ -70423,24 +70556,24 @@ let ReportItemChartComponent = class ReportItemChartComponent {
     this.filteredChart.next(this.charts.filter(chart => chart.name.toLowerCase().indexOf(search) > -1));
   }
   static ctorParameters = () => [{
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_8__.MatDialogRef
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_9__.MatDialogRef
   }, {
-    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_9__.TranslateService
+    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_10__.TranslateService
   }, {
     type: _services_project_service__WEBPACK_IMPORTED_MODULE_3__.ProjectService
   }, {
     type: undefined,
     decorators: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_10__.Inject,
-      args: [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_8__.MAT_DIALOG_DATA]
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_11__.Inject,
+      args: [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_9__.MAT_DIALOG_DATA]
     }]
   }];
 };
-ReportItemChartComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_10__.Component)({
+ReportItemChartComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_11__.Component)({
   selector: 'app-report-item-chart',
   template: _report_item_chart_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__,
   styles: [(_report_item_chart_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
-}), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_8__.MatDialogRef, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_9__.TranslateService, _services_project_service__WEBPACK_IMPORTED_MODULE_3__.ProjectService, Object])], ReportItemChartComponent);
+}), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_9__.MatDialogRef, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_10__.TranslateService, _services_project_service__WEBPACK_IMPORTED_MODULE_3__.ProjectService, Object])], ReportItemChartComponent);
 
 
 /***/ }),
@@ -91189,7 +91322,14 @@ ___CSS_LOADER_EXPORT___.push([module.id, `.chart {
   margin-top: 20px;
   min-height: 250px;
   display: block;
-}`, "",{"version":3,"sources":["webpack://./src/app/reports/report-editor/report-item-chart/report-item-chart.component.scss"],"names":[],"mappings":"AAAA;EACI,gBAAA;EACA,gBAAA;EACA,iBAAA;EACA,cAAA;AACJ","sourcesContent":[".chart {\r\n    min-width: 400px;\r\n    margin-top: 20px;\r\n    min-height: 250px;\r\n    display: block;\r\n}"],"sourceRoot":""}]);
+}
+
+.source-hint {
+  margin-top: 6px;
+  max-width: 520px;
+  font-size: 12px;
+  opacity: 0.8;
+}`, "",{"version":3,"sources":["webpack://./src/app/reports/report-editor/report-item-chart/report-item-chart.component.scss"],"names":[],"mappings":"AAAA;EACI,gBAAA;EACA,gBAAA;EACA,iBAAA;EACA,cAAA;AACJ;;AAEA;EACI,eAAA;EACA,gBAAA;EACA,eAAA;EACA,YAAA;AACJ","sourcesContent":[".chart {\r\n    min-width: 400px;\r\n    margin-top: 20px;\r\n    min-height: 250px;\r\n    display: block;\r\n}\r\n\r\n.source-hint {\r\n    margin-top: 6px;\r\n    max-width: 520px;\r\n    font-size: 12px;\r\n    opacity: 0.8;\r\n}\r\n"],"sourceRoot":""}]);
 // Exports
 module.exports = ___CSS_LOADER_EXPORT___.toString();
 
@@ -94451,7 +94591,7 @@ module.exports = "<form [formGroup]=\"formGroup\"\r\n      class=\"container\">\
 /***/ ((module) => {
 
 "use strict";
-module.exports = "<div class=\"header-panel\">\r\n    <mat-icon>extension</mat-icon>\r\n    <span>{{'dlg.plugins-title' | translate}}</span>\r\n</div>\r\n\r\n<div class=\"work-panel\">\r\n    <div class=\"container\">\r\n        <div class=\"intro-panel\">\r\n            <div class=\"intro-title\">{{'dlg.plugins-info' | translate}}</div>\r\n        </div>\r\n\r\n        <div class=\"cards-grid\" *ngIf=\"plugins.length; else emptyState\">\r\n            <mat-card *ngFor=\"let plugin of plugins\"\r\n                      class=\"plugin-card\"\r\n                      [ngClass]=\"{\r\n                        'is-installed': isInstalled(plugin),\r\n                        'is-dynamic': plugin.dinamic,\r\n                        'is-static': !plugin.dinamic\r\n                      }\">\r\n                <div class=\"card-top\">\r\n                    <div class=\"card-icon\">\r\n                        <mat-icon>{{ getPluginIcon(plugin) }}</mat-icon>\r\n                    </div>\r\n                    <div class=\"card-headline\">\r\n                        <div class=\"card-type\">{{ plugin.type }}</div>\r\n                        <div class=\"card-name\">{{ plugin.name }}</div>\r\n                    </div>\r\n                    <div class=\"state-badge\" [ngClass]=\"{ 'ready': isInstalled(plugin), 'available': !isInstalled(plugin) }\">\r\n                        <mat-icon>{{ isInstalled(plugin) ? 'check_circle' : 'download' }}</mat-icon>\r\n                    </div>\r\n                </div>\r\n\r\n                <div class=\"card-group\">{{ 'plugin.group-' + plugin.group | translate }}</div>\r\n\r\n                <div class=\"card-versions\">\r\n                    <div class=\"version-box\">\r\n                        <span class=\"version-label\">{{'dlg.plugins-version' | translate}}</span>\r\n                        <span class=\"version-value\">{{ plugin.version || '-' }}</span>\r\n                    </div>\r\n                    <div class=\"version-box current-box\">\r\n                        <span class=\"version-label\">{{'dlg.plugins-current' | translate}}</span>\r\n                        <span class=\"version-value\">{{ plugin.current || '-' }}</span>\r\n                    </div>\r\n                    <div class=\"version-box recorded-box\" [matTooltip]=\"'dlg.plugins-recorded-title' | translate\">\r\n                        <span class=\"version-label\">{{'dlg.plugins-recorded' | translate}}</span>\r\n                        <span class=\"version-value\">{{ plugin.recorded || '-' }}</span>\r\n                    </div>\r\n                </div>\r\n\r\n                <div class=\"card-install-error\" *ngIf=\"plugin.installError\">\r\n                    <mat-icon>warning_amber</mat-icon>\r\n                    <span>{{'dlg.plugins-install-error' | translate}} {{ plugin.installError }}</span>\r\n                </div>\r\n\r\n                <div class=\"card-status\" *ngIf=\"plugin.status\">{{ plugin.status }}</div>\r\n\r\n                <div class=\"card-actions\">\r\n                    <div class=\"action-spinner\">\r\n                        <mat-spinner *ngIf=\"plugin.working\" diameter=\"20\"></mat-spinner>\r\n                    </div>\r\n\r\n                    <button mat-stroked-button\r\n                            color=\"primary\"\r\n                            class=\"action-button install-button\"\r\n                            (click)=\"install(plugin)\"\r\n                            [disabled]=\"isInstallDisabled(plugin)\">\r\n                        <mat-icon>download</mat-icon>\r\n                        <span>Install</span>\r\n                    </button>\r\n\r\n                    <button mat-stroked-button\r\n                            class=\"action-button remove-button\"\r\n                            (click)=\"remove(plugin)\"\r\n                            [disabled]=\"isRemoveDisabled(plugin)\">\r\n                        <mat-icon>delete_outline</mat-icon>\r\n                        <span>Remove</span>\r\n                    </button>\r\n                </div>\r\n            </mat-card>\r\n        </div>\r\n\r\n        <div class=\"gateways-panel\" *ngIf=\"gateways.length\">\r\n            <div class=\"gateways-title\">\r\n                <mat-icon>lan</mat-icon>\r\n                <span>{{'dlg.plugins-gateways' | translate}}</span>\r\n            </div>\r\n            <div class=\"gateway-row\" *ngFor=\"let gateway of gateways\">\r\n                <div class=\"gateway-id\">{{ gateway.id }}</div>\r\n                <div class=\"gateway-state\">\r\n                    <ng-container *ngIf=\"gateway.plugins; else noReport\">\r\n                        <div class=\"gateway-ok\" *ngIf=\"!gateway.plugins.failed.length\">\r\n                            <mat-icon>check_circle</mat-icon>\r\n                            <span>{{'dlg.plugins-gateway-ok' | translate}}</span>\r\n                            <span class=\"gateway-installed\" *ngIf=\"gatewayInstalled(gateway)\">{{ gatewayInstalled(gateway) }}</span>\r\n                        </div>\r\n                        <div class=\"card-install-error\" *ngFor=\"let failed of gateway.plugins.failed\">\r\n                            <mat-icon>warning_amber</mat-icon>\r\n                            <span>{{ failed.name + '@' + failed.version }}: {{ failed.error }}</span>\r\n                        </div>\r\n                    </ng-container>\r\n                    <ng-template #noReport>\r\n                        <span class=\"gateway-noreport\">{{'dlg.plugins-gateway-noreport' | translate}}</span>\r\n                    </ng-template>\r\n                </div>\r\n            </div>\r\n        </div>\r\n\r\n        <ng-template #emptyState>\r\n            <div class=\"empty-state\">\r\n                <mat-icon>extension_off</mat-icon>\r\n                <span>No plugins available</span>\r\n            </div>\r\n        </ng-template>\r\n    </div>\r\n</div>\r\n";
+module.exports = "<div class=\"header-panel\">\r\n    <mat-icon>extension</mat-icon>\r\n    <span>{{'dlg.plugins-title' | translate}}</span>\r\n</div>\r\n\r\n<div class=\"work-panel\">\r\n    <div class=\"container\">\r\n        <div class=\"intro-panel\">\r\n            <div class=\"intro-title\">{{'dlg.plugins-info' | translate}}</div>\r\n        </div>\r\n\r\n        <div class=\"cards-grid\" *ngIf=\"plugins.length; else emptyState\">\r\n            <mat-card *ngFor=\"let plugin of plugins\"\r\n                      class=\"plugin-card\"\r\n                      [ngClass]=\"{\r\n                        'is-installed': isInstalled(plugin),\r\n                        'is-dynamic': plugin.dinamic,\r\n                        'is-static': !plugin.dinamic\r\n                      }\">\r\n                <div class=\"card-top\">\r\n                    <div class=\"card-icon\">\r\n                        <mat-icon>{{ getPluginIcon(plugin) }}</mat-icon>\r\n                    </div>\r\n                    <div class=\"card-headline\">\r\n                        <div class=\"card-type\">{{ plugin.type }}</div>\r\n                        <div class=\"card-name\">{{ plugin.name }}</div>\r\n                    </div>\r\n                    <div class=\"state-badge\" [ngClass]=\"{ 'ready': isInstalled(plugin), 'available': !isInstalled(plugin) }\">\r\n                        <mat-icon>{{ isInstalled(plugin) ? 'check_circle' : 'download' }}</mat-icon>\r\n                    </div>\r\n                </div>\r\n\r\n                <div class=\"card-group\">{{ 'plugin.group-' + plugin.group | translate }}</div>\r\n\r\n                <div class=\"card-versions\">\r\n                    <div class=\"version-box\">\r\n                        <span class=\"version-label\">{{'dlg.plugins-version' | translate}}</span>\r\n                        <span class=\"version-value\">{{ plugin.version || '-' }}</span>\r\n                    </div>\r\n                    <div class=\"version-box current-box\">\r\n                        <span class=\"version-label\">{{'dlg.plugins-current' | translate}}</span>\r\n                        <span class=\"version-value\">{{ plugin.current || '-' }}</span>\r\n                    </div>\r\n                    <div class=\"version-box recorded-box\" [matTooltip]=\"'dlg.plugins-recorded-title' | translate\">\r\n                        <span class=\"version-label\">{{'dlg.plugins-recorded' | translate}}</span>\r\n                        <span class=\"version-value\">{{ plugin.recorded || '-' }}</span>\r\n                    </div>\r\n                </div>\r\n\r\n                <div class=\"card-install-error\" *ngIf=\"needsUpdate(plugin)\">\r\n                    <mat-icon>upgrade</mat-icon>\r\n                    <span>{{'dlg.plugins-outdated' | translate: { version: plugin.version } }}</span>\r\n                </div>\r\n\r\n                <div class=\"card-install-error\" *ngIf=\"plugin.installError\">\r\n                    <mat-icon>warning_amber</mat-icon>\r\n                    <span>{{'dlg.plugins-install-error' | translate}} {{ plugin.installError }}</span>\r\n                </div>\r\n\r\n                <div class=\"card-status\" *ngIf=\"plugin.status\">{{ plugin.status }}</div>\r\n\r\n                <div class=\"card-actions\">\r\n                    <div class=\"action-spinner\">\r\n                        <mat-spinner *ngIf=\"plugin.working\" diameter=\"20\"></mat-spinner>\r\n                    </div>\r\n\r\n                    <button mat-stroked-button\r\n                            color=\"primary\"\r\n                            class=\"action-button install-button\"\r\n                            (click)=\"install(plugin)\"\r\n                            [disabled]=\"isInstallDisabled(plugin)\">\r\n                        <mat-icon>{{ needsUpdate(plugin) ? 'upgrade' : 'download' }}</mat-icon>\r\n                        <span *ngIf=\"!needsUpdate(plugin)\">Install</span>\r\n                        <span *ngIf=\"needsUpdate(plugin)\">{{'dlg.plugins-update' | translate}}</span>\r\n                    </button>\r\n\r\n                    <button mat-stroked-button\r\n                            class=\"action-button remove-button\"\r\n                            (click)=\"remove(plugin)\"\r\n                            [disabled]=\"isRemoveDisabled(plugin)\">\r\n                        <mat-icon>delete_outline</mat-icon>\r\n                        <span>Remove</span>\r\n                    </button>\r\n                </div>\r\n            </mat-card>\r\n        </div>\r\n\r\n        <div class=\"gateways-panel\" *ngIf=\"gateways.length\">\r\n            <div class=\"gateways-title\">\r\n                <mat-icon>lan</mat-icon>\r\n                <span>{{'dlg.plugins-gateways' | translate}}</span>\r\n            </div>\r\n            <div class=\"gateway-row\" *ngFor=\"let gateway of gateways\">\r\n                <div class=\"gateway-id\">{{ gateway.id }}</div>\r\n                <div class=\"gateway-state\">\r\n                    <ng-container *ngIf=\"gateway.plugins; else noReport\">\r\n                        <div class=\"gateway-ok\" *ngIf=\"!gateway.plugins.failed.length\">\r\n                            <mat-icon>check_circle</mat-icon>\r\n                            <span>{{'dlg.plugins-gateway-ok' | translate}}</span>\r\n                            <span class=\"gateway-installed\" *ngIf=\"gatewayInstalled(gateway)\">{{ gatewayInstalled(gateway) }}</span>\r\n                        </div>\r\n                        <div class=\"card-install-error\" *ngFor=\"let failed of gateway.plugins.failed\">\r\n                            <mat-icon>warning_amber</mat-icon>\r\n                            <span>{{ failed.name + '@' + failed.version }}: {{ failed.error }}</span>\r\n                        </div>\r\n                    </ng-container>\r\n                    <ng-template #noReport>\r\n                        <span class=\"gateway-noreport\">{{'dlg.plugins-gateway-noreport' | translate}}</span>\r\n                    </ng-template>\r\n                </div>\r\n            </div>\r\n        </div>\r\n\r\n        <ng-template #emptyState>\r\n            <div class=\"empty-state\">\r\n                <mat-icon>extension_off</mat-icon>\r\n                <span>No plugins available</span>\r\n            </div>\r\n        </ng-template>\r\n    </div>\r\n</div>\r\n";
 
 /***/ }),
 
@@ -94517,7 +94657,7 @@ module.exports = "<div>\r\n    <h1 mat-dialog-title style=\"display:inline-block
 /***/ ((module) => {
 
 "use strict";
-module.exports = "<div>\r\n    <h1 mat-dialog-title style=\"display:inline-block;cursor:move;\" mat-dialog-draggable>{{'report.chart-title' | translate}}</h1>\r\n    <mat-icon (click)=\"onNoClick()\" class=\"dialog-close-btn\">clear</mat-icon>\r\n    <div mat-dialog-content>\r\n        <div class=\"my-form-field\">\r\n            <span>{{'report.item-daterange' | translate}}</span>\r\n            <mat-select [(value)]=\"data.range\" style=\"width: 200px\" [disabled]=\"true\">\r\n                <mat-option *ngFor=\"let ev of dateRangeType | enumToArray\" [value]=\"ev.key\">\r\n                    {{ ev.value }}\r\n                </mat-option>\r\n            </mat-select>\r\n        </div>\r\n        <div class=\"chart\">\r\n            <div class=\"my-form-field\">\r\n                <span>{{'report.chart-name' | translate}}</span>\r\n                <mat-select [formControl]=\"chartCtrl\" (selectionChange)=\"onChartChanged()\" style=\"width: 200px\">\r\n                    <mat-select-search [formControl]=\"chartFilterCtrl\"></mat-select-search>\r\n                    <mat-option *ngFor=\"let chart of filteredChart | async\" [value]=\"chart\">\r\n                        {{ chart.name }}\r\n                    </mat-option>\r\n                </mat-select>\r\n            </div>\r\n            <div class=\"my-form-field ml20\">\r\n                <span>{{'report.chart-width' | translate}}</span>\r\n                <input numberOnly [(ngModel)]=\"data.width\" (change)=\"onChartChanged()\" type=\"number\" min=\"100\" style=\"width: 75px\">\r\n            </div>\r\n            <div class=\"my-form-field ml10\">\r\n                <span>{{'report.chart-height' | translate}}</span>\r\n                <input numberOnly [(ngModel)]=\"data.height\" (change)=\"onChartChanged()\" type=\"number\" min=\"100\" style=\"width: 75px\">\r\n            </div>            \r\n        </div>\r\n    </div>\r\n    <div mat-dialog-actions class=\"dialog-action\">\r\n        <button mat-raised-button (click)=\"onNoClick()\">{{'dlg.cancel' | translate}}</button>\r\n        <button mat-raised-button color=\"primary\" (click)=\"onOkClick()\">{{'dlg.ok' | translate}}</button>\r\n    </div>\r\n</div>";
+module.exports = "<div>\r\n    <h1 mat-dialog-title style=\"display:inline-block;cursor:move;\" mat-dialog-draggable>{{'report.chart-title' | translate}}</h1>\r\n    <mat-icon (click)=\"onNoClick()\" class=\"dialog-close-btn\">clear</mat-icon>\r\n    <div mat-dialog-content>\r\n        <div class=\"my-form-field\">\r\n            <span>{{'report.item-daterange' | translate}}</span>\r\n            <mat-select [(value)]=\"data.range\" style=\"width: 200px\" [disabled]=\"true\">\r\n                <mat-option *ngFor=\"let ev of dateRangeType | enumToArray\" [value]=\"ev.key\">\r\n                    {{ ev.value }}\r\n                </mat-option>\r\n            </mat-select>\r\n        </div>\r\n        <div class=\"chart\">\r\n            <div class=\"my-form-field\">\r\n                <span>{{'report.chart-name' | translate}}</span>\r\n                <mat-select [formControl]=\"chartCtrl\" (selectionChange)=\"onChartChanged()\" style=\"width: 200px\">\r\n                    <mat-select-search [formControl]=\"chartFilterCtrl\"></mat-select-search>\r\n                    <mat-option *ngFor=\"let chart of filteredChart | async\" [value]=\"chart\">\r\n                        {{ chart.name }}\r\n                    </mat-option>\r\n                </mat-select>\r\n            </div>\r\n            <div class=\"my-form-field ml20\">\r\n                <span>{{'report.chart-width' | translate}}</span>\r\n                <input numberOnly [(ngModel)]=\"data.width\" (change)=\"onChartChanged()\" type=\"number\" min=\"100\" style=\"width: 75px\">\r\n            </div>\r\n            <div class=\"my-form-field ml10\">\r\n                <span>{{'report.chart-height' | translate}}</span>\r\n                <input numberOnly [(ngModel)]=\"data.height\" (change)=\"onChartChanged()\" type=\"number\" min=\"100\" style=\"width: 75px\">\r\n            </div>            \r\n        </div>\r\n        <div class=\"source-hint\" *ngIf=\"sourceNames() as names\">{{'report.chart-source-hint' | translate: names}}</div>\r\n    </div>\r\n    <div mat-dialog-actions class=\"dialog-action\">\r\n        <button mat-raised-button (click)=\"onNoClick()\">{{'dlg.cancel' | translate}}</button>\r\n        <button mat-raised-button color=\"primary\" (click)=\"onOkClick()\">{{'dlg.ok' | translate}}</button>\r\n    </div>\r\n</div>";
 
 /***/ }),
 
@@ -94737,7 +94877,7 @@ module.exports = "<div id=\"container\"  class=\"view-container\" #container>\r\
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"bscada","version":"1.3.7-3622","keywords":[],"author":"Bogdan Vaduva <11473648+bogdanvaduva@users.noreply.github.com>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/bSCADA.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"bscada","version":"1.3.7-3633","keywords":[],"author":"Bogdan Vaduva <11473648+bogdanvaduva@users.noreply.github.com>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/bSCADA.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
 
 /***/ })
 
