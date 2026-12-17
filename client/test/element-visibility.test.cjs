@@ -15,7 +15,7 @@ function loadGaugesManager() {
     });
     assert.equal(result.diagnostics.length, 0);
     const decorator = () => () => {};
-    const angular = { Injectable: decorator, Output: decorator, EventEmitter: class {} };
+    const angular = { Injectable: decorator, Output: decorator, Optional: decorator, EventEmitter: class {} };
     const anyStub = new Proxy(function () {}, {
         get: (target, prop) => prop === Symbol.toPrimitive ? () => '' : anyStub,
         apply: () => anyStub,

@@ -365,6 +365,48 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
         }
     }
 
+    /** text of a passed value, objects as JSON (as the Repeater shows its '@field' texts) */
+    private static fieldText(value: any): string {
+        if (value === undefined || value === null) {
+            return '';
+        }
+        return typeof value === 'object' ? JSON.stringify(value) : String(value);
+    }
+
+    /** bSCADA: the value passed to the view for a text '@field' (also a dotted path), null otherwise */
+    private placeholderText(text: string): string {
+        if (!this.placeholderValues || typeof text !== 'string' || !text.startsWith('@') || text.length < 2) {
+            return null;
+        }
+        if (this.placeholderValues.hasOwnProperty(text)) {
+            return FuxaViewComponent.fieldText(this.placeholderValues[text]);
+        }
+        const item = {};
+        Object.keys(this.placeholderValues).forEach(key => item[key.startsWith('@') ? key.substring(1) : key] = this.placeholderValues[key]);
+        const value = RepeaterUtils.getField(item, text.substring(1));
+        return value === undefined ? null : FuxaViewComponent.fieldText(value);
+    }
+
+    /**
+     * bSCADA: the '@' signals of a control's own definition (lines of a chart or graph) resolved to the tags of the
+     * placeholder values passed to the view (a Repeater item: { '@tags': '{"PR":{"id":..}}', ... }); null without
+     */
+    private placeholderSignals(settings: GaugeSettings): Record<string, string> {
+        if (!this.placeholderValues || !GaugesManager.isComponentGauge(settings?.type)) {
+            return null;
+        }
+        const item = {};
+        Object.keys(this.placeholderValues).forEach(key => item[key.startsWith('@') ? key.substring(1) : key] = this.placeholderValues[key]);
+        const resolved: Record<string, string> = {};
+        (this.gaugesManager.getBindSignals(settings) || []).forEach(signal => {
+            const tagId = RepeaterUtils.getItemTagId(item, signal);
+            if (tagId) {
+                resolved[signal] = tagId;
+            }
+        });
+        return Object.keys(resolved).length ? resolved : null;
+    }
+
     /**
      * main function to check placeholder of property, events, action
      * load all gauge settings, bind gauge with signals, bind gauge event
@@ -402,9 +444,15 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
                         continue;
                     }
                     // check language translation
-                    const textTranslated = this.languageService.getTranslation(items[key].property?.text);
+                    // bSCADA: a text '@field' that is no project text shows the value passed to the view (a Repeater
+                    // item or a map point: '@device' -> PMP_Siromex), as the Repeater does in its items
+                    const textTranslated = this.languageService.getTranslation(items[key].property?.text)
+                        ?? this.placeholderText(items[key].property?.text);
+                    // bSCADA: the '@' lines of a chart or graph take the tags of the values passed to the view
+                    // (e.g. the item of a Repeater whose button opened it: '@PR' or '@tags.PR' -> that item's tag)
+                    const itemSignals = this.placeholderSignals(items[key]);
                     // init gauge and TagId
-                    let gauge = this.gaugesManager.initElementAdded(items[key], this.resolver, this.viewContainerRef, true, this, textTranslated, sourceTags, visibility);
+                    let gauge = this.gaugesManager.initElementAdded(items[key], this.resolver, this.viewContainerRef, true, this, textTranslated, sourceTags, visibility, itemSignals);
                     if (gauge) {
                         this.mapControls[key] = gauge;
                     }
@@ -425,7 +473,7 @@ export class FuxaViewComponent implements OnInit, AfterViewInit, OnDestroy {
                                     gaToBindHtmlEvent.dom.focus();
                                 };
                             }
-                        });
+                        }, itemSignals);
                     if (items[key].property) {
                         let gaugeSetting = items[key];
                         let gaugeStatus = this.getGaugeStatus(gaugeSetting);

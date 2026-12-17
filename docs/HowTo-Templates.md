@@ -128,6 +128,12 @@ between the data and the template view.
   placeholder mechanics as in [2](#2-one-view-for-many-devices). The destination itself can also
   come from the item: a destination of exactly `@field` (e.g. `@view`) opens the view named by
   that field — the basis of a DB-driven menu (see [Repeater](HowTo-Repeater.md#4-clicks-open-the-view-named-by-the-item-a-menu)).
+  In the opened view (and in the view of a map point's popup, which gets the point's fields the same
+  way) a button text `@device` shows the item's `device`, and the `@` lines of a **Chart** or
+  bar **Graph** take the item's tags (`@PR` or `@tags.PR`): a button "Chart" under each pump's
+  gauge opens one chart view that shows the pressure of the pump that was clicked.
+* **Texts in the project languages:** a chart's name or line label written as `@TextID` (a project
+  text) is shown in the current language, like the other texts.
 * The content view is a normal view: opened on its own it has no item, so its placeholders
   resolve to nothing. Preview it inside the Repeater (the editor shows the items of the saved
   data). A Repeater nested inside its own template view is not repeated.

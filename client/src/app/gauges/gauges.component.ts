@@ -1,4 +1,4 @@
-import { Injectable, Output, EventEmitter } from '@angular/core';
+import { Injectable, Output, EventEmitter, Optional } from '@angular/core';
 import { HmiService } from '../_services/hmi.service';
 import { ChartRangeType, ChartViewType } from '../_models/chart';
 
@@ -38,6 +38,7 @@ import { HtmlImageComponent } from './controls/html-image/html-image.component';
 import { PanelComponent } from './controls/panel/panel.component';
 import { FuxaViewComponent } from '../fuxa-view/fuxa-view.component';
 import { AuthService } from '../_services/auth.service';
+import { LanguageService } from '../_services/language.service';
 import { DevicesUtils, Tag } from '../_models/device';
 import { HtmlVideoComponent } from './controls/html-video/html-video.component';
 
@@ -98,7 +99,8 @@ export class GaugesManager {
 
     constructor(private hmiService: HmiService,
         private authService: AuthService,
-        private winRef: WindowRef) {
+        private winRef: WindowRef,
+        @Optional() private languageService?: LanguageService) {
         // subscription to the change of variable value, then emit to the gauges of fuxa-view
         this.hmiService.onVariableChanged.subscribe(sig => {
             try {
@@ -308,8 +310,10 @@ export class GaugesManager {
      * @param bindclick
      * @param bindhtmlevent
      */
-    bindGauge(gauge: any, domViewId: string, ga: GaugeSettings, sourceDeviceTags: Tag[], bindMouseEvent: any, bindhtmlevent: any) {
-        let sigsId: string[] = this.getBindSignals(ga, sourceDeviceTags);
+    bindGauge(gauge: any, domViewId: string, ga: GaugeSettings, sourceDeviceTags: Tag[], bindMouseEvent: any, bindhtmlevent: any,
+        itemSignals?: Record<string, string>) {
+        // bSCADA: itemSignals = '@' lines resolved to the tags of the values passed to the view
+        let sigsId: string[] = this.getBindSignals(ga, sourceDeviceTags)?.map(id => itemSignals?.[id] ?? id);
         if (sigsId) {
             for (let i = 0; i < sigsId.length; i++) {
                 this.hmiService.addSignalGaugeToMap(domViewId, sigsId[i], ga);
@@ -1124,7 +1128,9 @@ export class GaugesManager {
             if (property.id) {
                 let chart = this.hmiService.getChart(property.id);
                 if (chart) {
-                    const opt = <ChartOptions>{ ...property.options, ...{ title: chart.name, id: chart.name, scales: { x: { time: true } } } };
+                    // bSCADA: a title or line label '@TextID' shows the project text in the current language
+                    const translate = (text: string) => this.languageService?.getTranslation(text) ?? text;
+                    const opt = <ChartOptions>{ ...property.options, ...{ title: translate(chart.name), id: chart.name, scales: { x: { time: true } } } };
                     gauge.setOptions(opt, true);
                     let yaxisNotOne = chart.lines.find(line => line.yaxis > 1);
                     for (let i = 0; i < chart.lines.length; i++) {
@@ -1137,7 +1143,7 @@ export class GaugesManager {
                         }
                         let sigProperty = this.hmiService.getMappedVariable(sigid, true);
                         if (sigProperty) {
-                            gauge.addLine(sigid, sigProperty.name, line, yaxisNotOne ? true : false);
+                            gauge.addLine(sigid, sigProperty.name, { ...line, label: translate(line.label) }, yaxisNotOne ? true : false);
                         }
                     }
                     gauge.redraw();

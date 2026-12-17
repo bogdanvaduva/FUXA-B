@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**A view opened from a Repeater item or a map point follows that item.** A chart in the view opened by a button
+of a Repeater item (or of a map point's popup) drew its placeholder lines (`@PR`) without values; they now take the
+clicked item's tags, so one chart view shows the pressure of the pump that was clicked. A button text `@device` in
+a map point's popup now shows the point's `device` instead of `@device`. A chart's name and line labels written
+as `@TextID` show the project text in the current language.
+
 **Modbus TCP reconnects to a slow device.** The connection to a Modbus TCP device had the 2 s read timeout as its
 connect timeout, and a connection that timed out was left opening: when it completed a moment later, every retry
 was refused as "already open" and logged as `connect error! undefined`, so the device stayed red without reading.

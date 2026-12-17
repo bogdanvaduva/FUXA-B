@@ -64,3 +64,31 @@ test('the Repeater gives the resolved lines to the chart it creates for each ite
     assert.match(manager, /this\.initElementAdded\(ga, res, ref, isview, parent, undefined, undefined, visibility, itemSignals\)/);
     assert.match(manager, /getBindSignals\(ga\) \|\| \[\]\)\.map\(id => itemSignals\?\.\[id\] \?\? id\)/);
 });
+
+test('a view opened from a Repeater item (button, click) resolves its chart lines to that item', () => {
+    const view = fs.readFileSync(path.join(app, 'fuxa-view/fuxa-view.component.ts'), 'utf8');
+    // the item fields come as placeholder values ('@tags' -> JSON of the tags), the same lookup as in the Repeater
+    assert.match(view, /const itemSignals = this\.placeholderSignals\(items\[key\]\);/);
+    assert.match(view, /initElementAdded\(items\[key\], [^;]*visibility, itemSignals\)/);
+    assert.match(view, /\}, itemSignals\);/, 'the live values of the resolved tags reach the chart');
+    assert.match(view, /RepeaterUtils\.getItemTagId\(item, signal\)/);
+    const manager = fs.readFileSync(path.join(app, 'gauges/gauges.component.ts'), 'utf8');
+    assert.match(manager, /this\.getBindSignals\(ga, sourceDeviceTags\)\?\.map\(id => itemSignals\?\.\[id\] \?\? id\)/);
+});
+
+test('the placeholder values of the opened view find the tag as in the item', () => {
+    // fuxa-view strips the '@' of the placeholder keys and asks RepeaterUtils.getItemTagId
+    const values = { '@id': 'd_1', '@device': 'PMP_A', '@tags': JSON.stringify({ PR: { id: 't_pr1', value: 3 } }) };
+    const item = {};
+    Object.keys(values).forEach(key => item[key.substring(1)] = values[key]);
+    assert.equal(RepeaterUtils.getItemTagId(item, '@PR'), 't_pr1');
+    assert.equal(RepeaterUtils.getItemTagId(item, '@tags.PR'), 't_pr1');
+});
+
+test('chart title and line labels written as @TextID show the project text', () => {
+    const manager = fs.readFileSync(path.join(app, 'gauges/gauges.component.ts'), 'utf8');
+    assert.match(manager, /const translate = \(text: string\) => this\.languageService\?\.getTranslation\(text\) \?\? text;/);
+    assert.match(manager, /title: translate\(chart\.name\)/);
+    assert.match(manager, /gauge\.addLine\(sigid, sigProperty\.name, \{ \.\.\.line, label: translate\(line\.label\) \}/);
+    assert.match(manager, /@Optional\(\) private languageService\?: LanguageService/);
+});
