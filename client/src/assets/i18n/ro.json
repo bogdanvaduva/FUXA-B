@@ -1850,6 +1850,7 @@
     "report.chart-name": "Numele graficului",
     "report.chart-width": "Lățime",
     "report.chart-height": "Înălțime",
+    "report.chart-source-hint": "Date Repeater: {{repeater}} / {{line}}. PDF-ul desenează rândurile perioadei raportului, din definiția graficului așa cum este la rularea raportului.",
     "maps.locations-list-title": "Setări locații",
     "maps.locations-list-name": "Nume",
     "maps.locations-list-view": "Card",

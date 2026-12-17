@@ -13,10 +13,11 @@ import { AlarmPropertyType, AlarmsType } from '../../_models/alarm';
 import { ReportItemChartComponent } from './report-item-chart/report-item-chart.component';
 import { ResourcesService } from '../../_services/resources.service';
 import { forkJoin, Observable, of, Subject } from 'rxjs';
-import { map, takeUntil } from 'rxjs/operators';
+import { catchError, map, takeUntil } from 'rxjs/operators';
 import { ProjectService } from '../../_services/project.service';
 import { PluginService } from '../../_services/plugin.service';
 import { PluginGroupType } from '../../_models/plugin';
+import { applySchedulingRange, ChartPreview, chartPreviewContent, chartPreviewKey } from '../../_helpers/report-preview';
 pdfMake.vfs = pdfFonts;
 
 @Component({
@@ -38,7 +39,8 @@ export class ReportEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     chartImageAvailable$: Observable<boolean>;
     private destroy$ = new Subject<void>();
 
-    private imagesList = {};
+    /** bSCADA (spec 029): the preview of each chart item by chartPreviewKey (definition and period) */
+    private imagesList: { [key: string]: ChartPreview } = {};
 
     constructor(public dialogRef: MatDialogRef<ReportEditorComponent>,
         public dialog: MatDialog,
@@ -109,13 +111,9 @@ export class ReportEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     onSchedulingChanged() {
-        this.report.content.items.forEach(item => {
-            if (item.type === this.itemTableType) {
-                (<ReportItemTable>item).range = this.myForm.controls.scheduling.value;
-            } else if (item.type === this.itemAlarmsType) {
-                (<ReportItemAlarms>item).range = this.myForm.controls.scheduling.value;
-            }
-        });
+        // bSCADA (spec 029): charts too (a Repeater data chart draws the rows of its period)
+        applySchedulingRange(<any[]>this.report.content.items, this.myForm.controls.scheduling.value,
+                             [this.itemTableType, this.itemAlarmsType, this.itemChartType]);
         this.onReportChanged();
     }
 
@@ -168,14 +166,9 @@ export class ReportEditorComponent implements OnInit, AfterViewInit, OnDestroy {
                         docDefinition['content'].push(itemTable);
                     } else if (item.type === this.itemChartType) {
                         const itemChart = <ReportItemChart>item;
-                        if (itemChart.chart && this.imagesList[itemChart.chart.id]) {
-                            docDefinition['content'].push({
-                                image: `data:image/png;base64,${this.imagesList[itemChart.chart.id]}`,
-                                // if you specify both width and height - image will be stretched
-                                width: itemChart.width || 500,
-                                height: itemChart.height || 350,
-                                // height: 70
-                            });
+                        const key = chartPreviewKey(itemChart);
+                        if (key) {
+                            docDefinition['content'].push(...chartPreviewContent(itemChart, this.imagesList[key]));
                         }
                     }
                 });
@@ -192,14 +185,25 @@ export class ReportEditorComponent implements OnInit, AfterViewInit, OnDestroy {
             return of([]);
         }
         let source: Array<Observable<any>> = [];
+        const keys = new Set<string>();
         items.forEach((item: ReportItem) => {
             const chartItem = <ReportItemChart>item;
-            if (chartItem.chart && !this.imagesList[chartItem.chart.id]) {
+            const key = chartPreviewKey(chartItem);
+            if (key && !this.imagesList[key] && !keys.has(key)) {
+                keys.add(key);
                 source.push(this.resourcesService.generateImage(<ReportItemChart>item).pipe(
-                    map(result => ({ id: (<ReportItemChart>item).chart.id, content: result }))
+                    map(result => ({ id: key, content: result })),
+                    catchError(err => {
+                        console.error('get Resources images error: ' + (err?.message || err));
+                        return of({ id: key, content: <ChartPreview>{ image: null, notes: [] } });
+                    })
                 ));
             }
         });
+        if (!source.length) {
+            // all cached: forkJoin of nothing would never answer and the preview would not be redrawn
+            return of([]);
+        }
         return forkJoin(source).pipe(
             map((results) => [...results])
         );
@@ -321,8 +325,9 @@ export class ReportEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     private checkToRemoveImage(index: number) {
         if (this.report.content.items[index] && this.report.content.items[index].type === this.itemChartType) {
             const reportChart = <ReportItemChart>this.report.content.items[index];
-            if (reportChart.chart) {
-                delete this.imagesList[reportChart.chart.id];
+            const key = chartPreviewKey(reportChart);
+            if (key) {
+                delete this.imagesList[key];
             }
         }
     }
@@ -368,7 +373,7 @@ interface DateTimeRange {
 
 interface ImageItem {
     id: string;
-    content: string;
+    content: ChartPreview;
 }
 
 export interface ReportEditorData {

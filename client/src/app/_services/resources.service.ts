@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 
 import { EndPointApi } from '../_helpers/endpointapi';
 import { ResourceItem, Resources, ResourceType } from '../_models/resources';
+import { ChartPreview } from '../_helpers/report-preview';
 
 @Injectable({
     providedIn: 'root'
@@ -26,16 +27,17 @@ export class ResourcesService {
         return this.http.post<any>(this.endPointConfig + '/api/resources/removeWidget', params, { headers: header });
     }
 
-    generateImage(imageProperty: any) {
+    /**
+     * The image of a report chart item and the notes the PDF prints under it (spec 029): a chart with Repeater
+     * data draws the rows of the item's period
+     */
+    generateImage(imageProperty: any): Observable<ChartPreview> {
         let header = new HttpHeaders({ 'Content-Type': 'application/json' });
-        const requestOptions: Object = {
-            /* other options here */
-            responseType: 'text',
+        const requestOptions = {
             headers: header,
-            params: { param: JSON.stringify(imageProperty) },
-            // observe: 'response'
+            params: { param: JSON.stringify(imageProperty), notes: '1' },
         };
-        return this.http.get<any>(this.endPointConfig + '/api/resources/generateImage', requestOptions);
+        return this.http.get<ChartPreview>(this.endPointConfig + '/api/resources/generateImage', requestOptions);
     }
 
     isVideo(path: string): boolean {

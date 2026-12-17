@@ -7,6 +7,7 @@ import { takeUntil } from 'rxjs/operators';
 import { ReportDateRangeType, ReportItemChart } from '../../../_models/report';
 import { ProjectService } from '../../../_services/project.service';
 import { Chart } from '../../../_models/chart';
+import { chartSourceNames } from '../../../_helpers/report-preview';
 
 @Component({
     selector: 'app-report-item-chart',
@@ -59,6 +60,11 @@ export class ReportItemChartComponent implements OnInit, OnDestroy {
         //     this.data.settings.name = '';
         // }
         // this.onPropChanged.emit(this.data.settings);
+    }
+
+    /** bSCADA (spec 029): the data set and line of a chart definition with Repeater data, else null */
+    sourceNames(): { repeater: string; line: string } | null {
+        return chartSourceNames(this.chartCtrl.value, this.projectService.getRepeaters() || []);
     }
 
     onNoClick(): void {

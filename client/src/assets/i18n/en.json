@@ -1898,6 +1898,7 @@
     "report.chart-name": "Chart name",
     "report.chart-width": "Width",
     "report.chart-height": "Height",
+    "report.chart-source-hint": "Repeater data: {{repeater}} / {{line}}. The PDF draws the rows of the report period, from the chart definition as it is when the report runs.",
     "maps.locations-list-title": "Locations settings",
     "maps.locations-list-name": "Name",
     "maps.locations-list-view": "Card",
