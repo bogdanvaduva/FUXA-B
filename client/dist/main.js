@@ -3930,6 +3930,413 @@ const REVISION_COMMANDS = Object.keys(COMMANDS);
 
 /***/ }),
 
+/***/ 87789:
+/*!*****************************************!*\
+  !*** ./src/app/_helpers/report-rows.ts ***!
+  \*****************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   REPORT_PALETTE: () => (/* binding */ REPORT_PALETTE),
+/* harmony export */   cleanReportSource: () => (/* binding */ cleanReportSource),
+/* harmony export */   columnsOf: () => (/* binding */ columnsOf),
+/* harmony export */   itemParams: () => (/* binding */ itemParams),
+/* harmony export */   localDateTime: () => (/* binding */ localDateTime),
+/* harmony export */   parseNumber: () => (/* binding */ parseNumber),
+/* harmony export */   parseTime: () => (/* binding */ parseTime),
+/* harmony export */   substituteUrl: () => (/* binding */ substituteUrl),
+/* harmony export */   toChartData: () => (/* binding */ toChartData),
+/* harmony export */   toCsv: () => (/* binding */ toCsv),
+/* harmony export */   toGraphData: () => (/* binding */ toGraphData),
+/* harmony export */   urlValues: () => (/* binding */ urlValues)
+/* harmony export */ });
+/** the colors given in turn to the series (Utils.lineColor) */
+const REPORT_PALETTE = ['#4484ef', '#ef0909', '#00b050', '#ffd04a', '#7030a0', '#a5a5a5', '#c0504d', '#000000'];
+const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?$/;
+const PARAM_NAME = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/;
+const MAX_DEPTH = 3;
+/** a time in milliseconds: numbers below 1e11 are seconds; 'YYYY-MM-DD HH:MM:SS' is local time; null if none */
+function parseTime(value) {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+  if (typeof value === 'number') {
+    return isFinite(value) ? Math.abs(value) < 1e11 ? value * 1000 : value : null;
+  }
+  if (typeof value === 'object' && typeof value.getTime === 'function') {
+    const ms = value.getTime();
+    return isFinite(ms) ? ms : null;
+  }
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const text = value.trim();
+  if (/^-?\d+(\.\d+)?$/.test(text)) {
+    return parseTime(Number(text));
+  }
+  const local = LOCAL_DATE.exec(text);
+  if (local) {
+    const [, y, mo, d, h, mi, s, ms] = local;
+    const date = new Date(Number(y), Number(mo) - 1, Number(d), Number(h || 0), Number(mi || 0), Number(s || 0), Number((ms || '0').padEnd(3, '0')));
+    return isFinite(date.getTime()) ? date.getTime() : null;
+  }
+  const parsed = Date.parse(text);
+  return isFinite(parsed) ? parsed : null;
+}
+/** a finite number from a number or a numeric text, else null */
+function parseNumber(value) {
+  if (typeof value === 'number') {
+    return isFinite(value) ? value : null;
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const n = Number(value.trim());
+    return isFinite(n) ? n : null;
+  }
+  return null;
+}
+function labelOf(column) {
+  return column.label || column.column;
+}
+function textOf(value) {
+  if (value === null || value === undefined) {
+    return '';
+  }
+  if (typeof value === 'object' && typeof value.getTime === 'function') {
+    return localDateTime(value.getTime());
+  }
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+/**
+ * The series of a source in the order of the rows: one per value column, or per (series value × value column)
+ */
+function collectSeries(rows, source, palette) {
+  const list = [];
+  const byId = new Map();
+  const add = (id, label, column, first) => {
+    if (byId.has(id)) {
+      return;
+    }
+    byId.set(id, list.length);
+    list.push({
+      id,
+      label,
+      column: column.column,
+      color: first && column.color ? column.color : palette[list.length % palette.length],
+      fill: column.fill,
+      yaxis: Math.min(4, Math.max(1, Number(column.yaxis) || 1))
+    });
+  };
+  if (!source.series) {
+    source.values.forEach(column => add(column.column, labelOf(column), column, true));
+    return {
+      list,
+      byId
+    };
+  }
+  const seen = new Set();
+  rows.forEach(row => {
+    const name = textOf(row?.[source.series]);
+    source.values.forEach(column => {
+      const first = !seen.has(column.column);
+      seen.add(column.column);
+      add(`${name}|${column.column}`, source.values.length === 1 ? name : `${name} ${labelOf(column)}`, column, first);
+    });
+  });
+  return {
+    list,
+    byId
+  };
+}
+/**
+ * Rows -> the lines of a Chart: x in seconds, rows without a time or without any number are counted in skipped
+ */
+function toChartData(rows, source, palette = REPORT_PALETTE) {
+  rows = Array.isArray(rows) ? rows : [];
+  const {
+    list,
+    byId
+  } = collectSeries(rows, source, palette);
+  const lines = list.map(() => ({
+    x: [],
+    y: []
+  }));
+  let skipped = 0;
+  rows.forEach(row => {
+    const ms = parseTime(row?.[source.axis]);
+    if (ms === null) {
+      skipped++;
+      return;
+    }
+    const prefix = source.series ? `${textOf(row?.[source.series])}|` : '';
+    let drawn = 0;
+    source.values.forEach(column => {
+      const y = parseNumber(row?.[column.column]);
+      const index = byId.get(prefix + column.column);
+      if (y !== null && index !== undefined) {
+        lines[index].x.push(ms / 1000);
+        lines[index].y.push(y);
+        drawn++;
+      }
+    });
+    if (!drawn) {
+      skipped++;
+    }
+  });
+  return {
+    series: list,
+    lines,
+    skipped
+  };
+}
+/**
+ * Rows -> the labels and datasets of a bar Graph (one bar per row, or with a series column one group per axis
+ * value with a bar per series value) or of a pie (one slice per row, the first value column)
+ */
+function toGraphData(rows, source, pie, palette = REPORT_PALETTE) {
+  rows = (Array.isArray(rows) ? rows : []).filter(row => row && typeof row === 'object');
+  let skipped = 0;
+  if (pie) {
+    const column = source.values[0];
+    const labels = [];
+    const data = [];
+    rows.forEach(row => {
+      const value = parseNumber(row[column.column]);
+      if (value === null || row[source.axis] === null || row[source.axis] === undefined) {
+        skipped++;
+        return;
+      }
+      labels.push(textOf(row[source.axis]));
+      data.push(value);
+    });
+    const colors = labels.map((_, i) => i === 0 && column.color ? column.color : palette[i % palette.length]);
+    return {
+      labels,
+      datasets: [{
+        label: labelOf(column),
+        data,
+        color: colors,
+        fill: colors
+      }],
+      skipped
+    };
+  }
+  if (!source.series) {
+    const labels = [];
+    const data = source.values.map(() => []);
+    rows.forEach(row => {
+      const values = source.values.map(column => parseNumber(row[column.column]));
+      if (row[source.axis] === null || row[source.axis] === undefined || values.every(v => v === null)) {
+        skipped++;
+        return;
+      }
+      labels.push(textOf(row[source.axis]));
+      values.forEach((v, i) => data[i].push(v));
+    });
+    const datasets = source.values.map((column, i) => ({
+      label: labelOf(column),
+      data: data[i],
+      color: column.color || palette[i % palette.length],
+      fill: column.fill || column.color || palette[i % palette.length]
+    }));
+    return {
+      labels,
+      datasets,
+      skipped
+    };
+  }
+  const labels = [];
+  const labelIndex = new Map();
+  const {
+    list,
+    byId
+  } = collectSeries(rows, source, palette);
+  const data = list.map(() => []);
+  rows.forEach(row => {
+    if (row[source.axis] === null || row[source.axis] === undefined) {
+      skipped++;
+      return;
+    }
+    const label = textOf(row[source.axis]);
+    if (!labelIndex.has(label)) {
+      labelIndex.set(label, labels.length);
+      labels.push(label);
+    }
+    const at = labelIndex.get(label);
+    const prefix = `${textOf(row[source.series])}|`;
+    let drawn = 0;
+    source.values.forEach(column => {
+      const value = parseNumber(row[column.column]);
+      const index = byId.get(prefix + column.column);
+      if (value !== null && index !== undefined) {
+        data[index][at] = value;
+        drawn++;
+      }
+    });
+    if (!drawn) {
+      skipped++;
+    }
+  });
+  const datasets = list.map((series, i) => ({
+    label: series.label,
+    data: labels.map((_, at) => data[i][at] ?? null),
+    color: series.color,
+    fill: series.fill || series.color
+  }));
+  return {
+    labels,
+    datasets,
+    skipped
+  };
+}
+function putItem(out, name, value, depth) {
+  if (!PARAM_NAME.test(name)) {
+    return;
+  }
+  if (typeof value === 'string') {
+    out[name] = value;
+    if (depth < MAX_DEPTH && /^\s*\{/.test(value)) {
+      try {
+        const object = JSON.parse(value);
+        if (object && typeof object === 'object' && !Array.isArray(object)) {
+          Object.keys(object).forEach(key => putItem(out, `${name}.${key}`, object[key], depth + 1));
+        }
+      } catch (err) {}
+    }
+  } else if (typeof value === 'number' && isFinite(value) || typeof value === 'boolean') {
+    out[name] = value;
+  } else if (value && typeof value === 'object' && !Array.isArray(value) && depth < MAX_DEPTH) {
+    Object.keys(value).forEach(key => putItem(out, `${name}.${key}`, value[key], depth + 1));
+  }
+}
+/** the item fields usable as parameters (same rule as the server's itemValues) */
+function itemParams(placeholderValues) {
+  const out = {};
+  if (!placeholderValues || typeof placeholderValues !== 'object' || Array.isArray(placeholderValues)) {
+    return out;
+  }
+  Object.keys(placeholderValues).forEach(key => putItem(out, key.startsWith('@') ? key.substring(1) : key, placeholderValues[key], 0));
+  return out;
+}
+function pad(value) {
+  return String(value).padStart(2, '0');
+}
+/** local date-time 'YYYY-MM-DD HH:MM:SS' */
+function localDateTime(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+/** the values of a URL line loaded by the browser: the period (local date-times and ms) over the item fields */
+function urlValues(from, to, item) {
+  const values = itemParams(item);
+  if (isFinite(from) && isFinite(to) && from <= to) {
+    Object.assign(values, {
+      from: localDateTime(from),
+      to: localDateTime(to),
+      from_ms: Math.floor(from),
+      to_ms: Math.floor(to)
+    });
+  }
+  return values;
+}
+/** the URL with every '@name' replaced by its value encoded as a query value (missing: empty) */
+function substituteUrl(url, values) {
+  values = values || {};
+  return String(url || '').replace(/(^|[^A-Za-z0-9_@])@([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)/g, (match, before, name) => {
+    const value = Object.prototype.hasOwnProperty.call(values, name) ? values[name] : null;
+    return before + encodeURIComponent(value === null || value === undefined ? '' : String(value));
+  });
+}
+function csvField(value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+/** the drawn data of a Chart as CSV: time (local) and one column per series, one line per time */
+function toCsv(series, lines) {
+  const times = Array.from(new Set([].concat(...lines.map(line => line.x)))).sort((a, b) => a - b);
+  const byTime = lines.map(line => {
+    const map = new Map();
+    line.x.forEach((x, i) => map.set(x, line.y[i]));
+    return map;
+  });
+  const out = [['time', ...series.map(s => s.label)].map(csvField).join(',')];
+  times.forEach(t => out.push([localDateTime(t * 1000), ...byTime.map(map => map.get(t))].map(csvField).join(',')));
+  return out.join('\r\n') + '\r\n';
+}
+/** the column names of loaded rows (in order of first appearance, at most `max`), offered in the editor */
+function columnsOf(rows, max = 100) {
+  const names = [];
+  (Array.isArray(rows) ? rows : []).slice(0, 50).forEach(row => {
+    if (row && typeof row === 'object' && !Array.isArray(row)) {
+      Object.keys(row).forEach(name => {
+        if (names.length < max && !names.includes(name)) {
+          names.push(name);
+        }
+      });
+    }
+  });
+  return names;
+}
+/** the minimum refresh interval in seconds (REPORT_MIN_REFRESH_SEC of the model) */
+const MIN_REFRESH_SEC = 10;
+/**
+ * The source edited in the editor, cleaned (trimmed names, empty value rows dropped, y-axis 1-4 for a Chart only,
+ * refresh 0 or at least 10 s) and its errors as translation keys (empty when it can be stored)
+ */
+function cleanReportSource(source, chart) {
+  const text = value => value === null || value === undefined ? '' : String(value).trim();
+  const errors = [];
+  const values = (source?.values || []).filter(v => text(v?.column)).map(v => {
+    const column = {
+      column: text(v.column)
+    };
+    if (text(v.label)) {
+      column.label = text(v.label);
+    }
+    if (v.color) {
+      column.color = v.color;
+    }
+    if (v.fill) {
+      column.fill = v.fill;
+    }
+    if (chart) {
+      const yaxis = Math.round(Number(v.yaxis));
+      column.yaxis = yaxis >= 1 && yaxis <= 4 ? yaxis : 1;
+    }
+    return column;
+  });
+  const result = {
+    type: 'repeater',
+    repeater: text(source?.repeater),
+    line: text(source?.line),
+    axis: text(source?.axis),
+    values
+  };
+  if (text(source?.series)) {
+    result.series = text(source.series);
+  }
+  const refresh = Math.round(Number(source?.refreshSec) || 0);
+  if (refresh > 0) {
+    result.refreshSec = Math.max(MIN_REFRESH_SEC, refresh);
+  }
+  if (!result.repeater || !result.line) {
+    errors.push('report.source-error-line');
+  }
+  if (!result.axis) {
+    errors.push('report.source-error-axis');
+  }
+  if (!values.length) {
+    errors.push('report.source-error-values');
+  }
+  return {
+    source: result,
+    errors
+  };
+}
+
+/***/ }),
+
 /***/ 86693:
 /*!*********************************************!*\
   !*** ./src/app/_helpers/runtime-project.ts ***!
@@ -4265,6 +4672,8 @@ const SERVER_RANGES = {
   authRateLimitMax: [5, 100000],
   daqTokenizer: [0, 8760],
   webcamSnapShotsRetain: [1, 3650],
+  reportMaxRows: [100, 1000000],
+  reportTimeoutSec: [1, 300],
   'plugins.installTimeout': [10, 3600],
   'ha.leaseSeconds': [3, 300],
   'oidc.clockTolerance': [0, 300]
@@ -4273,7 +4682,7 @@ const LOG_API_LEVELS = ['dev', 'combined', 'common', 'short', 'tiny', 'none'];
 const OIDC_TOKEN_METHODS = ['client_secret_basic', 'client_secret_post'];
 /** the keys sent by each tab (server GROUPS) */
 const SERVER_GROUPS = {
-  server: ['logApiLevel', 'heartbeatIntervalSec', 'allowedOrigins', 'apiRateLimitWindowMs', 'apiRateLimitMax', 'authRateLimitWindowMs', 'authRateLimitMax', 'daqEnabled', 'daqTokenizer', 'deviceStaleReadWatchdog', 'webcamSnapShotsCleanup', 'webcamSnapShotsRetain', 'plugins', 'nodeRedUnsafeModules'],
+  server: ['logApiLevel', 'heartbeatIntervalSec', 'allowedOrigins', 'apiRateLimitWindowMs', 'apiRateLimitMax', 'authRateLimitWindowMs', 'authRateLimitMax', 'daqEnabled', 'daqTokenizer', 'deviceStaleReadWatchdog', 'webcamSnapShotsCleanup', 'webcamSnapShotsRetain', 'plugins', 'nodeRedUnsafeModules', 'reportMaxRows', 'reportTimeoutSec'],
   availability: ['ha', 'runtimeProjects'],
   sso: ['oidc']
 };
@@ -4287,7 +4696,9 @@ const SERVER_NUMBER_FIELDS = {
     authRateLimitMax: 'authRateLimitMax',
     daqTokenizer: 'daqTokenizer',
     webcamSnapShotsRetain: 'webcamSnapShotsRetain',
-    pluginsInstallTimeout: 'plugins.installTimeout'
+    pluginsInstallTimeout: 'plugins.installTimeout',
+    reportMaxRows: 'reportMaxRows',
+    reportTimeoutSec: 'reportTimeoutSec'
   },
   availability: {
     haLeaseSeconds: 'ha.leaseSeconds'
@@ -4355,6 +4766,8 @@ function toServerForm(settings) {
     pluginsRegistry: text(plugins.registry),
     pluginsOfflineDir: text(plugins.offlineDir),
     nodeRedUnsafeModules: bool(s.nodeRedUnsafeModules, false),
+    reportMaxRows: s.reportMaxRows ?? 10000,
+    reportTimeoutSec: s.reportTimeoutSec ?? 15,
     haEnabled: bool(ha.enabled, false),
     haNode: text(ha.node),
     haLeaseSeconds: ha.leaseSeconds ?? 15,
@@ -4409,7 +4822,9 @@ function toServerBody(form, group) {
         registry: text(form.pluginsRegistry).trim(),
         offlineDir: text(form.pluginsOfflineDir).trim()
       },
-      nodeRedUnsafeModules: !!form.nodeRedUnsafeModules
+      nodeRedUnsafeModules: !!form.nodeRedUnsafeModules,
+      reportMaxRows: num(form.reportMaxRows),
+      reportTimeoutSec: num(form.reportTimeoutSec)
     };
   }
   if (group === 'availability') {
@@ -6277,6 +6692,8 @@ class Chart {
   id;
   name;
   lines;
+  /** bSCADA: the rows of a Repeater data line instead of the tags of the lines (spec 028) */
+  source;
 }
 class ChartLine {
   device;
@@ -7652,6 +8069,8 @@ class Graph {
   type;
   property;
   sources = [];
+  /** bSCADA: the rows of a Repeater data line instead of the tags of the sources (spec 028) */
+  source;
   constructor(_type, _id, _name) {
     this.type = _type;
     this.id = _id;
@@ -8985,15 +9404,24 @@ class RepeaterUtils {
       withCredentials: true
     });
   }
-  /** run the SQL of a DB line not saved yet (editor test, admin only): the row count and the first rows */
-  static testSql(daq, sql) {
+  /**
+   * run the SQL of a DB line not saved yet (editor test, admin only): the row count and the first rows
+   * @param report the SQL of a line feeding a chart (spec 028): its @parameters are bound (period: the last 24 h)
+   * and their names come back in params
+   */
+  static testSql(daq, sql, report = false) {
     const http = new _angular_common_http__WEBPACK_IMPORTED_MODULE_1__.HttpClient(new _angular_common_http__WEBPACK_IMPORTED_MODULE_1__.HttpXhrBackend({
       build: () => new XMLHttpRequest()
     }));
-    return http.post(_helpers_endpointapi__WEBPACK_IMPORTED_MODULE_0__.EndPointApi.getURL() + '/api/daq/sql/test', {
+    const body = report ? {
+      daq,
+      sql,
+      report: true
+    } : {
       daq,
       sql
-    }, {
+    };
+    return http.post(_helpers_endpointapi__WEBPACK_IMPORTED_MODULE_0__.EndPointApi.getURL() + '/api/daq/sql/test', body, {
       headers: RepeaterUtils.getAuthHeaders(),
       withCredentials: true
     });
@@ -9047,6 +9475,30 @@ class RepeaterUtils {
     }
     return _helpers_endpointapi__WEBPACK_IMPORTED_MODULE_0__.EndPointApi.getJSONFromURL(url).pipe((0,rxjs__WEBPACK_IMPORTED_MODULE_2__.map)(result => RepeaterUtils.selectItems(result, line?.url_data_path)));
   }
+}
+
+/***/ }),
+
+/***/ 83862:
+/*!******************************************!*\
+  !*** ./src/app/_models/report-source.ts ***!
+  \******************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   REPORT_BROWSER_MAX_ROWS: () => (/* binding */ REPORT_BROWSER_MAX_ROWS),
+/* harmony export */   REPORT_MIN_REFRESH_SEC: () => (/* binding */ REPORT_MIN_REFRESH_SEC),
+/* harmony export */   REPORT_SOURCE_TYPE: () => (/* binding */ REPORT_SOURCE_TYPE),
+/* harmony export */   isReportSource: () => (/* binding */ isReportSource)
+/* harmony export */ });
+const REPORT_SOURCE_TYPE = 'repeater';
+const REPORT_MIN_REFRESH_SEC = 10;
+/** the rows a browser load keeps (URL lines loaded by the browser), as the server default */
+const REPORT_BROWSER_MAX_ROWS = 10000;
+function isReportSource(source) {
+  return !!source && source.type === REPORT_SOURCE_TYPE && typeof source.repeater === 'string' && typeof source.line === 'string' && Array.isArray(source.values) && source.values.length > 0;
 }
 
 /***/ }),
@@ -15381,6 +15833,135 @@ RecipeService = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_2__.Inject
 
 /***/ }),
 
+/***/ 65580:
+/*!**************************************************!*\
+  !*** ./src/app/_services/report-data.service.ts ***!
+  \**************************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   ReportDataService: () => (/* binding */ ReportDataService)
+/* harmony export */ });
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_common_http__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! @angular/common/http */ 46443);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! rxjs */ 59452);
+/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! rxjs/operators */ 70271);
+/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! rxjs/operators */ 61318);
+/* harmony import */ var _helpers_endpointapi__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ../_helpers/endpointapi */ 68326);
+/* harmony import */ var _models_repeater__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../_models/repeater */ 82532);
+/* harmony import */ var _models_report_source__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../_models/report-source */ 83862);
+/* harmony import */ var _helpers_report_rows__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../_helpers/report-rows */ 87789);
+/* harmony import */ var _project_service__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ./project.service */ 27324);
+var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
+  var c = arguments.length,
+    r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
+    d;
+  if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+  return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = undefined && undefined.__metadata || function (k, v) {
+  if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var ReportDataService_1;
+
+
+
+
+
+
+
+
+
+/**
+ * bSCADA: the rows of the Repeater data line of a Chart or Graph (spec 028, design §2.3).
+ * DB lines and URL lines loaded by the server: POST /api/daq/repeater/rows (the server binds the period and the item
+ * fields); URL lines loaded by the browser: the URL with the same values, loaded here.
+ */
+let ReportDataService = class ReportDataService {
+  static {
+    ReportDataService_1 = this;
+  }
+  http;
+  projectService;
+  constructor(http, projectService) {
+    this.http = http;
+    this.projectService = projectService;
+  }
+  /** the line of a source in the project (null if gone) */
+  getLine(source) {
+    const repeater = this.projectService.getRepeater?.(source?.repeater);
+    return repeater?.lines?.find(line => line.id === source.line) ?? null;
+  }
+  /**
+   * Load the rows of the source for the period (ms) and the item (placeholder values '@name' or fields)
+   */
+  load(source, from, to, item) {
+    const line = this.getLine(source);
+    if (!line) {
+      return (0,rxjs__WEBPACK_IMPORTED_MODULE_5__.of)({
+        rows: [],
+        count: 0,
+        cut: false,
+        error: 'not-found'
+      });
+    }
+    if (_models_repeater__WEBPACK_IMPORTED_MODULE_1__.RepeaterUtils.isDb(line) || _models_repeater__WEBPACK_IMPORTED_MODULE_1__.RepeaterUtils.isServerUrl(line)) {
+      const body = {
+        repeater: source.repeater,
+        line: source.line,
+        from,
+        to,
+        item: (0,_helpers_report_rows__WEBPACK_IMPORTED_MODULE_3__.itemParams)(item)
+      };
+      return this.http.post(_helpers_endpointapi__WEBPACK_IMPORTED_MODULE_0__.EndPointApi.getURL() + '/api/daq/repeater/rows', body).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_6__.map)(result => ({
+        rows: result?.rows || [],
+        count: result?.count ?? (result?.rows || []).length,
+        cut: !!result?.cut
+      })), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_7__.catchError)(err => (0,rxjs__WEBPACK_IMPORTED_MODULE_5__.of)(ReportDataService_1.errorRows(err))));
+    }
+    const url = (0,_helpers_report_rows__WEBPACK_IMPORTED_MODULE_3__.substituteUrl)(line.url, (0,_helpers_report_rows__WEBPACK_IMPORTED_MODULE_3__.urlValues)(from, to, item || {}));
+    return _models_repeater__WEBPACK_IMPORTED_MODULE_1__.RepeaterUtils.getItems({
+      ...line,
+      url
+    }).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_6__.map)(items => ReportDataService_1.browserRows(items)), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_7__.catchError)(err => (0,rxjs__WEBPACK_IMPORTED_MODULE_5__.of)(ReportDataService_1.errorRows(err))));
+  }
+  /** the items of a URL line loaded by the browser, cut like the server does */
+  static browserRows(items) {
+    const list = Array.isArray(items) ? items : [];
+    const cut = list.length > _models_report_source__WEBPACK_IMPORTED_MODULE_2__.REPORT_BROWSER_MAX_ROWS;
+    const rows = cut ? list.slice(0, _models_report_source__WEBPACK_IMPORTED_MODULE_2__.REPORT_BROWSER_MAX_ROWS) : list;
+    return {
+      rows,
+      count: rows.length,
+      cut
+    };
+  }
+  /** an error answer as rows: 403 -> not-allowed, 504 -> timeout, else the message */
+  static errorRows(err) {
+    const status = err?.status;
+    const error = status === 403 ? 'not-allowed' : status === 504 ? 'timeout' : err?.error?.message || err?.message || String(err || 'error');
+    return {
+      rows: [],
+      count: 0,
+      cut: false,
+      error
+    };
+  }
+  static ctorParameters = () => [{
+    type: _angular_common_http__WEBPACK_IMPORTED_MODULE_8__.HttpClient
+  }, {
+    type: _project_service__WEBPACK_IMPORTED_MODULE_4__.ProjectService
+  }];
+};
+ReportDataService = ReportDataService_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_9__.Injectable)({
+  providedIn: 'root'
+}), __metadata("design:paramtypes", [_angular_common_http__WEBPACK_IMPORTED_MODULE_8__.HttpClient, _project_service__WEBPACK_IMPORTED_MODULE_4__.ProjectService])], ReportDataService);
+
+
+/***/ }),
+
 /***/ 45130:
 /*!**********************************************!*\
   !*** ./src/app/_services/reports.service.ts ***!
@@ -18319,18 +18900,18 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   createTranslateLoader: () => (/* binding */ createTranslateLoader),
 /* harmony export */   myCustomTooltipDefaults: () => (/* binding */ myCustomTooltipDefaults)
 /* harmony export */ });
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_235__ = __webpack_require__(/*! @angular/core */ 37580);
-/* harmony import */ var _angular_platform_browser__WEBPACK_IMPORTED_MODULE_234__ = __webpack_require__(/*! @angular/platform-browser */ 80436);
-/* harmony import */ var _angular_forms__WEBPACK_IMPORTED_MODULE_236__ = __webpack_require__(/*! @angular/forms */ 34456);
-/* harmony import */ var _angular_common_http__WEBPACK_IMPORTED_MODULE_242__ = __webpack_require__(/*! @angular/common/http */ 46443);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_236__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_platform_browser__WEBPACK_IMPORTED_MODULE_235__ = __webpack_require__(/*! @angular/platform-browser */ 80436);
+/* harmony import */ var _angular_forms__WEBPACK_IMPORTED_MODULE_237__ = __webpack_require__(/*! @angular/forms */ 34456);
+/* harmony import */ var _angular_common_http__WEBPACK_IMPORTED_MODULE_243__ = __webpack_require__(/*! @angular/common/http */ 46443);
 /* harmony import */ var _material_module__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./material.module */ 89439);
-/* harmony import */ var _angular_platform_browser_animations__WEBPACK_IMPORTED_MODULE_237__ = __webpack_require__(/*! @angular/platform-browser/animations */ 43835);
-/* harmony import */ var ngx_color_picker__WEBPACK_IMPORTED_MODULE_238__ = __webpack_require__(/*! ngx-color-picker */ 47183);
-/* harmony import */ var ngx_toastr__WEBPACK_IMPORTED_MODULE_240__ = __webpack_require__(/*! ngx-toastr */ 96371);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_241__ = __webpack_require__(/*! @ngx-translate/core */ 597);
-/* harmony import */ var _ngx_translate_http_loader__WEBPACK_IMPORTED_MODULE_232__ = __webpack_require__(/*! @ngx-translate/http-loader */ 15101);
-/* harmony import */ var angular2_draggable__WEBPACK_IMPORTED_MODULE_239__ = __webpack_require__(/*! angular2-draggable */ 45109);
-/* harmony import */ var _ctrl_ngx_codemirror__WEBPACK_IMPORTED_MODULE_245__ = __webpack_require__(/*! @ctrl/ngx-codemirror */ 88391);
+/* harmony import */ var _angular_platform_browser_animations__WEBPACK_IMPORTED_MODULE_238__ = __webpack_require__(/*! @angular/platform-browser/animations */ 43835);
+/* harmony import */ var ngx_color_picker__WEBPACK_IMPORTED_MODULE_239__ = __webpack_require__(/*! ngx-color-picker */ 47183);
+/* harmony import */ var ngx_toastr__WEBPACK_IMPORTED_MODULE_241__ = __webpack_require__(/*! ngx-toastr */ 96371);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_242__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var _ngx_translate_http_loader__WEBPACK_IMPORTED_MODULE_233__ = __webpack_require__(/*! @ngx-translate/http-loader */ 15101);
+/* harmony import */ var angular2_draggable__WEBPACK_IMPORTED_MODULE_240__ = __webpack_require__(/*! angular2-draggable */ 45109);
+/* harmony import */ var _ctrl_ngx_codemirror__WEBPACK_IMPORTED_MODULE_246__ = __webpack_require__(/*! @ctrl/ngx-codemirror */ 88391);
 /* harmony import */ var _gui_helpers_daterangepicker__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./gui-helpers/daterangepicker */ 43806);
 /* harmony import */ var _app_component__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./app.component */ 20092);
 /* harmony import */ var _app_routing__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./app.routing */ 36009);
@@ -18346,226 +18927,227 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _editor_app_settings_app_settings_component__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! ./editor/app-settings/app-settings.component */ 65356);
 /* harmony import */ var _editor_setup_setup_component__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! ./editor/setup/setup.component */ 87660);
 /* harmony import */ var _editor_chart_config_chart_config_component__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! ./editor/chart-config/chart-config.component */ 78448);
-/* harmony import */ var _editor_graph_config_graph_config_component__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! ./editor/graph-config/graph-config.component */ 76344);
-/* harmony import */ var _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! ./editor/repeater-config/repeater-config.component */ 57588);
-/* harmony import */ var _editor_card_config_card_config_component__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! ./editor/card-config/card-config.component */ 60280);
-/* harmony import */ var _alarms_alarm_view_alarm_view_component__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! ./alarms/alarm-view/alarm-view.component */ 47491);
-/* harmony import */ var _alarms_alarm_list_alarm_list_component__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(/*! ./alarms/alarm-list/alarm-list.component */ 75333);
-/* harmony import */ var _alarms_alarm_list_alarm_import_dialog_alarm_import_dialog_component__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! ./alarms/alarm-list/alarm-import-dialog/alarm-import-dialog.component */ 71148);
-/* harmony import */ var _alarms_alarm_property_alarm_property_component__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! ./alarms/alarm-property/alarm-property.component */ 63895);
-/* harmony import */ var _notifications_notification_list_notification_list_component__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! ./notifications/notification-list/notification-list.component */ 33295);
-/* harmony import */ var _notifications_notification_property_notification_property_component__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! ./notifications/notification-property/notification-property.component */ 31583);
-/* harmony import */ var _scripts_script_list_script_list_component__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(/*! ./scripts/script-list/script-list.component */ 91567);
-/* harmony import */ var _scripts_script_editor_script_editor_component__WEBPACK_IMPORTED_MODULE_26__ = __webpack_require__(/*! ./scripts/script-editor/script-editor.component */ 37187);
-/* harmony import */ var _scripts_script_scheduling_script_scheduling_component__WEBPACK_IMPORTED_MODULE_27__ = __webpack_require__(/*! ./scripts/script-scheduling/script-scheduling.component */ 73475);
-/* harmony import */ var _scripts_script_permission_script_permission_component__WEBPACK_IMPORTED_MODULE_28__ = __webpack_require__(/*! ./scripts/script-permission/script-permission.component */ 2339);
-/* harmony import */ var _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_29__ = __webpack_require__(/*! ./language/language-text-list/language-text-list.component */ 3588);
-/* harmony import */ var _lab_lab_component__WEBPACK_IMPORTED_MODULE_30__ = __webpack_require__(/*! ./lab/lab.component */ 28592);
-/* harmony import */ var _device_device_component__WEBPACK_IMPORTED_MODULE_31__ = __webpack_require__(/*! ./device/device.component */ 79990);
-/* harmony import */ var _device_device_property_device_property_component__WEBPACK_IMPORTED_MODULE_32__ = __webpack_require__(/*! ./device/device-property/device-property.component */ 64011);
-/* harmony import */ var _device_device_enipmodule_device_enipmodule_component__WEBPACK_IMPORTED_MODULE_33__ = __webpack_require__(/*! ./device/device-enipmodule/device-enipmodule.component */ 80011);
-/* harmony import */ var _device_tag_options_tag_options_component__WEBPACK_IMPORTED_MODULE_34__ = __webpack_require__(/*! ./device/tag-options/tag-options.component */ 13763);
-/* harmony import */ var _device_topic_property_topic_property_component__WEBPACK_IMPORTED_MODULE_35__ = __webpack_require__(/*! ./device/topic-property/topic-property.component */ 47043);
-/* harmony import */ var _device_device_list_device_list_component__WEBPACK_IMPORTED_MODULE_36__ = __webpack_require__(/*! ./device/device-list/device-list.component */ 78023);
-/* harmony import */ var _device_device_map_device_map_component__WEBPACK_IMPORTED_MODULE_37__ = __webpack_require__(/*! ./device/device-map/device-map.component */ 51647);
-/* harmony import */ var _fuxa_view_fuxa_view_component__WEBPACK_IMPORTED_MODULE_38__ = __webpack_require__(/*! ./fuxa-view/fuxa-view.component */ 41624);
-/* harmony import */ var _cards_view_cards_view_component__WEBPACK_IMPORTED_MODULE_39__ = __webpack_require__(/*! ./cards-view/cards-view.component */ 57024);
-/* harmony import */ var _tester_tester_component__WEBPACK_IMPORTED_MODULE_40__ = __webpack_require__(/*! ./tester/tester.component */ 93316);
-/* harmony import */ var _tester_tester_service__WEBPACK_IMPORTED_MODULE_41__ = __webpack_require__(/*! ./tester/tester.service */ 6460);
-/* harmony import */ var _services_user_service__WEBPACK_IMPORTED_MODULE_42__ = __webpack_require__(/*! ./_services/user.service */ 99644);
-/* harmony import */ var _services_settings_service__WEBPACK_IMPORTED_MODULE_43__ = __webpack_require__(/*! ./_services/settings.service */ 25174);
-/* harmony import */ var _services_plugin_service__WEBPACK_IMPORTED_MODULE_44__ = __webpack_require__(/*! ./_services/plugin.service */ 7732);
-/* harmony import */ var _services_auth_service__WEBPACK_IMPORTED_MODULE_45__ = __webpack_require__(/*! ./_services/auth.service */ 14205);
-/* harmony import */ var _services_diagnose_service__WEBPACK_IMPORTED_MODULE_46__ = __webpack_require__(/*! ./_services/diagnose.service */ 70087);
-/* harmony import */ var _services_script_service__WEBPACK_IMPORTED_MODULE_47__ = __webpack_require__(/*! ./_services/script.service */ 15384);
-/* harmony import */ var _services_resources_service__WEBPACK_IMPORTED_MODULE_48__ = __webpack_require__(/*! ./_services/resources.service */ 87064);
-/* harmony import */ var _services_rcgi_reswebapi_service__WEBPACK_IMPORTED_MODULE_49__ = __webpack_require__(/*! ./_services/rcgi/reswebapi.service */ 72679);
-/* harmony import */ var _services_rcgi_resdemo_service__WEBPACK_IMPORTED_MODULE_50__ = __webpack_require__(/*! ./_services/rcgi/resdemo.service */ 16894);
-/* harmony import */ var _services_rcgi_resclient_service__WEBPACK_IMPORTED_MODULE_51__ = __webpack_require__(/*! ./_services/rcgi/resclient.service */ 83830);
-/* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_52__ = __webpack_require__(/*! ./_services/project.service */ 27324);
-/* harmony import */ var _services_hmi_service__WEBPACK_IMPORTED_MODULE_53__ = __webpack_require__(/*! ./_services/hmi.service */ 83131);
-/* harmony import */ var _services_app_service__WEBPACK_IMPORTED_MODULE_54__ = __webpack_require__(/*! ./_services/app.service */ 4910);
-/* harmony import */ var _help_tutorial_tutorial_component__WEBPACK_IMPORTED_MODULE_55__ = __webpack_require__(/*! ./help/tutorial/tutorial.component */ 5396);
-/* harmony import */ var _helpers_windowref__WEBPACK_IMPORTED_MODULE_56__ = __webpack_require__(/*! ./_helpers/windowref */ 26228);
-/* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_57__ = __webpack_require__(/*! ./_helpers/utils */ 23728);
-/* harmony import */ var _helpers_calc__WEBPACK_IMPORTED_MODULE_58__ = __webpack_require__(/*! ./_helpers/calc */ 30584);
-/* harmony import */ var _helpers_define__WEBPACK_IMPORTED_MODULE_59__ = __webpack_require__(/*! ./_helpers/define */ 29798);
-/* harmony import */ var _helpers_dictionary__WEBPACK_IMPORTED_MODULE_60__ = __webpack_require__(/*! ./_helpers/dictionary */ 10881);
-/* harmony import */ var _gui_helpers_fab_button_ngx_fab_button_component__WEBPACK_IMPORTED_MODULE_61__ = __webpack_require__(/*! ./gui-helpers/fab-button/ngx-fab-button.component */ 30706);
-/* harmony import */ var _gui_helpers_fab_button_ngx_fab_item_button_component__WEBPACK_IMPORTED_MODULE_62__ = __webpack_require__(/*! ./gui-helpers/fab-button/ngx-fab-item-button.component */ 38872);
-/* harmony import */ var _gui_helpers_treetable_treetable_component__WEBPACK_IMPORTED_MODULE_63__ = __webpack_require__(/*! ./gui-helpers/treetable/treetable.component */ 5815);
-/* harmony import */ var _gui_helpers_confirm_dialog_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_64__ = __webpack_require__(/*! ./gui-helpers/confirm-dialog/confirm-dialog.component */ 24216);
-/* harmony import */ var _gui_helpers_sel_options_sel_options_component__WEBPACK_IMPORTED_MODULE_65__ = __webpack_require__(/*! ./gui-helpers/sel-options/sel-options.component */ 12392);
-/* harmony import */ var _gui_helpers_ngx_switch_ngx_switch_component__WEBPACK_IMPORTED_MODULE_66__ = __webpack_require__(/*! ./gui-helpers/ngx-switch/ngx-switch.component */ 39238);
-/* harmony import */ var _gui_helpers_edit_name_edit_name_component__WEBPACK_IMPORTED_MODULE_67__ = __webpack_require__(/*! ./gui-helpers/edit-name/edit-name.component */ 54792);
-/* harmony import */ var _gui_helpers_projects_dialog_projects_dialog_component__WEBPACK_IMPORTED_MODULE_68__ = __webpack_require__(/*! ./gui-helpers/projects-dialog/projects-dialog.component */ 67972);
-/* harmony import */ var _gui_helpers_daterange_dialog_daterange_dialog_component__WEBPACK_IMPORTED_MODULE_69__ = __webpack_require__(/*! ./gui-helpers/daterange-dialog/daterange-dialog.component */ 26478);
-/* harmony import */ var _gui_helpers_bitmask_bitmask_component__WEBPACK_IMPORTED_MODULE_70__ = __webpack_require__(/*! ./gui-helpers/bitmask/bitmask.component */ 55376);
-/* harmony import */ var _gui_helpers_range_number_range_number_component__WEBPACK_IMPORTED_MODULE_71__ = __webpack_require__(/*! ./gui-helpers/range-number/range-number.component */ 58032);
-/* harmony import */ var _resources_lib_images_lib_images_component__WEBPACK_IMPORTED_MODULE_72__ = __webpack_require__(/*! ./resources/lib-images/lib-images.component */ 93824);
-/* harmony import */ var _directives_modal_position_cache__WEBPACK_IMPORTED_MODULE_73__ = __webpack_require__(/*! ./_directives/modal-position.cache */ 22891);
-/* harmony import */ var _directives_ngx_draggable_directive__WEBPACK_IMPORTED_MODULE_74__ = __webpack_require__(/*! ./_directives/ngx-draggable.directive */ 15254);
-/* harmony import */ var _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__ = __webpack_require__(/*! ./_directives/number.directive */ 48302);
-/* harmony import */ var _directives_lazyFor_directive__WEBPACK_IMPORTED_MODULE_76__ = __webpack_require__(/*! ./_directives/lazyFor.directive */ 86136);
-/* harmony import */ var _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_77__ = __webpack_require__(/*! ./gauges/gauges.component */ 83790);
-/* harmony import */ var _gauges_gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_78__ = __webpack_require__(/*! ./gauges/gauge-base/gauge-base.component */ 71457);
-/* harmony import */ var _editor_control_sizing_control_sizing_component__WEBPACK_IMPORTED_MODULE_79__ = __webpack_require__(/*! ./editor/control-sizing/control-sizing.component */ 88006);
-/* harmony import */ var _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_80__ = __webpack_require__(/*! ./gauges/controls/value/value.component */ 68872);
-/* harmony import */ var _gauges_gauge_property_flex_variables_mapping_flex_variables_mapping_component__WEBPACK_IMPORTED_MODULE_81__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variables-mapping/flex-variables-mapping.component */ 77991);
-/* harmony import */ var _gauges_gauge_property_flex_variable_map_flex_variable_map_component__WEBPACK_IMPORTED_MODULE_82__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variable-map/flex-variable-map.component */ 75309);
-/* harmony import */ var _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_83__ = __webpack_require__(/*! ./gauges/gauge-property/gauge-property.component */ 9161);
-/* harmony import */ var _gauges_controls_html_chart_chart_property_chart_property_component__WEBPACK_IMPORTED_MODULE_84__ = __webpack_require__(/*! ./gauges/controls/html-chart/chart-property/chart-property.component */ 33455);
-/* harmony import */ var _gauges_gauge_property_flex_input_flex_input_component__WEBPACK_IMPORTED_MODULE_85__ = __webpack_require__(/*! ./gauges/gauge-property/flex-input/flex-input.component */ 70771);
-/* harmony import */ var _gauges_gauge_property_flex_auth_flex_auth_component__WEBPACK_IMPORTED_MODULE_86__ = __webpack_require__(/*! ./gauges/gauge-property/flex-auth/flex-auth.component */ 30785);
-/* harmony import */ var _gauges_gauge_property_flex_head_flex_head_component__WEBPACK_IMPORTED_MODULE_87__ = __webpack_require__(/*! ./gauges/gauge-property/flex-head/flex-head.component */ 81193);
-/* harmony import */ var _gauges_gauge_property_flex_event_flex_event_component__WEBPACK_IMPORTED_MODULE_88__ = __webpack_require__(/*! ./gauges/gauge-property/flex-event/flex-event.component */ 54979);
-/* harmony import */ var _gauges_gauge_property_flex_action_flex_action_component__WEBPACK_IMPORTED_MODULE_89__ = __webpack_require__(/*! ./gauges/gauge-property/flex-action/flex-action.component */ 59489);
-/* harmony import */ var _gauges_gauge_property_flex_actions_standalone_flex_actions_standalone_component__WEBPACK_IMPORTED_MODULE_90__ = __webpack_require__(/*! ./gauges/gauge-property/flex-actions-standalone/flex-actions-standalone.component */ 42045);
-/* harmony import */ var _gauges_gauge_property_flex_variable_flex_variable_component__WEBPACK_IMPORTED_MODULE_91__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variable/flex-variable.component */ 11393);
-/* harmony import */ var _gui_helpers_mat_select_search_mat_select_search_module__WEBPACK_IMPORTED_MODULE_92__ = __webpack_require__(/*! ./gui-helpers/mat-select-search/mat-select-search.module */ 3611);
-/* harmony import */ var _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_93__ = __webpack_require__(/*! ./gauges/controls/html-input/html-input.component */ 37850);
-/* harmony import */ var _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_94__ = __webpack_require__(/*! ./gauges/controls/html-button/html-button.component */ 98296);
-/* harmony import */ var _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_95__ = __webpack_require__(/*! ./gauges/controls/html-select/html-select.component */ 37916);
-/* harmony import */ var _gauges_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_96__ = __webpack_require__(/*! ./gauges/controls/html-chart/html-chart.component */ 31262);
-/* harmony import */ var _gauges_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_97__ = __webpack_require__(/*! ./gauges/controls/html-graph/html-graph.component */ 96286);
-/* harmony import */ var _gauges_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_98__ = __webpack_require__(/*! ./gauges/controls/html-iframe/html-iframe.component */ 13368);
-/* harmony import */ var _gauges_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_99__ = __webpack_require__(/*! ./gauges/controls/html-bag/html-bag.component */ 498);
-/* harmony import */ var _gauges_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_100__ = __webpack_require__(/*! ./gauges/controls/html-table/html-table.component */ 9702);
-/* harmony import */ var _gauges_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_101__ = __webpack_require__(/*! ./gauges/controls/html-switch/html-switch.component */ 63472);
-/* harmony import */ var _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_102__ = __webpack_require__(/*! ./gauges/controls/gauge-progress/gauge-progress.component */ 36444);
-/* harmony import */ var _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_103__ = __webpack_require__(/*! ./gauges/controls/gauge-semaphore/gauge-semaphore.component */ 73032);
-/* harmony import */ var _users_users_component__WEBPACK_IMPORTED_MODULE_104__ = __webpack_require__(/*! ./users/users.component */ 66300);
-/* harmony import */ var _login_login_component__WEBPACK_IMPORTED_MODULE_105__ = __webpack_require__(/*! ./login/login.component */ 3644);
-/* harmony import */ var _gauges_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_106__ = __webpack_require__(/*! ./gauges/shapes/shapes.component */ 77131);
-/* harmony import */ var _gauges_shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_107__ = __webpack_require__(/*! ./gauges/shapes/proc-eng/proc-eng.component */ 39108);
-/* harmony import */ var _gauges_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_108__ = __webpack_require__(/*! ./gauges/shapes/ape-shapes/ape-shapes.component */ 74644);
-/* harmony import */ var _gui_helpers_ngx_gauge_ngx_gauge_component__WEBPACK_IMPORTED_MODULE_109__ = __webpack_require__(/*! ./gui-helpers/ngx-gauge/ngx-gauge.component */ 67880);
-/* harmony import */ var _gui_helpers_ngx_nouislider_ngx_nouislider_component__WEBPACK_IMPORTED_MODULE_110__ = __webpack_require__(/*! ./gui-helpers/ngx-nouislider/ngx-nouislider.component */ 75482);
-/* harmony import */ var _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_111__ = __webpack_require__(/*! ./gauges/controls/html-bag/bag-property/bag-property.component */ 26525);
-/* harmony import */ var _gauges_controls_pipe_pipe_property_pipe_property_component__WEBPACK_IMPORTED_MODULE_112__ = __webpack_require__(/*! ./gauges/controls/pipe/pipe-property/pipe-property.component */ 45701);
-/* harmony import */ var _gauges_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_113__ = __webpack_require__(/*! ./gauges/controls/pipe/pipe.component */ 29426);
-/* harmony import */ var _gauges_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_114__ = __webpack_require__(/*! ./gauges/controls/slider/slider.component */ 18764);
-/* harmony import */ var _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_115__ = __webpack_require__(/*! ./gauges/controls/slider/slider-property/slider-property.component */ 89484);
-/* harmony import */ var _gauges_controls_html_button_button_action_property_button_action_property_component__WEBPACK_IMPORTED_MODULE_116__ = __webpack_require__(/*! ./gauges/controls/html-button/button-action-property/button-action-property.component */ 57635);
-/* harmony import */ var _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_117__ = __webpack_require__(/*! ./gauges/controls/html-switch/html-switch-property/html-switch-property.component */ 58145);
-/* harmony import */ var _gui_helpers_ngx_uplot_ngx_uplot_component__WEBPACK_IMPORTED_MODULE_118__ = __webpack_require__(/*! ./gui-helpers/ngx-uplot/ngx-uplot.component */ 61988);
-/* harmony import */ var _gauges_controls_html_chart_chart_uplot_chart_uplot_component__WEBPACK_IMPORTED_MODULE_119__ = __webpack_require__(/*! ./gauges/controls/html-chart/chart-uplot/chart-uplot.component */ 28817);
-/* harmony import */ var angular_gridster2__WEBPACK_IMPORTED_MODULE_243__ = __webpack_require__(/*! angular-gridster2 */ 48657);
-/* harmony import */ var _helpers_auth_interceptor__WEBPACK_IMPORTED_MODULE_120__ = __webpack_require__(/*! ./_helpers/auth-interceptor */ 63653);
-/* harmony import */ var _gauges_controls_html_graph_graph_bar_graph_bar_component__WEBPACK_IMPORTED_MODULE_121__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-bar/graph-bar.component */ 62613);
-/* harmony import */ var _gauges_controls_html_graph_graph_pie_graph_pie_component__WEBPACK_IMPORTED_MODULE_122__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-pie/graph-pie.component */ 19265);
-/* harmony import */ var _gauges_controls_html_graph_graph_property_graph_property_component__WEBPACK_IMPORTED_MODULE_123__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-property/graph-property.component */ 9739);
-/* harmony import */ var _gauges_controls_html_graph_graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_124__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-base/graph-base.component */ 18435);
-/* harmony import */ var ng2_charts__WEBPACK_IMPORTED_MODULE_244__ = __webpack_require__(/*! ng2-charts */ 57839);
-/* harmony import */ var _gauges_controls_html_iframe_iframe_property_iframe_property_component__WEBPACK_IMPORTED_MODULE_125__ = __webpack_require__(/*! ./gauges/controls/html-iframe/iframe-property/iframe-property.component */ 27859);
-/* harmony import */ var _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_126__ = __webpack_require__(/*! ./gauges/controls/repeater/repeater.component */ 16174);
-/* harmony import */ var _gauges_controls_repeater_repeater_property_repeater_property_component__WEBPACK_IMPORTED_MODULE_127__ = __webpack_require__(/*! ./gauges/controls/repeater/repeater-property/repeater-property.component */ 95469);
-/* harmony import */ var _gauges_controls_html_table_table_property_table_property_component__WEBPACK_IMPORTED_MODULE_128__ = __webpack_require__(/*! ./gauges/controls/html-table/table-property/table-property.component */ 58611);
-/* harmony import */ var _gauges_controls_html_table_table_customizer_table_customizer_component__WEBPACK_IMPORTED_MODULE_129__ = __webpack_require__(/*! ./gauges/controls/html-table/table-customizer/table-customizer.component */ 14123);
-/* harmony import */ var _gauges_controls_html_table_data_table_data_table_component__WEBPACK_IMPORTED_MODULE_130__ = __webpack_require__(/*! ./gauges/controls/html-table/data-table/data-table.component */ 18253);
-/* harmony import */ var _gauges_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_131__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/html-scheduler.component */ 77020);
-/* harmony import */ var _gauges_controls_html_scheduler_scheduler_scheduler_component__WEBPACK_IMPORTED_MODULE_132__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler/scheduler.component */ 5572);
-/* harmony import */ var _gauges_controls_html_scheduler_scheduler_property_scheduler_property_component__WEBPACK_IMPORTED_MODULE_133__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler-property/scheduler-property.component */ 10168);
-/* harmony import */ var _reports_report_list_report_list_component__WEBPACK_IMPORTED_MODULE_134__ = __webpack_require__(/*! ./reports/report-list/report-list.component */ 81064);
-/* harmony import */ var _reports_report_editor_report_editor_component__WEBPACK_IMPORTED_MODULE_135__ = __webpack_require__(/*! ./reports/report-editor/report-editor.component */ 20260);
-/* harmony import */ var _services_data_converter_service__WEBPACK_IMPORTED_MODULE_136__ = __webpack_require__(/*! ./_services/data-converter.service */ 42258);
-/* harmony import */ var _reports_report_editor_report_item_text_report_item_text_component__WEBPACK_IMPORTED_MODULE_137__ = __webpack_require__(/*! ./reports/report-editor/report-item-text/report-item-text.component */ 43725);
-/* harmony import */ var _reports_report_editor_report_item_table_report_item_table_component__WEBPACK_IMPORTED_MODULE_138__ = __webpack_require__(/*! ./reports/report-editor/report-item-table/report-item-table.component */ 4003);
-/* harmony import */ var _services_command_service__WEBPACK_IMPORTED_MODULE_139__ = __webpack_require__(/*! ./_services/command.service */ 5052);
-/* harmony import */ var _reports_report_editor_report_item_alarms_report_item_alarms_component__WEBPACK_IMPORTED_MODULE_140__ = __webpack_require__(/*! ./reports/report-editor/report-item-alarms/report-item-alarms.component */ 6603);
-/* harmony import */ var _reports_report_editor_report_item_chart_report_item_chart_component__WEBPACK_IMPORTED_MODULE_141__ = __webpack_require__(/*! ./reports/report-editor/report-item-chart/report-item-chart.component */ 51403);
-/* harmony import */ var _scripts_script_mode_script_mode_component__WEBPACK_IMPORTED_MODULE_142__ = __webpack_require__(/*! ./scripts/script-mode/script-mode.component */ 91163);
-/* harmony import */ var _device_device_map_device_webapi_property_dialog_device_webapi_property_dialog_component__WEBPACK_IMPORTED_MODULE_143__ = __webpack_require__(/*! ./device/device-map/device-webapi-property-dialog/device-webapi-property-dialog.component */ 78629);
-/* harmony import */ var _editor_svg_selector_svg_selector_component__WEBPACK_IMPORTED_MODULE_144__ = __webpack_require__(/*! ./editor/svg-selector/svg-selector.component */ 60902);
-/* harmony import */ var _framework_framework_module__WEBPACK_IMPORTED_MODULE_145__ = __webpack_require__(/*! ./framework/framework.module */ 55715);
-/* harmony import */ var _directives_stop_input_propagation_directive__WEBPACK_IMPORTED_MODULE_146__ = __webpack_require__(/*! ./_directives/stop-input-propagation.directive */ 65657);
-/* harmony import */ var _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_147__ = __webpack_require__(/*! ./_services/heartbeat.service */ 72329);
-/* harmony import */ var _services_rcgi_rcgi_service__WEBPACK_IMPORTED_MODULE_148__ = __webpack_require__(/*! ./_services/rcgi/rcgi.service */ 86838);
-/* harmony import */ var _services_toast_notifier_service__WEBPACK_IMPORTED_MODULE_149__ = __webpack_require__(/*! ./_services/toast-notifier.service */ 70935);
-/* harmony import */ var _services_my_file_service__WEBPACK_IMPORTED_MODULE_150__ = __webpack_require__(/*! ./_services/my-file.service */ 65466);
-/* harmony import */ var _editor_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_151__ = __webpack_require__(/*! ./editor/tags-ids-config/tags-ids-config.component */ 66672);
-/* harmony import */ var _angular_material_tooltip__WEBPACK_IMPORTED_MODULE_246__ = __webpack_require__(/*! @angular/material/tooltip */ 80640);
-/* harmony import */ var _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_152__ = __webpack_require__(/*! ./gauges/controls/html-image/html-image.component */ 29324);
-/* harmony import */ var _gui_helpers_ngx_scheduler_ngx_scheduler_component__WEBPACK_IMPORTED_MODULE_153__ = __webpack_require__(/*! ./gui-helpers/ngx-scheduler/ngx-scheduler.component */ 78156);
-/* harmony import */ var _gauges_gauge_property_flex_device_tag_flex_device_tag_component__WEBPACK_IMPORTED_MODULE_154__ = __webpack_require__(/*! ./gauges/gauge-property/flex-device-tag/flex-device-tag.component */ 83445);
-/* harmony import */ var _gauges_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_155__ = __webpack_require__(/*! ./gauges/controls/panel/panel.component */ 16880);
-/* harmony import */ var _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_156__ = __webpack_require__(/*! ./gauges/controls/panel/panel-property/panel-property.component */ 14327);
-/* harmony import */ var _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_157__ = __webpack_require__(/*! ./users/user-edit/user-edit.component */ 11183);
-/* harmony import */ var _fuxa_view_fuxa_view_dialog_fuxa_view_dialog_component__WEBPACK_IMPORTED_MODULE_158__ = __webpack_require__(/*! ./fuxa-view/fuxa-view-dialog/fuxa-view-dialog.component */ 52399);
-/* harmony import */ var _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_159__ = __webpack_require__(/*! ./device/device-tag-selection/device-tag-selection.component */ 67437);
-/* harmony import */ var _gui_helpers_webcam_player_webcam_player_component__WEBPACK_IMPORTED_MODULE_160__ = __webpack_require__(/*! ./gui-helpers/webcam-player/webcam-player.component */ 90512);
-/* harmony import */ var _gui_helpers_webcam_player_webcam_player_dialog_webcam_player_dialog_component__WEBPACK_IMPORTED_MODULE_161__ = __webpack_require__(/*! ./gui-helpers/webcam-player/webcam-player-dialog/webcam-player-dialog.component */ 82348);
-/* harmony import */ var _scripts_script_editor_script_editor_param_script_editor_param_component__WEBPACK_IMPORTED_MODULE_162__ = __webpack_require__(/*! ./scripts/script-editor/script-editor-param/script-editor-param.component */ 1255);
-/* harmony import */ var _device_tag_property_tag_property_edit_s7_tag_property_edit_s7_component__WEBPACK_IMPORTED_MODULE_163__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-s7/tag-property-edit-s7.component */ 41644);
-/* harmony import */ var _device_tag_property_tag_property_edit_server_tag_property_edit_server_component__WEBPACK_IMPORTED_MODULE_164__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-server/tag-property-edit-server.component */ 75886);
-/* harmony import */ var _device_tag_property_tag_property_edit_modbus_tag_property_edit_modbus_component__WEBPACK_IMPORTED_MODULE_165__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-modbus/tag-property-edit-modbus.component */ 29504);
-/* harmony import */ var _device_tag_property_tag_property_edit_internal_tag_property_edit_internal_component__WEBPACK_IMPORTED_MODULE_166__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-internal/tag-property-edit-internal.component */ 79370);
-/* harmony import */ var _device_tag_property_tag_property_edit_opcua_tag_property_edit_opcua_component__WEBPACK_IMPORTED_MODULE_167__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-opcua/tag-property-edit-opcua.component */ 61606);
-/* harmony import */ var _device_tag_property_tag_property_edit_bacnet_tag_property_edit_bacnet_component__WEBPACK_IMPORTED_MODULE_168__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-bacnet/tag-property-edit-bacnet.component */ 25434);
-/* harmony import */ var _device_tag_property_tag_property_edit_fuxaremote_tag_property_edit_fuxaremote_component__WEBPACK_IMPORTED_MODULE_169__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-fuxaremote/tag-property-edit-fuxaremote.component */ 55820);
-/* harmony import */ var _device_tag_property_tag_property_edit_webapi_tag_property_edit_webapi_component__WEBPACK_IMPORTED_MODULE_170__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-webapi/tag-property-edit-webapi.component */ 76672);
-/* harmony import */ var _device_tag_property_tag_property_edit_iothttp_tag_property_edit_iothttp_component__WEBPACK_IMPORTED_MODULE_171__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-iothttp/tag-property-edit-iothttp.component */ 78986);
-/* harmony import */ var _device_tag_property_tag_property_edit_ethernetip_tag_property_edit_ethernetip_component__WEBPACK_IMPORTED_MODULE_172__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-ethernetip/tag-property-edit-ethernetip.component */ 85476);
-/* harmony import */ var _device_tag_property_tag_property_edit_generic_ethernetip_tag_property_edit_generic_ethernetip_component__WEBPACK_IMPORTED_MODULE_173__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-generic-ethernetip/tag-property-edit-generic-ethernetip.component */ 36300);
-/* harmony import */ var _editor_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_174__ = __webpack_require__(/*! ./editor/view-property/view-property.component */ 5036);
-/* harmony import */ var _directives_resize_directive__WEBPACK_IMPORTED_MODULE_175__ = __webpack_require__(/*! ./_directives/resize.directive */ 62419);
-/* harmony import */ var _editor_editor_views_list_editor_views_list_component__WEBPACK_IMPORTED_MODULE_176__ = __webpack_require__(/*! ./editor/editor-views-list/editor-views-list.component */ 32680);
-/* harmony import */ var _helpers_svg_utils__WEBPACK_IMPORTED_MODULE_177__ = __webpack_require__(/*! ./_helpers/svg-utils */ 16415);
-/* harmony import */ var _gauges_gauge_property_flex_widget_property_flex_widget_property_component__WEBPACK_IMPORTED_MODULE_178__ = __webpack_require__(/*! ./gauges/gauge-property/flex-widget-property/flex-widget-property.component */ 58663);
-/* harmony import */ var _editor_graph_config_graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_179__ = __webpack_require__(/*! ./editor/graph-config/graph-source-edit/graph-source-edit.component */ 75960);
-/* harmony import */ var _resources_lib_widgets_lib_widgets_component__WEBPACK_IMPORTED_MODULE_180__ = __webpack_require__(/*! ./resources/lib-widgets/lib-widgets.component */ 11522);
-/* harmony import */ var _gauges_controls_html_table_table_customizer_table_customizer_cell_edit_table_customizer_cell_edit_component__WEBPACK_IMPORTED_MODULE_181__ = __webpack_require__(/*! ./gauges/controls/html-table/table-customizer/table-customizer-cell-edit/table-customizer-cell-edit.component */ 17900);
-/* harmony import */ var _gauges_controls_html_table_table_alarms_table_alarms_component__WEBPACK_IMPORTED_MODULE_182__ = __webpack_require__(/*! ./gauges/controls/html-table/table-alarms/table-alarms.component */ 30333);
-/* harmony import */ var _gauges_controls_html_table_table_reports_table_reports_component__WEBPACK_IMPORTED_MODULE_183__ = __webpack_require__(/*! ./gauges/controls/html-table/table-reports/table-reports.component */ 35189);
-/* harmony import */ var _services_reports_service__WEBPACK_IMPORTED_MODULE_184__ = __webpack_require__(/*! ./_services/reports.service */ 45130);
-/* harmony import */ var _editor_chart_config_chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_185__ = __webpack_require__(/*! ./editor/chart-config/chart-line-property/chart-line-property.component */ 59652);
-/* harmony import */ var _editor_layout_property_layout_menu_item_property_layout_menu_item_property_component__WEBPACK_IMPORTED_MODULE_186__ = __webpack_require__(/*! ./editor/layout-property/layout-menu-item-property/layout-menu-item-property.component */ 5403);
-/* harmony import */ var _editor_layout_property_layout_header_item_property_layout_header_item_property_component__WEBPACK_IMPORTED_MODULE_187__ = __webpack_require__(/*! ./editor/layout-property/layout-header-item-property/layout-header-item-property.component */ 3967);
-/* harmony import */ var _gauges_gauge_property_permission_dialog_permission_dialog_component__WEBPACK_IMPORTED_MODULE_188__ = __webpack_require__(/*! ./gauges/gauge-property/permission-dialog/permission-dialog.component */ 80053);
-/* harmony import */ var _users_users_role_edit_users_role_edit_component__WEBPACK_IMPORTED_MODULE_189__ = __webpack_require__(/*! ./users/users-role-edit/users-role-edit.component */ 84315);
-/* harmony import */ var _users_users_roles_users_roles_component__WEBPACK_IMPORTED_MODULE_190__ = __webpack_require__(/*! ./users/users-roles/users-roles.component */ 42543);
-/* harmony import */ var _gauges_gauge_property_action_properties_dialog_action_properties_dialog_component__WEBPACK_IMPORTED_MODULE_191__ = __webpack_require__(/*! ./gauges/gauge-property/action-properties-dialog/action-properties-dialog.component */ 27261);
-/* harmony import */ var _gauges_gauge_property_action_properties_dialog_action_property_service__WEBPACK_IMPORTED_MODULE_192__ = __webpack_require__(/*! ./gauges/gauge-property/action-properties-dialog/action-property.service */ 19130);
-/* harmony import */ var _maps_maps_location_list_maps_location_list_component__WEBPACK_IMPORTED_MODULE_193__ = __webpack_require__(/*! ./maps/maps-location-list/maps-location-list.component */ 89824);
-/* harmony import */ var _services_maps_locations_service__WEBPACK_IMPORTED_MODULE_194__ = __webpack_require__(/*! ./_services/maps-locations.service */ 92481);
-/* harmony import */ var _maps_maps_location_property_maps_location_property_component__WEBPACK_IMPORTED_MODULE_195__ = __webpack_require__(/*! ./maps/maps-location-property/maps-location-property.component */ 97214);
-/* harmony import */ var _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_196__ = __webpack_require__(/*! ./maps/maps-view/maps-view.component */ 66310);
-/* harmony import */ var _maps_maps_location_import_maps_location_import_component__WEBPACK_IMPORTED_MODULE_197__ = __webpack_require__(/*! ./maps/maps-location-import/maps-location-import.component */ 52142);
-/* harmony import */ var _maps_maps_view_maps_fab_button_menu_maps_fab_button_menu_component__WEBPACK_IMPORTED_MODULE_198__ = __webpack_require__(/*! ./maps/maps-view/maps-fab-button-menu/maps-fab-button-menu.component */ 80528);
-/* harmony import */ var _device_tag_property_tag_property_edit_adsclient_tag_property_edit_adsclient_component__WEBPACK_IMPORTED_MODULE_199__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-adsclient/tag-property-edit-adsclient.component */ 43558);
-/* harmony import */ var _device_tag_property_tag_property_edit_gpio_tag_property_edit_gpio_component__WEBPACK_IMPORTED_MODULE_200__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-gpio/tag-property-edit-gpio.component */ 15198);
-/* harmony import */ var _language_language_type_property_language_type_property_component__WEBPACK_IMPORTED_MODULE_201__ = __webpack_require__(/*! ./language/language-type-property/language-type-property.component */ 7591);
-/* harmony import */ var _language_language_text_property_language_text_property_component__WEBPACK_IMPORTED_MODULE_202__ = __webpack_require__(/*! ./language/language-text-property/language-text-property.component */ 15437);
-/* harmony import */ var _services_language_service__WEBPACK_IMPORTED_MODULE_203__ = __webpack_require__(/*! ./_services/language.service */ 28645);
-/* harmony import */ var _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_204__ = __webpack_require__(/*! ./resources/kiosk-widgets/kiosk-widgets.component */ 76706);
-/* harmony import */ var _editor_client_script_access_client_script_access_component__WEBPACK_IMPORTED_MODULE_205__ = __webpack_require__(/*! ./editor/client-script-access/client-script-access.component */ 58930);
-/* harmony import */ var _device_tag_property_tag_property_edit_webcam_tag_property_edit_webcam_component__WEBPACK_IMPORTED_MODULE_206__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-webcam/tag-property-edit-webcam.component */ 32874);
-/* harmony import */ var _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_207__ = __webpack_require__(/*! ./gui-helpers/edit-placeholder/edit-placeholder.component */ 29022);
-/* harmony import */ var _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_208__ = __webpack_require__(/*! ./device-adapter/device-adapter.service */ 46174);
-/* harmony import */ var _gauges_controls_html_video_video_property_video_property_component__WEBPACK_IMPORTED_MODULE_209__ = __webpack_require__(/*! ./gauges/controls/html-video/video-property/video-property.component */ 74894);
-/* harmony import */ var _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_210__ = __webpack_require__(/*! ./gauges/controls/html-input/input-property/input-property.component */ 29267);
-/* harmony import */ var _device_tag_property_tag_property_edit_melsec_tag_property_edit_melsec_component__WEBPACK_IMPORTED_MODULE_211__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-melsec/tag-property-edit-melsec.component */ 37894);
-/* harmony import */ var _gauges_controls_html_scheduler_scheduler_confirm_dialog_scheduler_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_212__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler-confirm-dialog/scheduler-confirm-dialog.component */ 88164);
-/* harmony import */ var _angular_material_icon__WEBPACK_IMPORTED_MODULE_233__ = __webpack_require__(/*! @angular/material/icon */ 93840);
-/* harmony import */ var _integrations_node_red_node_red_flows_node_red_flows_component__WEBPACK_IMPORTED_MODULE_213__ = __webpack_require__(/*! ./integrations/node-red/node-red-flows/node-red-flows.component */ 42455);
-/* harmony import */ var _apikeys_api_keys_list_api_keys_list_component__WEBPACK_IMPORTED_MODULE_214__ = __webpack_require__(/*! ./apikeys/api-keys-list/api-keys-list.component */ 67035);
-/* harmony import */ var _apikeys_api_key_property_api_key_property_component__WEBPACK_IMPORTED_MODULE_215__ = __webpack_require__(/*! ./apikeys/api-key-property/api-key-property.component */ 28957);
-/* harmony import */ var _device_tag_property_tag_property_edit_redis_tag_property_edit_redis_component__WEBPACK_IMPORTED_MODULE_216__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-redis/tag-property-edit-redis.component */ 9154);
-/* harmony import */ var _device_tag_property_tag_property_edit_redis_tag_property_redis_scan_tag_property_redis_scan_component__WEBPACK_IMPORTED_MODULE_217__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-redis/tag-property-redis-scan/tag-property-redis-scan.component */ 68050);
-/* harmony import */ var _device_tag_property_tag_property_edit_snmp_tag_property_edit_snmp_component__WEBPACK_IMPORTED_MODULE_218__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-snmp/tag-property-edit-snmp.component */ 54156);
-/* harmony import */ var _device_tag_property_tag_property_edit_snmp_tag_property_snmp_scan_tag_property_snmp_scan_component__WEBPACK_IMPORTED_MODULE_219__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-snmp/tag-property-snmp-scan/tag-property-snmp-scan.component */ 85891);
-/* harmony import */ var _editor_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_220__ = __webpack_require__(/*! ./editor/onboarding-wizard/onboarding-wizard.component */ 85624);
-/* harmony import */ var _plugins_plugins_list_plugins_list_component__WEBPACK_IMPORTED_MODULE_221__ = __webpack_require__(/*! ./plugins/plugins-list/plugins-list.component */ 66643);
-/* harmony import */ var _editor_section_message_dialog_section_message_dialog_component__WEBPACK_IMPORTED_MODULE_222__ = __webpack_require__(/*! ./editor/section-message-dialog/section-message-dialog.component */ 73990);
-/* harmony import */ var _ar_ar_marker_list_ar_marker_list_component__WEBPACK_IMPORTED_MODULE_223__ = __webpack_require__(/*! ./ar/ar-marker-list/ar-marker-list.component */ 14114);
-/* harmony import */ var _ar_ar_marker_property_ar_marker_property_component__WEBPACK_IMPORTED_MODULE_224__ = __webpack_require__(/*! ./ar/ar-marker-property/ar-marker-property.component */ 98916);
-/* harmony import */ var _ar_ar_view_ar_view_component__WEBPACK_IMPORTED_MODULE_225__ = __webpack_require__(/*! ./ar/ar-view/ar-view.component */ 21826);
-/* harmony import */ var _recipes_recipe_list_recipe_list_component__WEBPACK_IMPORTED_MODULE_226__ = __webpack_require__(/*! ./recipes/recipe-list/recipe-list.component */ 11864);
-/* harmony import */ var _recipes_recipe_editor_recipe_editor_component__WEBPACK_IMPORTED_MODULE_227__ = __webpack_require__(/*! ./recipes/recipe-editor/recipe-editor.component */ 90336);
-/* harmony import */ var _recipes_recipe_progress_recipe_progress_component__WEBPACK_IMPORTED_MODULE_228__ = __webpack_require__(/*! ./recipes/recipe-progress/recipe-progress.component */ 21108);
-/* harmony import */ var _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_229__ = __webpack_require__(/*! ./gauges/controls/html-recipe/html-recipe.component */ 25584);
-/* harmony import */ var _gauges_controls_html_recipe_html_recipe_new_dialog_html_recipe_new_dialog_component__WEBPACK_IMPORTED_MODULE_230__ = __webpack_require__(/*! ./gauges/controls/html-recipe/html-recipe-new-dialog/html-recipe-new-dialog.component */ 43551);
-/* harmony import */ var _gauges_controls_html_recipe_recipe_property_recipe_property_component__WEBPACK_IMPORTED_MODULE_231__ = __webpack_require__(/*! ./gauges/controls/html-recipe/recipe-property/recipe-property.component */ 46653);
+/* harmony import */ var _editor_report_source_report_source_component__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! ./editor/report-source/report-source.component */ 61464);
+/* harmony import */ var _editor_graph_config_graph_config_component__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! ./editor/graph-config/graph-config.component */ 76344);
+/* harmony import */ var _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! ./editor/repeater-config/repeater-config.component */ 57588);
+/* harmony import */ var _editor_card_config_card_config_component__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! ./editor/card-config/card-config.component */ 60280);
+/* harmony import */ var _alarms_alarm_view_alarm_view_component__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(/*! ./alarms/alarm-view/alarm-view.component */ 47491);
+/* harmony import */ var _alarms_alarm_list_alarm_list_component__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! ./alarms/alarm-list/alarm-list.component */ 75333);
+/* harmony import */ var _alarms_alarm_list_alarm_import_dialog_alarm_import_dialog_component__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! ./alarms/alarm-list/alarm-import-dialog/alarm-import-dialog.component */ 71148);
+/* harmony import */ var _alarms_alarm_property_alarm_property_component__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! ./alarms/alarm-property/alarm-property.component */ 63895);
+/* harmony import */ var _notifications_notification_list_notification_list_component__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! ./notifications/notification-list/notification-list.component */ 33295);
+/* harmony import */ var _notifications_notification_property_notification_property_component__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(/*! ./notifications/notification-property/notification-property.component */ 31583);
+/* harmony import */ var _scripts_script_list_script_list_component__WEBPACK_IMPORTED_MODULE_26__ = __webpack_require__(/*! ./scripts/script-list/script-list.component */ 91567);
+/* harmony import */ var _scripts_script_editor_script_editor_component__WEBPACK_IMPORTED_MODULE_27__ = __webpack_require__(/*! ./scripts/script-editor/script-editor.component */ 37187);
+/* harmony import */ var _scripts_script_scheduling_script_scheduling_component__WEBPACK_IMPORTED_MODULE_28__ = __webpack_require__(/*! ./scripts/script-scheduling/script-scheduling.component */ 73475);
+/* harmony import */ var _scripts_script_permission_script_permission_component__WEBPACK_IMPORTED_MODULE_29__ = __webpack_require__(/*! ./scripts/script-permission/script-permission.component */ 2339);
+/* harmony import */ var _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_30__ = __webpack_require__(/*! ./language/language-text-list/language-text-list.component */ 3588);
+/* harmony import */ var _lab_lab_component__WEBPACK_IMPORTED_MODULE_31__ = __webpack_require__(/*! ./lab/lab.component */ 28592);
+/* harmony import */ var _device_device_component__WEBPACK_IMPORTED_MODULE_32__ = __webpack_require__(/*! ./device/device.component */ 79990);
+/* harmony import */ var _device_device_property_device_property_component__WEBPACK_IMPORTED_MODULE_33__ = __webpack_require__(/*! ./device/device-property/device-property.component */ 64011);
+/* harmony import */ var _device_device_enipmodule_device_enipmodule_component__WEBPACK_IMPORTED_MODULE_34__ = __webpack_require__(/*! ./device/device-enipmodule/device-enipmodule.component */ 80011);
+/* harmony import */ var _device_tag_options_tag_options_component__WEBPACK_IMPORTED_MODULE_35__ = __webpack_require__(/*! ./device/tag-options/tag-options.component */ 13763);
+/* harmony import */ var _device_topic_property_topic_property_component__WEBPACK_IMPORTED_MODULE_36__ = __webpack_require__(/*! ./device/topic-property/topic-property.component */ 47043);
+/* harmony import */ var _device_device_list_device_list_component__WEBPACK_IMPORTED_MODULE_37__ = __webpack_require__(/*! ./device/device-list/device-list.component */ 78023);
+/* harmony import */ var _device_device_map_device_map_component__WEBPACK_IMPORTED_MODULE_38__ = __webpack_require__(/*! ./device/device-map/device-map.component */ 51647);
+/* harmony import */ var _fuxa_view_fuxa_view_component__WEBPACK_IMPORTED_MODULE_39__ = __webpack_require__(/*! ./fuxa-view/fuxa-view.component */ 41624);
+/* harmony import */ var _cards_view_cards_view_component__WEBPACK_IMPORTED_MODULE_40__ = __webpack_require__(/*! ./cards-view/cards-view.component */ 57024);
+/* harmony import */ var _tester_tester_component__WEBPACK_IMPORTED_MODULE_41__ = __webpack_require__(/*! ./tester/tester.component */ 93316);
+/* harmony import */ var _tester_tester_service__WEBPACK_IMPORTED_MODULE_42__ = __webpack_require__(/*! ./tester/tester.service */ 6460);
+/* harmony import */ var _services_user_service__WEBPACK_IMPORTED_MODULE_43__ = __webpack_require__(/*! ./_services/user.service */ 99644);
+/* harmony import */ var _services_settings_service__WEBPACK_IMPORTED_MODULE_44__ = __webpack_require__(/*! ./_services/settings.service */ 25174);
+/* harmony import */ var _services_plugin_service__WEBPACK_IMPORTED_MODULE_45__ = __webpack_require__(/*! ./_services/plugin.service */ 7732);
+/* harmony import */ var _services_auth_service__WEBPACK_IMPORTED_MODULE_46__ = __webpack_require__(/*! ./_services/auth.service */ 14205);
+/* harmony import */ var _services_diagnose_service__WEBPACK_IMPORTED_MODULE_47__ = __webpack_require__(/*! ./_services/diagnose.service */ 70087);
+/* harmony import */ var _services_script_service__WEBPACK_IMPORTED_MODULE_48__ = __webpack_require__(/*! ./_services/script.service */ 15384);
+/* harmony import */ var _services_resources_service__WEBPACK_IMPORTED_MODULE_49__ = __webpack_require__(/*! ./_services/resources.service */ 87064);
+/* harmony import */ var _services_rcgi_reswebapi_service__WEBPACK_IMPORTED_MODULE_50__ = __webpack_require__(/*! ./_services/rcgi/reswebapi.service */ 72679);
+/* harmony import */ var _services_rcgi_resdemo_service__WEBPACK_IMPORTED_MODULE_51__ = __webpack_require__(/*! ./_services/rcgi/resdemo.service */ 16894);
+/* harmony import */ var _services_rcgi_resclient_service__WEBPACK_IMPORTED_MODULE_52__ = __webpack_require__(/*! ./_services/rcgi/resclient.service */ 83830);
+/* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_53__ = __webpack_require__(/*! ./_services/project.service */ 27324);
+/* harmony import */ var _services_hmi_service__WEBPACK_IMPORTED_MODULE_54__ = __webpack_require__(/*! ./_services/hmi.service */ 83131);
+/* harmony import */ var _services_app_service__WEBPACK_IMPORTED_MODULE_55__ = __webpack_require__(/*! ./_services/app.service */ 4910);
+/* harmony import */ var _help_tutorial_tutorial_component__WEBPACK_IMPORTED_MODULE_56__ = __webpack_require__(/*! ./help/tutorial/tutorial.component */ 5396);
+/* harmony import */ var _helpers_windowref__WEBPACK_IMPORTED_MODULE_57__ = __webpack_require__(/*! ./_helpers/windowref */ 26228);
+/* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_58__ = __webpack_require__(/*! ./_helpers/utils */ 23728);
+/* harmony import */ var _helpers_calc__WEBPACK_IMPORTED_MODULE_59__ = __webpack_require__(/*! ./_helpers/calc */ 30584);
+/* harmony import */ var _helpers_define__WEBPACK_IMPORTED_MODULE_60__ = __webpack_require__(/*! ./_helpers/define */ 29798);
+/* harmony import */ var _helpers_dictionary__WEBPACK_IMPORTED_MODULE_61__ = __webpack_require__(/*! ./_helpers/dictionary */ 10881);
+/* harmony import */ var _gui_helpers_fab_button_ngx_fab_button_component__WEBPACK_IMPORTED_MODULE_62__ = __webpack_require__(/*! ./gui-helpers/fab-button/ngx-fab-button.component */ 30706);
+/* harmony import */ var _gui_helpers_fab_button_ngx_fab_item_button_component__WEBPACK_IMPORTED_MODULE_63__ = __webpack_require__(/*! ./gui-helpers/fab-button/ngx-fab-item-button.component */ 38872);
+/* harmony import */ var _gui_helpers_treetable_treetable_component__WEBPACK_IMPORTED_MODULE_64__ = __webpack_require__(/*! ./gui-helpers/treetable/treetable.component */ 5815);
+/* harmony import */ var _gui_helpers_confirm_dialog_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_65__ = __webpack_require__(/*! ./gui-helpers/confirm-dialog/confirm-dialog.component */ 24216);
+/* harmony import */ var _gui_helpers_sel_options_sel_options_component__WEBPACK_IMPORTED_MODULE_66__ = __webpack_require__(/*! ./gui-helpers/sel-options/sel-options.component */ 12392);
+/* harmony import */ var _gui_helpers_ngx_switch_ngx_switch_component__WEBPACK_IMPORTED_MODULE_67__ = __webpack_require__(/*! ./gui-helpers/ngx-switch/ngx-switch.component */ 39238);
+/* harmony import */ var _gui_helpers_edit_name_edit_name_component__WEBPACK_IMPORTED_MODULE_68__ = __webpack_require__(/*! ./gui-helpers/edit-name/edit-name.component */ 54792);
+/* harmony import */ var _gui_helpers_projects_dialog_projects_dialog_component__WEBPACK_IMPORTED_MODULE_69__ = __webpack_require__(/*! ./gui-helpers/projects-dialog/projects-dialog.component */ 67972);
+/* harmony import */ var _gui_helpers_daterange_dialog_daterange_dialog_component__WEBPACK_IMPORTED_MODULE_70__ = __webpack_require__(/*! ./gui-helpers/daterange-dialog/daterange-dialog.component */ 26478);
+/* harmony import */ var _gui_helpers_bitmask_bitmask_component__WEBPACK_IMPORTED_MODULE_71__ = __webpack_require__(/*! ./gui-helpers/bitmask/bitmask.component */ 55376);
+/* harmony import */ var _gui_helpers_range_number_range_number_component__WEBPACK_IMPORTED_MODULE_72__ = __webpack_require__(/*! ./gui-helpers/range-number/range-number.component */ 58032);
+/* harmony import */ var _resources_lib_images_lib_images_component__WEBPACK_IMPORTED_MODULE_73__ = __webpack_require__(/*! ./resources/lib-images/lib-images.component */ 93824);
+/* harmony import */ var _directives_modal_position_cache__WEBPACK_IMPORTED_MODULE_74__ = __webpack_require__(/*! ./_directives/modal-position.cache */ 22891);
+/* harmony import */ var _directives_ngx_draggable_directive__WEBPACK_IMPORTED_MODULE_75__ = __webpack_require__(/*! ./_directives/ngx-draggable.directive */ 15254);
+/* harmony import */ var _directives_number_directive__WEBPACK_IMPORTED_MODULE_76__ = __webpack_require__(/*! ./_directives/number.directive */ 48302);
+/* harmony import */ var _directives_lazyFor_directive__WEBPACK_IMPORTED_MODULE_77__ = __webpack_require__(/*! ./_directives/lazyFor.directive */ 86136);
+/* harmony import */ var _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_78__ = __webpack_require__(/*! ./gauges/gauges.component */ 83790);
+/* harmony import */ var _gauges_gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_79__ = __webpack_require__(/*! ./gauges/gauge-base/gauge-base.component */ 71457);
+/* harmony import */ var _editor_control_sizing_control_sizing_component__WEBPACK_IMPORTED_MODULE_80__ = __webpack_require__(/*! ./editor/control-sizing/control-sizing.component */ 88006);
+/* harmony import */ var _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_81__ = __webpack_require__(/*! ./gauges/controls/value/value.component */ 68872);
+/* harmony import */ var _gauges_gauge_property_flex_variables_mapping_flex_variables_mapping_component__WEBPACK_IMPORTED_MODULE_82__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variables-mapping/flex-variables-mapping.component */ 77991);
+/* harmony import */ var _gauges_gauge_property_flex_variable_map_flex_variable_map_component__WEBPACK_IMPORTED_MODULE_83__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variable-map/flex-variable-map.component */ 75309);
+/* harmony import */ var _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_84__ = __webpack_require__(/*! ./gauges/gauge-property/gauge-property.component */ 9161);
+/* harmony import */ var _gauges_controls_html_chart_chart_property_chart_property_component__WEBPACK_IMPORTED_MODULE_85__ = __webpack_require__(/*! ./gauges/controls/html-chart/chart-property/chart-property.component */ 33455);
+/* harmony import */ var _gauges_gauge_property_flex_input_flex_input_component__WEBPACK_IMPORTED_MODULE_86__ = __webpack_require__(/*! ./gauges/gauge-property/flex-input/flex-input.component */ 70771);
+/* harmony import */ var _gauges_gauge_property_flex_auth_flex_auth_component__WEBPACK_IMPORTED_MODULE_87__ = __webpack_require__(/*! ./gauges/gauge-property/flex-auth/flex-auth.component */ 30785);
+/* harmony import */ var _gauges_gauge_property_flex_head_flex_head_component__WEBPACK_IMPORTED_MODULE_88__ = __webpack_require__(/*! ./gauges/gauge-property/flex-head/flex-head.component */ 81193);
+/* harmony import */ var _gauges_gauge_property_flex_event_flex_event_component__WEBPACK_IMPORTED_MODULE_89__ = __webpack_require__(/*! ./gauges/gauge-property/flex-event/flex-event.component */ 54979);
+/* harmony import */ var _gauges_gauge_property_flex_action_flex_action_component__WEBPACK_IMPORTED_MODULE_90__ = __webpack_require__(/*! ./gauges/gauge-property/flex-action/flex-action.component */ 59489);
+/* harmony import */ var _gauges_gauge_property_flex_actions_standalone_flex_actions_standalone_component__WEBPACK_IMPORTED_MODULE_91__ = __webpack_require__(/*! ./gauges/gauge-property/flex-actions-standalone/flex-actions-standalone.component */ 42045);
+/* harmony import */ var _gauges_gauge_property_flex_variable_flex_variable_component__WEBPACK_IMPORTED_MODULE_92__ = __webpack_require__(/*! ./gauges/gauge-property/flex-variable/flex-variable.component */ 11393);
+/* harmony import */ var _gui_helpers_mat_select_search_mat_select_search_module__WEBPACK_IMPORTED_MODULE_93__ = __webpack_require__(/*! ./gui-helpers/mat-select-search/mat-select-search.module */ 3611);
+/* harmony import */ var _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_94__ = __webpack_require__(/*! ./gauges/controls/html-input/html-input.component */ 37850);
+/* harmony import */ var _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_95__ = __webpack_require__(/*! ./gauges/controls/html-button/html-button.component */ 98296);
+/* harmony import */ var _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_96__ = __webpack_require__(/*! ./gauges/controls/html-select/html-select.component */ 37916);
+/* harmony import */ var _gauges_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_97__ = __webpack_require__(/*! ./gauges/controls/html-chart/html-chart.component */ 31262);
+/* harmony import */ var _gauges_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_98__ = __webpack_require__(/*! ./gauges/controls/html-graph/html-graph.component */ 96286);
+/* harmony import */ var _gauges_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_99__ = __webpack_require__(/*! ./gauges/controls/html-iframe/html-iframe.component */ 13368);
+/* harmony import */ var _gauges_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_100__ = __webpack_require__(/*! ./gauges/controls/html-bag/html-bag.component */ 498);
+/* harmony import */ var _gauges_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_101__ = __webpack_require__(/*! ./gauges/controls/html-table/html-table.component */ 9702);
+/* harmony import */ var _gauges_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_102__ = __webpack_require__(/*! ./gauges/controls/html-switch/html-switch.component */ 63472);
+/* harmony import */ var _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_103__ = __webpack_require__(/*! ./gauges/controls/gauge-progress/gauge-progress.component */ 36444);
+/* harmony import */ var _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_104__ = __webpack_require__(/*! ./gauges/controls/gauge-semaphore/gauge-semaphore.component */ 73032);
+/* harmony import */ var _users_users_component__WEBPACK_IMPORTED_MODULE_105__ = __webpack_require__(/*! ./users/users.component */ 66300);
+/* harmony import */ var _login_login_component__WEBPACK_IMPORTED_MODULE_106__ = __webpack_require__(/*! ./login/login.component */ 3644);
+/* harmony import */ var _gauges_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_107__ = __webpack_require__(/*! ./gauges/shapes/shapes.component */ 77131);
+/* harmony import */ var _gauges_shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_108__ = __webpack_require__(/*! ./gauges/shapes/proc-eng/proc-eng.component */ 39108);
+/* harmony import */ var _gauges_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_109__ = __webpack_require__(/*! ./gauges/shapes/ape-shapes/ape-shapes.component */ 74644);
+/* harmony import */ var _gui_helpers_ngx_gauge_ngx_gauge_component__WEBPACK_IMPORTED_MODULE_110__ = __webpack_require__(/*! ./gui-helpers/ngx-gauge/ngx-gauge.component */ 67880);
+/* harmony import */ var _gui_helpers_ngx_nouislider_ngx_nouislider_component__WEBPACK_IMPORTED_MODULE_111__ = __webpack_require__(/*! ./gui-helpers/ngx-nouislider/ngx-nouislider.component */ 75482);
+/* harmony import */ var _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_112__ = __webpack_require__(/*! ./gauges/controls/html-bag/bag-property/bag-property.component */ 26525);
+/* harmony import */ var _gauges_controls_pipe_pipe_property_pipe_property_component__WEBPACK_IMPORTED_MODULE_113__ = __webpack_require__(/*! ./gauges/controls/pipe/pipe-property/pipe-property.component */ 45701);
+/* harmony import */ var _gauges_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_114__ = __webpack_require__(/*! ./gauges/controls/pipe/pipe.component */ 29426);
+/* harmony import */ var _gauges_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_115__ = __webpack_require__(/*! ./gauges/controls/slider/slider.component */ 18764);
+/* harmony import */ var _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_116__ = __webpack_require__(/*! ./gauges/controls/slider/slider-property/slider-property.component */ 89484);
+/* harmony import */ var _gauges_controls_html_button_button_action_property_button_action_property_component__WEBPACK_IMPORTED_MODULE_117__ = __webpack_require__(/*! ./gauges/controls/html-button/button-action-property/button-action-property.component */ 57635);
+/* harmony import */ var _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_118__ = __webpack_require__(/*! ./gauges/controls/html-switch/html-switch-property/html-switch-property.component */ 58145);
+/* harmony import */ var _gui_helpers_ngx_uplot_ngx_uplot_component__WEBPACK_IMPORTED_MODULE_119__ = __webpack_require__(/*! ./gui-helpers/ngx-uplot/ngx-uplot.component */ 61988);
+/* harmony import */ var _gauges_controls_html_chart_chart_uplot_chart_uplot_component__WEBPACK_IMPORTED_MODULE_120__ = __webpack_require__(/*! ./gauges/controls/html-chart/chart-uplot/chart-uplot.component */ 28817);
+/* harmony import */ var angular_gridster2__WEBPACK_IMPORTED_MODULE_244__ = __webpack_require__(/*! angular-gridster2 */ 48657);
+/* harmony import */ var _helpers_auth_interceptor__WEBPACK_IMPORTED_MODULE_121__ = __webpack_require__(/*! ./_helpers/auth-interceptor */ 63653);
+/* harmony import */ var _gauges_controls_html_graph_graph_bar_graph_bar_component__WEBPACK_IMPORTED_MODULE_122__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-bar/graph-bar.component */ 62613);
+/* harmony import */ var _gauges_controls_html_graph_graph_pie_graph_pie_component__WEBPACK_IMPORTED_MODULE_123__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-pie/graph-pie.component */ 19265);
+/* harmony import */ var _gauges_controls_html_graph_graph_property_graph_property_component__WEBPACK_IMPORTED_MODULE_124__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-property/graph-property.component */ 9739);
+/* harmony import */ var _gauges_controls_html_graph_graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_125__ = __webpack_require__(/*! ./gauges/controls/html-graph/graph-base/graph-base.component */ 18435);
+/* harmony import */ var ng2_charts__WEBPACK_IMPORTED_MODULE_245__ = __webpack_require__(/*! ng2-charts */ 57839);
+/* harmony import */ var _gauges_controls_html_iframe_iframe_property_iframe_property_component__WEBPACK_IMPORTED_MODULE_126__ = __webpack_require__(/*! ./gauges/controls/html-iframe/iframe-property/iframe-property.component */ 27859);
+/* harmony import */ var _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_127__ = __webpack_require__(/*! ./gauges/controls/repeater/repeater.component */ 16174);
+/* harmony import */ var _gauges_controls_repeater_repeater_property_repeater_property_component__WEBPACK_IMPORTED_MODULE_128__ = __webpack_require__(/*! ./gauges/controls/repeater/repeater-property/repeater-property.component */ 95469);
+/* harmony import */ var _gauges_controls_html_table_table_property_table_property_component__WEBPACK_IMPORTED_MODULE_129__ = __webpack_require__(/*! ./gauges/controls/html-table/table-property/table-property.component */ 58611);
+/* harmony import */ var _gauges_controls_html_table_table_customizer_table_customizer_component__WEBPACK_IMPORTED_MODULE_130__ = __webpack_require__(/*! ./gauges/controls/html-table/table-customizer/table-customizer.component */ 14123);
+/* harmony import */ var _gauges_controls_html_table_data_table_data_table_component__WEBPACK_IMPORTED_MODULE_131__ = __webpack_require__(/*! ./gauges/controls/html-table/data-table/data-table.component */ 18253);
+/* harmony import */ var _gauges_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_132__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/html-scheduler.component */ 77020);
+/* harmony import */ var _gauges_controls_html_scheduler_scheduler_scheduler_component__WEBPACK_IMPORTED_MODULE_133__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler/scheduler.component */ 5572);
+/* harmony import */ var _gauges_controls_html_scheduler_scheduler_property_scheduler_property_component__WEBPACK_IMPORTED_MODULE_134__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler-property/scheduler-property.component */ 10168);
+/* harmony import */ var _reports_report_list_report_list_component__WEBPACK_IMPORTED_MODULE_135__ = __webpack_require__(/*! ./reports/report-list/report-list.component */ 81064);
+/* harmony import */ var _reports_report_editor_report_editor_component__WEBPACK_IMPORTED_MODULE_136__ = __webpack_require__(/*! ./reports/report-editor/report-editor.component */ 20260);
+/* harmony import */ var _services_data_converter_service__WEBPACK_IMPORTED_MODULE_137__ = __webpack_require__(/*! ./_services/data-converter.service */ 42258);
+/* harmony import */ var _reports_report_editor_report_item_text_report_item_text_component__WEBPACK_IMPORTED_MODULE_138__ = __webpack_require__(/*! ./reports/report-editor/report-item-text/report-item-text.component */ 43725);
+/* harmony import */ var _reports_report_editor_report_item_table_report_item_table_component__WEBPACK_IMPORTED_MODULE_139__ = __webpack_require__(/*! ./reports/report-editor/report-item-table/report-item-table.component */ 4003);
+/* harmony import */ var _services_command_service__WEBPACK_IMPORTED_MODULE_140__ = __webpack_require__(/*! ./_services/command.service */ 5052);
+/* harmony import */ var _reports_report_editor_report_item_alarms_report_item_alarms_component__WEBPACK_IMPORTED_MODULE_141__ = __webpack_require__(/*! ./reports/report-editor/report-item-alarms/report-item-alarms.component */ 6603);
+/* harmony import */ var _reports_report_editor_report_item_chart_report_item_chart_component__WEBPACK_IMPORTED_MODULE_142__ = __webpack_require__(/*! ./reports/report-editor/report-item-chart/report-item-chart.component */ 51403);
+/* harmony import */ var _scripts_script_mode_script_mode_component__WEBPACK_IMPORTED_MODULE_143__ = __webpack_require__(/*! ./scripts/script-mode/script-mode.component */ 91163);
+/* harmony import */ var _device_device_map_device_webapi_property_dialog_device_webapi_property_dialog_component__WEBPACK_IMPORTED_MODULE_144__ = __webpack_require__(/*! ./device/device-map/device-webapi-property-dialog/device-webapi-property-dialog.component */ 78629);
+/* harmony import */ var _editor_svg_selector_svg_selector_component__WEBPACK_IMPORTED_MODULE_145__ = __webpack_require__(/*! ./editor/svg-selector/svg-selector.component */ 60902);
+/* harmony import */ var _framework_framework_module__WEBPACK_IMPORTED_MODULE_146__ = __webpack_require__(/*! ./framework/framework.module */ 55715);
+/* harmony import */ var _directives_stop_input_propagation_directive__WEBPACK_IMPORTED_MODULE_147__ = __webpack_require__(/*! ./_directives/stop-input-propagation.directive */ 65657);
+/* harmony import */ var _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_148__ = __webpack_require__(/*! ./_services/heartbeat.service */ 72329);
+/* harmony import */ var _services_rcgi_rcgi_service__WEBPACK_IMPORTED_MODULE_149__ = __webpack_require__(/*! ./_services/rcgi/rcgi.service */ 86838);
+/* harmony import */ var _services_toast_notifier_service__WEBPACK_IMPORTED_MODULE_150__ = __webpack_require__(/*! ./_services/toast-notifier.service */ 70935);
+/* harmony import */ var _services_my_file_service__WEBPACK_IMPORTED_MODULE_151__ = __webpack_require__(/*! ./_services/my-file.service */ 65466);
+/* harmony import */ var _editor_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_152__ = __webpack_require__(/*! ./editor/tags-ids-config/tags-ids-config.component */ 66672);
+/* harmony import */ var _angular_material_tooltip__WEBPACK_IMPORTED_MODULE_247__ = __webpack_require__(/*! @angular/material/tooltip */ 80640);
+/* harmony import */ var _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_153__ = __webpack_require__(/*! ./gauges/controls/html-image/html-image.component */ 29324);
+/* harmony import */ var _gui_helpers_ngx_scheduler_ngx_scheduler_component__WEBPACK_IMPORTED_MODULE_154__ = __webpack_require__(/*! ./gui-helpers/ngx-scheduler/ngx-scheduler.component */ 78156);
+/* harmony import */ var _gauges_gauge_property_flex_device_tag_flex_device_tag_component__WEBPACK_IMPORTED_MODULE_155__ = __webpack_require__(/*! ./gauges/gauge-property/flex-device-tag/flex-device-tag.component */ 83445);
+/* harmony import */ var _gauges_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_156__ = __webpack_require__(/*! ./gauges/controls/panel/panel.component */ 16880);
+/* harmony import */ var _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_157__ = __webpack_require__(/*! ./gauges/controls/panel/panel-property/panel-property.component */ 14327);
+/* harmony import */ var _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_158__ = __webpack_require__(/*! ./users/user-edit/user-edit.component */ 11183);
+/* harmony import */ var _fuxa_view_fuxa_view_dialog_fuxa_view_dialog_component__WEBPACK_IMPORTED_MODULE_159__ = __webpack_require__(/*! ./fuxa-view/fuxa-view-dialog/fuxa-view-dialog.component */ 52399);
+/* harmony import */ var _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_160__ = __webpack_require__(/*! ./device/device-tag-selection/device-tag-selection.component */ 67437);
+/* harmony import */ var _gui_helpers_webcam_player_webcam_player_component__WEBPACK_IMPORTED_MODULE_161__ = __webpack_require__(/*! ./gui-helpers/webcam-player/webcam-player.component */ 90512);
+/* harmony import */ var _gui_helpers_webcam_player_webcam_player_dialog_webcam_player_dialog_component__WEBPACK_IMPORTED_MODULE_162__ = __webpack_require__(/*! ./gui-helpers/webcam-player/webcam-player-dialog/webcam-player-dialog.component */ 82348);
+/* harmony import */ var _scripts_script_editor_script_editor_param_script_editor_param_component__WEBPACK_IMPORTED_MODULE_163__ = __webpack_require__(/*! ./scripts/script-editor/script-editor-param/script-editor-param.component */ 1255);
+/* harmony import */ var _device_tag_property_tag_property_edit_s7_tag_property_edit_s7_component__WEBPACK_IMPORTED_MODULE_164__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-s7/tag-property-edit-s7.component */ 41644);
+/* harmony import */ var _device_tag_property_tag_property_edit_server_tag_property_edit_server_component__WEBPACK_IMPORTED_MODULE_165__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-server/tag-property-edit-server.component */ 75886);
+/* harmony import */ var _device_tag_property_tag_property_edit_modbus_tag_property_edit_modbus_component__WEBPACK_IMPORTED_MODULE_166__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-modbus/tag-property-edit-modbus.component */ 29504);
+/* harmony import */ var _device_tag_property_tag_property_edit_internal_tag_property_edit_internal_component__WEBPACK_IMPORTED_MODULE_167__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-internal/tag-property-edit-internal.component */ 79370);
+/* harmony import */ var _device_tag_property_tag_property_edit_opcua_tag_property_edit_opcua_component__WEBPACK_IMPORTED_MODULE_168__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-opcua/tag-property-edit-opcua.component */ 61606);
+/* harmony import */ var _device_tag_property_tag_property_edit_bacnet_tag_property_edit_bacnet_component__WEBPACK_IMPORTED_MODULE_169__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-bacnet/tag-property-edit-bacnet.component */ 25434);
+/* harmony import */ var _device_tag_property_tag_property_edit_fuxaremote_tag_property_edit_fuxaremote_component__WEBPACK_IMPORTED_MODULE_170__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-fuxaremote/tag-property-edit-fuxaremote.component */ 55820);
+/* harmony import */ var _device_tag_property_tag_property_edit_webapi_tag_property_edit_webapi_component__WEBPACK_IMPORTED_MODULE_171__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-webapi/tag-property-edit-webapi.component */ 76672);
+/* harmony import */ var _device_tag_property_tag_property_edit_iothttp_tag_property_edit_iothttp_component__WEBPACK_IMPORTED_MODULE_172__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-iothttp/tag-property-edit-iothttp.component */ 78986);
+/* harmony import */ var _device_tag_property_tag_property_edit_ethernetip_tag_property_edit_ethernetip_component__WEBPACK_IMPORTED_MODULE_173__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-ethernetip/tag-property-edit-ethernetip.component */ 85476);
+/* harmony import */ var _device_tag_property_tag_property_edit_generic_ethernetip_tag_property_edit_generic_ethernetip_component__WEBPACK_IMPORTED_MODULE_174__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-generic-ethernetip/tag-property-edit-generic-ethernetip.component */ 36300);
+/* harmony import */ var _editor_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_175__ = __webpack_require__(/*! ./editor/view-property/view-property.component */ 5036);
+/* harmony import */ var _directives_resize_directive__WEBPACK_IMPORTED_MODULE_176__ = __webpack_require__(/*! ./_directives/resize.directive */ 62419);
+/* harmony import */ var _editor_editor_views_list_editor_views_list_component__WEBPACK_IMPORTED_MODULE_177__ = __webpack_require__(/*! ./editor/editor-views-list/editor-views-list.component */ 32680);
+/* harmony import */ var _helpers_svg_utils__WEBPACK_IMPORTED_MODULE_178__ = __webpack_require__(/*! ./_helpers/svg-utils */ 16415);
+/* harmony import */ var _gauges_gauge_property_flex_widget_property_flex_widget_property_component__WEBPACK_IMPORTED_MODULE_179__ = __webpack_require__(/*! ./gauges/gauge-property/flex-widget-property/flex-widget-property.component */ 58663);
+/* harmony import */ var _editor_graph_config_graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_180__ = __webpack_require__(/*! ./editor/graph-config/graph-source-edit/graph-source-edit.component */ 75960);
+/* harmony import */ var _resources_lib_widgets_lib_widgets_component__WEBPACK_IMPORTED_MODULE_181__ = __webpack_require__(/*! ./resources/lib-widgets/lib-widgets.component */ 11522);
+/* harmony import */ var _gauges_controls_html_table_table_customizer_table_customizer_cell_edit_table_customizer_cell_edit_component__WEBPACK_IMPORTED_MODULE_182__ = __webpack_require__(/*! ./gauges/controls/html-table/table-customizer/table-customizer-cell-edit/table-customizer-cell-edit.component */ 17900);
+/* harmony import */ var _gauges_controls_html_table_table_alarms_table_alarms_component__WEBPACK_IMPORTED_MODULE_183__ = __webpack_require__(/*! ./gauges/controls/html-table/table-alarms/table-alarms.component */ 30333);
+/* harmony import */ var _gauges_controls_html_table_table_reports_table_reports_component__WEBPACK_IMPORTED_MODULE_184__ = __webpack_require__(/*! ./gauges/controls/html-table/table-reports/table-reports.component */ 35189);
+/* harmony import */ var _services_reports_service__WEBPACK_IMPORTED_MODULE_185__ = __webpack_require__(/*! ./_services/reports.service */ 45130);
+/* harmony import */ var _editor_chart_config_chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_186__ = __webpack_require__(/*! ./editor/chart-config/chart-line-property/chart-line-property.component */ 59652);
+/* harmony import */ var _editor_layout_property_layout_menu_item_property_layout_menu_item_property_component__WEBPACK_IMPORTED_MODULE_187__ = __webpack_require__(/*! ./editor/layout-property/layout-menu-item-property/layout-menu-item-property.component */ 5403);
+/* harmony import */ var _editor_layout_property_layout_header_item_property_layout_header_item_property_component__WEBPACK_IMPORTED_MODULE_188__ = __webpack_require__(/*! ./editor/layout-property/layout-header-item-property/layout-header-item-property.component */ 3967);
+/* harmony import */ var _gauges_gauge_property_permission_dialog_permission_dialog_component__WEBPACK_IMPORTED_MODULE_189__ = __webpack_require__(/*! ./gauges/gauge-property/permission-dialog/permission-dialog.component */ 80053);
+/* harmony import */ var _users_users_role_edit_users_role_edit_component__WEBPACK_IMPORTED_MODULE_190__ = __webpack_require__(/*! ./users/users-role-edit/users-role-edit.component */ 84315);
+/* harmony import */ var _users_users_roles_users_roles_component__WEBPACK_IMPORTED_MODULE_191__ = __webpack_require__(/*! ./users/users-roles/users-roles.component */ 42543);
+/* harmony import */ var _gauges_gauge_property_action_properties_dialog_action_properties_dialog_component__WEBPACK_IMPORTED_MODULE_192__ = __webpack_require__(/*! ./gauges/gauge-property/action-properties-dialog/action-properties-dialog.component */ 27261);
+/* harmony import */ var _gauges_gauge_property_action_properties_dialog_action_property_service__WEBPACK_IMPORTED_MODULE_193__ = __webpack_require__(/*! ./gauges/gauge-property/action-properties-dialog/action-property.service */ 19130);
+/* harmony import */ var _maps_maps_location_list_maps_location_list_component__WEBPACK_IMPORTED_MODULE_194__ = __webpack_require__(/*! ./maps/maps-location-list/maps-location-list.component */ 89824);
+/* harmony import */ var _services_maps_locations_service__WEBPACK_IMPORTED_MODULE_195__ = __webpack_require__(/*! ./_services/maps-locations.service */ 92481);
+/* harmony import */ var _maps_maps_location_property_maps_location_property_component__WEBPACK_IMPORTED_MODULE_196__ = __webpack_require__(/*! ./maps/maps-location-property/maps-location-property.component */ 97214);
+/* harmony import */ var _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_197__ = __webpack_require__(/*! ./maps/maps-view/maps-view.component */ 66310);
+/* harmony import */ var _maps_maps_location_import_maps_location_import_component__WEBPACK_IMPORTED_MODULE_198__ = __webpack_require__(/*! ./maps/maps-location-import/maps-location-import.component */ 52142);
+/* harmony import */ var _maps_maps_view_maps_fab_button_menu_maps_fab_button_menu_component__WEBPACK_IMPORTED_MODULE_199__ = __webpack_require__(/*! ./maps/maps-view/maps-fab-button-menu/maps-fab-button-menu.component */ 80528);
+/* harmony import */ var _device_tag_property_tag_property_edit_adsclient_tag_property_edit_adsclient_component__WEBPACK_IMPORTED_MODULE_200__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-adsclient/tag-property-edit-adsclient.component */ 43558);
+/* harmony import */ var _device_tag_property_tag_property_edit_gpio_tag_property_edit_gpio_component__WEBPACK_IMPORTED_MODULE_201__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-gpio/tag-property-edit-gpio.component */ 15198);
+/* harmony import */ var _language_language_type_property_language_type_property_component__WEBPACK_IMPORTED_MODULE_202__ = __webpack_require__(/*! ./language/language-type-property/language-type-property.component */ 7591);
+/* harmony import */ var _language_language_text_property_language_text_property_component__WEBPACK_IMPORTED_MODULE_203__ = __webpack_require__(/*! ./language/language-text-property/language-text-property.component */ 15437);
+/* harmony import */ var _services_language_service__WEBPACK_IMPORTED_MODULE_204__ = __webpack_require__(/*! ./_services/language.service */ 28645);
+/* harmony import */ var _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_205__ = __webpack_require__(/*! ./resources/kiosk-widgets/kiosk-widgets.component */ 76706);
+/* harmony import */ var _editor_client_script_access_client_script_access_component__WEBPACK_IMPORTED_MODULE_206__ = __webpack_require__(/*! ./editor/client-script-access/client-script-access.component */ 58930);
+/* harmony import */ var _device_tag_property_tag_property_edit_webcam_tag_property_edit_webcam_component__WEBPACK_IMPORTED_MODULE_207__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-webcam/tag-property-edit-webcam.component */ 32874);
+/* harmony import */ var _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_208__ = __webpack_require__(/*! ./gui-helpers/edit-placeholder/edit-placeholder.component */ 29022);
+/* harmony import */ var _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_209__ = __webpack_require__(/*! ./device-adapter/device-adapter.service */ 46174);
+/* harmony import */ var _gauges_controls_html_video_video_property_video_property_component__WEBPACK_IMPORTED_MODULE_210__ = __webpack_require__(/*! ./gauges/controls/html-video/video-property/video-property.component */ 74894);
+/* harmony import */ var _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_211__ = __webpack_require__(/*! ./gauges/controls/html-input/input-property/input-property.component */ 29267);
+/* harmony import */ var _device_tag_property_tag_property_edit_melsec_tag_property_edit_melsec_component__WEBPACK_IMPORTED_MODULE_212__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-melsec/tag-property-edit-melsec.component */ 37894);
+/* harmony import */ var _gauges_controls_html_scheduler_scheduler_confirm_dialog_scheduler_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_213__ = __webpack_require__(/*! ./gauges/controls/html-scheduler/scheduler-confirm-dialog/scheduler-confirm-dialog.component */ 88164);
+/* harmony import */ var _angular_material_icon__WEBPACK_IMPORTED_MODULE_234__ = __webpack_require__(/*! @angular/material/icon */ 93840);
+/* harmony import */ var _integrations_node_red_node_red_flows_node_red_flows_component__WEBPACK_IMPORTED_MODULE_214__ = __webpack_require__(/*! ./integrations/node-red/node-red-flows/node-red-flows.component */ 42455);
+/* harmony import */ var _apikeys_api_keys_list_api_keys_list_component__WEBPACK_IMPORTED_MODULE_215__ = __webpack_require__(/*! ./apikeys/api-keys-list/api-keys-list.component */ 67035);
+/* harmony import */ var _apikeys_api_key_property_api_key_property_component__WEBPACK_IMPORTED_MODULE_216__ = __webpack_require__(/*! ./apikeys/api-key-property/api-key-property.component */ 28957);
+/* harmony import */ var _device_tag_property_tag_property_edit_redis_tag_property_edit_redis_component__WEBPACK_IMPORTED_MODULE_217__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-redis/tag-property-edit-redis.component */ 9154);
+/* harmony import */ var _device_tag_property_tag_property_edit_redis_tag_property_redis_scan_tag_property_redis_scan_component__WEBPACK_IMPORTED_MODULE_218__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-redis/tag-property-redis-scan/tag-property-redis-scan.component */ 68050);
+/* harmony import */ var _device_tag_property_tag_property_edit_snmp_tag_property_edit_snmp_component__WEBPACK_IMPORTED_MODULE_219__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-snmp/tag-property-edit-snmp.component */ 54156);
+/* harmony import */ var _device_tag_property_tag_property_edit_snmp_tag_property_snmp_scan_tag_property_snmp_scan_component__WEBPACK_IMPORTED_MODULE_220__ = __webpack_require__(/*! ./device/tag-property/tag-property-edit-snmp/tag-property-snmp-scan/tag-property-snmp-scan.component */ 85891);
+/* harmony import */ var _editor_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_221__ = __webpack_require__(/*! ./editor/onboarding-wizard/onboarding-wizard.component */ 85624);
+/* harmony import */ var _plugins_plugins_list_plugins_list_component__WEBPACK_IMPORTED_MODULE_222__ = __webpack_require__(/*! ./plugins/plugins-list/plugins-list.component */ 66643);
+/* harmony import */ var _editor_section_message_dialog_section_message_dialog_component__WEBPACK_IMPORTED_MODULE_223__ = __webpack_require__(/*! ./editor/section-message-dialog/section-message-dialog.component */ 73990);
+/* harmony import */ var _ar_ar_marker_list_ar_marker_list_component__WEBPACK_IMPORTED_MODULE_224__ = __webpack_require__(/*! ./ar/ar-marker-list/ar-marker-list.component */ 14114);
+/* harmony import */ var _ar_ar_marker_property_ar_marker_property_component__WEBPACK_IMPORTED_MODULE_225__ = __webpack_require__(/*! ./ar/ar-marker-property/ar-marker-property.component */ 98916);
+/* harmony import */ var _ar_ar_view_ar_view_component__WEBPACK_IMPORTED_MODULE_226__ = __webpack_require__(/*! ./ar/ar-view/ar-view.component */ 21826);
+/* harmony import */ var _recipes_recipe_list_recipe_list_component__WEBPACK_IMPORTED_MODULE_227__ = __webpack_require__(/*! ./recipes/recipe-list/recipe-list.component */ 11864);
+/* harmony import */ var _recipes_recipe_editor_recipe_editor_component__WEBPACK_IMPORTED_MODULE_228__ = __webpack_require__(/*! ./recipes/recipe-editor/recipe-editor.component */ 90336);
+/* harmony import */ var _recipes_recipe_progress_recipe_progress_component__WEBPACK_IMPORTED_MODULE_229__ = __webpack_require__(/*! ./recipes/recipe-progress/recipe-progress.component */ 21108);
+/* harmony import */ var _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_230__ = __webpack_require__(/*! ./gauges/controls/html-recipe/html-recipe.component */ 25584);
+/* harmony import */ var _gauges_controls_html_recipe_html_recipe_new_dialog_html_recipe_new_dialog_component__WEBPACK_IMPORTED_MODULE_231__ = __webpack_require__(/*! ./gauges/controls/html-recipe/html-recipe-new-dialog/html-recipe-new-dialog.component */ 43551);
+/* harmony import */ var _gauges_controls_html_recipe_recipe_property_recipe_property_component__WEBPACK_IMPORTED_MODULE_232__ = __webpack_require__(/*! ./gauges/controls/html-recipe/recipe-property/recipe-property.component */ 46653);
 // the start/root module that tells Angular how to assemble the application.
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
@@ -18825,8 +19407,9 @@ var __metadata = undefined && undefined.__metadata || function (k, v) {
 
 
 
+
 function createTranslateLoader(http) {
-  return new _ngx_translate_http_loader__WEBPACK_IMPORTED_MODULE_232__.TranslateHttpLoader(http, './assets/i18n/', '.json');
+  return new _ngx_translate_http_loader__WEBPACK_IMPORTED_MODULE_233__.TranslateHttpLoader(http, './assets/i18n/', '.json');
 }
 const myCustomTooltipDefaults = {
   showDelay: 2000,
@@ -18841,32 +19424,32 @@ let AppModule = class AppModule {
     iconReg.addSvgIcon('nodered-flows', sanitizer.bypassSecurityTrustResourceUrl('assets/images/nodered-icon.svg'));
   }
   static ctorParameters = () => [{
-    type: _angular_material_icon__WEBPACK_IMPORTED_MODULE_233__.MatIconRegistry
+    type: _angular_material_icon__WEBPACK_IMPORTED_MODULE_234__.MatIconRegistry
   }, {
-    type: _angular_platform_browser__WEBPACK_IMPORTED_MODULE_234__.DomSanitizer
+    type: _angular_platform_browser__WEBPACK_IMPORTED_MODULE_235__.DomSanitizer
   }];
 };
-AppModule = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_235__.NgModule)({
-  declarations: [_home_home_component__WEBPACK_IMPORTED_MODULE_5__.HomeComponent, _editor_editor_component__WEBPACK_IMPORTED_MODULE_11__.EditorComponent, _header_header_component__WEBPACK_IMPORTED_MODULE_6__.HeaderComponent, _sidenav_sidenav_component__WEBPACK_IMPORTED_MODULE_10__.SidenavComponent, _iframe_iframe_component__WEBPACK_IMPORTED_MODULE_7__.IframeComponent, _app_component__WEBPACK_IMPORTED_MODULE_2__.AppComponent, _lab_lab_component__WEBPACK_IMPORTED_MODULE_30__.LabComponent, _device_device_component__WEBPACK_IMPORTED_MODULE_31__.DeviceComponent, _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_159__.DeviceTagSelectionComponent, _device_tag_property_tag_property_edit_s7_tag_property_edit_s7_component__WEBPACK_IMPORTED_MODULE_163__.TagPropertyEditS7Component, _device_tag_property_tag_property_edit_server_tag_property_edit_server_component__WEBPACK_IMPORTED_MODULE_164__.TagPropertyEditServerComponent, _device_tag_property_tag_property_edit_modbus_tag_property_edit_modbus_component__WEBPACK_IMPORTED_MODULE_165__.TagPropertyEditModbusComponent, _device_tag_property_tag_property_edit_internal_tag_property_edit_internal_component__WEBPACK_IMPORTED_MODULE_166__.TagPropertyEditInternalComponent, _device_tag_property_tag_property_edit_opcua_tag_property_edit_opcua_component__WEBPACK_IMPORTED_MODULE_167__.TagPropertyEditOpcuaComponent, _device_tag_property_tag_property_edit_bacnet_tag_property_edit_bacnet_component__WEBPACK_IMPORTED_MODULE_168__.TagPropertyEditBacnetComponent, _device_tag_property_tag_property_edit_fuxaremote_tag_property_edit_fuxaremote_component__WEBPACK_IMPORTED_MODULE_169__.TagPropertyEditFuxaRemoteComponent, _device_tag_property_tag_property_edit_webapi_tag_property_edit_webapi_component__WEBPACK_IMPORTED_MODULE_170__.TagPropertyEditWebapiComponent, _device_tag_property_tag_property_edit_iothttp_tag_property_edit_iothttp_component__WEBPACK_IMPORTED_MODULE_171__.TagPropertyEditIothttpComponent, _device_tag_property_tag_property_edit_ethernetip_tag_property_edit_ethernetip_component__WEBPACK_IMPORTED_MODULE_172__.TagPropertyEditEthernetipComponent, _device_tag_property_tag_property_edit_generic_ethernetip_tag_property_edit_generic_ethernetip_component__WEBPACK_IMPORTED_MODULE_173__.TagPropertyEditGenericEthernetIPComponent, _device_tag_property_tag_property_edit_adsclient_tag_property_edit_adsclient_component__WEBPACK_IMPORTED_MODULE_199__.TagPropertyEditADSclientComponent, _device_tag_property_tag_property_edit_gpio_tag_property_edit_gpio_component__WEBPACK_IMPORTED_MODULE_200__.TagPropertyEditGpioComponent, _device_tag_property_tag_property_edit_melsec_tag_property_edit_melsec_component__WEBPACK_IMPORTED_MODULE_211__.TagPropertyEditMelsecComponent, _device_device_component__WEBPACK_IMPORTED_MODULE_31__.DeviceAlarmDialog, _device_tag_options_tag_options_component__WEBPACK_IMPORTED_MODULE_34__.TagOptionsComponent, _device_topic_property_topic_property_component__WEBPACK_IMPORTED_MODULE_35__.TopicPropertyComponent, _device_device_property_device_property_component__WEBPACK_IMPORTED_MODULE_32__.DevicePropertyComponent, _device_device_enipmodule_device_enipmodule_component__WEBPACK_IMPORTED_MODULE_33__.DeviceEnipmoduleComponent, _device_device_map_device_webapi_property_dialog_device_webapi_property_dialog_component__WEBPACK_IMPORTED_MODULE_143__.DeviceWebapiPropertyDialogComponent, _editor_layout_property_layout_property_component__WEBPACK_IMPORTED_MODULE_12__.LayoutPropertyComponent, _editor_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_151__.TagsIdsConfigComponent, _editor_app_settings_app_settings_component__WEBPACK_IMPORTED_MODULE_13__.AppSettingsComponent, _editor_setup_setup_component__WEBPACK_IMPORTED_MODULE_14__.SetupComponent, _editor_layout_property_layout_menu_item_property_layout_menu_item_property_component__WEBPACK_IMPORTED_MODULE_186__.LayoutMenuItemPropertyComponent, _editor_layout_property_layout_header_item_property_layout_header_item_property_component__WEBPACK_IMPORTED_MODULE_187__.LayoutHeaderItemPropertyComponent, _device_device_list_device_list_component__WEBPACK_IMPORTED_MODULE_36__.DeviceListComponent, _device_device_map_device_map_component__WEBPACK_IMPORTED_MODULE_37__.DeviceMapComponent, _fuxa_view_fuxa_view_component__WEBPACK_IMPORTED_MODULE_38__.FuxaViewComponent, _fuxa_view_fuxa_view_dialog_fuxa_view_dialog_component__WEBPACK_IMPORTED_MODULE_158__.FuxaViewDialogComponent, _editor_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_174__.ViewPropertyComponent, _editor_editor_component__WEBPACK_IMPORTED_MODULE_11__.DialogLinkProperty, _gui_helpers_edit_name_edit_name_component__WEBPACK_IMPORTED_MODULE_67__.EditNameComponent, _gui_helpers_projects_dialog_projects_dialog_component__WEBPACK_IMPORTED_MODULE_68__.ProjectsDialogComponent, _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_207__.EditPlaceholderComponent, _gui_helpers_confirm_dialog_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_64__.ConfirmDialogComponent, _header_header_component__WEBPACK_IMPORTED_MODULE_6__.DialogInfo, _gui_helpers_daterange_dialog_daterange_dialog_component__WEBPACK_IMPORTED_MODULE_69__.DaterangeDialogComponent, _gauges_gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_78__.GaugeBaseComponent, _editor_control_sizing_control_sizing_component__WEBPACK_IMPORTED_MODULE_79__.ControlSizingComponent, _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_93__.HtmlInputComponent, _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_94__.HtmlButtonComponent, _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_210__.InputPropertyComponent, _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_95__.HtmlSelectComponent, _gauges_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_96__.HtmlChartComponent, _gauges_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_97__.HtmlGraphComponent, _gauges_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_98__.HtmlIframeComponent, _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_152__.HtmlImageComponent, _gauges_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_99__.HtmlBagComponent, _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_102__.GaugeProgressComponent, _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_103__.GaugeSemaphoreComponent, _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_83__.GaugePropertyComponent, _gauges_gauge_property_permission_dialog_permission_dialog_component__WEBPACK_IMPORTED_MODULE_188__.PermissionDialogComponent, _gauges_gauge_property_action_properties_dialog_action_properties_dialog_component__WEBPACK_IMPORTED_MODULE_191__.ActionPropertiesDialogComponent, _editor_svg_selector_svg_selector_component__WEBPACK_IMPORTED_MODULE_144__.SvgSelectorComponent, _gauges_controls_html_chart_chart_property_chart_property_component__WEBPACK_IMPORTED_MODULE_84__.ChartPropertyComponent, _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_111__.BagPropertyComponent, _gauges_controls_pipe_pipe_property_pipe_property_component__WEBPACK_IMPORTED_MODULE_112__.PipePropertyComponent, _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_115__.SliderPropertyComponent, _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_117__.HtmlSwitchPropertyComponent, _gauges_controls_html_button_button_action_property_button_action_property_component__WEBPACK_IMPORTED_MODULE_116__.ButtonActionPropertyComponent, _gauges_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_106__.ShapesComponent, _gauges_shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_107__.ProcEngComponent, _gauges_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_108__.ApeShapesComponent, _tester_tester_component__WEBPACK_IMPORTED_MODULE_40__.TesterComponent, _help_tutorial_tutorial_component__WEBPACK_IMPORTED_MODULE_55__.TutorialComponent, _gauges_gauge_property_flex_input_flex_input_component__WEBPACK_IMPORTED_MODULE_85__.FlexInputComponent, _gauges_gauge_property_flex_device_tag_flex_device_tag_component__WEBPACK_IMPORTED_MODULE_154__.FlexDeviceTagComponent, _gauges_gauge_property_flex_auth_flex_auth_component__WEBPACK_IMPORTED_MODULE_86__.FlexAuthComponent, _gauges_gauge_property_flex_head_flex_head_component__WEBPACK_IMPORTED_MODULE_87__.FlexHeadComponent, _gauges_gauge_property_flex_event_flex_event_component__WEBPACK_IMPORTED_MODULE_88__.FlexEventComponent, _gauges_gauge_property_flex_action_flex_action_component__WEBPACK_IMPORTED_MODULE_89__.FlexActionComponent, _gauges_gauge_property_flex_actions_standalone_flex_actions_standalone_component__WEBPACK_IMPORTED_MODULE_90__.FlexActionsStandaloneComponent, _gauges_gauge_property_flex_variable_flex_variable_component__WEBPACK_IMPORTED_MODULE_91__.FlexVariableComponent, _gauges_gauge_property_flex_variables_mapping_flex_variables_mapping_component__WEBPACK_IMPORTED_MODULE_81__.FlexVariablesMappingComponent, _gauges_gauge_property_flex_variable_map_flex_variable_map_component__WEBPACK_IMPORTED_MODULE_82__.FlexVariableMapComponent, _gauges_gauge_property_flex_widget_property_flex_widget_property_component__WEBPACK_IMPORTED_MODULE_178__.FlexWidgetPropertyComponent, _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_80__.ValueComponent, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.EnumToArrayPipe, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.EscapeHtmlPipe, _directives_ngx_draggable_directive__WEBPACK_IMPORTED_MODULE_74__.DraggableDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__.NumberOnlyDirective, _directives_stop_input_propagation_directive__WEBPACK_IMPORTED_MODULE_146__.StopInputPropagationDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__.NumberOrNullOnlyDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_75__.NonNegativeIntegerOnlyDirective, _gui_helpers_fab_button_ngx_fab_button_component__WEBPACK_IMPORTED_MODULE_61__.NgxFabButtonComponent, _gui_helpers_fab_button_ngx_fab_item_button_component__WEBPACK_IMPORTED_MODULE_62__.NgxFabItemButtonComponent, _gui_helpers_treetable_treetable_component__WEBPACK_IMPORTED_MODULE_63__.TreetableComponent, _gui_helpers_bitmask_bitmask_component__WEBPACK_IMPORTED_MODULE_70__.BitmaskComponent, _gui_helpers_sel_options_sel_options_component__WEBPACK_IMPORTED_MODULE_65__.SelOptionsComponent, _directives_lazyFor_directive__WEBPACK_IMPORTED_MODULE_76__.LazyForDirective, _gui_helpers_ngx_switch_ngx_switch_component__WEBPACK_IMPORTED_MODULE_66__.NgxSwitchComponent, _editor_chart_config_chart_config_component__WEBPACK_IMPORTED_MODULE_15__.ChartConfigComponent, _editor_graph_config_graph_config_component__WEBPACK_IMPORTED_MODULE_16__.GraphConfigComponent, _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_17__.RepeaterConfigComponent, _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_17__.DialogRepeaterDataLine, _editor_card_config_card_config_component__WEBPACK_IMPORTED_MODULE_18__.CardConfigComponent, _alarms_alarm_list_alarm_list_component__WEBPACK_IMPORTED_MODULE_20__.AlarmListComponent, _alarms_alarm_list_alarm_import_dialog_alarm_import_dialog_component__WEBPACK_IMPORTED_MODULE_21__.AlarmImportDialogComponent, _alarms_alarm_view_alarm_view_component__WEBPACK_IMPORTED_MODULE_19__.AlarmViewComponent, _alarms_alarm_property_alarm_property_component__WEBPACK_IMPORTED_MODULE_22__.AlarmPropertyComponent, _notifications_notification_list_notification_list_component__WEBPACK_IMPORTED_MODULE_23__.NotificationListComponent, _notifications_notification_property_notification_property_component__WEBPACK_IMPORTED_MODULE_24__.NotificationPropertyComponent, _scripts_script_list_script_list_component__WEBPACK_IMPORTED_MODULE_25__.ScriptListComponent, _scripts_script_editor_script_editor_component__WEBPACK_IMPORTED_MODULE_26__.ScriptEditorComponent, _scripts_script_scheduling_script_scheduling_component__WEBPACK_IMPORTED_MODULE_27__.ScriptSchedulingComponent, _scripts_script_permission_script_permission_component__WEBPACK_IMPORTED_MODULE_28__.ScriptPermissionComponent, _scripts_script_mode_script_mode_component__WEBPACK_IMPORTED_MODULE_142__.ScriptModeComponent, _reports_report_list_report_list_component__WEBPACK_IMPORTED_MODULE_134__.ReportListComponent, _reports_report_editor_report_editor_component__WEBPACK_IMPORTED_MODULE_135__.ReportEditorComponent, _scripts_script_editor_script_editor_param_script_editor_param_component__WEBPACK_IMPORTED_MODULE_162__.ScriptEditorParamComponent, _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_29__.LanguageTextListComponent, _logs_view_logs_view_component__WEBPACK_IMPORTED_MODULE_9__.LogsViewComponent, _gui_helpers_ngx_gauge_ngx_gauge_component__WEBPACK_IMPORTED_MODULE_109__.NgxGaugeComponent, _gui_helpers_ngx_nouislider_ngx_nouislider_component__WEBPACK_IMPORTED_MODULE_110__.NgxNouisliderComponent, _gui_helpers_ngx_scheduler_ngx_scheduler_component__WEBPACK_IMPORTED_MODULE_153__.NgxSchedulerComponent, _editor_chart_config_chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_185__.ChartLinePropertyComponent, _editor_graph_config_graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_179__.GraphSourceEditComponent, _users_users_component__WEBPACK_IMPORTED_MODULE_104__.UsersComponent, _users_users_roles_users_roles_component__WEBPACK_IMPORTED_MODULE_190__.UsersRolesComponent, _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_157__.UserEditComponent, _users_users_role_edit_users_role_edit_component__WEBPACK_IMPORTED_MODULE_189__.UsersRoleEditComponent, _login_login_component__WEBPACK_IMPORTED_MODULE_105__.LoginComponent, _home_home_component__WEBPACK_IMPORTED_MODULE_5__.DialogUserInfo, _view_view_component__WEBPACK_IMPORTED_MODULE_8__.ViewComponent, _gui_helpers_ngx_uplot_ngx_uplot_component__WEBPACK_IMPORTED_MODULE_118__.NgxUplotComponent, _gauges_controls_html_chart_chart_uplot_chart_uplot_component__WEBPACK_IMPORTED_MODULE_119__.ChartUplotComponent, _cards_view_cards_view_component__WEBPACK_IMPORTED_MODULE_39__.CardsViewComponent, _gauges_controls_html_graph_graph_bar_graph_bar_component__WEBPACK_IMPORTED_MODULE_121__.GraphBarComponent, _gauges_controls_html_graph_graph_pie_graph_pie_component__WEBPACK_IMPORTED_MODULE_122__.GraphPieComponent, _gauges_controls_html_graph_graph_property_graph_property_component__WEBPACK_IMPORTED_MODULE_123__.GraphPropertyComponent, _gauges_controls_html_graph_graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_124__.GraphBaseComponent, _gauges_controls_html_iframe_iframe_property_iframe_property_component__WEBPACK_IMPORTED_MODULE_125__.IframePropertyComponent, _gauges_controls_html_table_table_property_table_property_component__WEBPACK_IMPORTED_MODULE_128__.TablePropertyComponent, _gauges_controls_html_table_table_customizer_table_customizer_component__WEBPACK_IMPORTED_MODULE_129__.TableCustomizerComponent, _gauges_controls_html_table_table_customizer_table_customizer_cell_edit_table_customizer_cell_edit_component__WEBPACK_IMPORTED_MODULE_181__.TableCustomizerCellEditComponent, _gauges_controls_html_table_table_alarms_table_alarms_component__WEBPACK_IMPORTED_MODULE_182__.TableAlarmsComponent, _gauges_controls_html_table_table_reports_table_reports_component__WEBPACK_IMPORTED_MODULE_183__.TableReportsComponent, _gauges_controls_html_table_data_table_data_table_component__WEBPACK_IMPORTED_MODULE_130__.DataTableComponent, _gui_helpers_range_number_range_number_component__WEBPACK_IMPORTED_MODULE_71__.RangeNumberComponent, _resources_lib_images_lib_images_component__WEBPACK_IMPORTED_MODULE_72__.LibImagesComponent, _resources_lib_widgets_lib_widgets_component__WEBPACK_IMPORTED_MODULE_180__.LibWidgetsComponent, _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_204__.KioskWidgetsComponent, _reports_report_editor_report_item_text_report_item_text_component__WEBPACK_IMPORTED_MODULE_137__.ReportItemTextComponent, _reports_report_editor_report_item_table_report_item_table_component__WEBPACK_IMPORTED_MODULE_138__.ReportItemTableComponent, _reports_report_editor_report_item_alarms_report_item_alarms_component__WEBPACK_IMPORTED_MODULE_140__.ReportItemAlarmsComponent, _reports_report_editor_report_item_chart_report_item_chart_component__WEBPACK_IMPORTED_MODULE_141__.ReportItemChartComponent, _gauges_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_155__.PanelComponent, _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_156__.PanelPropertyComponent, _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_126__.RepeaterComponent, _gauges_controls_repeater_repeater_property_repeater_property_component__WEBPACK_IMPORTED_MODULE_127__.RepeaterPropertyComponent, _gui_helpers_webcam_player_webcam_player_component__WEBPACK_IMPORTED_MODULE_160__.WebcamPlayerComponent, _gui_helpers_webcam_player_webcam_player_dialog_webcam_player_dialog_component__WEBPACK_IMPORTED_MODULE_161__.WebcamPlayerDialogComponent, _directives_resize_directive__WEBPACK_IMPORTED_MODULE_175__.ResizeDirective, _editor_editor_views_list_editor_views_list_component__WEBPACK_IMPORTED_MODULE_176__.EditorViewsListComponent, _maps_maps_location_list_maps_location_list_component__WEBPACK_IMPORTED_MODULE_193__.MapsLocationListComponent, _maps_maps_location_property_maps_location_property_component__WEBPACK_IMPORTED_MODULE_195__.MapsLocationPropertyComponent, _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_196__.MapsViewComponent, _maps_maps_location_import_maps_location_import_component__WEBPACK_IMPORTED_MODULE_197__.MapsLocationImportComponent, _maps_maps_view_maps_fab_button_menu_maps_fab_button_menu_component__WEBPACK_IMPORTED_MODULE_198__.MapsFabButtonMenuComponent, _language_language_type_property_language_type_property_component__WEBPACK_IMPORTED_MODULE_201__.LanguageTypePropertyComponent, _language_language_text_property_language_text_property_component__WEBPACK_IMPORTED_MODULE_202__.LanguageTextPropertyComponent, _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_29__.LanguageTextListComponent, _editor_client_script_access_client_script_access_component__WEBPACK_IMPORTED_MODULE_205__.ClientScriptAccessComponent, _device_tag_property_tag_property_edit_webcam_tag_property_edit_webcam_component__WEBPACK_IMPORTED_MODULE_206__.TagPropertyEditWebcamComponent, _gauges_controls_html_video_video_property_video_property_component__WEBPACK_IMPORTED_MODULE_209__.VideoPropertyComponent, _gauges_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_131__.HtmlSchedulerComponent, _gauges_controls_html_scheduler_scheduler_scheduler_component__WEBPACK_IMPORTED_MODULE_132__.SchedulerComponent, _gauges_controls_html_scheduler_scheduler_property_scheduler_property_component__WEBPACK_IMPORTED_MODULE_133__.SchedulerPropertyComponent, _gauges_controls_html_scheduler_scheduler_confirm_dialog_scheduler_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_212__.SchedulerConfirmDialogComponent, _integrations_node_red_node_red_flows_node_red_flows_component__WEBPACK_IMPORTED_MODULE_213__.NodeRedFlowsComponent, _apikeys_api_keys_list_api_keys_list_component__WEBPACK_IMPORTED_MODULE_214__.ApiKeysListComponent, _apikeys_api_key_property_api_key_property_component__WEBPACK_IMPORTED_MODULE_215__.ApiKeyPropertyComponent, _device_tag_property_tag_property_edit_redis_tag_property_edit_redis_component__WEBPACK_IMPORTED_MODULE_216__.TagPropertyEditRedisComponent, _device_tag_property_tag_property_edit_redis_tag_property_redis_scan_tag_property_redis_scan_component__WEBPACK_IMPORTED_MODULE_217__.TagPropertyRedisScanComponent, _device_tag_property_tag_property_edit_snmp_tag_property_edit_snmp_component__WEBPACK_IMPORTED_MODULE_218__.TagPropertyEditSnmpComponent, _device_tag_property_tag_property_edit_snmp_tag_property_snmp_scan_tag_property_snmp_scan_component__WEBPACK_IMPORTED_MODULE_219__.TagPropertySnmpScanComponent, _editor_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_220__.OnboardingWizardComponent, _plugins_plugins_list_plugins_list_component__WEBPACK_IMPORTED_MODULE_221__.PluginsListComponent, _editor_section_message_dialog_section_message_dialog_component__WEBPACK_IMPORTED_MODULE_222__.SectionMessageDialogComponent, _ar_ar_marker_list_ar_marker_list_component__WEBPACK_IMPORTED_MODULE_223__.ArMarkerListComponent, _ar_ar_marker_property_ar_marker_property_component__WEBPACK_IMPORTED_MODULE_224__.ArMarkerPropertyComponent, _ar_ar_view_ar_view_component__WEBPACK_IMPORTED_MODULE_225__.ArViewComponent, _recipes_recipe_list_recipe_list_component__WEBPACK_IMPORTED_MODULE_226__.RecipeListComponent, _recipes_recipe_editor_recipe_editor_component__WEBPACK_IMPORTED_MODULE_227__.RecipeEditorComponent, _recipes_recipe_progress_recipe_progress_component__WEBPACK_IMPORTED_MODULE_228__.RecipeProgressComponent, _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_229__.HtmlRecipeViewComponent, _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_229__.HtmlRecipeComponent, _gauges_controls_html_recipe_html_recipe_new_dialog_html_recipe_new_dialog_component__WEBPACK_IMPORTED_MODULE_230__.HtmlRecipeNewDialogComponent, _gauges_controls_html_recipe_recipe_property_recipe_property_component__WEBPACK_IMPORTED_MODULE_231__.RecipePropertyComponent],
+AppModule = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_236__.NgModule)({
+  declarations: [_home_home_component__WEBPACK_IMPORTED_MODULE_5__.HomeComponent, _editor_editor_component__WEBPACK_IMPORTED_MODULE_11__.EditorComponent, _header_header_component__WEBPACK_IMPORTED_MODULE_6__.HeaderComponent, _sidenav_sidenav_component__WEBPACK_IMPORTED_MODULE_10__.SidenavComponent, _iframe_iframe_component__WEBPACK_IMPORTED_MODULE_7__.IframeComponent, _app_component__WEBPACK_IMPORTED_MODULE_2__.AppComponent, _lab_lab_component__WEBPACK_IMPORTED_MODULE_31__.LabComponent, _device_device_component__WEBPACK_IMPORTED_MODULE_32__.DeviceComponent, _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_160__.DeviceTagSelectionComponent, _device_tag_property_tag_property_edit_s7_tag_property_edit_s7_component__WEBPACK_IMPORTED_MODULE_164__.TagPropertyEditS7Component, _device_tag_property_tag_property_edit_server_tag_property_edit_server_component__WEBPACK_IMPORTED_MODULE_165__.TagPropertyEditServerComponent, _device_tag_property_tag_property_edit_modbus_tag_property_edit_modbus_component__WEBPACK_IMPORTED_MODULE_166__.TagPropertyEditModbusComponent, _device_tag_property_tag_property_edit_internal_tag_property_edit_internal_component__WEBPACK_IMPORTED_MODULE_167__.TagPropertyEditInternalComponent, _device_tag_property_tag_property_edit_opcua_tag_property_edit_opcua_component__WEBPACK_IMPORTED_MODULE_168__.TagPropertyEditOpcuaComponent, _device_tag_property_tag_property_edit_bacnet_tag_property_edit_bacnet_component__WEBPACK_IMPORTED_MODULE_169__.TagPropertyEditBacnetComponent, _device_tag_property_tag_property_edit_fuxaremote_tag_property_edit_fuxaremote_component__WEBPACK_IMPORTED_MODULE_170__.TagPropertyEditFuxaRemoteComponent, _device_tag_property_tag_property_edit_webapi_tag_property_edit_webapi_component__WEBPACK_IMPORTED_MODULE_171__.TagPropertyEditWebapiComponent, _device_tag_property_tag_property_edit_iothttp_tag_property_edit_iothttp_component__WEBPACK_IMPORTED_MODULE_172__.TagPropertyEditIothttpComponent, _device_tag_property_tag_property_edit_ethernetip_tag_property_edit_ethernetip_component__WEBPACK_IMPORTED_MODULE_173__.TagPropertyEditEthernetipComponent, _device_tag_property_tag_property_edit_generic_ethernetip_tag_property_edit_generic_ethernetip_component__WEBPACK_IMPORTED_MODULE_174__.TagPropertyEditGenericEthernetIPComponent, _device_tag_property_tag_property_edit_adsclient_tag_property_edit_adsclient_component__WEBPACK_IMPORTED_MODULE_200__.TagPropertyEditADSclientComponent, _device_tag_property_tag_property_edit_gpio_tag_property_edit_gpio_component__WEBPACK_IMPORTED_MODULE_201__.TagPropertyEditGpioComponent, _device_tag_property_tag_property_edit_melsec_tag_property_edit_melsec_component__WEBPACK_IMPORTED_MODULE_212__.TagPropertyEditMelsecComponent, _device_device_component__WEBPACK_IMPORTED_MODULE_32__.DeviceAlarmDialog, _device_tag_options_tag_options_component__WEBPACK_IMPORTED_MODULE_35__.TagOptionsComponent, _device_topic_property_topic_property_component__WEBPACK_IMPORTED_MODULE_36__.TopicPropertyComponent, _device_device_property_device_property_component__WEBPACK_IMPORTED_MODULE_33__.DevicePropertyComponent, _device_device_enipmodule_device_enipmodule_component__WEBPACK_IMPORTED_MODULE_34__.DeviceEnipmoduleComponent, _device_device_map_device_webapi_property_dialog_device_webapi_property_dialog_component__WEBPACK_IMPORTED_MODULE_144__.DeviceWebapiPropertyDialogComponent, _editor_layout_property_layout_property_component__WEBPACK_IMPORTED_MODULE_12__.LayoutPropertyComponent, _editor_tags_ids_config_tags_ids_config_component__WEBPACK_IMPORTED_MODULE_152__.TagsIdsConfigComponent, _editor_app_settings_app_settings_component__WEBPACK_IMPORTED_MODULE_13__.AppSettingsComponent, _editor_setup_setup_component__WEBPACK_IMPORTED_MODULE_14__.SetupComponent, _editor_layout_property_layout_menu_item_property_layout_menu_item_property_component__WEBPACK_IMPORTED_MODULE_187__.LayoutMenuItemPropertyComponent, _editor_layout_property_layout_header_item_property_layout_header_item_property_component__WEBPACK_IMPORTED_MODULE_188__.LayoutHeaderItemPropertyComponent, _device_device_list_device_list_component__WEBPACK_IMPORTED_MODULE_37__.DeviceListComponent, _device_device_map_device_map_component__WEBPACK_IMPORTED_MODULE_38__.DeviceMapComponent, _fuxa_view_fuxa_view_component__WEBPACK_IMPORTED_MODULE_39__.FuxaViewComponent, _fuxa_view_fuxa_view_dialog_fuxa_view_dialog_component__WEBPACK_IMPORTED_MODULE_159__.FuxaViewDialogComponent, _editor_view_property_view_property_component__WEBPACK_IMPORTED_MODULE_175__.ViewPropertyComponent, _editor_editor_component__WEBPACK_IMPORTED_MODULE_11__.DialogLinkProperty, _gui_helpers_edit_name_edit_name_component__WEBPACK_IMPORTED_MODULE_68__.EditNameComponent, _gui_helpers_projects_dialog_projects_dialog_component__WEBPACK_IMPORTED_MODULE_69__.ProjectsDialogComponent, _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_208__.EditPlaceholderComponent, _gui_helpers_confirm_dialog_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_65__.ConfirmDialogComponent, _header_header_component__WEBPACK_IMPORTED_MODULE_6__.DialogInfo, _gui_helpers_daterange_dialog_daterange_dialog_component__WEBPACK_IMPORTED_MODULE_70__.DaterangeDialogComponent, _gauges_gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_79__.GaugeBaseComponent, _editor_control_sizing_control_sizing_component__WEBPACK_IMPORTED_MODULE_80__.ControlSizingComponent, _gauges_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_94__.HtmlInputComponent, _gauges_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_95__.HtmlButtonComponent, _gauges_controls_html_input_input_property_input_property_component__WEBPACK_IMPORTED_MODULE_211__.InputPropertyComponent, _gauges_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_96__.HtmlSelectComponent, _gauges_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_97__.HtmlChartComponent, _gauges_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_98__.HtmlGraphComponent, _gauges_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_99__.HtmlIframeComponent, _gauges_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_153__.HtmlImageComponent, _gauges_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_100__.HtmlBagComponent, _gauges_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_103__.GaugeProgressComponent, _gauges_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_104__.GaugeSemaphoreComponent, _gauges_gauge_property_gauge_property_component__WEBPACK_IMPORTED_MODULE_84__.GaugePropertyComponent, _gauges_gauge_property_permission_dialog_permission_dialog_component__WEBPACK_IMPORTED_MODULE_189__.PermissionDialogComponent, _gauges_gauge_property_action_properties_dialog_action_properties_dialog_component__WEBPACK_IMPORTED_MODULE_192__.ActionPropertiesDialogComponent, _editor_svg_selector_svg_selector_component__WEBPACK_IMPORTED_MODULE_145__.SvgSelectorComponent, _gauges_controls_html_chart_chart_property_chart_property_component__WEBPACK_IMPORTED_MODULE_85__.ChartPropertyComponent, _gauges_controls_html_bag_bag_property_bag_property_component__WEBPACK_IMPORTED_MODULE_112__.BagPropertyComponent, _gauges_controls_pipe_pipe_property_pipe_property_component__WEBPACK_IMPORTED_MODULE_113__.PipePropertyComponent, _gauges_controls_slider_slider_property_slider_property_component__WEBPACK_IMPORTED_MODULE_116__.SliderPropertyComponent, _gauges_controls_html_switch_html_switch_property_html_switch_property_component__WEBPACK_IMPORTED_MODULE_118__.HtmlSwitchPropertyComponent, _gauges_controls_html_button_button_action_property_button_action_property_component__WEBPACK_IMPORTED_MODULE_117__.ButtonActionPropertyComponent, _gauges_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_107__.ShapesComponent, _gauges_shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_108__.ProcEngComponent, _gauges_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_109__.ApeShapesComponent, _tester_tester_component__WEBPACK_IMPORTED_MODULE_41__.TesterComponent, _help_tutorial_tutorial_component__WEBPACK_IMPORTED_MODULE_56__.TutorialComponent, _gauges_gauge_property_flex_input_flex_input_component__WEBPACK_IMPORTED_MODULE_86__.FlexInputComponent, _gauges_gauge_property_flex_device_tag_flex_device_tag_component__WEBPACK_IMPORTED_MODULE_155__.FlexDeviceTagComponent, _gauges_gauge_property_flex_auth_flex_auth_component__WEBPACK_IMPORTED_MODULE_87__.FlexAuthComponent, _gauges_gauge_property_flex_head_flex_head_component__WEBPACK_IMPORTED_MODULE_88__.FlexHeadComponent, _gauges_gauge_property_flex_event_flex_event_component__WEBPACK_IMPORTED_MODULE_89__.FlexEventComponent, _gauges_gauge_property_flex_action_flex_action_component__WEBPACK_IMPORTED_MODULE_90__.FlexActionComponent, _gauges_gauge_property_flex_actions_standalone_flex_actions_standalone_component__WEBPACK_IMPORTED_MODULE_91__.FlexActionsStandaloneComponent, _gauges_gauge_property_flex_variable_flex_variable_component__WEBPACK_IMPORTED_MODULE_92__.FlexVariableComponent, _gauges_gauge_property_flex_variables_mapping_flex_variables_mapping_component__WEBPACK_IMPORTED_MODULE_82__.FlexVariablesMappingComponent, _gauges_gauge_property_flex_variable_map_flex_variable_map_component__WEBPACK_IMPORTED_MODULE_83__.FlexVariableMapComponent, _gauges_gauge_property_flex_widget_property_flex_widget_property_component__WEBPACK_IMPORTED_MODULE_179__.FlexWidgetPropertyComponent, _gauges_controls_value_value_component__WEBPACK_IMPORTED_MODULE_81__.ValueComponent, _helpers_utils__WEBPACK_IMPORTED_MODULE_58__.EnumToArrayPipe, _helpers_utils__WEBPACK_IMPORTED_MODULE_58__.EscapeHtmlPipe, _directives_ngx_draggable_directive__WEBPACK_IMPORTED_MODULE_75__.DraggableDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_76__.NumberOnlyDirective, _directives_stop_input_propagation_directive__WEBPACK_IMPORTED_MODULE_147__.StopInputPropagationDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_76__.NumberOrNullOnlyDirective, _directives_number_directive__WEBPACK_IMPORTED_MODULE_76__.NonNegativeIntegerOnlyDirective, _gui_helpers_fab_button_ngx_fab_button_component__WEBPACK_IMPORTED_MODULE_62__.NgxFabButtonComponent, _gui_helpers_fab_button_ngx_fab_item_button_component__WEBPACK_IMPORTED_MODULE_63__.NgxFabItemButtonComponent, _gui_helpers_treetable_treetable_component__WEBPACK_IMPORTED_MODULE_64__.TreetableComponent, _gui_helpers_bitmask_bitmask_component__WEBPACK_IMPORTED_MODULE_71__.BitmaskComponent, _gui_helpers_sel_options_sel_options_component__WEBPACK_IMPORTED_MODULE_66__.SelOptionsComponent, _directives_lazyFor_directive__WEBPACK_IMPORTED_MODULE_77__.LazyForDirective, _gui_helpers_ngx_switch_ngx_switch_component__WEBPACK_IMPORTED_MODULE_67__.NgxSwitchComponent, _editor_chart_config_chart_config_component__WEBPACK_IMPORTED_MODULE_15__.ChartConfigComponent, _editor_report_source_report_source_component__WEBPACK_IMPORTED_MODULE_16__.ReportSourceComponent, _editor_graph_config_graph_config_component__WEBPACK_IMPORTED_MODULE_17__.GraphConfigComponent, _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_18__.RepeaterConfigComponent, _editor_repeater_config_repeater_config_component__WEBPACK_IMPORTED_MODULE_18__.DialogRepeaterDataLine, _editor_card_config_card_config_component__WEBPACK_IMPORTED_MODULE_19__.CardConfigComponent, _alarms_alarm_list_alarm_list_component__WEBPACK_IMPORTED_MODULE_21__.AlarmListComponent, _alarms_alarm_list_alarm_import_dialog_alarm_import_dialog_component__WEBPACK_IMPORTED_MODULE_22__.AlarmImportDialogComponent, _alarms_alarm_view_alarm_view_component__WEBPACK_IMPORTED_MODULE_20__.AlarmViewComponent, _alarms_alarm_property_alarm_property_component__WEBPACK_IMPORTED_MODULE_23__.AlarmPropertyComponent, _notifications_notification_list_notification_list_component__WEBPACK_IMPORTED_MODULE_24__.NotificationListComponent, _notifications_notification_property_notification_property_component__WEBPACK_IMPORTED_MODULE_25__.NotificationPropertyComponent, _scripts_script_list_script_list_component__WEBPACK_IMPORTED_MODULE_26__.ScriptListComponent, _scripts_script_editor_script_editor_component__WEBPACK_IMPORTED_MODULE_27__.ScriptEditorComponent, _scripts_script_scheduling_script_scheduling_component__WEBPACK_IMPORTED_MODULE_28__.ScriptSchedulingComponent, _scripts_script_permission_script_permission_component__WEBPACK_IMPORTED_MODULE_29__.ScriptPermissionComponent, _scripts_script_mode_script_mode_component__WEBPACK_IMPORTED_MODULE_143__.ScriptModeComponent, _reports_report_list_report_list_component__WEBPACK_IMPORTED_MODULE_135__.ReportListComponent, _reports_report_editor_report_editor_component__WEBPACK_IMPORTED_MODULE_136__.ReportEditorComponent, _scripts_script_editor_script_editor_param_script_editor_param_component__WEBPACK_IMPORTED_MODULE_163__.ScriptEditorParamComponent, _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_30__.LanguageTextListComponent, _logs_view_logs_view_component__WEBPACK_IMPORTED_MODULE_9__.LogsViewComponent, _gui_helpers_ngx_gauge_ngx_gauge_component__WEBPACK_IMPORTED_MODULE_110__.NgxGaugeComponent, _gui_helpers_ngx_nouislider_ngx_nouislider_component__WEBPACK_IMPORTED_MODULE_111__.NgxNouisliderComponent, _gui_helpers_ngx_scheduler_ngx_scheduler_component__WEBPACK_IMPORTED_MODULE_154__.NgxSchedulerComponent, _editor_chart_config_chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_186__.ChartLinePropertyComponent, _editor_graph_config_graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_180__.GraphSourceEditComponent, _users_users_component__WEBPACK_IMPORTED_MODULE_105__.UsersComponent, _users_users_roles_users_roles_component__WEBPACK_IMPORTED_MODULE_191__.UsersRolesComponent, _users_user_edit_user_edit_component__WEBPACK_IMPORTED_MODULE_158__.UserEditComponent, _users_users_role_edit_users_role_edit_component__WEBPACK_IMPORTED_MODULE_190__.UsersRoleEditComponent, _login_login_component__WEBPACK_IMPORTED_MODULE_106__.LoginComponent, _home_home_component__WEBPACK_IMPORTED_MODULE_5__.DialogUserInfo, _view_view_component__WEBPACK_IMPORTED_MODULE_8__.ViewComponent, _gui_helpers_ngx_uplot_ngx_uplot_component__WEBPACK_IMPORTED_MODULE_119__.NgxUplotComponent, _gauges_controls_html_chart_chart_uplot_chart_uplot_component__WEBPACK_IMPORTED_MODULE_120__.ChartUplotComponent, _cards_view_cards_view_component__WEBPACK_IMPORTED_MODULE_40__.CardsViewComponent, _gauges_controls_html_graph_graph_bar_graph_bar_component__WEBPACK_IMPORTED_MODULE_122__.GraphBarComponent, _gauges_controls_html_graph_graph_pie_graph_pie_component__WEBPACK_IMPORTED_MODULE_123__.GraphPieComponent, _gauges_controls_html_graph_graph_property_graph_property_component__WEBPACK_IMPORTED_MODULE_124__.GraphPropertyComponent, _gauges_controls_html_graph_graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_125__.GraphBaseComponent, _gauges_controls_html_iframe_iframe_property_iframe_property_component__WEBPACK_IMPORTED_MODULE_126__.IframePropertyComponent, _gauges_controls_html_table_table_property_table_property_component__WEBPACK_IMPORTED_MODULE_129__.TablePropertyComponent, _gauges_controls_html_table_table_customizer_table_customizer_component__WEBPACK_IMPORTED_MODULE_130__.TableCustomizerComponent, _gauges_controls_html_table_table_customizer_table_customizer_cell_edit_table_customizer_cell_edit_component__WEBPACK_IMPORTED_MODULE_182__.TableCustomizerCellEditComponent, _gauges_controls_html_table_table_alarms_table_alarms_component__WEBPACK_IMPORTED_MODULE_183__.TableAlarmsComponent, _gauges_controls_html_table_table_reports_table_reports_component__WEBPACK_IMPORTED_MODULE_184__.TableReportsComponent, _gauges_controls_html_table_data_table_data_table_component__WEBPACK_IMPORTED_MODULE_131__.DataTableComponent, _gui_helpers_range_number_range_number_component__WEBPACK_IMPORTED_MODULE_72__.RangeNumberComponent, _resources_lib_images_lib_images_component__WEBPACK_IMPORTED_MODULE_73__.LibImagesComponent, _resources_lib_widgets_lib_widgets_component__WEBPACK_IMPORTED_MODULE_181__.LibWidgetsComponent, _resources_kiosk_widgets_kiosk_widgets_component__WEBPACK_IMPORTED_MODULE_205__.KioskWidgetsComponent, _reports_report_editor_report_item_text_report_item_text_component__WEBPACK_IMPORTED_MODULE_138__.ReportItemTextComponent, _reports_report_editor_report_item_table_report_item_table_component__WEBPACK_IMPORTED_MODULE_139__.ReportItemTableComponent, _reports_report_editor_report_item_alarms_report_item_alarms_component__WEBPACK_IMPORTED_MODULE_141__.ReportItemAlarmsComponent, _reports_report_editor_report_item_chart_report_item_chart_component__WEBPACK_IMPORTED_MODULE_142__.ReportItemChartComponent, _gauges_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_156__.PanelComponent, _gauges_controls_panel_panel_property_panel_property_component__WEBPACK_IMPORTED_MODULE_157__.PanelPropertyComponent, _gauges_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_127__.RepeaterComponent, _gauges_controls_repeater_repeater_property_repeater_property_component__WEBPACK_IMPORTED_MODULE_128__.RepeaterPropertyComponent, _gui_helpers_webcam_player_webcam_player_component__WEBPACK_IMPORTED_MODULE_161__.WebcamPlayerComponent, _gui_helpers_webcam_player_webcam_player_dialog_webcam_player_dialog_component__WEBPACK_IMPORTED_MODULE_162__.WebcamPlayerDialogComponent, _directives_resize_directive__WEBPACK_IMPORTED_MODULE_176__.ResizeDirective, _editor_editor_views_list_editor_views_list_component__WEBPACK_IMPORTED_MODULE_177__.EditorViewsListComponent, _maps_maps_location_list_maps_location_list_component__WEBPACK_IMPORTED_MODULE_194__.MapsLocationListComponent, _maps_maps_location_property_maps_location_property_component__WEBPACK_IMPORTED_MODULE_196__.MapsLocationPropertyComponent, _maps_maps_view_maps_view_component__WEBPACK_IMPORTED_MODULE_197__.MapsViewComponent, _maps_maps_location_import_maps_location_import_component__WEBPACK_IMPORTED_MODULE_198__.MapsLocationImportComponent, _maps_maps_view_maps_fab_button_menu_maps_fab_button_menu_component__WEBPACK_IMPORTED_MODULE_199__.MapsFabButtonMenuComponent, _language_language_type_property_language_type_property_component__WEBPACK_IMPORTED_MODULE_202__.LanguageTypePropertyComponent, _language_language_text_property_language_text_property_component__WEBPACK_IMPORTED_MODULE_203__.LanguageTextPropertyComponent, _language_language_text_list_language_text_list_component__WEBPACK_IMPORTED_MODULE_30__.LanguageTextListComponent, _editor_client_script_access_client_script_access_component__WEBPACK_IMPORTED_MODULE_206__.ClientScriptAccessComponent, _device_tag_property_tag_property_edit_webcam_tag_property_edit_webcam_component__WEBPACK_IMPORTED_MODULE_207__.TagPropertyEditWebcamComponent, _gauges_controls_html_video_video_property_video_property_component__WEBPACK_IMPORTED_MODULE_210__.VideoPropertyComponent, _gauges_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_132__.HtmlSchedulerComponent, _gauges_controls_html_scheduler_scheduler_scheduler_component__WEBPACK_IMPORTED_MODULE_133__.SchedulerComponent, _gauges_controls_html_scheduler_scheduler_property_scheduler_property_component__WEBPACK_IMPORTED_MODULE_134__.SchedulerPropertyComponent, _gauges_controls_html_scheduler_scheduler_confirm_dialog_scheduler_confirm_dialog_component__WEBPACK_IMPORTED_MODULE_213__.SchedulerConfirmDialogComponent, _integrations_node_red_node_red_flows_node_red_flows_component__WEBPACK_IMPORTED_MODULE_214__.NodeRedFlowsComponent, _apikeys_api_keys_list_api_keys_list_component__WEBPACK_IMPORTED_MODULE_215__.ApiKeysListComponent, _apikeys_api_key_property_api_key_property_component__WEBPACK_IMPORTED_MODULE_216__.ApiKeyPropertyComponent, _device_tag_property_tag_property_edit_redis_tag_property_edit_redis_component__WEBPACK_IMPORTED_MODULE_217__.TagPropertyEditRedisComponent, _device_tag_property_tag_property_edit_redis_tag_property_redis_scan_tag_property_redis_scan_component__WEBPACK_IMPORTED_MODULE_218__.TagPropertyRedisScanComponent, _device_tag_property_tag_property_edit_snmp_tag_property_edit_snmp_component__WEBPACK_IMPORTED_MODULE_219__.TagPropertyEditSnmpComponent, _device_tag_property_tag_property_edit_snmp_tag_property_snmp_scan_tag_property_snmp_scan_component__WEBPACK_IMPORTED_MODULE_220__.TagPropertySnmpScanComponent, _editor_onboarding_wizard_onboarding_wizard_component__WEBPACK_IMPORTED_MODULE_221__.OnboardingWizardComponent, _plugins_plugins_list_plugins_list_component__WEBPACK_IMPORTED_MODULE_222__.PluginsListComponent, _editor_section_message_dialog_section_message_dialog_component__WEBPACK_IMPORTED_MODULE_223__.SectionMessageDialogComponent, _ar_ar_marker_list_ar_marker_list_component__WEBPACK_IMPORTED_MODULE_224__.ArMarkerListComponent, _ar_ar_marker_property_ar_marker_property_component__WEBPACK_IMPORTED_MODULE_225__.ArMarkerPropertyComponent, _ar_ar_view_ar_view_component__WEBPACK_IMPORTED_MODULE_226__.ArViewComponent, _recipes_recipe_list_recipe_list_component__WEBPACK_IMPORTED_MODULE_227__.RecipeListComponent, _recipes_recipe_editor_recipe_editor_component__WEBPACK_IMPORTED_MODULE_228__.RecipeEditorComponent, _recipes_recipe_progress_recipe_progress_component__WEBPACK_IMPORTED_MODULE_229__.RecipeProgressComponent, _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_230__.HtmlRecipeViewComponent, _gauges_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_230__.HtmlRecipeComponent, _gauges_controls_html_recipe_html_recipe_new_dialog_html_recipe_new_dialog_component__WEBPACK_IMPORTED_MODULE_231__.HtmlRecipeNewDialogComponent, _gauges_controls_html_recipe_recipe_property_recipe_property_component__WEBPACK_IMPORTED_MODULE_232__.RecipePropertyComponent],
   bootstrap: [_app_component__WEBPACK_IMPORTED_MODULE_2__.AppComponent],
-  imports: [_angular_platform_browser__WEBPACK_IMPORTED_MODULE_234__.BrowserModule, _angular_forms__WEBPACK_IMPORTED_MODULE_236__.FormsModule, _angular_forms__WEBPACK_IMPORTED_MODULE_236__.ReactiveFormsModule, _app_routing__WEBPACK_IMPORTED_MODULE_3__.routing, _material_module__WEBPACK_IMPORTED_MODULE_0__.MaterialModule, _angular_platform_browser_animations__WEBPACK_IMPORTED_MODULE_237__.BrowserAnimationsModule, ngx_color_picker__WEBPACK_IMPORTED_MODULE_238__.ColorPickerModule, angular2_draggable__WEBPACK_IMPORTED_MODULE_239__.AngularDraggableModule, _gui_helpers_mat_select_search_mat_select_search_module__WEBPACK_IMPORTED_MODULE_92__.MatSelectSearchModule, ngx_toastr__WEBPACK_IMPORTED_MODULE_240__.ToastrModule.forRoot({
+  imports: [_angular_platform_browser__WEBPACK_IMPORTED_MODULE_235__.BrowserModule, _angular_forms__WEBPACK_IMPORTED_MODULE_237__.FormsModule, _angular_forms__WEBPACK_IMPORTED_MODULE_237__.ReactiveFormsModule, _app_routing__WEBPACK_IMPORTED_MODULE_3__.routing, _material_module__WEBPACK_IMPORTED_MODULE_0__.MaterialModule, _angular_platform_browser_animations__WEBPACK_IMPORTED_MODULE_238__.BrowserAnimationsModule, ngx_color_picker__WEBPACK_IMPORTED_MODULE_239__.ColorPickerModule, angular2_draggable__WEBPACK_IMPORTED_MODULE_240__.AngularDraggableModule, _gui_helpers_mat_select_search_mat_select_search_module__WEBPACK_IMPORTED_MODULE_93__.MatSelectSearchModule, ngx_toastr__WEBPACK_IMPORTED_MODULE_241__.ToastrModule.forRoot({
     timeOut: 3000,
     positionClass: 'toast-bottom-right',
     preventDuplicates: false
-  }), _ngx_translate_core__WEBPACK_IMPORTED_MODULE_241__.TranslateModule.forRoot({
+  }), _ngx_translate_core__WEBPACK_IMPORTED_MODULE_242__.TranslateModule.forRoot({
     loader: {
-      provide: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_241__.TranslateLoader,
+      provide: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_242__.TranslateLoader,
       useFactory: createTranslateLoader,
-      deps: [_angular_common_http__WEBPACK_IMPORTED_MODULE_242__.HttpClient]
+      deps: [_angular_common_http__WEBPACK_IMPORTED_MODULE_243__.HttpClient]
     }
-  }), angular_gridster2__WEBPACK_IMPORTED_MODULE_243__.GridsterModule, ng2_charts__WEBPACK_IMPORTED_MODULE_244__.NgChartsModule, _ctrl_ngx_codemirror__WEBPACK_IMPORTED_MODULE_245__.CodemirrorModule, _gui_helpers_daterangepicker__WEBPACK_IMPORTED_MODULE_1__.NgxDaterangepickerMd.forRoot(), _framework_framework_module__WEBPACK_IMPORTED_MODULE_145__.FrameworkModule],
+  }), angular_gridster2__WEBPACK_IMPORTED_MODULE_244__.GridsterModule, ng2_charts__WEBPACK_IMPORTED_MODULE_245__.NgChartsModule, _ctrl_ngx_codemirror__WEBPACK_IMPORTED_MODULE_246__.CodemirrorModule, _gui_helpers_daterangepicker__WEBPACK_IMPORTED_MODULE_1__.NgxDaterangepickerMd.forRoot(), _framework_framework_module__WEBPACK_IMPORTED_MODULE_146__.FrameworkModule],
   providers: [
   // providersResourceService,
-  _services_rcgi_resclient_service__WEBPACK_IMPORTED_MODULE_51__.ResClientService, _services_rcgi_reswebapi_service__WEBPACK_IMPORTED_MODULE_49__.ResWebApiService, _services_rcgi_resdemo_service__WEBPACK_IMPORTED_MODULE_50__.ResDemoService, _services_hmi_service__WEBPACK_IMPORTED_MODULE_53__.HmiService, _services_rcgi_rcgi_service__WEBPACK_IMPORTED_MODULE_148__.RcgiService, _services_app_service__WEBPACK_IMPORTED_MODULE_54__.AppService, _services_project_service__WEBPACK_IMPORTED_MODULE_52__.ProjectService, _services_user_service__WEBPACK_IMPORTED_MODULE_42__.UserService, _services_diagnose_service__WEBPACK_IMPORTED_MODULE_46__.DiagnoseService, _services_command_service__WEBPACK_IMPORTED_MODULE_139__.CommandService, _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_147__.HeartbeatService, _services_data_converter_service__WEBPACK_IMPORTED_MODULE_136__.DataConverterService, _services_script_service__WEBPACK_IMPORTED_MODULE_47__.ScriptService, _services_resources_service__WEBPACK_IMPORTED_MODULE_48__.ResourcesService, _services_plugin_service__WEBPACK_IMPORTED_MODULE_44__.PluginService, _services_settings_service__WEBPACK_IMPORTED_MODULE_43__.SettingsService, _tester_tester_service__WEBPACK_IMPORTED_MODULE_41__.TesterService, _helpers_auth_interceptor__WEBPACK_IMPORTED_MODULE_120__.httpInterceptorProviders, _services_auth_service__WEBPACK_IMPORTED_MODULE_45__.AuthService, _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_77__.GaugesManager, _helpers_windowref__WEBPACK_IMPORTED_MODULE_56__.WindowRef, _helpers_utils__WEBPACK_IMPORTED_MODULE_57__.Utils, _helpers_svg_utils__WEBPACK_IMPORTED_MODULE_177__.SvgUtils, _helpers_calc__WEBPACK_IMPORTED_MODULE_58__.Calc, _gauges_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_101__.HtmlSwitchComponent, _gauges_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_113__.PipeComponent, _gauges_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_114__.SliderComponent, _gauges_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_100__.HtmlTableComponent, _helpers_dictionary__WEBPACK_IMPORTED_MODULE_60__.Dictionary, _directives_modal_position_cache__WEBPACK_IMPORTED_MODULE_73__.ModalPositionCache, _helpers_define__WEBPACK_IMPORTED_MODULE_59__.Define, _auth_guard__WEBPACK_IMPORTED_MODULE_4__.AuthGuard, _services_toast_notifier_service__WEBPACK_IMPORTED_MODULE_149__.ToastNotifierService, _services_my_file_service__WEBPACK_IMPORTED_MODULE_150__.MyFileService, _services_reports_service__WEBPACK_IMPORTED_MODULE_184__.ReportsService, _gauges_gauge_property_action_properties_dialog_action_property_service__WEBPACK_IMPORTED_MODULE_192__.ActionPropertyService, _services_maps_locations_service__WEBPACK_IMPORTED_MODULE_194__.MapsLocationsService, _services_language_service__WEBPACK_IMPORTED_MODULE_203__.LanguageService, _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_208__.DeviceAdapterService, {
-    provide: _angular_material_tooltip__WEBPACK_IMPORTED_MODULE_246__.MAT_TOOLTIP_DEFAULT_OPTIONS,
+  _services_rcgi_resclient_service__WEBPACK_IMPORTED_MODULE_52__.ResClientService, _services_rcgi_reswebapi_service__WEBPACK_IMPORTED_MODULE_50__.ResWebApiService, _services_rcgi_resdemo_service__WEBPACK_IMPORTED_MODULE_51__.ResDemoService, _services_hmi_service__WEBPACK_IMPORTED_MODULE_54__.HmiService, _services_rcgi_rcgi_service__WEBPACK_IMPORTED_MODULE_149__.RcgiService, _services_app_service__WEBPACK_IMPORTED_MODULE_55__.AppService, _services_project_service__WEBPACK_IMPORTED_MODULE_53__.ProjectService, _services_user_service__WEBPACK_IMPORTED_MODULE_43__.UserService, _services_diagnose_service__WEBPACK_IMPORTED_MODULE_47__.DiagnoseService, _services_command_service__WEBPACK_IMPORTED_MODULE_140__.CommandService, _services_heartbeat_service__WEBPACK_IMPORTED_MODULE_148__.HeartbeatService, _services_data_converter_service__WEBPACK_IMPORTED_MODULE_137__.DataConverterService, _services_script_service__WEBPACK_IMPORTED_MODULE_48__.ScriptService, _services_resources_service__WEBPACK_IMPORTED_MODULE_49__.ResourcesService, _services_plugin_service__WEBPACK_IMPORTED_MODULE_45__.PluginService, _services_settings_service__WEBPACK_IMPORTED_MODULE_44__.SettingsService, _tester_tester_service__WEBPACK_IMPORTED_MODULE_42__.TesterService, _helpers_auth_interceptor__WEBPACK_IMPORTED_MODULE_121__.httpInterceptorProviders, _services_auth_service__WEBPACK_IMPORTED_MODULE_46__.AuthService, _gauges_gauges_component__WEBPACK_IMPORTED_MODULE_78__.GaugesManager, _helpers_windowref__WEBPACK_IMPORTED_MODULE_57__.WindowRef, _helpers_utils__WEBPACK_IMPORTED_MODULE_58__.Utils, _helpers_svg_utils__WEBPACK_IMPORTED_MODULE_178__.SvgUtils, _helpers_calc__WEBPACK_IMPORTED_MODULE_59__.Calc, _gauges_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_102__.HtmlSwitchComponent, _gauges_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_114__.PipeComponent, _gauges_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_115__.SliderComponent, _gauges_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_101__.HtmlTableComponent, _helpers_dictionary__WEBPACK_IMPORTED_MODULE_61__.Dictionary, _directives_modal_position_cache__WEBPACK_IMPORTED_MODULE_74__.ModalPositionCache, _helpers_define__WEBPACK_IMPORTED_MODULE_60__.Define, _auth_guard__WEBPACK_IMPORTED_MODULE_4__.AuthGuard, _services_toast_notifier_service__WEBPACK_IMPORTED_MODULE_150__.ToastNotifierService, _services_my_file_service__WEBPACK_IMPORTED_MODULE_151__.MyFileService, _services_reports_service__WEBPACK_IMPORTED_MODULE_185__.ReportsService, _gauges_gauge_property_action_properties_dialog_action_property_service__WEBPACK_IMPORTED_MODULE_193__.ActionPropertyService, _services_maps_locations_service__WEBPACK_IMPORTED_MODULE_195__.MapsLocationsService, _services_language_service__WEBPACK_IMPORTED_MODULE_204__.LanguageService, _device_adapter_device_adapter_service__WEBPACK_IMPORTED_MODULE_209__.DeviceAdapterService, {
+    provide: _angular_material_tooltip__WEBPACK_IMPORTED_MODULE_247__.MAT_TOOLTIP_DEFAULT_OPTIONS,
     useValue: myCustomTooltipDefaults
-  }, (0,_angular_common_http__WEBPACK_IMPORTED_MODULE_242__.provideHttpClient)((0,_angular_common_http__WEBPACK_IMPORTED_MODULE_242__.withInterceptorsFromDi)())]
-}), __metadata("design:paramtypes", [_angular_material_icon__WEBPACK_IMPORTED_MODULE_233__.MatIconRegistry, _angular_platform_browser__WEBPACK_IMPORTED_MODULE_234__.DomSanitizer])], AppModule);
+  }, (0,_angular_common_http__WEBPACK_IMPORTED_MODULE_243__.provideHttpClient)((0,_angular_common_http__WEBPACK_IMPORTED_MODULE_243__.withInterceptorsFromDi)())]
+}), __metadata("design:paramtypes", [_angular_material_icon__WEBPACK_IMPORTED_MODULE_234__.MatIconRegistry, _angular_platform_browser__WEBPACK_IMPORTED_MODULE_235__.DomSanitizer])], AppModule);
 
 
 /***/ }),
@@ -29480,10 +30063,10 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _chart_config_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./chart-config.component.html?ngResource */ 40968);
 /* harmony import */ var _chart_config_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./chart-config.component.scss?ngResource */ 40808);
 /* harmony import */ var _chart_config_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_chart_config_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__);
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! @angular/core */ 37580);
-/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
-/* harmony import */ var _angular_material_list__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! @angular/material/list */ 20943);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
+/* harmony import */ var _angular_material_list__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! @angular/material/list */ 20943);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! @ngx-translate/core */ 597);
 /* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../_services/project.service */ 27324);
 /* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../../_helpers/utils */ 23728);
 /* harmony import */ var _models_device__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../../_models/device */ 67546);
@@ -29492,6 +30075,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ../../device/device-tag-selection/device-tag-selection.component */ 67437);
 /* harmony import */ var _chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ./chart-line-property/chart-line-property.component */ 59652);
 /* harmony import */ var _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ../../gui-helpers/edit-placeholder/edit-placeholder.component */ 29022);
+/* harmony import */ var _report_source_report_source_component__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ../report-source/report-source.component */ 61464);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -29505,6 +30089,7 @@ var __metadata = undefined && undefined.__metadata || function (k, v) {
 
 
 /* eslint-disable @angular-eslint/component-class-suffix */
+
 
 
 
@@ -29732,6 +30317,36 @@ let ChartConfigComponent = class ChartConfigComponent {
       }
     });
   }
+  /** bSCADA: the tags of the lines or the rows of a Repeater data line (spec 028) */
+  onEditSource(chart) {
+    this.onSelectChart(chart);
+    const dialogRef = this.dialog.open(_report_source_report_source_component__WEBPACK_IMPORTED_MODULE_10__.ReportSourceComponent, {
+      disableClose: true,
+      position: {
+        top: '60px'
+      },
+      data: {
+        source: chart.source,
+        chart: true,
+        name: chart.name
+      }
+    });
+    dialogRef.afterClosed().subscribe(result => {
+      if (result) {
+        if (result.source) {
+          chart.source = result.source;
+        } else {
+          delete chart.source;
+        }
+      }
+    });
+  }
+  /** 'data set / line' of a Repeater data source */
+  getSourceName(source) {
+    const repeater = this.projectService.getRepeater(source?.repeater);
+    const line = repeater?.lines?.find(l => l.id === source.line);
+    return `${repeater?.name ?? source?.repeater} / ${line?.name ?? source?.line}`;
+  }
   editChartLine(line) {
     let dialogRef = this.dialog.open(_chart_line_property_chart_line_property_component__WEBPACK_IMPORTED_MODULE_8__.ChartLinePropertyComponent, {
       position: {
@@ -29825,28 +30440,28 @@ let ChartConfigComponent = class ChartConfigComponent {
     return '';
   }
   static ctorParameters = () => [{
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_10__.MatDialog
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_11__.MatDialog
   }, {
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_10__.MatDialogRef
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_11__.MatDialogRef
   }, {
-    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_11__.TranslateService
+    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_12__.TranslateService
   }, {
     type: _services_project_service__WEBPACK_IMPORTED_MODULE_2__.ProjectService
   }];
   static propDecorators = {
     selTags: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_12__.ViewChild,
-      args: [_angular_material_list__WEBPACK_IMPORTED_MODULE_13__.MatSelectionList, {
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.ViewChild,
+      args: [_angular_material_list__WEBPACK_IMPORTED_MODULE_14__.MatSelectionList, {
         static: false
       }]
     }]
   };
 };
-ChartConfigComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_12__.Component)({
+ChartConfigComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_13__.Component)({
   selector: 'app-chart-config',
   template: _chart_config_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__,
   styles: [(_chart_config_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
-}), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_10__.MatDialog, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_10__.MatDialogRef, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_11__.TranslateService, _services_project_service__WEBPACK_IMPORTED_MODULE_2__.ProjectService])], ChartConfigComponent);
+}), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_11__.MatDialog, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_11__.MatDialogRef, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_12__.TranslateService, _services_project_service__WEBPACK_IMPORTED_MODULE_2__.ProjectService])], ChartConfigComponent);
 
 
 /***/ }),
@@ -32691,9 +33306,9 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _graph_config_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./graph-config.component.html?ngResource */ 16768);
 /* harmony import */ var _graph_config_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./graph-config.component.scss?ngResource */ 56296);
 /* harmony import */ var _graph_config_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_graph_config_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__);
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! @angular/core */ 37580);
-/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! @ngx-translate/core */ 597);
 /* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../_services/project.service */ 27324);
 /* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../../_helpers/utils */ 23728);
 /* harmony import */ var _models_device__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../../_models/device */ 67546);
@@ -32703,6 +33318,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _device_device_tag_selection_device_tag_selection_component__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ../../device/device-tag-selection/device-tag-selection.component */ 67437);
 /* harmony import */ var _graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ./graph-source-edit/graph-source-edit.component */ 75960);
 /* harmony import */ var _gui_helpers_edit_placeholder_edit_placeholder_component__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ../../gui-helpers/edit-placeholder/edit-placeholder.component */ 29022);
+/* harmony import */ var _report_source_report_source_component__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ../report-source/report-source.component */ 61464);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -32716,6 +33332,7 @@ var __metadata = undefined && undefined.__metadata || function (k, v) {
 
 
 /* eslint-disable @angular-eslint/component-class-suffix */
+
 
 
 
@@ -32918,6 +33535,37 @@ let GraphConfigComponent = class GraphConfigComponent {
       }
     });
   }
+  /** bSCADA: the tags of the sources or the rows of a Repeater data line (spec 028) */
+  onEditSource(graph) {
+    this.onSelectGraph(graph);
+    const dialogRef = this.dialog.open(_report_source_report_source_component__WEBPACK_IMPORTED_MODULE_11__.ReportSourceComponent, {
+      disableClose: true,
+      position: {
+        top: '60px'
+      },
+      data: {
+        source: graph.source,
+        chart: false,
+        pie: this.params?.type === 'pie',
+        name: graph.name
+      }
+    });
+    dialogRef.afterClosed().subscribe(result => {
+      if (result) {
+        if (result.source) {
+          graph.source = result.source;
+        } else {
+          delete graph.source;
+        }
+      }
+    });
+  }
+  /** 'data set / line' of a Repeater data source */
+  getSourceName(source) {
+    const repeater = this.projectService.getRepeater(source?.repeater);
+    const line = repeater?.lines?.find(l => l.id === source.line);
+    return `${repeater?.name ?? source?.repeater} / ${line?.name ?? source?.line}`;
+  }
   editGraphSource(source) {
     let dialogRef = this.dialog.open(_graph_source_edit_graph_source_edit_component__WEBPACK_IMPORTED_MODULE_9__.GraphSourceEditComponent, {
       position: {
@@ -33021,26 +33669,26 @@ let GraphConfigComponent = class GraphConfigComponent {
     return _helpers_utils__WEBPACK_IMPORTED_MODULE_3__.Utils.lineColor[0];
   }
   static ctorParameters = () => [{
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_11__.MatDialog
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_12__.MatDialog
   }, {
-    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_12__.TranslateService
+    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_13__.TranslateService
   }, {
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_11__.MatDialogRef
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_12__.MatDialogRef
   }, {
     type: undefined,
     decorators: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_13__.Inject,
-      args: [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_11__.MAT_DIALOG_DATA]
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_14__.Inject,
+      args: [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_12__.MAT_DIALOG_DATA]
     }]
   }, {
     type: _services_project_service__WEBPACK_IMPORTED_MODULE_2__.ProjectService
   }];
 };
-GraphConfigComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_13__.Component)({
+GraphConfigComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_14__.Component)({
   selector: 'app-graph-config',
   template: _graph_config_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__,
   styles: [(_graph_config_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
-}), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_11__.MatDialog, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_12__.TranslateService, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_11__.MatDialogRef, Object, _services_project_service__WEBPACK_IMPORTED_MODULE_2__.ProjectService])], GraphConfigComponent);
+}), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_12__.MatDialog, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_13__.TranslateService, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_12__.MatDialogRef, Object, _services_project_service__WEBPACK_IMPORTED_MODULE_2__.ProjectService])], GraphConfigComponent);
 
 
 /***/ }),
@@ -34399,6 +35047,200 @@ DialogRepeaterDataLine = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_1
   template: _repeater_line_dialog_html_ngResource__WEBPACK_IMPORTED_MODULE_2__,
   styles: [(_repeater_config_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
 }), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_10__.MatDialogRef, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_10__.MatDialog, _services_settings_service__WEBPACK_IMPORTED_MODULE_9__.SettingsService, Object])], DialogRepeaterDataLine);
+
+
+/***/ }),
+
+/***/ 61464:
+/*!*****************************************************************!*\
+  !*** ./src/app/editor/report-source/report-source.component.ts ***!
+  \*****************************************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   ReportSourceComponent: () => (/* binding */ ReportSourceComponent)
+/* harmony export */ });
+/* harmony import */ var _report_source_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./report-source.component.html?ngResource */ 76272);
+/* harmony import */ var _report_source_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./report-source.component.scss?ngResource */ 69304);
+/* harmony import */ var _report_source_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_report_source_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
+/* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../_services/project.service */ 27324);
+/* harmony import */ var _services_report_data_service__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../../_services/report-data.service */ 65580);
+/* harmony import */ var _models_repeater__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../../_models/repeater */ 82532);
+/* harmony import */ var _models_report_source__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ../../_models/report-source */ 83862);
+/* harmony import */ var _helpers_report_rows__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ../../_helpers/report-rows */ 87789);
+/* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ../../_helpers/utils */ 23728);
+var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
+  var c = arguments.length,
+    r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
+    d;
+  if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+  return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = undefined && undefined.__metadata || function (k, v) {
+  if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+
+
+
+
+
+
+
+
+
+
+/**
+ * bSCADA: the data source of a Line chart or of a Bar & Pie chart (spec 028, design §2.7): the tags of its lines
+ * (as before) or the rows of a Repeater data line (axis column, series column, value columns)
+ */
+let ReportSourceComponent = class ReportSourceComponent {
+  dialogRef;
+  data;
+  projectService;
+  reportDataService;
+  kind = 'tags';
+  repeaters = [];
+  form;
+  columns = [];
+  params = [];
+  loading = false;
+  loadError = '';
+  loadCount = null;
+  errors = [];
+  defaultColor = _helpers_utils__WEBPACK_IMPORTED_MODULE_7__.Utils.defaultColor;
+  yaxisList = [1, 2, 3, 4];
+  minRefresh = _models_report_source__WEBPACK_IMPORTED_MODULE_5__.REPORT_MIN_REFRESH_SEC;
+  constructor(dialogRef, data, projectService, reportDataService) {
+    this.dialogRef = dialogRef;
+    this.data = data;
+    this.projectService = projectService;
+    this.reportDataService = reportDataService;
+  }
+  ngOnInit() {
+    this.repeaters = this.projectService.getRepeaters() || [];
+    if (this.data?.source) {
+      this.kind = 'repeater';
+      this.form = JSON.parse(JSON.stringify(this.data.source));
+    } else {
+      this.form = {
+        type: _models_report_source__WEBPACK_IMPORTED_MODULE_5__.REPORT_SOURCE_TYPE,
+        repeater: '',
+        line: '',
+        axis: '',
+        values: []
+      };
+      this.onAddValue();
+    }
+  }
+  get lines() {
+    return this.repeaters.find(repeater => repeater.id === this.form.repeater)?.lines || [];
+  }
+  get line() {
+    return this.lines.find(line => line.id === this.form.line) || null;
+  }
+  /** 'db', 'server' (URL loaded by the server) or 'url' (loaded by the browser) */
+  lineType(line) {
+    if (!line) {
+      return '';
+    }
+    return _models_repeater__WEBPACK_IMPORTED_MODULE_4__.RepeaterUtils.isDb(line) ? 'db' : _models_repeater__WEBPACK_IMPORTED_MODULE_4__.RepeaterUtils.isServerUrl(line) ? 'server' : 'url';
+  }
+  onRepeaterChanged() {
+    this.form.line = this.lines.length === 1 ? this.lines[0].id : '';
+    this.onLineChanged();
+  }
+  onLineChanged() {
+    this.columns = [];
+    this.params = [];
+    this.loadError = '';
+    this.loadCount = null;
+  }
+  /** the columns of the line's rows for the last 24 h, and the parameters of its SQL */
+  onLoadColumns() {
+    const line = this.line;
+    if (!line) {
+      return;
+    }
+    this.onLineChanged();
+    this.loading = true;
+    if (_models_repeater__WEBPACK_IMPORTED_MODULE_4__.RepeaterUtils.isDb(line)) {
+      _models_repeater__WEBPACK_IMPORTED_MODULE_4__.RepeaterUtils.testSql(line.daq, line.sql, true).subscribe(result => {
+        this.loading = false;
+        this.loadCount = result?.count ?? 0;
+        this.params = result?.params || [];
+        this.columns = (0,_helpers_report_rows__WEBPACK_IMPORTED_MODULE_6__.columnsOf)(result?.rows);
+      }, err => {
+        this.loading = false;
+        this.loadError = err?.error?.message || err?.message || String(err);
+      });
+      return;
+    }
+    const to = Date.now();
+    this.reportDataService.load(this.form, to - 24 * 3600 * 1000, to, null).subscribe(result => {
+      this.loading = false;
+      if (result.error) {
+        this.loadError = result.error;
+        return;
+      }
+      this.loadCount = result.count;
+      this.columns = (0,_helpers_report_rows__WEBPACK_IMPORTED_MODULE_6__.columnsOf)(result.rows);
+    });
+  }
+  onAddValue() {
+    const used = this.form.values.map(v => v.color);
+    const color = _helpers_report_rows__WEBPACK_IMPORTED_MODULE_6__.REPORT_PALETTE.find(c => !used.includes(c)) || _helpers_report_rows__WEBPACK_IMPORTED_MODULE_6__.REPORT_PALETTE[0];
+    this.form.values.push({
+      column: '',
+      label: '',
+      color,
+      fill: this.data?.chart ? undefined : color,
+      yaxis: 1
+    });
+  }
+  onRemoveValue(index) {
+    this.form.values.splice(index, 1);
+  }
+  onNoClick() {
+    this.dialogRef.close();
+  }
+  onOkClick() {
+    if (this.kind === 'tags') {
+      this.dialogRef.close({
+        source: null
+      });
+      return;
+    }
+    const clean = (0,_helpers_report_rows__WEBPACK_IMPORTED_MODULE_6__.cleanReportSource)(this.form, !!this.data?.chart);
+    this.errors = clean.errors;
+    if (!this.errors.length) {
+      this.dialogRef.close({
+        source: clean.source
+      });
+    }
+  }
+  static ctorParameters = () => [{
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_8__.MatDialogRef
+  }, {
+    type: undefined,
+    decorators: [{
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_9__.Inject,
+      args: [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_8__.MAT_DIALOG_DATA]
+    }]
+  }, {
+    type: _services_project_service__WEBPACK_IMPORTED_MODULE_2__.ProjectService
+  }, {
+    type: _services_report_data_service__WEBPACK_IMPORTED_MODULE_3__.ReportDataService
+  }];
+};
+ReportSourceComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_9__.Component)({
+  selector: 'app-report-source',
+  template: _report_source_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__,
+  styles: [(_report_source_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
+}), __metadata("design:paramtypes", [_angular_material_dialog__WEBPACK_IMPORTED_MODULE_8__.MatDialogRef, Object, _services_project_service__WEBPACK_IMPORTED_MODULE_2__.ProjectService, _services_report_data_service__WEBPACK_IMPORTED_MODULE_3__.ReportDataService])], ReportSourceComponent);
 
 
 /***/ }),
@@ -40675,30 +41517,33 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _chart_uplot_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./chart-uplot.component.html?ngResource */ 74103);
 /* harmony import */ var _chart_uplot_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./chart-uplot.component.scss?ngResource */ 44419);
 /* harmony import */ var _chart_uplot_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_chart_uplot_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__);
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! @angular/core */ 37580);
 /* harmony import */ var _models_chart__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../../../_models/chart */ 27170);
 /* harmony import */ var _gui_helpers_ngx_uplot_ngx_uplot_component__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../../../../gui-helpers/ngx-uplot/ngx-uplot.component */ 61988);
 /* harmony import */ var _models_hmi__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../../../../_models/hmi */ 53276);
 /* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ../../../../_helpers/utils */ 23728);
-/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_28__ = __webpack_require__(/*! @ngx-translate/core */ 597);
 /* harmony import */ var _gui_helpers_daterange_dialog_daterange_dialog_component__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ../../../../gui-helpers/daterange-dialog/daterange-dialog.component */ 26478);
-/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! rxjs */ 10819);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! rxjs */ 63617);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! rxjs */ 95429);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! rxjs */ 59452);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! rxjs */ 19240);
-/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! rxjs */ 14876);
-/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! rxjs/operators */ 51903);
-/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! rxjs/operators */ 33900);
-/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! rxjs/operators */ 98764);
-/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! rxjs/operators */ 61318);
-/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(/*! rxjs/operators */ 89475);
-/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! rxjs/operators */ 95074);
+/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_27__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! rxjs */ 10819);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! rxjs */ 63617);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! rxjs */ 95429);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! rxjs */ 59452);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! rxjs */ 19240);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(/*! rxjs */ 14876);
+/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! rxjs/operators */ 51903);
+/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! rxjs/operators */ 33900);
+/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(/*! rxjs/operators */ 98764);
+/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! rxjs/operators */ 61318);
+/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! rxjs/operators */ 89475);
+/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_26__ = __webpack_require__(/*! rxjs/operators */ 95074);
 /* harmony import */ var _services_script_service__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ../../../../_services/script.service */ 15384);
 /* harmony import */ var _services_project_service__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ../../../../_services/project.service */ 27324);
 /* harmony import */ var _models_script__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ../../../../_models/script */ 53955);
 /* harmony import */ var _services_hmi_service__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ../../../../_services/hmi.service */ 83131);
+/* harmony import */ var _services_report_data_service__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ../../../../_services/report-data.service */ 65580);
+/* harmony import */ var _models_report_source__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! ../../../../_models/report-source */ 83862);
+/* harmony import */ var _helpers_report_rows__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! ../../../../_helpers/report-rows */ 87789);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -40726,6 +41571,9 @@ var ChartUplotComponent_1;
 
 
 
+
+
+
 let ChartUplotComponent = class ChartUplotComponent {
   static {
     ChartUplotComponent_1 = this;
@@ -40735,10 +41583,11 @@ let ChartUplotComponent = class ChartUplotComponent {
   scriptService;
   dialog;
   translateService;
+  reportDataService;
   chartPanel;
   nguplot;
   options;
-  onTimeRange = new _angular_core__WEBPACK_IMPORTED_MODULE_11__.EventEmitter();
+  onTimeRange = new _angular_core__WEBPACK_IMPORTED_MODULE_14__.EventEmitter();
   loading = false;
   id;
   withToolbar = false;
@@ -40759,17 +41608,27 @@ let ChartUplotComponent = class ChartUplotComponent {
   addValueInterval = 0;
   zoomSize = 0;
   eventChartClick = _helpers_utils__WEBPACK_IMPORTED_MODULE_5__.Utils.getEnumKey(_models_hmi__WEBPACK_IMPORTED_MODULE_4__.GaugeEventType, _models_hmi__WEBPACK_IMPORTED_MODULE_4__.GaugeEventType.click);
-  destroy$ = new rxjs__WEBPACK_IMPORTED_MODULE_12__.Subject();
-  daqCancel$ = new rxjs__WEBPACK_IMPORTED_MODULE_12__.Subject();
+  // bSCADA: a chart fed by the rows of a Repeater data line (spec 028)
+  report = null;
+  reportNote = '';
+  reportNoteWarn = false;
+  reportItem = null;
+  reportSeriesKey = null;
+  reportData = null;
+  reportLoad$ = new rxjs__WEBPACK_IMPORTED_MODULE_15__.Subject();
+  reportStop$ = new rxjs__WEBPACK_IMPORTED_MODULE_15__.Subject();
+  destroy$ = new rxjs__WEBPACK_IMPORTED_MODULE_15__.Subject();
+  daqCancel$ = new rxjs__WEBPACK_IMPORTED_MODULE_15__.Subject();
   cancel$() {
-    return (0,rxjs__WEBPACK_IMPORTED_MODULE_13__.merge)(this.daqCancel$, this.destroy$);
+    return (0,rxjs__WEBPACK_IMPORTED_MODULE_16__.merge)(this.daqCancel$, this.destroy$);
   }
-  constructor(projectService, hmiService, scriptService, dialog, translateService) {
+  constructor(projectService, hmiService, scriptService, dialog, translateService, reportDataService) {
     this.projectService = projectService;
     this.hmiService = hmiService;
     this.scriptService = scriptService;
     this.dialog = dialog;
     this.translateService = translateService;
+    this.reportDataService = reportDataService;
   }
   ngOnInit() {
     if (!this.options) {
@@ -40778,7 +41637,7 @@ let ChartUplotComponent = class ChartUplotComponent {
     this.rangeType = _models_chart__WEBPACK_IMPORTED_MODULE_2__.ChartRangeType;
   }
   ngAfterViewInit() {
-    if (!this.isEditor && this.property?.type === _models_chart__WEBPACK_IMPORTED_MODULE_2__.ChartViewType.custom) {
+    if (!this.isEditor && this.property?.type === _models_chart__WEBPACK_IMPORTED_MODULE_2__.ChartViewType.custom && !this.report) {
       this.getCustomData();
     }
     if (this.nguplot) {
@@ -40796,6 +41655,8 @@ let ChartUplotComponent = class ChartUplotComponent {
       delete this.nguplot;
       this.destroy$.next(null);
       this.destroy$.complete();
+      this.reportStop$.next();
+      this.reportStop$.complete();
     } catch (e) {
       console.error(e);
     }
@@ -40864,6 +41725,11 @@ let ChartUplotComponent = class ChartUplotComponent {
     });
   }
   onDaqQuery(daqQuery) {
+    if (this.report) {
+      // bSCADA: the rows of the Repeater line for the period, not the DAQ of tags (spec 028)
+      this.loadReport();
+      return;
+    }
     this.daqCancel$.next();
     if (daqQuery) {
       this.lastDaqQuery = _helpers_utils__WEBPACK_IMPORTED_MODULE_5__.Utils.mergeDeep(this.lastDaqQuery, daqQuery);
@@ -40874,19 +41740,19 @@ let ChartUplotComponent = class ChartUplotComponent {
       return;
     }
     this.setLoading(true);
-    (0,rxjs__WEBPACK_IMPORTED_MODULE_14__.from)(chunks).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_15__.concatMap)(c => this.hmiService.getDaqValues({
+    (0,rxjs__WEBPACK_IMPORTED_MODULE_17__.from)(chunks).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_18__.concatMap)(c => this.hmiService.getDaqValues({
       sids: this.lastDaqQuery.sids,
       from: c.from,
       to: c.to
-    }).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_16__.takeUntil)(this.cancel$()), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_17__.tap)(values => {
+    }).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_19__.takeUntil)(this.cancel$()), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_20__.tap)(values => {
       this.setValues(values, {
         index: c.idx + 1,
         of: c.total
       });
-    }), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_18__.catchError)(err => {
+    }), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_21__.catchError)(err => {
       console.error('DAQ chunk error', err);
-      return (0,rxjs__WEBPACK_IMPORTED_MODULE_19__.of)(null);
-    }))), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_16__.takeUntil)(this.daqCancel$), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_20__.finalize)(() => {
+      return (0,rxjs__WEBPACK_IMPORTED_MODULE_22__.of)(null);
+    }))), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_19__.takeUntil)(this.daqCancel$), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_23__.finalize)(() => {
       this.setLoading(false);
     })).subscribe();
   }
@@ -40908,6 +41774,15 @@ let ChartUplotComponent = class ChartUplotComponent {
     return chunks;
   }
   onRefresh(fromRefresh) {
+    if (this.report) {
+      // a relative period moves on with the time, a chosen date range is loaded again
+      if (this.lastDaqQuery.event) {
+        this.onRangeChanged(this.lastDaqQuery.event, true);
+      } else {
+        this.loadReport();
+      }
+      return;
+    }
     if (this.property?.type === _models_chart__WEBPACK_IMPORTED_MODULE_2__.ChartViewType.custom) {
       this.getCustomData();
     } else {
@@ -40916,6 +41791,10 @@ let ChartUplotComponent = class ChartUplotComponent {
     }
   }
   onExportData() {
+    if (this.report) {
+      this.exportReport();
+      return;
+    }
     // let data = <DataTableContent>{ name: 'data', columns: [] };
     // let columns = {};
     // Object.values(this.columnsStyle).forEach((column: TableColumn) => {
@@ -40968,7 +41847,7 @@ let ChartUplotComponent = class ChartUplotComponent {
     }
     this.destroy$.next(null);
     if (this.property?.type === _models_chart__WEBPACK_IMPORTED_MODULE_2__.ChartViewType.history && this.options.refreshInterval) {
-      (0,rxjs__WEBPACK_IMPORTED_MODULE_21__.interval)(this.options.refreshInterval * 60000).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_16__.takeUntil)(this.destroy$)).subscribe(res => {
+      (0,rxjs__WEBPACK_IMPORTED_MODULE_24__.interval)(this.options.refreshInterval * 60000).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_19__.takeUntil)(this.destroy$)).subscribe(res => {
         this.onRefresh();
       });
     }
@@ -40990,7 +41869,7 @@ let ChartUplotComponent = class ChartUplotComponent {
         this.rangeTypeValue = this.options.lastRange;
       }
     }
-    if (this.property?.type === _models_chart__WEBPACK_IMPORTED_MODULE_2__.ChartViewType.history) {
+    if (this.property?.type === _models_chart__WEBPACK_IMPORTED_MODULE_2__.ChartViewType.history || this.report) {
       this.onRangeChanged(this.rangeTypeValue);
     } else if (this.options.loadOldValues && this.options.realtime) {
       this.lastDaqQuery.gid = this.id;
@@ -41286,7 +42165,7 @@ let ChartUplotComponent = class ChartUplotComponent {
       return;
     }
     if (load) {
-      (0,rxjs__WEBPACK_IMPORTED_MODULE_22__.timer)(10000).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_16__.takeUntil)(this.destroy$)).subscribe(res => {
+      (0,rxjs__WEBPACK_IMPORTED_MODULE_25__.timer)(10000).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_19__.takeUntil)(this.destroy$)).subscribe(res => {
         this.loading = false;
       });
     }
@@ -41420,7 +42299,7 @@ let ChartUplotComponent = class ChartUplotComponent {
       let chart = this.hmiService.getChart(this.property.id);
       this.reloadActive = true;
       scriptToRun.parameters = this.getCustomParameters(script.parameters, chart);
-      this.scriptService.runScript(scriptToRun).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_23__.delay)(200)).subscribe(customData => {
+      this.scriptService.runScript(scriptToRun).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_26__.delay)(200)).subscribe(customData => {
         this.setCustomValues(customData);
       }, err => {
         console.error(err);
@@ -41470,6 +42349,110 @@ let ChartUplotComponent = class ChartUplotComponent {
       this.setLoading(false);
     }, 500);
   }
+  /**
+   * bSCADA: feed the chart with the rows of a Repeater data line (spec 028): the series come from the value
+   * columns (and the series column), the rows are loaded for the period of the toolbar
+   * @param item the fields of the Repeater item or of the view, parameters of the line
+   */
+  setReport(source, item) {
+    this.report = source;
+    this.reportItem = item || null;
+    this.reportSeriesKey = null;
+    this.reportStop$.next();
+    if (this.isEditor) {
+      this.setReportSeries((0,_helpers_report_rows__WEBPACK_IMPORTED_MODULE_13__.toChartData)([], source).series);
+      return;
+    }
+    this.withToolbar = true;
+    const seconds = Number(source.refreshSec) || 0;
+    if (seconds > 0) {
+      (0,rxjs__WEBPACK_IMPORTED_MODULE_24__.interval)(Math.max(_models_report_source__WEBPACK_IMPORTED_MODULE_12__.REPORT_MIN_REFRESH_SEC, seconds) * 1000).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_19__.takeUntil)(this.reportStop$)).subscribe(() => this.onRefresh(true));
+    }
+  }
+  loadReport() {
+    if (!this.report || this.isEditor) {
+      return;
+    }
+    this.reportLoad$.next();
+    const from = this.range.from;
+    const to = this.range.to;
+    this.setLoading(true);
+    this.reportDataService.load(this.report, from, to, this.reportItem).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_19__.takeUntil)(this.reportLoad$), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_19__.takeUntil)(this.reportStop$)).subscribe(result => this.setReportRows(result, from, to));
+  }
+  /** draw the rows of a load; on an error the drawn figures stay and the note says why */
+  setReportRows(result, from, to) {
+    this.setLoading(false);
+    this.reloadActive = false;
+    if (result.error) {
+      this.setReportNote(this.reportErrorText(result.error), true);
+      return;
+    }
+    const data = (0,_helpers_report_rows__WEBPACK_IMPORTED_MODULE_13__.toChartData)(result.rows, this.report);
+    this.reportData = data;
+    this.setReportSeries(data.series);
+    this.setCustomValues(data.lines);
+    this.nguplot?.setXScala(from / 1e3, to / 1e3);
+    const notes = [];
+    if (result.cut) {
+      notes.push(this.translateService.instant('report.note-cut', {
+        value: result.count
+      }));
+    }
+    if (data.skipped) {
+      notes.push(this.translateService.instant('report.note-skipped', {
+        value: data.skipped
+      }));
+    }
+    this.setReportNote(notes.join('\n'), result.cut);
+  }
+  /** the series of the chart, rebuilt only when they change (a new series value in the rows) */
+  setReportSeries(series) {
+    const key = series.map(s => s.id).join('\n');
+    if (key === this.reportSeriesKey) {
+      return;
+    }
+    this.reportSeriesKey = key;
+    this.setOptions(this.options, true);
+    const yaxisNotOne = series.some(s => s.yaxis > 1);
+    series.forEach(s => this.addLine(s.id, s.label, {
+      id: s.id,
+      label: s.label,
+      color: s.color,
+      fill: s.fill,
+      yaxis: s.yaxis,
+      spanGaps: true
+    }, yaxisNotOne));
+    this.redraw();
+  }
+  setReportNote(text, warn) {
+    this.reportNote = text || '';
+    this.reportNoteWarn = !!text && warn;
+  }
+  reportErrorText(error) {
+    const key = {
+      'not-allowed': 'report.error-not-allowed',
+      'timeout': 'report.error-timeout',
+      'not-found': 'report.error-not-found'
+    }[error];
+    return key ? this.translateService.instant(key) : error;
+  }
+  /** the drawn rows as CSV (time and one column per series) */
+  exportReport() {
+    if (!this.reportData) {
+      return;
+    }
+    const csv = (0,_helpers_report_rows__WEBPACK_IMPORTED_MODULE_13__.toCsv)(this.reportData.series, this.reportData.lines);
+    const blob = new Blob([csv], {
+      type: 'text/csv;charset=utf-8'
+    });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `${(this.options?.title || 'chart').toString().replace(/[\\/:*?"<>|]+/g, '_')}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
   handleChartClick(x, y) {
     const eventClick = this.property?.events?.find(ev => ev.type === this.eventChartClick);
     const script = this.projectService.getScripts()?.find(script => script.id === eventClick?.actparam);
@@ -41478,7 +42461,7 @@ let ChartUplotComponent = class ChartUplotComponent {
       let chart = this.hmiService.getChart(this.property.id);
       this.reloadActive = true;
       scriptToRun.parameters = this.getCustomParameters(script.parameters, chart, x, y);
-      this.scriptService.runScript(scriptToRun).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_23__.delay)(200)).subscribe(customData => {
+      this.scriptService.runScript(scriptToRun).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_26__.delay)(200)).subscribe(customData => {
         this.setCustomValues(customData);
       }, err => {
         console.error(err);
@@ -41521,36 +42504,38 @@ let ChartUplotComponent = class ChartUplotComponent {
   }, {
     type: _services_script_service__WEBPACK_IMPORTED_MODULE_7__.ScriptService
   }, {
-    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_24__.MatDialog
+    type: _angular_material_dialog__WEBPACK_IMPORTED_MODULE_27__.MatDialog
   }, {
-    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_25__.TranslateService
+    type: _ngx_translate_core__WEBPACK_IMPORTED_MODULE_28__.TranslateService
+  }, {
+    type: _services_report_data_service__WEBPACK_IMPORTED_MODULE_11__.ReportDataService
   }];
   static propDecorators = {
     chartPanel: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_11__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_14__.ViewChild,
       args: ['chartPanel', {
         static: false
       }]
     }],
     nguplot: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_11__.ViewChild,
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_14__.ViewChild,
       args: ['nguplot', {
         static: false
       }]
     }],
     options: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_11__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_14__.Input
     }],
     onTimeRange: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_11__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_14__.Output
     }]
   };
 };
-ChartUplotComponent = ChartUplotComponent_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_11__.Component)({
+ChartUplotComponent = ChartUplotComponent_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_14__.Component)({
   selector: 'chart-uplot',
   template: _chart_uplot_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__,
   styles: [(_chart_uplot_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
-}), __metadata("design:paramtypes", [_services_project_service__WEBPACK_IMPORTED_MODULE_8__.ProjectService, _services_hmi_service__WEBPACK_IMPORTED_MODULE_10__.HmiService, _services_script_service__WEBPACK_IMPORTED_MODULE_7__.ScriptService, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_24__.MatDialog, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_25__.TranslateService])], ChartUplotComponent);
+}), __metadata("design:paramtypes", [_services_project_service__WEBPACK_IMPORTED_MODULE_8__.ProjectService, _services_hmi_service__WEBPACK_IMPORTED_MODULE_10__.HmiService, _services_script_service__WEBPACK_IMPORTED_MODULE_7__.ScriptService, _angular_material_dialog__WEBPACK_IMPORTED_MODULE_27__.MatDialog, _ngx_translate_core__WEBPACK_IMPORTED_MODULE_28__.TranslateService, _services_report_data_service__WEBPACK_IMPORTED_MODULE_11__.ReportDataService])], ChartUplotComponent);
 
 
 /***/ }),
@@ -41680,14 +42665,15 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _graph_bar_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./graph-bar.component.html?ngResource */ 97323);
 /* harmony import */ var _graph_bar_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./graph-bar.component.scss?ngResource */ 72103);
 /* harmony import */ var _graph_bar_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_graph_bar_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1__);
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! @angular/core */ 37580);
 /* harmony import */ var _graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../graph-base/graph-base.component */ 18435);
 /* harmony import */ var _models_graph__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../../../../_models/graph */ 99166);
 /* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../../../../_helpers/utils */ 23728);
 /* harmony import */ var _helpers_calc__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ../../../../_helpers/calc */ 30584);
-/* harmony import */ var ng2_charts__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ng2-charts */ 57839);
+/* harmony import */ var ng2_charts__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ng2-charts */ 57839);
 /* harmony import */ var _models_hmi__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ../../../../_models/hmi */ 53276);
 /* harmony import */ var chartjs_plugin_datalabels__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! chartjs-plugin-datalabels */ 49999);
+/* harmony import */ var _helpers_report_rows__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ../../../../_helpers/report-rows */ 87789);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -41709,6 +42695,7 @@ var GraphBarComponent_1;
 
 
 
+
 let GraphBarComponent = class GraphBarComponent extends _graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_2__.GraphBaseComponent {
   static {
     GraphBarComponent_1 = this;
@@ -41716,7 +42703,7 @@ let GraphBarComponent = class GraphBarComponent extends _graph_base_graph_base_c
   chart;
   height = 240;
   width = 380;
-  onReload = new _angular_core__WEBPACK_IMPORTED_MODULE_8__.EventEmitter();
+  onReload = new _angular_core__WEBPACK_IMPORTED_MODULE_9__.EventEmitter();
   barChartOptions = {
     responsive: true,
     maintainAspectRatio: false
@@ -41745,7 +42732,6 @@ let GraphBarComponent = class GraphBarComponent extends _graph_base_graph_base_c
   daysDateGroup = _models_graph__WEBPACK_IMPORTED_MODULE_3__.GraphDateGroupType.days;
   dateGroupTemplate;
   currentQuery;
-  reloadActive = false;
   static demoValues = [];
   constructor() {
     super();
@@ -41766,7 +42752,9 @@ let GraphBarComponent = class GraphBarComponent extends _graph_base_graph_base_c
     }
   }
   ngOnDestroy() {
-    try {} catch (e) {
+    try {
+      this.stopReport();
+    } catch (e) {
       console.error(e);
     }
   }
@@ -41817,8 +42805,8 @@ let GraphBarComponent = class GraphBarComponent extends _graph_base_graph_base_c
           this.barChartData[i].borderWidth = options.borderWidth;
         }
       }
-      // check labels x axes
-      if (this.property) {
+      // check labels x axes (a report graph takes them from its rows)
+      if (this.property && !this.report) {
         if (this.property.xtype === this.xTypeValue) {
           this.barChartLabels = [''];
         } else if (this.property.xtype === this.xTypeDate) {
@@ -41842,10 +42830,23 @@ let GraphBarComponent = class GraphBarComponent extends _graph_base_graph_base_c
           this.onRefresh();
         }, 500);
       }
-      this.setDemo();
+      if (this.report) {
+        this.setReportDemo();
+      } else {
+        this.setDemo();
+      }
     }
   }
   onRefresh(user) {
+    if (this.report) {
+      // bSCADA: the rows of the Repeater line for the period, not the DAQ of tags (spec 028)
+      if (user) {
+        this.loadReport(true);
+      } else {
+        this.requestReportLoad();
+      }
+      return;
+    }
     if (this.isEditor || !this.property) {
       return false;
     }
@@ -41909,6 +42910,46 @@ let GraphBarComponent = class GraphBarComponent extends _graph_base_graph_base_c
   }
   isOffline() {
     return this.barChartOptions.offline;
+  }
+  /** bSCADA: one bar per row (per series value and value column), labels from the axis column (spec 028) */
+  setReportRows(rows) {
+    const data = (0,_helpers_report_rows__WEBPACK_IMPORTED_MODULE_8__.toGraphData)(rows, this.report, false);
+    this.drawReport(data);
+    return data.skipped;
+  }
+  /** the period of the menu at start follows the graph's last range */
+  initialReportRange() {
+    return super.initialReportRange(this.barChartOptions?.lastRange);
+  }
+  setReportDemo() {
+    if (!this.report) {
+      return;
+    }
+    const rows = [1, 2, 3].map(i => {
+      const row = {
+        [this.report.axis]: `${i}`
+      };
+      if (this.report.series) {
+        row[this.report.series] = this.report.series;
+      }
+      this.report.values.forEach((column, c) => row[column.column] = GraphBarComponent_1.demoValues[i + c * 3] ?? (i + c) * 10);
+      return row;
+    });
+    this.drawReport((0,_helpers_report_rows__WEBPACK_IMPORTED_MODULE_8__.toGraphData)(rows, this.report, false));
+  }
+  drawReport(data) {
+    const decimals = this.barChartOptions.decimals;
+    this.barChartLabels = data.labels;
+    this.barChartData = data.datasets.map(ds => ({
+      label: ds.label,
+      data: ds.data.map(v => this.roundReport(v, decimals)),
+      backgroundColor: ds.fill || ds.color,
+      borderColor: ds.color,
+      hoverBackgroundColor: ds.fill || ds.color,
+      hoverBorderColor: ds.color,
+      borderWidth: this.barChartOptions.borderWidth
+    }));
+    this.chart?.update();
   }
   setDemo() {
     if (!this.isEditor) {
@@ -42071,23 +43112,23 @@ let GraphBarComponent = class GraphBarComponent extends _graph_base_graph_base_c
   static ctorParameters = () => [];
   static propDecorators = {
     chart: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_8__.ViewChild,
-      args: [ng2_charts__WEBPACK_IMPORTED_MODULE_9__.BaseChartDirective, {
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_9__.ViewChild,
+      args: [ng2_charts__WEBPACK_IMPORTED_MODULE_10__.BaseChartDirective, {
         static: false
       }]
     }],
     height: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_8__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_9__.Input
     }],
     width: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_8__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_9__.Input
     }],
     onReload: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_8__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_9__.Output
     }]
   };
 };
-GraphBarComponent = GraphBarComponent_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_8__.Component)({
+GraphBarComponent = GraphBarComponent_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_9__.Component)({
   selector: 'graph-bar',
   template: _graph_bar_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__,
   styles: [(_graph_bar_component_scss_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
@@ -42108,7 +43149,16 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   GraphBaseComponent: () => (/* binding */ GraphBaseComponent),
 /* harmony export */   GraphThemeType: () => (/* binding */ GraphThemeType)
 /* harmony export */ });
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_material_dialog__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! @angular/material/dialog */ 12587);
+/* harmony import */ var _ngx_translate_core__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! @ngx-translate/core */ 597);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! rxjs */ 10819);
+/* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! rxjs */ 19240);
+/* harmony import */ var rxjs_operators__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! rxjs/operators */ 33900);
+/* harmony import */ var _models_chart__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ../../../../_models/chart */ 27170);
+/* harmony import */ var _models_report_source__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../../../../_models/report-source */ 83862);
+/* harmony import */ var _services_report_data_service__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../../../_services/report-data.service */ 65580);
+/* harmony import */ var _gui_helpers_daterange_dialog_daterange_dialog_component__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../../../../gui-helpers/daterange-dialog/daterange-dialog.component */ 26478);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -42117,14 +43167,187 @@ var __decorate = undefined && undefined.__decorate || function (decorators, targ
   return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
 
+
+
+
+
+
+
+
+
 let GraphBaseComponent = class GraphBaseComponent {
-  onReload = new _angular_core__WEBPACK_IMPORTED_MODULE_0__.EventEmitter();
+  onReload = new _angular_core__WEBPACK_IMPORTED_MODULE_4__.EventEmitter();
   id;
   isEditor;
   static VerticalBarChartType = 'bar';
   static PieChartType = 'pie';
+  /** bSCADA: the Repeater data line the graph draws instead of its tags (spec 028) */
+  report = null;
+  reportItem = null;
+  reportNote = '';
+  reportNoteWarn = false;
+  reportRangeTypes = _models_chart__WEBPACK_IMPORTED_MODULE_0__.ChartRangeType;
+  reportRangeKey = null;
+  reportRange = null;
+  reloadActive = false;
+  /** when the last load started (ms): the start triggers (options, refresh timer) load once */
+  reportLoadedAt = 0;
+  reportLoad$ = new rxjs__WEBPACK_IMPORTED_MODULE_5__.Subject();
+  reportStop$ = new rxjs__WEBPACK_IMPORTED_MODULE_5__.Subject();
+  reportDataService = (0,_angular_core__WEBPACK_IMPORTED_MODULE_4__.inject)(_services_report_data_service__WEBPACK_IMPORTED_MODULE_2__.ReportDataService, {
+    optional: true
+  });
+  dialog = (0,_angular_core__WEBPACK_IMPORTED_MODULE_4__.inject)(_angular_material_dialog__WEBPACK_IMPORTED_MODULE_6__.MatDialog, {
+    optional: true
+  });
+  translateService = (0,_angular_core__WEBPACK_IMPORTED_MODULE_4__.inject)(_ngx_translate_core__WEBPACK_IMPORTED_MODULE_7__.TranslateService, {
+    optional: true
+  });
   isOffline() {
     return false;
+  }
+  /**
+   * bSCADA: draw the rows of a Repeater data line (spec 028): one bar (or slice) per row, for the period of the
+   * toolbar. Call before setOptions; the graph loads its rows itself.
+   * @param item the fields of the Repeater item or of the view, parameters of the line
+   */
+  setReport(source, item) {
+    this.report = source;
+    this.reportItem = item || null;
+    this.reportStop$.next();
+    if (this.isEditor) {
+      this.setReportDemo();
+      return;
+    }
+    const seconds = Number(source.refreshSec) || 0;
+    if (seconds > 0) {
+      (0,rxjs__WEBPACK_IMPORTED_MODULE_8__.interval)(Math.max(_models_report_source__WEBPACK_IMPORTED_MODULE_1__.REPORT_MIN_REFRESH_SEC, seconds) * 1000).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_9__.takeUntil)(this.reportStop$)).subscribe(() => this.loadReport());
+    }
+  }
+  /** the label of the period of the toolbar */
+  reportRangeLabel() {
+    if (!this.reportRangeKey) {
+      return 'report.range-custom';
+    }
+    return _models_chart__WEBPACK_IMPORTED_MODULE_0__.ChartRangeType[this.reportRangeKey] || this.reportRangeKey;
+  }
+  /** a period of the menu: the last hours up to now */
+  onReportRange(key) {
+    if (this.isEditor || !this.report) {
+      return;
+    }
+    this.reportRangeKey = key;
+    this.reportRange = null;
+    this.loadReport();
+  }
+  /** a period chosen in the date range dialog */
+  onReportDateRange() {
+    if (this.isEditor || !this.report || !this.dialog) {
+      return;
+    }
+    this.dialog.open(_gui_helpers_daterange_dialog_daterange_dialog_component__WEBPACK_IMPORTED_MODULE_3__.DaterangeDialogComponent, {
+      panelClass: 'light-dialog-container'
+    }).afterClosed().subscribe(dateRange => {
+      if (dateRange) {
+        this.reportRangeKey = null;
+        this.reportRange = {
+          from: dateRange.start,
+          to: dateRange.end
+        };
+        this.loadReport();
+      }
+    });
+  }
+  /** an automatic load (view start, options set): skipped when one started less than a second ago */
+  requestReportLoad() {
+    if (Date.now() - this.reportLoadedAt < 1000) {
+      return;
+    }
+    this.loadReport();
+  }
+  /** load the rows of the line for the period; the figures drawn stay until the answer */
+  loadReport(user) {
+    if (!this.report || this.isEditor || !this.reportDataService) {
+      return;
+    }
+    this.reportLoadedAt = Date.now();
+    const range = this.reportPeriod();
+    this.reportLoad$.next();
+    if (user) {
+      this.reloadActive = true;
+    }
+    this.reportDataService.load(this.report, range.from, range.to, this.reportItem).pipe((0,rxjs_operators__WEBPACK_IMPORTED_MODULE_9__.takeUntil)(this.reportLoad$), (0,rxjs_operators__WEBPACK_IMPORTED_MODULE_9__.takeUntil)(this.reportStop$)).subscribe(result => {
+      this.reloadActive = false;
+      if (result.error) {
+        this.setReportNote(this.reportErrorText(result.error), true);
+        return;
+      }
+      const skipped = this.setReportRows(result.rows);
+      const notes = [];
+      if (result.cut) {
+        notes.push(this.instant('report.note-cut', {
+          value: result.count
+        }));
+      }
+      if (skipped) {
+        notes.push(this.instant('report.note-skipped', {
+          value: skipped
+        }));
+      }
+      this.setReportNote(notes.join('\n'), result.cut);
+    });
+  }
+  /** the period of the next load: the chosen dates, else the menu period up to now (default: the last day) */
+  reportPeriod() {
+    if (this.reportRange) {
+      return {
+        ...this.reportRange
+      };
+    }
+    if (!this.reportRangeKey) {
+      this.reportRangeKey = this.initialReportRange();
+    }
+    const to = Date.now();
+    return {
+      from: to - _models_chart__WEBPACK_IMPORTED_MODULE_0__.ChartRangeConverter.ChartRangeToHours(this.reportRangeKey) * 60 * 60 * 1000,
+      to
+    };
+  }
+  /** draw the rows, answer how many were left out (set by the bar and the pie) */
+  setReportRows(rows) {
+    return 0;
+  }
+  /** sample figures in the editor (set by the bar and the pie) */
+  setReportDemo() {}
+  /** the period of the menu at start: the graph's last range when the menu has it, else the last day */
+  initialReportRange(lastRange) {
+    return lastRange && _models_chart__WEBPACK_IMPORTED_MODULE_0__.ChartRangeType[lastRange] ? lastRange : 'last1d';
+  }
+  stopReport() {
+    this.reportLoad$.next();
+    this.reportStop$.next();
+    this.reportStop$.complete();
+  }
+  roundReport(value, decimals) {
+    if (value === null || value === undefined || !Number.isFinite(decimals) || decimals < 0) {
+      return value;
+    }
+    return Number(value.toFixed(decimals));
+  }
+  setReportNote(text, warn) {
+    this.reportNote = text || '';
+    this.reportNoteWarn = !!text && warn;
+  }
+  reportErrorText(error) {
+    const key = {
+      'not-allowed': 'report.error-not-allowed',
+      'timeout': 'report.error-timeout',
+      'not-found': 'report.error-not-found'
+    }[error];
+    return key ? this.instant(key) : error;
+  }
+  instant(key, params) {
+    return this.translateService ? this.translateService.instant(key, params) : key;
   }
   static getGridLines(options) {
     let result = {
@@ -42144,11 +43367,11 @@ let GraphBaseComponent = class GraphBaseComponent {
   }
   static propDecorators = {
     onReload: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_0__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_4__.Output
     }]
   };
 };
-GraphBaseComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_0__.Component)({
+GraphBaseComponent = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_4__.Component)({
   template: ''
 })], GraphBaseComponent);
 
@@ -42175,10 +43398,11 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _graph_pie_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./graph-pie.component.html?ngResource */ 2239);
 /* harmony import */ var _graph_pie_component_css_ngResource__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./graph-pie.component.css?ngResource */ 69554);
 /* harmony import */ var _graph_pie_component_css_ngResource__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_graph_pie_component_css_ngResource__WEBPACK_IMPORTED_MODULE_1__);
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! @angular/core */ 37580);
 /* harmony import */ var _graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../graph-base/graph-base.component */ 18435);
-/* harmony import */ var ng2_charts__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ng2-charts */ 57839);
+/* harmony import */ var ng2_charts__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ng2-charts */ 57839);
 /* harmony import */ var chartjs_plugin_datalabels__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! chartjs-plugin-datalabels */ 49999);
+/* harmony import */ var _helpers_report_rows__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../../../../_helpers/report-rows */ 87789);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -42190,6 +43414,7 @@ var __metadata = undefined && undefined.__metadata || function (k, v) {
   if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 var GraphPieComponent_1;
+
 
 
 
@@ -42236,7 +43461,9 @@ let GraphPieComponent = class GraphPieComponent extends _graph_base_graph_base_c
     }
   }
   ngOnDestroy() {
-    try {} catch (e) {
+    try {
+      this.stopReport();
+    } catch (e) {
       console.error(e);
     }
   }
@@ -42286,7 +43513,48 @@ let GraphPieComponent = class GraphPieComponent extends _graph_base_graph_base_c
         this.resize(this.pieChartOptions.panel.height, this.pieChartOptions.panel.width);
       }
       this.pieChartOptions.plugins.title.text = _graph_base_graph_base_component__WEBPACK_IMPORTED_MODULE_2__.GraphBaseComponent.getTitle(options, this.title);
+      if (this.report) {
+        // bSCADA: the rows of the Repeater line for the period (spec 028)
+        if (this.isEditor) {
+          this.setReportDemo();
+        } else {
+          this.requestReportLoad();
+        }
+      }
     }
+  }
+  onRefresh(user) {
+    this.loadReport(user);
+  }
+  /** bSCADA: one slice per row, labels from the axis column, values from the first value column (spec 028) */
+  setReportRows(rows) {
+    const data = (0,_helpers_report_rows__WEBPACK_IMPORTED_MODULE_4__.toGraphData)(rows, this.report, true);
+    this.drawReport(data);
+    return data.skipped;
+  }
+  setReportDemo() {
+    if (!this.report) {
+      return;
+    }
+    const column = this.report.values[0].column;
+    const rows = [30, 50, 20].map((value, i) => ({
+      [this.report.axis]: `${i + 1}`,
+      [column]: value
+    }));
+    this.drawReport((0,_helpers_report_rows__WEBPACK_IMPORTED_MODULE_4__.toGraphData)(rows, this.report, true));
+  }
+  drawReport(data) {
+    const decimals = this.pieChartOptions.decimals;
+    const dataset = data.datasets[0];
+    this.pieData = dataset ? dataset.data.map(v => this.roundReport(v, decimals)) : [];
+    this.pieChartData = {
+      labels: data.labels,
+      datasets: [{
+        data: this.pieData,
+        backgroundColor: dataset?.fill || dataset?.color
+      }]
+    };
+    this.chart?.update();
   }
   static DefaultOptions() {
     let options = {
@@ -42329,20 +43597,20 @@ let GraphPieComponent = class GraphPieComponent extends _graph_base_graph_base_c
   static ctorParameters = () => [];
   static propDecorators = {
     chart: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_4__.ViewChild,
-      args: [ng2_charts__WEBPACK_IMPORTED_MODULE_5__.BaseChartDirective, {
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_5__.ViewChild,
+      args: [ng2_charts__WEBPACK_IMPORTED_MODULE_6__.BaseChartDirective, {
         static: false
       }]
     }],
     height: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_4__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_5__.Input
     }],
     width: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_4__.Input
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_5__.Input
     }]
   };
 };
-GraphPieComponent = GraphPieComponent_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_4__.Component)({
+GraphPieComponent = GraphPieComponent_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_5__.Component)({
   selector: 'app-graph-pie',
   template: _graph_pie_component_html_ngResource__WEBPACK_IMPORTED_MODULE_0__,
   styles: [(_graph_pie_component_css_ngResource__WEBPACK_IMPORTED_MODULE_1___default())]
@@ -51899,7 +53167,7 @@ let RepeaterComponent = class RepeaterComponent extends _gauge_base_gauge_base_c
           const itemSignals = this.resolveItemSignals(gaugeManager.getBindSignals(template), item);
           const result = gaugeManager.initRepeaterGauge(resolved.settings, resolver, viewContainerRef, isview, parent, visibility ? Object.assign({}, visibility, {
             templateId: template.id
-          }) : null, itemSignals);
+          }) : null, itemSignals, RepeaterComponent_1.getPlaceholderValues(item));
           const tags = Array.from(new Set([...resolved.tags, ...result.tags]));
           if (tags.length) {
             bindings.push({
@@ -55441,39 +56709,40 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   GaugesManager: () => (/* binding */ GaugesManager)
 /* harmony export */ });
-/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_32__ = __webpack_require__(/*! @angular/core */ 37580);
+/* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_33__ = __webpack_require__(/*! @angular/core */ 37580);
 /* harmony import */ var _services_hmi_service__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ../_services/hmi.service */ 83131);
 /* harmony import */ var _models_chart__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../_models/chart */ 27170);
-/* harmony import */ var _models_hmi__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../_models/hmi */ 53276);
-/* harmony import */ var _controls_value_value_component__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./controls/value/value.component */ 68872);
-/* harmony import */ var _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ./controls/html-input/html-input.component */ 37850);
-/* harmony import */ var _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ./controls/html-button/html-button.component */ 98296);
-/* harmony import */ var _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ./controls/html-select/html-select.component */ 37916);
-/* harmony import */ var _controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ./controls/html-chart/html-chart.component */ 31262);
-/* harmony import */ var _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ./controls/html-graph/html-graph.component */ 96286);
-/* harmony import */ var _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ./controls/html-bag/html-bag.component */ 498);
-/* harmony import */ var _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ./controls/html-switch/html-switch.component */ 63472);
-/* harmony import */ var _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ./controls/gauge-progress/gauge-progress.component */ 36444);
-/* harmony import */ var _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! ./controls/gauge-semaphore/gauge-semaphore.component */ 73032);
-/* harmony import */ var _shapes_shapes_component__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! ./shapes/shapes.component */ 77131);
-/* harmony import */ var _shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! ./shapes/proc-eng/proc-eng.component */ 39108);
-/* harmony import */ var _shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! ./shapes/ape-shapes/ape-shapes.component */ 74644);
-/* harmony import */ var _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! ./controls/pipe/pipe.component */ 29426);
-/* harmony import */ var _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! ./controls/slider/slider.component */ 18764);
-/* harmony import */ var _controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! ./controls/repeater/repeater.component */ 16174);
-/* harmony import */ var _helpers_windowref__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! ../_helpers/windowref */ 26228);
-/* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(/*! ../_helpers/utils */ 23728);
-/* harmony import */ var _controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! ./controls/html-iframe/html-iframe.component */ 13368);
-/* harmony import */ var _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! ./controls/html-table/html-table.component */ 9702);
-/* harmony import */ var _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! ./controls/html-scheduler/html-scheduler.component */ 77020);
-/* harmony import */ var _controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! ./controls/html-recipe/html-recipe.component */ 25584);
-/* harmony import */ var _gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(/*! ./gauge-base/gauge-base.component */ 71457);
-/* harmony import */ var _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__ = __webpack_require__(/*! ./controls/html-image/html-image.component */ 29324);
-/* harmony import */ var _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__ = __webpack_require__(/*! ./controls/panel/panel.component */ 16880);
-/* harmony import */ var _services_auth_service__WEBPACK_IMPORTED_MODULE_28__ = __webpack_require__(/*! ../_services/auth.service */ 14205);
-/* harmony import */ var _services_language_service__WEBPACK_IMPORTED_MODULE_29__ = __webpack_require__(/*! ../_services/language.service */ 28645);
-/* harmony import */ var _models_device__WEBPACK_IMPORTED_MODULE_30__ = __webpack_require__(/*! ../_models/device */ 67546);
-/* harmony import */ var _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__ = __webpack_require__(/*! ./controls/html-video/html-video.component */ 52248);
+/* harmony import */ var _models_report_source__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../_models/report-source */ 83862);
+/* harmony import */ var _models_hmi__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../_models/hmi */ 53276);
+/* harmony import */ var _controls_value_value_component__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ./controls/value/value.component */ 68872);
+/* harmony import */ var _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ./controls/html-input/html-input.component */ 37850);
+/* harmony import */ var _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ./controls/html-button/html-button.component */ 98296);
+/* harmony import */ var _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ./controls/html-select/html-select.component */ 37916);
+/* harmony import */ var _controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ./controls/html-chart/html-chart.component */ 31262);
+/* harmony import */ var _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ./controls/html-graph/html-graph.component */ 96286);
+/* harmony import */ var _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ./controls/html-bag/html-bag.component */ 498);
+/* harmony import */ var _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(/*! ./controls/html-switch/html-switch.component */ 63472);
+/* harmony import */ var _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(/*! ./controls/gauge-progress/gauge-progress.component */ 36444);
+/* harmony import */ var _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_13__ = __webpack_require__(/*! ./controls/gauge-semaphore/gauge-semaphore.component */ 73032);
+/* harmony import */ var _shapes_shapes_component__WEBPACK_IMPORTED_MODULE_14__ = __webpack_require__(/*! ./shapes/shapes.component */ 77131);
+/* harmony import */ var _shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_15__ = __webpack_require__(/*! ./shapes/proc-eng/proc-eng.component */ 39108);
+/* harmony import */ var _shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_16__ = __webpack_require__(/*! ./shapes/ape-shapes/ape-shapes.component */ 74644);
+/* harmony import */ var _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_17__ = __webpack_require__(/*! ./controls/pipe/pipe.component */ 29426);
+/* harmony import */ var _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_18__ = __webpack_require__(/*! ./controls/slider/slider.component */ 18764);
+/* harmony import */ var _controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_19__ = __webpack_require__(/*! ./controls/repeater/repeater.component */ 16174);
+/* harmony import */ var _helpers_windowref__WEBPACK_IMPORTED_MODULE_20__ = __webpack_require__(/*! ../_helpers/windowref */ 26228);
+/* harmony import */ var _helpers_utils__WEBPACK_IMPORTED_MODULE_21__ = __webpack_require__(/*! ../_helpers/utils */ 23728);
+/* harmony import */ var _controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_22__ = __webpack_require__(/*! ./controls/html-iframe/html-iframe.component */ 13368);
+/* harmony import */ var _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_23__ = __webpack_require__(/*! ./controls/html-table/html-table.component */ 9702);
+/* harmony import */ var _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_24__ = __webpack_require__(/*! ./controls/html-scheduler/html-scheduler.component */ 77020);
+/* harmony import */ var _controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_25__ = __webpack_require__(/*! ./controls/html-recipe/html-recipe.component */ 25584);
+/* harmony import */ var _gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_26__ = __webpack_require__(/*! ./gauge-base/gauge-base.component */ 71457);
+/* harmony import */ var _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_27__ = __webpack_require__(/*! ./controls/html-image/html-image.component */ 29324);
+/* harmony import */ var _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_28__ = __webpack_require__(/*! ./controls/panel/panel.component */ 16880);
+/* harmony import */ var _services_auth_service__WEBPACK_IMPORTED_MODULE_29__ = __webpack_require__(/*! ../_services/auth.service */ 14205);
+/* harmony import */ var _services_language_service__WEBPACK_IMPORTED_MODULE_30__ = __webpack_require__(/*! ../_services/language.service */ 28645);
+/* harmony import */ var _models_device__WEBPACK_IMPORTED_MODULE_31__ = __webpack_require__(/*! ../_models/device */ 67546);
+/* harmony import */ var _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_32__ = __webpack_require__(/*! ./controls/html-video/html-video.component */ 52248);
 var __decorate = undefined && undefined.__decorate || function (decorators, target, key, desc) {
   var c = arguments.length,
     r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc,
@@ -55518,6 +56787,7 @@ var GaugesManager_1;
 
 
 
+
 let GaugesManager = class GaugesManager {
   static {
     GaugesManager_1 = this;
@@ -55527,9 +56797,9 @@ let GaugesManager = class GaugesManager {
   winRef;
   languageService;
   static SvgShapeElements = 'path, rect, circle, ellipse, line, polyline, polygon, text, image, use';
-  static ShapeTypeTags = [_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_13__.ShapesComponent.TypeTag, _shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_14__.ProcEngComponent.TypeTag, _shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_15__.ApeShapesComponent.TypeTag];
-  onchange = new _angular_core__WEBPACK_IMPORTED_MODULE_32__.EventEmitter();
-  onevent = new _angular_core__WEBPACK_IMPORTED_MODULE_32__.EventEmitter();
+  static ShapeTypeTags = [_shapes_shapes_component__WEBPACK_IMPORTED_MODULE_14__.ShapesComponent.TypeTag, _shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_15__.ProcEngComponent.TypeTag, _shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_16__.ApeShapesComponent.TypeTag];
+  onchange = new _angular_core__WEBPACK_IMPORTED_MODULE_33__.EventEmitter();
+  onevent = new _angular_core__WEBPACK_IMPORTED_MODULE_33__.EventEmitter();
   // signalGaugeMap = new ViewSignalGaugeMap();      // map of all gauges (GaugeSettings) pro signals
   // map of gauges that have a click/html event
   eventGauge = {};
@@ -55543,13 +56813,13 @@ let GaugesManager = class GaugesManager {
   // list of gauges tags to speed up the check
   static gaugesTags = [];
   // list of gauges with input
-  static GaugeWithProperty = [_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.prefix, _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.prefix, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent.prefix];
+  static GaugeWithProperty = [_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.prefix, _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.prefix, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent.prefix];
   // list of gauges tags to check who as events like mouse click
-  static GaugeWithEvents = [_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent.TypeTag, _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_12__.GaugeSemaphoreComponent.TypeTag, ...GaugesManager_1.ShapeTypeTags, _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent.TypeTag, _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.TypeTag, _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent.TypeTag, _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.TypeTag, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent.TypeTag];
+  static GaugeWithEvents = [_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent.TypeTag, _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_13__.GaugeSemaphoreComponent.TypeTag, ...GaugesManager_1.ShapeTypeTags, _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_27__.HtmlImageComponent.TypeTag, _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.TypeTag, _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_28__.PanelComponent.TypeTag, _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.TypeTag, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent.TypeTag];
   // list of gauges tags to check who as events like mouse click
-  static GaugeWithActions = [_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_15__.ApeShapesComponent, _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_16__.PipeComponent, _shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_14__.ProcEngComponent, _shapes_shapes_component__WEBPACK_IMPORTED_MODULE_13__.ShapesComponent, _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent, _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent, _controls_value_value_component__WEBPACK_IMPORTED_MODULE_3__.ValueComponent, _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent, _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_12__.GaugeSemaphoreComponent, _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent, _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent, _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent];
+  static GaugeWithActions = [_shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_16__.ApeShapesComponent, _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_17__.PipeComponent, _shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_15__.ProcEngComponent, _shapes_shapes_component__WEBPACK_IMPORTED_MODULE_14__.ShapesComponent, _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent, _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent, _controls_value_value_component__WEBPACK_IMPORTED_MODULE_4__.ValueComponent, _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent, _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_13__.GaugeSemaphoreComponent, _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_27__.HtmlImageComponent, _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_28__.PanelComponent, _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_32__.HtmlVideoComponent];
   // list of gauges components
-  static Gauges = [_controls_value_value_component__WEBPACK_IMPORTED_MODULE_3__.ValueComponent, _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent, _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent, _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_9__.HtmlBagComponent, _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent, _controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__.HtmlChartComponent, _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent, _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_12__.GaugeSemaphoreComponent, _shapes_shapes_component__WEBPACK_IMPORTED_MODULE_13__.ShapesComponent, _shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_14__.ProcEngComponent, _shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_15__.ApeShapesComponent, _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_16__.PipeComponent, _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent, _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__.HtmlGraphComponent, _controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_21__.HtmlIframeComponent, _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_22__.HtmlTableComponent, _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent, _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent, _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent, _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_23__.HtmlSchedulerComponent, _controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_24__.HtmlRecipeComponent, _controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_18__.RepeaterComponent];
+  static Gauges = [_controls_value_value_component__WEBPACK_IMPORTED_MODULE_4__.ValueComponent, _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent, _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent, _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_10__.HtmlBagComponent, _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent, _controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_8__.HtmlChartComponent, _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__.GaugeProgressComponent, _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_13__.GaugeSemaphoreComponent, _shapes_shapes_component__WEBPACK_IMPORTED_MODULE_14__.ShapesComponent, _shapes_proc_eng_proc_eng_component__WEBPACK_IMPORTED_MODULE_15__.ProcEngComponent, _shapes_ape_shapes_ape_shapes_component__WEBPACK_IMPORTED_MODULE_16__.ApeShapesComponent, _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_17__.PipeComponent, _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_18__.SliderComponent, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent, _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_9__.HtmlGraphComponent, _controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_22__.HtmlIframeComponent, _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_23__.HtmlTableComponent, _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_27__.HtmlImageComponent, _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_28__.PanelComponent, _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_32__.HtmlVideoComponent, _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_24__.HtmlSchedulerComponent, _controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_25__.HtmlRecipeComponent, _controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_19__.RepeaterComponent];
   constructor(hmiService, authService, winRef, languageService) {
     this.hmiService = hmiService;
     this.authService = authService;
@@ -55584,7 +56854,7 @@ let GaugesManager = class GaugesManager {
     if (type) {
       for (let i = 0; i < GaugesManager_1.Gauges.length; i++) {
         if (type.startsWith(GaugesManager_1.Gauges[i].TypeTag)) {
-          gs = new _models_hmi__WEBPACK_IMPORTED_MODULE_2__.GaugeSettings(id, type);
+          gs = new _models_hmi__WEBPACK_IMPORTED_MODULE_3__.GaugeSettings(id, type);
           gs.label = GaugesManager_1.Gauges[i].LabelTag;
           return gs;
         }
@@ -55593,11 +56863,11 @@ let GaugesManager = class GaugesManager {
     return gs;
   }
   createGaugeStatus(ga) {
-    let result = new _models_hmi__WEBPACK_IMPORTED_MODULE_2__.GaugeStatus();
-    if (!ga.type.startsWith(_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__.HtmlChartComponent.TypeTag) && !ga.type.startsWith(_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__.HtmlGraphComponent.TypeTag) && !ga.type.startsWith(_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_22__.HtmlTableComponent.TypeTag) && !ga.type.startsWith(_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_23__.HtmlSchedulerComponent.TypeTag) && !ga.type.startsWith(_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_24__.HtmlRecipeComponent.TypeTag)) {
+    let result = new _models_hmi__WEBPACK_IMPORTED_MODULE_3__.GaugeStatus();
+    if (!ga.type.startsWith(_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_8__.HtmlChartComponent.TypeTag) && !ga.type.startsWith(_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_9__.HtmlGraphComponent.TypeTag) && !ga.type.startsWith(_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_23__.HtmlTableComponent.TypeTag) && !ga.type.startsWith(_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_24__.HtmlSchedulerComponent.TypeTag) && !ga.type.startsWith(_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_25__.HtmlRecipeComponent.TypeTag)) {
       result.onlyChange = true;
     }
-    if (ga.type.startsWith(_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent.TypeTag)) {
+    if (ga.type.startsWith(_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_18__.SliderComponent.TypeTag)) {
       result.takeValue = true;
     }
     return result;
@@ -55656,56 +56926,56 @@ let GaugesManager = class GaugesManager {
    * @param ga
    */
   initInEditor(ga, res, ref, elementWithLanguageText) {
-    if (ga.type.startsWith(_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent.TypeTag)) {
-      _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent.initElement(ga);
-    } else if (ga.type.startsWith(_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent.TypeTag)) {
-      _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent.initElement(ga);
-    } else if (ga.type.startsWith(_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__.HtmlChartComponent.TypeTag)) {
+    if (ga.type.startsWith(_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__.GaugeProgressComponent.TypeTag)) {
+      _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__.GaugeProgressComponent.initElement(ga);
+    } else if (ga.type.startsWith(_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent.TypeTag)) {
+      _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent.initElement(ga);
+    } else if (ga.type.startsWith(_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_8__.HtmlChartComponent.TypeTag)) {
       delete this.mapGauges[ga.id];
-      let gauge = _controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__.HtmlChartComponent.detectChange(ga, res, ref);
+      let gauge = _controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_8__.HtmlChartComponent.detectChange(ga, res, ref);
       this.setChartPropety(gauge, ga.property);
       this.mapGauges[ga.id] = gauge;
-    } else if (ga.type.startsWith(_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__.HtmlGraphComponent.TypeTag)) {
+    } else if (ga.type.startsWith(_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_9__.HtmlGraphComponent.TypeTag)) {
       delete this.mapGauges[ga.id];
-      let gauge = _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__.HtmlGraphComponent.detectChange(ga, res, ref);
+      let gauge = _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_9__.HtmlGraphComponent.detectChange(ga, res, ref);
       this.setGraphPropety(gauge, ga.property);
       this.mapGauges[ga.id] = gauge;
-    } else if (ga.type.startsWith(_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_9__.HtmlBagComponent.TypeTag)) {
-      this.mapGauges[ga.id] = _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_9__.HtmlBagComponent.detectChange(ga, res, ref);
-    } else if (ga.type.startsWith(_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_16__.PipeComponent.TypeTag)) {
-      this.mapGauges[ga.id] = _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_16__.PipeComponent.detectChange(ga, res, this.winRef);
+    } else if (ga.type.startsWith(_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_10__.HtmlBagComponent.TypeTag)) {
+      this.mapGauges[ga.id] = _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_10__.HtmlBagComponent.detectChange(ga, res, ref);
+    } else if (ga.type.startsWith(_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_17__.PipeComponent.TypeTag)) {
+      this.mapGauges[ga.id] = _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_17__.PipeComponent.detectChange(ga, res, this.winRef);
       return this.mapGauges[ga.id];
-    } else if (ga.type.startsWith(_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent.TypeTag)) {
-      return this.mapGauges[ga.id] = _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent.detectChange(ga, res, ref);
-    } else if (ga.type.startsWith(_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent.TypeTag)) {
-      return this.mapGauges[ga.id] = _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent.detectChange(ga, res, ref);
-    } else if (ga.type.startsWith(_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_21__.HtmlIframeComponent.TypeTag)) {
-      _controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_21__.HtmlIframeComponent.detectChange(ga);
-    } else if (ga.type.startsWith(_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_18__.RepeaterComponent.TypeTag)) {
-      return _controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_18__.RepeaterComponent.detectChange(ga, this, this.hmiService, res, ref);
-    } else if (ga.type.startsWith(_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_22__.HtmlTableComponent.TypeTag)) {
+    } else if (ga.type.startsWith(_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_18__.SliderComponent.TypeTag)) {
+      return this.mapGauges[ga.id] = _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_18__.SliderComponent.detectChange(ga, res, ref);
+    } else if (ga.type.startsWith(_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent.TypeTag)) {
+      return this.mapGauges[ga.id] = _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent.detectChange(ga, res, ref);
+    } else if (ga.type.startsWith(_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_22__.HtmlIframeComponent.TypeTag)) {
+      _controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_22__.HtmlIframeComponent.detectChange(ga);
+    } else if (ga.type.startsWith(_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_19__.RepeaterComponent.TypeTag)) {
+      return _controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_19__.RepeaterComponent.detectChange(ga, this, this.hmiService, res, ref);
+    } else if (ga.type.startsWith(_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_23__.HtmlTableComponent.TypeTag)) {
       delete this.mapGauges[ga.id];
-      let gauge = _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_22__.HtmlTableComponent.detectChange(ga, res, ref);
+      let gauge = _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_23__.HtmlTableComponent.detectChange(ga, res, ref);
       this.setTablePropety(gauge, ga.property);
       this.mapGauges[ga.id] = gauge;
-    } else if (ga.type.startsWith(_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_23__.HtmlSchedulerComponent.TypeTag)) {
+    } else if (ga.type.startsWith(_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_24__.HtmlSchedulerComponent.TypeTag)) {
       delete this.mapGauges[ga.id];
-      let gauge = _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_23__.HtmlSchedulerComponent.detectChange(ga, res, ref);
+      let gauge = _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_24__.HtmlSchedulerComponent.detectChange(ga, res, ref);
       this.mapGauges[ga.id] = gauge;
-    } else if (ga.type.startsWith(_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_24__.HtmlRecipeComponent.TypeTag)) {
+    } else if (ga.type.startsWith(_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_25__.HtmlRecipeComponent.TypeTag)) {
       delete this.mapGauges[ga.id];
-      let gauge = _controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_24__.HtmlRecipeComponent.detectChange(ga, res, ref);
+      let gauge = _controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_25__.HtmlRecipeComponent.detectChange(ga, res, ref);
       this.mapGauges[ga.id] = gauge;
-    } else if (ga.type.startsWith(_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent.TypeTag)) {
-      _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent.detectChange(ga, true);
-    } else if (ga.type.startsWith(_controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent.TypeTag)) {
-      _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent.initElement(ga);
-    } else if (ga.type.startsWith(_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent.TypeTag)) {
-      _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent.detectChange(ga);
+    } else if (ga.type.startsWith(_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_27__.HtmlImageComponent.TypeTag)) {
+      _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_27__.HtmlImageComponent.detectChange(ga, true);
+    } else if (ga.type.startsWith(_controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_32__.HtmlVideoComponent.TypeTag)) {
+      _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_32__.HtmlVideoComponent.initElement(ga);
+    } else if (ga.type.startsWith(_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_28__.PanelComponent.TypeTag)) {
+      _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_28__.PanelComponent.detectChange(ga);
     } else if (elementWithLanguageText) {
-      _gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_25__.GaugeBaseComponent.setLanguageText(elementWithLanguageText, ga.property?.text);
-    } else if (ga.type.startsWith(_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.TypeTag)) {
-      _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.initElement(ga);
+      _gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_26__.GaugeBaseComponent.setLanguageText(elementWithLanguageText, ga.property?.text);
+    } else if (ga.type.startsWith(_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.TypeTag)) {
+      _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.initElement(ga);
     }
     return false;
   }
@@ -55715,7 +56985,7 @@ let GaugesManager = class GaugesManager {
    * @param value
    */
   setSignalValue(sigId, value) {
-    let variable = new _models_hmi__WEBPACK_IMPORTED_MODULE_2__.Variable(sigId, null, null);
+    let variable = new _models_hmi__WEBPACK_IMPORTED_MODULE_3__.Variable(sigId, null, null);
     variable.value = value;
     this.onchange.emit(variable);
   }
@@ -55764,7 +57034,7 @@ let GaugesManager = class GaugesManager {
       }
     }
     let mouseEvents = this.getBindMouseEvent(ga, null);
-    if (mouseEvents?.length > 0 || _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent.hasButtonAction(ga)) {
+    if (mouseEvents?.length > 0 || _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent.hasButtonAction(ga)) {
       this.eventGauge[ga.id] = ga;
       if (!this.mapGaugeView[ga.id]) {
         this.mapGaugeView[ga.id] = {};
@@ -55839,8 +57109,8 @@ let GaugesManager = class GaugesManager {
    * @param ga
    */
   checkElementToInit(ga) {
-    if (ga.type.startsWith(_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.TypeTag)) {
-      return _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.initElement(ga, true);
+    if (ga.type.startsWith(_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.TypeTag)) {
+      return _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.initElement(ga, true);
     }
     return null;
   }
@@ -55905,20 +57175,20 @@ let GaugesManager = class GaugesManager {
     if (gaugeSettings.property) {
       for (let i = 0; i < GaugesManager_1.Gauges.length; i++) {
         if (gaugeSettings.type.startsWith(GaugesManager_1.Gauges[i].TypeTag)) {
-          if (gaugeSettings.type.startsWith(_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__.HtmlChartComponent.TypeTag)) {
+          if (gaugeSettings.type.startsWith(_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_8__.HtmlChartComponent.TypeTag)) {
             let sigsId = this.hmiService.getChartSignal(gaugeSettings.property.id);
             if (sourceDeviceTags) {
               sigsId = sigsId.map(signalId => {
-                const tag = _models_device__WEBPACK_IMPORTED_MODULE_30__.DevicesUtils.placeholderToTag(signalId, sourceDeviceTags);
+                const tag = _models_device__WEBPACK_IMPORTED_MODULE_31__.DevicesUtils.placeholderToTag(signalId, sourceDeviceTags);
                 return tag?.id ?? signalId;
               });
             }
             return sigsId;
-          } else if (gaugeSettings.type.startsWith(_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__.HtmlGraphComponent.TypeTag)) {
+          } else if (gaugeSettings.type.startsWith(_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_9__.HtmlGraphComponent.TypeTag)) {
             let sigsId = this.hmiService.getGraphSignal(gaugeSettings.property.id);
             if (sourceDeviceTags) {
               sigsId = sigsId.map(signalId => {
-                const tag = _models_device__WEBPACK_IMPORTED_MODULE_30__.DevicesUtils.placeholderToTag(signalId, sourceDeviceTags);
+                const tag = _models_device__WEBPACK_IMPORTED_MODULE_31__.DevicesUtils.placeholderToTag(signalId, sourceDeviceTags);
                 return tag?.id ?? signalId;
               });
             }
@@ -55939,7 +57209,7 @@ let GaugesManager = class GaugesManager {
     if (signals) {
       signals.forEach(sigId => {
         let variable = this.hmiService.getMappedVariable(sigId, false);
-        if (variable && !_helpers_utils__WEBPACK_IMPORTED_MODULE_20__.Utils.isNullOrUndefined(variable.value)) {
+        if (variable && !_helpers_utils__WEBPACK_IMPORTED_MODULE_21__.Utils.isNullOrUndefined(variable.value)) {
           result.push(variable);
         }
       });
@@ -55967,29 +57237,29 @@ let GaugesManager = class GaugesManager {
    * @param ga
    */
   getHtmlEvents(ga) {
-    if (ga.type.startsWith(_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.TypeTag)) {
-      return _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.getHtmlEvents(ga);
-    } else if (ga.type.startsWith(_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.TypeTag)) {
-      return _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.getHtmlEvents(ga);
-    } else if (ga.type.startsWith(_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_18__.RepeaterComponent.TypeTag)) {
-      return _controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_18__.RepeaterComponent.getHtmlEvents(ga);
+    if (ga.type.startsWith(_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.TypeTag)) {
+      return _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.getHtmlEvents(ga);
+    } else if (ga.type.startsWith(_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.TypeTag)) {
+      return _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.getHtmlEvents(ga);
+    } else if (ga.type.startsWith(_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_19__.RepeaterComponent.TypeTag)) {
+      return _controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_19__.RepeaterComponent.getHtmlEvents(ga);
     }
     return null;
   }
   bindGaugeEventToSignal(ga) {
-    if (ga.type.startsWith(_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent.TypeTag)) {
+    if (ga.type.startsWith(_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_18__.SliderComponent.TypeTag)) {
       let self = this;
-      _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent.bindEvents(ga, this.mapGauges[ga.id], event => {
+      _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_18__.SliderComponent.bindEvents(ga, this.mapGauges[ga.id], event => {
         self.putEvent(event);
       });
-    } else if (ga.type.startsWith(_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent.TypeTag)) {
+    } else if (ga.type.startsWith(_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent.TypeTag)) {
       let self = this;
-      _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent.bindEvents(ga, this.mapGauges[ga.id], event => {
+      _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent.bindEvents(ga, this.mapGauges[ga.id], event => {
         self.putEvent(event);
       });
-    } else if (ga.type.startsWith(_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent.TypeTag)) {
+    } else if (ga.type.startsWith(_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_27__.HtmlImageComponent.TypeTag)) {
       let self = this;
-      _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent.bindEvents(ga, event => {
+      _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_27__.HtmlImageComponent.bindEvents(ga, event => {
         self.putEvent(event);
       });
     }
@@ -56004,72 +57274,72 @@ let GaugesManager = class GaugesManager {
     gaugeStatus.variablesValue[sig.id] = sig.value;
     for (let i = 0; i < GaugesManager_1.Gauges.length; i++) {
       if (ga.type.startsWith(GaugesManager_1.Gauges[i].TypeTag)) {
-        if (ga.type.startsWith(_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__.HtmlChartComponent.TypeTag)) {
+        if (ga.type.startsWith(_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_8__.HtmlChartComponent.TypeTag)) {
           if (ga.property.type === _models_chart__WEBPACK_IMPORTED_MODULE_1__.ChartViewType.realtime1 && this.memorySigGauges[sig.id]) {
             Object.keys(this.memorySigGauges[sig.id]).forEach(k => {
               if (k === ga.id && this.mapGauges[k]) {
-                _controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__.HtmlChartComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
+                _controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_8__.HtmlChartComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
               }
             });
           }
           break;
-        } else if (ga.type.startsWith(_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__.HtmlGraphComponent.TypeTag)) {
+        } else if (ga.type.startsWith(_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_9__.HtmlGraphComponent.TypeTag)) {
           if (ga.property.type !== 'history' && this.memorySigGauges[sig.id]) {
             Object.keys(this.memorySigGauges[sig.id]).forEach(k => {
               if (k === ga.id && this.mapGauges[k]) {
-                _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__.HtmlGraphComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
+                _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_9__.HtmlGraphComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
               }
             });
           }
           break;
-        } else if (ga.type.startsWith(_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_9__.HtmlBagComponent.TypeTag)) {
+        } else if (ga.type.startsWith(_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_10__.HtmlBagComponent.TypeTag)) {
           if (this.memorySigGauges[sig.id]) {
             Object.keys(this.memorySigGauges[sig.id]).forEach(k => {
               if (k === ga.id && this.mapGauges[k]) {
-                _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_9__.HtmlBagComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
+                _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_10__.HtmlBagComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
               }
             });
           }
           break;
-        } else if (ga.type.startsWith(_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent.TypeTag)) {
+        } else if (ga.type.startsWith(_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_18__.SliderComponent.TypeTag)) {
           if (this.memorySigGauges[sig.id]) {
             Object.keys(this.memorySigGauges[sig.id]).forEach(k => {
               if (k === ga.id && this.mapGauges[k]) {
-                _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
+                _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_18__.SliderComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
               }
             });
           }
           break;
-        } else if (ga.type.startsWith(_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent.TypeTag)) {
+        } else if (ga.type.startsWith(_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent.TypeTag)) {
           if (this.memorySigGauges[sig.id]) {
             Object.keys(this.memorySigGauges[sig.id]).forEach(k => {
               if (k === ga.id && this.mapGauges[k]) {
-                _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
+                _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
               }
             });
           }
           break;
-        } else if (ga.type.startsWith(_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_22__.HtmlTableComponent.TypeTag)) {
-          if ((ga.property.type === _models_hmi__WEBPACK_IMPORTED_MODULE_2__.TableType.data || ga.property.options?.realtime) && this.memorySigGauges[sig.id]) {
+        } else if (ga.type.startsWith(_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_23__.HtmlTableComponent.TypeTag)) {
+          if ((ga.property.type === _models_hmi__WEBPACK_IMPORTED_MODULE_3__.TableType.data || ga.property.options?.realtime) && this.memorySigGauges[sig.id]) {
             Object.keys(this.memorySigGauges[sig.id]).forEach(k => {
               if (k === ga.id && this.mapGauges[k]) {
-                _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_22__.HtmlTableComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
+                _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_23__.HtmlTableComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
               }
             });
           }
           break;
-        } else if (ga.type.startsWith(_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_23__.HtmlSchedulerComponent.TypeTag)) {
+        } else if (ga.type.startsWith(_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_24__.HtmlSchedulerComponent.TypeTag)) {
           Object.keys(this.memorySigGauges[sig.id]).forEach(k => {
             if (k === ga.id && this.mapGauges[k]) {
-              _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_23__.HtmlSchedulerComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
+              _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_24__.HtmlSchedulerComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
             }
           });
           break;
-        } else if (ga.type.startsWith(_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent.TypeTag)) {
+        } else if (ga.type.startsWith(_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_28__.PanelComponent.TypeTag)) {
           if (this.memorySigGauges[sig.id]) {
             Object.keys(this.memorySigGauges[sig.id]).forEach(k => {
               if (k === ga.id && this.mapGauges[k]) {
-                _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
+                _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_28__.PanelComponent.processValue(ga, svgele, sig, gaugeStatus, this.mapGauges[k]);
               }
             });
           }
@@ -56089,8 +57359,8 @@ let GaugesManager = class GaugesManager {
       if (currentValue === null || currentValue === undefined) {
         return;
       } else {
-        if (!_helpers_utils__WEBPACK_IMPORTED_MODULE_20__.Utils.isNullOrUndefined(bitmask)) {
-          const value = _gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_25__.GaugeBaseComponent.toggleBitmask(currentValue, bitmask);
+        if (!_helpers_utils__WEBPACK_IMPORTED_MODULE_21__.Utils.isNullOrUndefined(bitmask)) {
+          const value = _gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_26__.GaugeBaseComponent.toggleBitmask(currentValue, bitmask);
           this.putSignalValue(sigid, value.toString());
         } else if (currentValue === 0 || currentValue === '0') {
           this.putSignalValue(sigid, '1');
@@ -56109,12 +57379,12 @@ let GaugesManager = class GaugesManager {
    * @param event
    */
   putEvent(event) {
-    if (event.type === _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent.propertyWidgetType) {
-      const value = _gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_25__.GaugeBaseComponent.valueBitmask(event.ga.property.bitmask, event.value, this.hmiService.variables[event.variableId]?.value);
+    if (event.type === _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_27__.HtmlImageComponent.propertyWidgetType) {
+      const value = _gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_26__.GaugeBaseComponent.valueBitmask(event.ga.property.bitmask, event.value, this.hmiService.variables[event.variableId]?.value);
       this.hmiService.putSignalValue(event.variableId, String(value));
       event.dbg = 'put ' + event.variableId + ' ' + event.value;
     } else if (event.ga.property && event.ga.property.variableId) {
-      const value = _gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_25__.GaugeBaseComponent.valueBitmask(event.ga.property.bitmask, event.value, this.hmiService.variables[event.ga.property.variableId]?.value);
+      const value = _gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_26__.GaugeBaseComponent.valueBitmask(event.ga.property.bitmask, event.value, this.hmiService.variables[event.ga.property.variableId]?.value);
       this.hmiService.putSignalValue(event.ga.property.variableId, String(value));
       event.dbg = 'put ' + event.ga.property.variableId + ' ' + event.value;
     }
@@ -56155,8 +57425,8 @@ let GaugesManager = class GaugesManager {
    * used from controls in editor to get default value of edit gauge property
    */
   static getDefaultValue(type) {
-    if (type.startsWith(_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent.TypeTag)) {
-      return _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent.getDefaultValue();
+    if (type.startsWith(_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__.GaugeProgressComponent.TypeTag)) {
+      return _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__.GaugeProgressComponent.getDefaultValue();
     }
     return null;
   }
@@ -56165,28 +57435,28 @@ let GaugesManager = class GaugesManager {
    */
   static checkGaugeColor(ele, eles, colors) {
     if (ele && ele.type && eles && (eles.length <= 1 || !eles[1]) && colors) {
-      if (ele.type.startsWith(_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent.TypeTag)) {
-        colors.fill = _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent.getFillColor(eles[0]);
-        colors.stroke = _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent.getStrokeColor(eles[0]);
+      if (ele.type.startsWith(_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__.GaugeProgressComponent.TypeTag)) {
+        colors.fill = _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__.GaugeProgressComponent.getFillColor(eles[0]);
+        colors.stroke = _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__.GaugeProgressComponent.getStrokeColor(eles[0]);
         return true;
-      } else if (ele.type.startsWith(_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_12__.GaugeSemaphoreComponent.TypeTag)) {
-        colors.fill = _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_12__.GaugeSemaphoreComponent.getFillColor(eles[0]);
-        colors.stroke = _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_12__.GaugeSemaphoreComponent.getStrokeColor(eles[0]);
+      } else if (ele.type.startsWith(_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_13__.GaugeSemaphoreComponent.TypeTag)) {
+        colors.fill = _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_13__.GaugeSemaphoreComponent.getFillColor(eles[0]);
+        colors.stroke = _controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_13__.GaugeSemaphoreComponent.getStrokeColor(eles[0]);
         return true;
-      } else if (ele.type.startsWith(_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent.TypeTag)) {
-        colors.fill = _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent.getFillColor(eles[0]);
-        colors.stroke = _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent.getStrokeColor(eles[0]);
+      } else if (ele.type.startsWith(_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent.TypeTag)) {
+        colors.fill = _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent.getFillColor(eles[0]);
+        colors.stroke = _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent.getStrokeColor(eles[0]);
         return true;
-      } else if (ele.type.startsWith(_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.TypeTag)) {
-        colors.fill = _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.getFillColor(eles[0]);
-        colors.stroke = _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.getStrokeColor(eles[0]);
+      } else if (ele.type.startsWith(_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.TypeTag)) {
+        colors.fill = _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.getFillColor(eles[0]);
+        colors.stroke = _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.getStrokeColor(eles[0]);
         return true;
-      } else if (ele.type.startsWith(_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.TypeTag)) {
-        colors.fill = _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.getFillColor(eles[0]);
-        colors.stroke = _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.getStrokeColor(eles[0]);
+      } else if (ele.type.startsWith(_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.TypeTag)) {
+        colors.fill = _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.getFillColor(eles[0]);
+        colors.stroke = _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.getStrokeColor(eles[0]);
         return true;
-      } else if (ele.type.startsWith(_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent.TypeTag)) {
-        colors.fill = _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent.getBackgroundElement(eles[0])?.getAttribute('fill') || eles[0].getAttribute('fill');
+      } else if (ele.type.startsWith(_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_27__.HtmlImageComponent.TypeTag)) {
+        colors.fill = _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_27__.HtmlImageComponent.getBackgroundElement(eles[0])?.getAttribute('fill') || eles[0].getAttribute('fill');
         colors.stroke = eles[0].getAttribute('stroke');
         return true;
       }
@@ -56204,14 +57474,14 @@ let GaugesManager = class GaugesManager {
     for (let i = 0; i < elems.length; i++) {
       let type = elems[i].getAttribute('type');
       if (type) {
-        if (type.startsWith(_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent.TypeTag)) {
-          _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent.initElementColor(bkcolor, color, elems[i]);
-        } else if (type.startsWith(_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent.TypeTag)) {
-          _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent.initElementColor(bkcolor, color, elems[i]);
-        } else if (type.startsWith(_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.TypeTag)) {
-          _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.initElementColor(bkcolor, color, elems[i]);
-        } else if (type.startsWith(_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.TypeTag)) {
-          _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.initElementColor(bkcolor, color, elems[i]);
+        if (type.startsWith(_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__.GaugeProgressComponent.TypeTag)) {
+          _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__.GaugeProgressComponent.initElementColor(bkcolor, color, elems[i]);
+        } else if (type.startsWith(_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent.TypeTag)) {
+          _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent.initElementColor(bkcolor, color, elems[i]);
+        } else if (type.startsWith(_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.TypeTag)) {
+          _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.initElementColor(bkcolor, color, elems[i]);
+        } else if (type.startsWith(_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.TypeTag)) {
+          _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.initElementColor(bkcolor, color, elems[i]);
         } else if (GaugesManager_1.isShapeType(type)) {
           GaugesManager_1.setSvgShapeColor(elems[i], 'fill', bkcolor);
           GaugesManager_1.setSvgShapeColor(elems[i], 'stroke', color);
@@ -56233,37 +57503,37 @@ let GaugesManager = class GaugesManager {
    * @param type
    */
   static getPrefixGaugeName(type) {
-    if (type.startsWith(_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent.TypeTag)) {
+    if (type.startsWith(_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__.GaugeProgressComponent.TypeTag)) {
       return 'progress_';
-    } else if (type.startsWith(_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent.TypeTag)) {
       return 'button_';
-    } else if (type.startsWith(_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.TypeTag)) {
       return 'input_';
-    } else if (type.startsWith(_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.TypeTag)) {
       return 'select_';
-    } else if (type.startsWith(_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_12__.GaugeSemaphoreComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_gauge_semaphore_gauge_semaphore_component__WEBPACK_IMPORTED_MODULE_13__.GaugeSemaphoreComponent.TypeTag)) {
       return 'led_';
-    } else if (type.startsWith(_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_18__.SliderComponent.TypeTag)) {
       return 'slider_';
-    } else if (type.startsWith(_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_16__.PipeComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_17__.PipeComponent.TypeTag)) {
       return 'pipe_';
-    } else if (type.startsWith(_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__.HtmlChartComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_8__.HtmlChartComponent.TypeTag)) {
       return 'chart_';
-    } else if (type.startsWith(_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__.HtmlGraphComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_9__.HtmlGraphComponent.TypeTag)) {
       return 'graph_';
-    } else if (type.startsWith(_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_9__.HtmlBagComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_10__.HtmlBagComponent.TypeTag)) {
       return 'gauge_';
-    } else if (type.startsWith(_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent.TypeTag)) {
       return 'switch_';
-    } else if (type.startsWith(_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_21__.HtmlIframeComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_22__.HtmlIframeComponent.TypeTag)) {
       return 'iframe_';
-    } else if (type.startsWith(_controls_value_value_component__WEBPACK_IMPORTED_MODULE_3__.ValueComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_value_value_component__WEBPACK_IMPORTED_MODULE_4__.ValueComponent.TypeTag)) {
       return 'output_';
-    } else if (type.startsWith(_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_22__.HtmlTableComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_23__.HtmlTableComponent.TypeTag)) {
       return 'table_';
-    } else if (type.startsWith(_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_23__.HtmlSchedulerComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_24__.HtmlSchedulerComponent.TypeTag)) {
       return 'scheduler_';
-    } else if (type.startsWith(_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_18__.RepeaterComponent.TypeTag)) {
+    } else if (type.startsWith(_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_19__.RepeaterComponent.TypeTag)) {
       return 'repeater_';
     }
     return 'shape_';
@@ -56282,16 +57552,17 @@ let GaugesManager = class GaugesManager {
        * a copy of the SVG (e.g. a Repeater item) has to create the component again
        */
   static isComponentGauge(type) {
-    return !!type && [_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__.HtmlChartComponent.TypeTag, _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__.HtmlGraphComponent.TypeTag, _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_9__.HtmlBagComponent.TypeTag, _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent.TypeTag, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent.TypeTag, _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_22__.HtmlTableComponent.TypeTag, _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_23__.HtmlSchedulerComponent.TypeTag, _controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_24__.HtmlRecipeComponent.TypeTag, _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent.TypeTag].some(tag => type.startsWith(tag));
+    return !!type && [_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_8__.HtmlChartComponent.TypeTag, _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_9__.HtmlGraphComponent.TypeTag, _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_10__.HtmlBagComponent.TypeTag, _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_18__.SliderComponent.TypeTag, _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent.TypeTag, _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_23__.HtmlTableComponent.TypeTag, _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_24__.HtmlSchedulerComponent.TypeTag, _controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_25__.HtmlRecipeComponent.TypeTag, _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_28__.PanelComponent.TypeTag].some(tag => type.startsWith(tag));
   }
   /**
    * Create the component of a control copied in a Repeater item (ga.id '<template id>_<item key>', its element
    * already in the DOM) and bind it to its tags as in a view (values with processValue, user input as events)
    * Return the component and the tag ids it shows
    */
-  initRepeaterGauge(ga, res, ref, isview, parent, visibility, itemSignals) {
+  initRepeaterGauge(ga, res, ref, isview, parent, visibility, itemSignals, itemValues) {
     // bSCADA: itemSignals = the '@' lines of a chart or graph resolved to the tags of the Repeater item
-    const gauge = this.initElementAdded(ga, res, ref, isview, parent, undefined, undefined, visibility, itemSignals);
+    // bSCADA: itemValues = the fields of the Repeater item, parameters of a chart fed by Repeater data (spec 028)
+    const gauge = this.initElementAdded(ga, res, ref, isview, parent, undefined, undefined, visibility, itemSignals, itemValues);
     const tags = (this.getBindSignals(ga) || []).map(id => itemSignals?.[id] ?? id).filter(id => typeof id === 'string' && id && !id.startsWith('@'));
     if (gauge) {
       tags.forEach(tag => {
@@ -56363,7 +57634,7 @@ let GaugesManager = class GaugesManager {
     }
     return ids;
   }
-  initElementAdded(ga, res, ref, isview, parent, textTranslation, sourceDeviceTags, visibility, itemSignals) {
+  initElementAdded(ga, res, ref, isview, parent, textTranslation, sourceDeviceTags, visibility, itemSignals, itemValues) {
     if (!ga || !ga.type) {
       console.error('!TOFIX', ga);
       return null;
@@ -56378,7 +57649,7 @@ let GaugesManager = class GaugesManager {
     if (signalsId) {
       signalsId.forEach(signalId => {
         if (isview) {
-          const tag = _models_device__WEBPACK_IMPORTED_MODULE_30__.DevicesUtils.placeholderToTag(signalId, sourceDeviceTags);
+          const tag = _models_device__WEBPACK_IMPORTED_MODULE_31__.DevicesUtils.placeholderToTag(signalId, sourceDeviceTags);
           targetSignalsId[signalId] = itemSignals?.[signalId] ?? tag?.id ?? signalId;
           this.hmiService.addSignal(targetSignalsId[signalId]);
         } else {
@@ -56392,11 +57663,12 @@ let GaugesManager = class GaugesManager {
         ele.style.display = GaugesManager_1.isElementHidden(ga, visibility) ? 'none' : '';
       }
     }
-    if (ga.type.startsWith(_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__.HtmlChartComponent.TypeTag)) {
+    if (ga.type.startsWith(_controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_8__.HtmlChartComponent.TypeTag)) {
       // prepare attribute
-      let gauge = _controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_7__.HtmlChartComponent.initElement(ga, res, ref, isview, _models_chart__WEBPACK_IMPORTED_MODULE_1__.ChartRangeType);
+      let gauge = _controls_html_chart_html_chart_component__WEBPACK_IMPORTED_MODULE_8__.HtmlChartComponent.initElement(ga, res, ref, isview, _models_chart__WEBPACK_IMPORTED_MODULE_1__.ChartRangeType);
       if (gauge) {
-        this.setChartPropety(gauge, ga.property, targetSignalsId);
+        // bSCADA: the item of a Repeater, or of the view (opened from an item, a map point, a Panel)
+        this.setChartPropety(gauge, ga.property, targetSignalsId, itemValues ?? parent?.placeholderValues);
         this.mapChart[ga.id] = gauge;
         gauge.onTimeRange.subscribe(data => {
           this.hmiService.queryDaqValues(data);
@@ -56407,10 +57679,10 @@ let GaugesManager = class GaugesManager {
         this.mapGauges[ga.id] = gauge;
       }
       return gauge;
-    } else if (ga.type.startsWith(_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__.HtmlGraphComponent.TypeTag)) {
-      let gauge = _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_8__.HtmlGraphComponent.initElement(ga, res, ref, isview);
+    } else if (ga.type.startsWith(_controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_9__.HtmlGraphComponent.TypeTag)) {
+      let gauge = _controls_html_graph_html_graph_component__WEBPACK_IMPORTED_MODULE_9__.HtmlGraphComponent.initElement(ga, res, ref, isview);
       if (gauge) {
-        this.setGraphPropety(gauge, ga.property, targetSignalsId);
+        this.setGraphPropety(gauge, ga.property, targetSignalsId, itemValues ?? parent?.placeholderValues);
         gauge.onReload.subscribe(query => {
           this.hmiService.getDaqValues(query).subscribe(result => {
             gauge.setValues(query.sids, result);
@@ -56422,29 +57694,29 @@ let GaugesManager = class GaugesManager {
         this.mapGauges[ga.id] = gauge;
       }
       return gauge;
-    } else if (ga.type.startsWith(_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_9__.HtmlBagComponent.TypeTag)) {
-      let gauge = _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_9__.HtmlBagComponent.initElement(ga, res, ref, isview);
+    } else if (ga.type.startsWith(_controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_10__.HtmlBagComponent.TypeTag)) {
+      let gauge = _controls_html_bag_html_bag_component__WEBPACK_IMPORTED_MODULE_10__.HtmlBagComponent.initElement(ga, res, ref, isview);
       this.mapGauges[ga.id] = gauge;
       return gauge;
-    } else if (ga.type.startsWith(_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent.TypeTag)) {
-      let gauge = _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_17__.SliderComponent.initElement(ga, res, ref, isview);
+    } else if (ga.type.startsWith(_controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_18__.SliderComponent.TypeTag)) {
+      let gauge = _controls_slider_slider_component__WEBPACK_IMPORTED_MODULE_18__.SliderComponent.initElement(ga, res, ref, isview);
       this.mapGauges[ga.id] = gauge;
       return gauge;
-    } else if (ga.type.startsWith(_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.TypeTag)) {
-      let gauge = _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_4__.HtmlInputComponent.initElement(ga, isview);
+    } else if (ga.type.startsWith(_controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.TypeTag)) {
+      let gauge = _controls_html_input_html_input_component__WEBPACK_IMPORTED_MODULE_5__.HtmlInputComponent.initElement(ga, isview);
       return gauge || true;
-    } else if (ga.type.startsWith(_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.TypeTag)) {
-      let gauge = _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_6__.HtmlSelectComponent.initElement(ga, isview);
+    } else if (ga.type.startsWith(_controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.TypeTag)) {
+      let gauge = _controls_html_select_html_select_component__WEBPACK_IMPORTED_MODULE_7__.HtmlSelectComponent.initElement(ga, isview);
       return gauge || true;
-    } else if (ga.type.startsWith(_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent.TypeTag)) {
-      let gauge = _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_11__.GaugeProgressComponent.initElement(ga);
+    } else if (ga.type.startsWith(_controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__.GaugeProgressComponent.TypeTag)) {
+      let gauge = _controls_gauge_progress_gauge_progress_component__WEBPACK_IMPORTED_MODULE_12__.GaugeProgressComponent.initElement(ga);
       return gauge || true;
-    } else if (ga.type.startsWith(_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent.TypeTag)) {
-      let gauge = _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_10__.HtmlSwitchComponent.initElement(ga, res, ref, this.authService.checkPermission.bind(this.authService));
+    } else if (ga.type.startsWith(_controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent.TypeTag)) {
+      let gauge = _controls_html_switch_html_switch_component__WEBPACK_IMPORTED_MODULE_11__.HtmlSwitchComponent.initElement(ga, res, ref, this.authService.checkPermission.bind(this.authService));
       this.mapGauges[ga.id] = gauge;
       return gauge;
-    } else if (ga.type.startsWith(_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_22__.HtmlTableComponent.TypeTag)) {
-      let gauge = _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_22__.HtmlTableComponent.initElement(ga, res, ref, isview);
+    } else if (ga.type.startsWith(_controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_23__.HtmlTableComponent.TypeTag)) {
+      let gauge = _controls_html_table_html_table_component__WEBPACK_IMPORTED_MODULE_23__.HtmlTableComponent.initElement(ga, res, ref, isview);
       if (gauge) {
         this.setTablePropety(gauge, ga.property, targetSignalsId);
         this.mapTable[ga.id] = gauge;
@@ -56456,40 +57728,40 @@ let GaugesManager = class GaugesManager {
         this.mapGauges[ga.id] = gauge;
       }
       return gauge;
-    } else if (ga.type.startsWith(_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_23__.HtmlSchedulerComponent.TypeTag)) {
-      let gauge = _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_23__.HtmlSchedulerComponent.initElement(ga, res, ref, isview);
+    } else if (ga.type.startsWith(_controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_24__.HtmlSchedulerComponent.TypeTag)) {
+      let gauge = _controls_html_scheduler_html_scheduler_component__WEBPACK_IMPORTED_MODULE_24__.HtmlSchedulerComponent.initElement(ga, res, ref, isview);
       if (gauge) {
         this.mapGauges[ga.id] = gauge;
       }
       return gauge;
-    } else if (ga.type.startsWith(_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_21__.HtmlIframeComponent.TypeTag)) {
-      let gauge = _controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_21__.HtmlIframeComponent.initElement(ga, isview);
+    } else if (ga.type.startsWith(_controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_22__.HtmlIframeComponent.TypeTag)) {
+      let gauge = _controls_html_iframe_html_iframe_component__WEBPACK_IMPORTED_MODULE_22__.HtmlIframeComponent.initElement(ga, isview);
       return gauge || true;
-    } else if (ga.type.startsWith(_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent.TypeTag)) {
-      let gauge = _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_26__.HtmlImageComponent.initElement(ga, isview);
+    } else if (ga.type.startsWith(_controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_27__.HtmlImageComponent.TypeTag)) {
+      let gauge = _controls_html_image_html_image_component__WEBPACK_IMPORTED_MODULE_27__.HtmlImageComponent.initElement(ga, isview);
       this.mapGauges[ga.id] = gauge;
       return gauge;
-    } else if (ga.type.startsWith(_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_18__.RepeaterComponent.TypeTag)) {
-      let gauge = _controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_18__.RepeaterComponent.initElement(ga, this, this.hmiService, res, ref, isview, parent);
+    } else if (ga.type.startsWith(_controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_19__.RepeaterComponent.TypeTag)) {
+      let gauge = _controls_repeater_repeater_component__WEBPACK_IMPORTED_MODULE_19__.RepeaterComponent.initElement(ga, this, this.hmiService, res, ref, isview, parent);
       this.mapGauges[ga.id] = gauge;
       return gauge;
-    } else if (ga.type.startsWith(_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent.TypeTag)) {
-      let gauge = _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_27__.PanelComponent.initElement(ga, res, ref, this, this.hmiService.hmi, isview, parent);
+    } else if (ga.type.startsWith(_controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_28__.PanelComponent.TypeTag)) {
+      let gauge = _controls_panel_panel_component__WEBPACK_IMPORTED_MODULE_28__.PanelComponent.initElement(ga, res, ref, this, this.hmiService.hmi, isview, parent);
       this.mapGauges[ga.id] = gauge;
       return gauge;
-    } else if (ga.type.startsWith(_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent.TypeTag)) {
-      let gauge = _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_5__.HtmlButtonComponent.initElement(ga, textTranslation);
+    } else if (ga.type.startsWith(_controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent.TypeTag)) {
+      let gauge = _controls_html_button_html_button_component__WEBPACK_IMPORTED_MODULE_6__.HtmlButtonComponent.initElement(ga, textTranslation);
       return gauge || true;
-    } else if (ga.type.startsWith(_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_16__.PipeComponent.TypeTag)) {
-      let gauge = _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_16__.PipeComponent.initElement(ga, isview, parent?.getGaugeStatus(ga));
+    } else if (ga.type.startsWith(_controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_17__.PipeComponent.TypeTag)) {
+      let gauge = _controls_pipe_pipe_component__WEBPACK_IMPORTED_MODULE_17__.PipeComponent.initElement(ga, isview, parent?.getGaugeStatus(ga));
       this.mapGauges[ga.id] = gauge;
       return gauge || true;
-    } else if (ga.type.startsWith(_controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent.TypeTag)) {
-      let gauge = _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent.initElement(ga, isview);
+    } else if (ga.type.startsWith(_controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_32__.HtmlVideoComponent.TypeTag)) {
+      let gauge = _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_32__.HtmlVideoComponent.initElement(ga, isview);
       this.mapGauges[ga.id] = gauge;
       return gauge || true;
-    } else if (ga.type.startsWith(_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_24__.HtmlRecipeComponent.TypeTag)) {
-      let gauge = _controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_24__.HtmlRecipeComponent.initElement(ga, res, ref, isview);
+    } else if (ga.type.startsWith(_controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_25__.HtmlRecipeComponent.TypeTag)) {
+      let gauge = _controls_html_recipe_html_recipe_component__WEBPACK_IMPORTED_MODULE_25__.HtmlRecipeComponent.initElement(ga, res, ref, isview);
       if (gauge) {
         this.mapGauges[ga.id] = gauge;
       }
@@ -56497,7 +57769,7 @@ let GaugesManager = class GaugesManager {
     } else {
       let ele = document.getElementById(ga.id);
       ele?.setAttribute('data-name', ga.name);
-      _gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_25__.GaugeBaseComponent.setLanguageText(ele, textTranslation);
+      _gauge_base_gauge_base_component__WEBPACK_IMPORTED_MODULE_26__.GaugeBaseComponent.setLanguageText(ele, textTranslation);
       return ele || true;
     }
   }
@@ -56505,8 +57777,8 @@ let GaugesManager = class GaugesManager {
     if (!param) {
       return;
     }
-    if (ga?.type === _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_31__.HtmlVideoComponent.TypeTag) {
-      ga.property = ga.property || new _models_hmi__WEBPACK_IMPORTED_MODULE_2__.GaugeVideoProperty();
+    if (ga?.type === _controls_html_video_html_video_component__WEBPACK_IMPORTED_MODULE_32__.HtmlVideoComponent.TypeTag) {
+      ga.property = ga.property || new _models_hmi__WEBPACK_IMPORTED_MODULE_3__.GaugeVideoProperty();
       ga.property.options = ga.property.options || {};
       ga.property.options.address = param;
     }
@@ -56517,7 +57789,7 @@ let GaugesManager = class GaugesManager {
    * @param chart
    * @param property
    */
-  setChartPropety(gauge, property, targetSignalsId) {
+  setChartPropety(gauge, property, targetSignalsId, itemValues) {
     if (property) {
       if (property.id) {
         let chart = this.hmiService.getChart(property.id);
@@ -56537,6 +57809,12 @@ let GaugesManager = class GaugesManager {
             }
           };
           gauge.setOptions(opt, true);
+          if ((0,_models_report_source__WEBPACK_IMPORTED_MODULE_2__.isReportSource)(chart.source)) {
+            // bSCADA: the rows of a Repeater data line, not the tags of the lines (spec 028)
+            gauge.setReport(GaugesManager_1.translatedReport(chart.source, translate), itemValues);
+            gauge.redraw();
+            return;
+          }
           let yaxisNotOne = chart.lines.find(line => line.yaxis > 1);
           for (let i = 0; i < chart.lines.length; i++) {
             let line = chart.lines[i];
@@ -56561,7 +57839,17 @@ let GaugesManager = class GaugesManager {
       }
     }
   }
-  setGraphPropety(gauge, property, targetSignalsId) {
+  /** bSCADA: the labels '@TextID' of the value columns in the current language (spec 028) */
+  static translatedReport(source, translate) {
+    return {
+      ...source,
+      values: source.values.map(column => ({
+        ...column,
+        label: column.label ? translate(column.label) : column.label
+      }))
+    };
+  }
+  setGraphPropety(gauge, property, targetSignalsId, itemValues) {
     if (property) {
       if (property.id) {
         let graph = this.hmiService.getGraph(property.id);
@@ -56576,10 +57864,17 @@ let GaugesManager = class GaugesManager {
             }
             gauge.sourceMap = updatedSourceMap;
           }
+          if ((0,_models_report_source__WEBPACK_IMPORTED_MODULE_2__.isReportSource)(graph.source)) {
+            // bSCADA: the rows of a Repeater data line, not the tags of the sources (spec 028)
+            const translate = text => this.languageService?.getTranslation(text) ?? text;
+            gauge.setReport(GaugesManager_1.translatedReport(graph.source, translate), itemValues);
+          }
         }
       }
       if (property.options) {
         gauge.setOptions(property.options);
+      } else if (gauge.report && !gauge.isEditor) {
+        gauge.requestReportLoad();
       }
     }
   }
@@ -56607,25 +57902,25 @@ let GaugesManager = class GaugesManager {
   static ctorParameters = () => [{
     type: _services_hmi_service__WEBPACK_IMPORTED_MODULE_0__.HmiService
   }, {
-    type: _services_auth_service__WEBPACK_IMPORTED_MODULE_28__.AuthService
+    type: _services_auth_service__WEBPACK_IMPORTED_MODULE_29__.AuthService
   }, {
-    type: _helpers_windowref__WEBPACK_IMPORTED_MODULE_19__.WindowRef
+    type: _helpers_windowref__WEBPACK_IMPORTED_MODULE_20__.WindowRef
   }, {
-    type: _services_language_service__WEBPACK_IMPORTED_MODULE_29__.LanguageService,
+    type: _services_language_service__WEBPACK_IMPORTED_MODULE_30__.LanguageService,
     decorators: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_32__.Optional
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_33__.Optional
     }]
   }];
   static propDecorators = {
     onchange: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_32__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_33__.Output
     }],
     onevent: [{
-      type: _angular_core__WEBPACK_IMPORTED_MODULE_32__.Output
+      type: _angular_core__WEBPACK_IMPORTED_MODULE_33__.Output
     }]
   };
 };
-GaugesManager = GaugesManager_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_32__.Injectable)(), __metadata("design:paramtypes", [_services_hmi_service__WEBPACK_IMPORTED_MODULE_0__.HmiService, _services_auth_service__WEBPACK_IMPORTED_MODULE_28__.AuthService, _helpers_windowref__WEBPACK_IMPORTED_MODULE_19__.WindowRef, _services_language_service__WEBPACK_IMPORTED_MODULE_29__.LanguageService])], GaugesManager);
+GaugesManager = GaugesManager_1 = __decorate([(0,_angular_core__WEBPACK_IMPORTED_MODULE_33__.Injectable)(), __metadata("design:paramtypes", [_services_hmi_service__WEBPACK_IMPORTED_MODULE_0__.HmiService, _services_auth_service__WEBPACK_IMPORTED_MODULE_29__.AuthService, _helpers_windowref__WEBPACK_IMPORTED_MODULE_20__.WindowRef, _services_language_service__WEBPACK_IMPORTED_MODULE_30__.LanguageService])], GaugesManager);
 
 
 /***/ }),
@@ -75045,7 +76340,62 @@ var ___CSS_LOADER_API_SOURCEMAP_IMPORT___ = __webpack_require__(/*! ../../../../
 var ___CSS_LOADER_API_IMPORT___ = __webpack_require__(/*! ../../../../../../node_modules/css-loader/dist/runtime/api.js */ 35950);
 var ___CSS_LOADER_EXPORT___ = ___CSS_LOADER_API_IMPORT___(___CSS_LOADER_API_SOURCEMAP_IMPORT___);
 // Module
-___CSS_LOADER_EXPORT___.push([module.id, ``, "",{"version":3,"sources":[],"names":[],"mappings":"","sourceRoot":""}]);
+___CSS_LOADER_EXPORT___.push([module.id, `
+
+/* bSCADA: toolbar of a graph fed by Repeater data (spec 028) */
+.graph-toolbar {
+    position: fixed;
+    right: 0px;
+    top: 0px;
+    z-index: 9999;
+}
+
+.report-toolbar {
+    /* the control group has pointer-events:none in the view */
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.report-toolbar .report-range {
+    min-width: 0;
+    height: 24px;
+    line-height: 24px;
+    padding: 0 6px;
+    font-size: 12px;
+}
+
+.report-toolbar .report-note {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    cursor: help;
+}
+
+.small-icon-button {
+    width: 24px;
+    height: 24px;
+    line-height: 24px;
+    padding: 0;
+}
+
+.small-icon-button .mat-icon {
+    width: 20px;
+    height: 20px;
+    line-height: 20px;
+    font-size: 20px;
+}
+
+.reload-active {
+    animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+`, "",{"version":3,"sources":["webpack://./src/app/gauges/controls/html-graph/graph-pie/graph-pie.component.css"],"names":[],"mappings":";;AAEA,+DAA+D;AAC/D;IACI,eAAe;IACf,UAAU;IACV,QAAQ;IACR,aAAa;AACjB;;AAEA;IACI,0DAA0D;IAC1D,oBAAoB;IACpB,aAAa;IACb,mBAAmB;IACnB,QAAQ;AACZ;;AAEA;IACI,YAAY;IACZ,YAAY;IACZ,iBAAiB;IACjB,cAAc;IACd,eAAe;AACnB;;AAEA;IACI,eAAe;IACf,WAAW;IACX,YAAY;IACZ,YAAY;AAChB;;AAEA;IACI,WAAW;IACX,YAAY;IACZ,iBAAiB;IACjB,UAAU;AACd;;AAEA;IACI,WAAW;IACX,YAAY;IACZ,iBAAiB;IACjB,eAAe;AACnB;;AAEA;IACI,oCAAoC;AACxC;;AAEA;IACI,KAAK,uBAAuB,EAAE;IAC9B,OAAO,yBAAyB,EAAE;AACtC","sourcesContent":["\n\n/* bSCADA: toolbar of a graph fed by Repeater data (spec 028) */\n.graph-toolbar {\n    position: fixed;\n    right: 0px;\n    top: 0px;\n    z-index: 9999;\n}\n\n.report-toolbar {\n    /* the control group has pointer-events:none in the view */\n    pointer-events: auto;\n    display: flex;\n    align-items: center;\n    gap: 2px;\n}\n\n.report-toolbar .report-range {\n    min-width: 0;\n    height: 24px;\n    line-height: 24px;\n    padding: 0 6px;\n    font-size: 12px;\n}\n\n.report-toolbar .report-note {\n    font-size: 18px;\n    width: 18px;\n    height: 18px;\n    cursor: help;\n}\n\n.small-icon-button {\n    width: 24px;\n    height: 24px;\n    line-height: 24px;\n    padding: 0;\n}\n\n.small-icon-button .mat-icon {\n    width: 20px;\n    height: 20px;\n    line-height: 20px;\n    font-size: 20px;\n}\n\n.reload-active {\n    animation: spin 1.2s linear infinite;\n}\n\n@keyframes spin {\n    0% { transform: rotate(0deg); }\n    100% { transform: rotate(360deg); }\n}\n"],"sourceRoot":""}]);
 // Exports
 module.exports = ___CSS_LOADER_EXPORT___.toString();
 
@@ -81971,6 +83321,115 @@ module.exports = ___CSS_LOADER_EXPORT___.toString();
 
 /***/ }),
 
+/***/ 69304:
+/*!******************************************************************************!*\
+  !*** ./src/app/editor/report-source/report-source.component.scss?ngResource ***!
+  \******************************************************************************/
+/***/ ((module, __unused_webpack_exports, __webpack_require__) => {
+
+// Imports
+var ___CSS_LOADER_API_SOURCEMAP_IMPORT___ = __webpack_require__(/*! ../../../../node_modules/css-loader/dist/runtime/sourceMaps.js */ 53142);
+var ___CSS_LOADER_API_IMPORT___ = __webpack_require__(/*! ../../../../node_modules/css-loader/dist/runtime/api.js */ 35950);
+var ___CSS_LOADER_EXPORT___ = ___CSS_LOADER_API_IMPORT___(___CSS_LOADER_API_SOURCEMAP_IMPORT___);
+// Module
+___CSS_LOADER_EXPORT___.push([module.id, `:host {
+  display: block;
+}
+:host .dialog-content {
+  width: 720px;
+  max-width: 100%;
+  box-sizing: border-box;
+  max-height: calc(100vh - 210px) !important;
+  max-height: calc(100dvh - 210px) !important;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+:host .dialog-content .my-form-field > span {
+  white-space: normal;
+}
+:host .dialog-content .my-form-field {
+  max-width: 100%;
+}
+:host .form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 20px;
+}
+:host .fw-xs {
+  width: 80px;
+}
+:host .fw-s {
+  width: 140px;
+}
+:host .fw-m {
+  width: 190px;
+}
+:host .fw-l {
+  width: 260px;
+}
+:host .fw-xs, :host .fw-s, :host .fw-m, :host .fw-l {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+:host .fw-xs input, :host .fw-xs mat-select, :host .fw-s input, :host .fw-s mat-select, :host .fw-m input, :host .fw-m mat-select, :host .fw-l input, :host .fw-l mat-select {
+  width: 100%;
+  box-sizing: border-box;
+}
+:host .form-row > button {
+  align-self: flex-end;
+}
+:host .form-row > mat-spinner {
+  align-self: center;
+}
+:host .color-field .input-color {
+  width: 60px;
+  box-sizing: border-box;
+}
+:host .value-row {
+  gap: 6px 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+}
+:host .values-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+:host .hint, :host .load-info {
+  font-size: 12px;
+  opacity: 0.8;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+:host .load-error, :host .errors {
+  color: #e53935;
+}
+:host .errors {
+  font-size: 13px;
+  margin-top: 10px;
+}
+
+@media (max-width: 600px) {
+  :host .dialog-content {
+    padding-left: 12px;
+    padding-right: 12px;
+    max-height: calc(100vh - 150px) !important;
+    max-height: calc(100dvh - 150px) !important;
+  }
+  :host h1[mat-dialog-title] {
+    font-size: 18px;
+    padding-left: 12px;
+    padding-right: 40px;
+  }
+}`, "",{"version":3,"sources":["webpack://./src/app/editor/report-source/report-source.component.scss"],"names":[],"mappings":"AACA;EACI,cAAA;AAAJ;AAEI;EACI,YAAA;EACA,eAAA;EACA,sBAAA;EACA,0CAAA;EACA,2CAAA;EACA,gBAAA;EACA,kBAAA;AAAR;AAEQ;EACI,mBAAA;AAAZ;AAEQ;EACI,eAAA;AAAZ;AAII;EACI,aAAA;EACA,eAAA;EACA,uBAAA;EACA,cAAA;AAFR;AAII;EAAS,WAAA;AADb;AAEI;EAAQ,YAAA;AACZ;AAAI;EAAQ,YAAA;AAGZ;AAFI;EAAQ,YAAA;AAKZ;AAJI;EACI,eAAA;EACA,sBAAA;AAMR;AAJQ;EACI,WAAA;EACA,sBAAA;AAMZ;AAHI;EACI,oBAAA;AAKR;AAHI;EACI,kBAAA;AAKR;AAFI;EACI,WAAA;EACA,sBAAA;AAIR;AADI;EACI,aAAA;EACA,cAAA;EACA,iDAAA;AAGR;AAAI;EACI,aAAA;EACA,mBAAA;EACA,QAAA;EACA,eAAA;AAER;AACI;EACI,eAAA;EACA,YAAA;EACA,eAAA;EACA,uBAAA;AACR;AAEI;EACI,cAAA;AAAR;AAGI;EACI,eAAA;EACA,gBAAA;AADR;;AAKA;EAEQ;IACI,kBAAA;IACA,mBAAA;IACA,0CAAA;IACA,2CAAA;EAHV;EAKM;IACI,eAAA;IACA,kBAAA;IACA,mBAAA;EAHV;AACF","sourcesContent":["// bSCADA: data source of a chart or graph (spec 028); responsive per spec 023 ADR-004\n:host {\n    display: block;\n\n    .dialog-content {\n        width: 720px;\n        max-width: 100%;\n        box-sizing: border-box;\n        max-height: calc(100vh - 210px) !important; // over the global unset of material-overrides.scss\n        max-height: calc(100dvh - 210px) !important;\n        overflow-y: auto;\n        overflow-x: hidden;\n\n        .my-form-field > span {\n            white-space: normal;\n        }\n        .my-form-field {\n            max-width: 100%;\n        }\n    }\n\n    .form-row {\n        display: flex;\n        flex-wrap: wrap;\n        align-items: flex-start;\n        gap: 10px 20px;\n    }\n    .fw-xs { width: 80px; }\n    .fw-s { width: 140px; }\n    .fw-m { width: 190px; }\n    .fw-l { width: 260px; }\n    .fw-xs, .fw-s, .fw-m, .fw-l {\n        max-width: 100%;\n        box-sizing: border-box;\n\n        input, mat-select {\n            width: 100%;\n            box-sizing: border-box;\n        }\n    }\n    .form-row > button {\n        align-self: flex-end;\n    }\n    .form-row > mat-spinner {\n        align-self: center;\n    }\n\n    .color-field .input-color {\n        width: 60px;\n        box-sizing: border-box;\n    }\n\n    .value-row {\n        gap: 6px 12px;\n        padding: 4px 0;\n        border-bottom: 1px solid rgba(128, 128, 128, 0.2);\n    }\n\n    .values-header {\n        display: flex;\n        align-items: center;\n        gap: 6px;\n        font-size: 13px;\n    }\n\n    .hint, .load-info {\n        font-size: 12px;\n        opacity: 0.8;\n        margin-top: 6px;\n        overflow-wrap: anywhere;\n    }\n\n    .load-error, .errors {\n        color: #e53935;\n    }\n\n    .errors {\n        font-size: 13px;\n        margin-top: 10px;\n    }\n}\n\n@media (max-width: 600px) {\n    :host {\n        .dialog-content {\n            padding-left: 12px;\n            padding-right: 12px;\n            max-height: calc(100vh - 150px) !important;\n            max-height: calc(100dvh - 150px) !important;\n        }\n        h1[mat-dialog-title] {\n            font-size: 18px;\n            padding-left: 12px;\n            padding-right: 40px;\n        }\n    }\n}\n"],"sourceRoot":""}]);
+// Exports
+module.exports = ___CSS_LOADER_EXPORT___.toString();
+
+
+/***/ }),
+
 /***/ 97882:
 /*!************************************************************************************************!*\
   !*** ./src/app/editor/section-message-dialog/section-message-dialog.component.scss?ngResource ***!
@@ -83174,10 +84633,17 @@ ___CSS_LOADER_EXPORT___.push([module.id, `:host ::ng-deep .mychart-panel {
   right: 5px;
   z-index: 9999;
 }
+:host ::ng-deep .report-note {
+  position: absolute;
+  top: 8px;
+  right: 48px;
+  z-index: 9999;
+  cursor: help;
+}
 
 ::ng-deep .my-select-panel-class {
   background-color: inherit !important;
-}`, "",{"version":3,"sources":["webpack://./src/app/gauges/controls/html-chart/chart-uplot/chart-uplot.component.scss"],"names":[],"mappings":"AACI;EACI,cAAA;EACA,cAAA;EACA,eAAA;EACA,cAAA;AAAR;AAGI;EACI,cAAA;EACA,cAAA;AADR;AAII;EACI,cAAA;EACA,uBAAA;EACA,sBAAA;EACA,6BAAA;AAFR;AAKI;EACI,gBAAA;EACA,WAAA;EACA,YAAA;EACA,YAAA;EACA,sBAAA;EACA,iBAAA;EACA,iCAAA;AAHR;AAMI;EACI,YAAA;EACA,oCAAA;EACA,kBAAA;EACA,YAAA;EACA,iBAAA;EACA,8BAAA;EACA,4CAAA;EACA,gBAAA;EACA,cAAA;AAJR;AAOI;EACI,gBAAA;EACA,WAAA;EACA,YAAA;EACA,WAAA;EACA,eAAA;EACA,sBAAA;EACA,iBAAA;EACA,8BAAA;EACA,4CAAA;EACA,eAAA;EACA,cAAA;EACA,oBAAA;EACA,mBAAA;EACA,uBAAA;AALR;AAQI;EACI,eAAA;EACA,WAAA;EACA,YAAA;EACA,iBAAA;EACA,YAAA;AANR;AASI;EACI,kBAAA;EACA,QAAA;EACA,sBAAA;AAPR;AAUI;EACI,WAAA;EACA,YAAA;EACA,iBAAA;AARR;AAUQ;EACI,WAAA;EACA,YAAA;EACA,iBAAA;AARZ;AAWQ;EACI,eAAA;AATZ;AAaI;EACI,kBAAA;EACA,QAAA;EACA,UAAA;EACA,aAAA;AAXR;;AAeA;EACI,oCAAA;AAZJ","sourcesContent":[":host ::ng-deep {\r\n    .mychart-panel {\r\n        display: block;\r\n        margin: 0 auto;\r\n        height: inherit;\r\n        width: inherit;\r\n    }\r\n\r\n    .mychart-graph {\r\n        display: block;\r\n        margin: 0 auto;\r\n    }\r\n\r\n    .mychart-toolbar {\r\n        display: block;\r\n        height: 34px !important;\r\n        width: 100% !important;\r\n        background-color: transparent;\r\n    }\r\n\r\n    .mychart-toolbar-editor {\r\n        margin-left:5px;\r\n        border: 0px;\r\n        height: 28px;\r\n        width: 140px;\r\n        vertical-align: middle;\r\n        line-height: 20px;\r\n        box-shadow: 1px 1px 3px -1px #888;\r\n    }\r\n\r\n    .mychart-toolbar-srange {\r\n        width: 140px;\r\n        background-color: inherit !important;\r\n        border-radius: 4px;\r\n        height: 28px;\r\n        line-height: 20px;\r\n        /* border: 0.5px solid #888; */\r\n        box-shadow: 1px 1px 3px -1px #888 !important;\r\n        min-width: 140px;\r\n        padding: 0 8px;\r\n    }\r\n\r\n    .mychart-toolbar-step {\r\n        margin-left:5px;\r\n        border: 0px;\r\n        height: 28px;\r\n        width: 40px;\r\n        cursor: pointer;\r\n        vertical-align: middle;\r\n        line-height: 28px;\r\n        /* border: 0.5px solid #888; */\r\n        box-shadow: 1px 1px 3px -1px #888 !important;\r\n        min-width: 40px;\r\n        padding: unset;\r\n        display: inline-flex;\r\n        align-items: center;\r\n        justify-content: center;\r\n    }\r\n\r\n    .mychart-toolbar-step .mat-icon {\r\n        font-size: 22px;\r\n        width: 22px;\r\n        height: 22px;\r\n        line-height: 22px;\r\n        margin: auto;\r\n    }\r\n\r\n    .spinner {\r\n        position: absolute;\r\n        top: 40%;\r\n        left: calc(50% - 20px);\r\n    }\r\n\r\n    .small-icon-button {\r\n        width: 24px;\r\n        height: 24px;\r\n        line-height: 24px;\r\n\r\n        .mat-icon {\r\n            width: 20px;\r\n            height: 20px;\r\n            line-height: 20px;\r\n        }\r\n\r\n        .material-icons {\r\n            font-size: 20px;\r\n        }\r\n    }\r\n\r\n    .reload-btn {\r\n        position: absolute;\r\n        top: 0px;\r\n        right: 5px;\r\n        z-index: 9999;\r\n    }\r\n}\r\n\r\n::ng-deep .my-select-panel-class {\r\n    background-color: inherit !important;\r\n}\r\n"],"sourceRoot":""}]);
+}`, "",{"version":3,"sources":["webpack://./src/app/gauges/controls/html-chart/chart-uplot/chart-uplot.component.scss"],"names":[],"mappings":"AACI;EACI,cAAA;EACA,cAAA;EACA,eAAA;EACA,cAAA;AAAR;AAGI;EACI,cAAA;EACA,cAAA;AADR;AAII;EACI,cAAA;EACA,uBAAA;EACA,sBAAA;EACA,6BAAA;AAFR;AAKI;EACI,gBAAA;EACA,WAAA;EACA,YAAA;EACA,YAAA;EACA,sBAAA;EACA,iBAAA;EACA,iCAAA;AAHR;AAMI;EACI,YAAA;EACA,oCAAA;EACA,kBAAA;EACA,YAAA;EACA,iBAAA;EACA,8BAAA;EACA,4CAAA;EACA,gBAAA;EACA,cAAA;AAJR;AAOI;EACI,gBAAA;EACA,WAAA;EACA,YAAA;EACA,WAAA;EACA,eAAA;EACA,sBAAA;EACA,iBAAA;EACA,8BAAA;EACA,4CAAA;EACA,eAAA;EACA,cAAA;EACA,oBAAA;EACA,mBAAA;EACA,uBAAA;AALR;AAQI;EACI,eAAA;EACA,WAAA;EACA,YAAA;EACA,iBAAA;EACA,YAAA;AANR;AASI;EACI,kBAAA;EACA,QAAA;EACA,sBAAA;AAPR;AAUI;EACI,WAAA;EACA,YAAA;EACA,iBAAA;AARR;AAUQ;EACI,WAAA;EACA,YAAA;EACA,iBAAA;AARZ;AAWQ;EACI,eAAA;AATZ;AAaI;EACI,kBAAA;EACA,QAAA;EACA,UAAA;EACA,aAAA;AAXR;AAcI;EACI,kBAAA;EACA,QAAA;EACA,WAAA;EACA,aAAA;EACA,YAAA;AAZR;;AAgBA;EACI,oCAAA;AAbJ","sourcesContent":[":host ::ng-deep {\r\n    .mychart-panel {\r\n        display: block;\r\n        margin: 0 auto;\r\n        height: inherit;\r\n        width: inherit;\r\n    }\r\n\r\n    .mychart-graph {\r\n        display: block;\r\n        margin: 0 auto;\r\n    }\r\n\r\n    .mychart-toolbar {\r\n        display: block;\r\n        height: 34px !important;\r\n        width: 100% !important;\r\n        background-color: transparent;\r\n    }\r\n\r\n    .mychart-toolbar-editor {\r\n        margin-left:5px;\r\n        border: 0px;\r\n        height: 28px;\r\n        width: 140px;\r\n        vertical-align: middle;\r\n        line-height: 20px;\r\n        box-shadow: 1px 1px 3px -1px #888;\r\n    }\r\n\r\n    .mychart-toolbar-srange {\r\n        width: 140px;\r\n        background-color: inherit !important;\r\n        border-radius: 4px;\r\n        height: 28px;\r\n        line-height: 20px;\r\n        /* border: 0.5px solid #888; */\r\n        box-shadow: 1px 1px 3px -1px #888 !important;\r\n        min-width: 140px;\r\n        padding: 0 8px;\r\n    }\r\n\r\n    .mychart-toolbar-step {\r\n        margin-left:5px;\r\n        border: 0px;\r\n        height: 28px;\r\n        width: 40px;\r\n        cursor: pointer;\r\n        vertical-align: middle;\r\n        line-height: 28px;\r\n        /* border: 0.5px solid #888; */\r\n        box-shadow: 1px 1px 3px -1px #888 !important;\r\n        min-width: 40px;\r\n        padding: unset;\r\n        display: inline-flex;\r\n        align-items: center;\r\n        justify-content: center;\r\n    }\r\n\r\n    .mychart-toolbar-step .mat-icon {\r\n        font-size: 22px;\r\n        width: 22px;\r\n        height: 22px;\r\n        line-height: 22px;\r\n        margin: auto;\r\n    }\r\n\r\n    .spinner {\r\n        position: absolute;\r\n        top: 40%;\r\n        left: calc(50% - 20px);\r\n    }\r\n\r\n    .small-icon-button {\r\n        width: 24px;\r\n        height: 24px;\r\n        line-height: 24px;\r\n\r\n        .mat-icon {\r\n            width: 20px;\r\n            height: 20px;\r\n            line-height: 20px;\r\n        }\r\n\r\n        .material-icons {\r\n            font-size: 20px;\r\n        }\r\n    }\r\n\r\n    .reload-btn {\r\n        position: absolute;\r\n        top: 0px;\r\n        right: 5px;\r\n        z-index: 9999;\r\n    }\r\n\r\n    .report-note {\r\n        position: absolute;\r\n        top: 8px;\r\n        right: 48px;\r\n        z-index: 9999;\r\n        cursor: help;\r\n    }\r\n}\r\n\r\n::ng-deep .my-select-panel-class {\r\n    background-color: inherit !important;\r\n}\r\n"],"sourceRoot":""}]);
 // Exports
 module.exports = ___CSS_LOADER_EXPORT___.toString();
 
@@ -83228,7 +84694,27 @@ ___CSS_LOADER_EXPORT___.push([module.id, `.graph-toolbar {
     transform: rotate(360deg);
     transform-origin: center center;
   }
-}`, "",{"version":3,"sources":["webpack://./src/app/gauges/controls/html-graph/graph-bar/graph-bar.component.scss"],"names":[],"mappings":"AAAA;EACI,eAAA;EACA,UAAA;EACA,QAAA;EACA,aAAA;AACJ;;AAEA;EACI,WAAA;EACA,YAAA;EACA,iBAAA;AACJ;AACI;EACI,WAAA;EACA,YAAA;EACA,iBAAA;AACR;AAEI;EACI,eAAA;AAAR;;AAIA;EAEI,oCAAA;AADJ;AAaA;EACI;IACI,uBAAA;IACA,+BAAA;EAFN;EAIE;IACI,yBAAA;IACA,+BAAA;EAFN;AACF","sourcesContent":[".graph-toolbar {\r\n    position: fixed;\r\n    right: 0px;\r\n    top: 0px;\r\n    z-index: 9999;\r\n}\r\n\r\n.small-icon-button {\r\n    width: 24px;\r\n    height: 24px;\r\n    line-height: 24px;\r\n\r\n    .mat-icon {\r\n        width: 20px;\r\n        height: 20px;\r\n        line-height: 20px;\r\n    }\r\n\r\n    .material-icons {\r\n        font-size: 20px;\r\n    }\r\n}\r\n\r\n.reload-active {\r\n    -webkit-animation: spin 1.2s linear infinite;\r\n    animation: spin 1.2s linear infinite;\r\n}\r\n\r\n@-webkit-keyframes spin {\r\n    0% { \r\n        -webkit-transform: rotate(0deg);\r\n    }\r\n    100% { \r\n        -webkit-transform: rotate(360deg);\r\n    }\r\n}\r\n\r\n@keyframes spin {\r\n    0% {\r\n        transform: rotate(0deg);\r\n        transform-origin: center center;\r\n    }\r\n    100% {\r\n        transform: rotate(360deg);\r\n        transform-origin: center center;\r\n    }\r\n}"],"sourceRoot":""}]);
+}
+/* bSCADA: toolbar of a graph fed by Repeater data (spec 028) */
+.report-toolbar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.report-toolbar .report-range {
+  min-width: 0;
+  height: 24px;
+  line-height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.report-toolbar .report-note {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  cursor: help;
+}`, "",{"version":3,"sources":["webpack://./src/app/gauges/controls/html-graph/graph-bar/graph-bar.component.scss"],"names":[],"mappings":"AAAA;EACI,eAAA;EACA,UAAA;EACA,QAAA;EACA,aAAA;AACJ;;AAEA;EACI,WAAA;EACA,YAAA;EACA,iBAAA;AACJ;AACI;EACI,WAAA;EACA,YAAA;EACA,iBAAA;AACR;AAEI;EACI,eAAA;AAAR;;AAIA;EAEI,oCAAA;AADJ;AAaA;EACI;IACI,uBAAA;IACA,+BAAA;EAFN;EAIE;IACI,yBAAA;IACA,+BAAA;EAFN;AACF;AAKA,+DAAA;AACA;EAEI,oBAAA;EACA,aAAA;EACA,mBAAA;EACA,QAAA;AAJJ;AAMI;EACI,YAAA;EACA,YAAA;EACA,iBAAA;EACA,cAAA;EACA,eAAA;AAJR;AAOI;EACI,eAAA;EACA,WAAA;EACA,YAAA;EACA,YAAA;AALR","sourcesContent":[".graph-toolbar {\r\n    position: fixed;\r\n    right: 0px;\r\n    top: 0px;\r\n    z-index: 9999;\r\n}\r\n\r\n.small-icon-button {\r\n    width: 24px;\r\n    height: 24px;\r\n    line-height: 24px;\r\n\r\n    .mat-icon {\r\n        width: 20px;\r\n        height: 20px;\r\n        line-height: 20px;\r\n    }\r\n\r\n    .material-icons {\r\n        font-size: 20px;\r\n    }\r\n}\r\n\r\n.reload-active {\r\n    -webkit-animation: spin 1.2s linear infinite;\r\n    animation: spin 1.2s linear infinite;\r\n}\r\n\r\n@-webkit-keyframes spin {\r\n    0% { \r\n        -webkit-transform: rotate(0deg);\r\n    }\r\n    100% { \r\n        -webkit-transform: rotate(360deg);\r\n    }\r\n}\r\n\r\n@keyframes spin {\r\n    0% {\r\n        transform: rotate(0deg);\r\n        transform-origin: center center;\r\n    }\r\n    100% {\r\n        transform: rotate(360deg);\r\n        transform-origin: center center;\r\n    }\r\n}\r\n\r\n/* bSCADA: toolbar of a graph fed by Repeater data (spec 028) */\r\n.report-toolbar {\r\n    // the control group has pointer-events:none in the view\r\n    pointer-events: auto;\r\n    display: flex;\r\n    align-items: center;\r\n    gap: 2px;\r\n\r\n    .report-range {\r\n        min-width: 0;\r\n        height: 24px;\r\n        line-height: 24px;\r\n        padding: 0 6px;\r\n        font-size: 12px;\r\n    }\r\n\r\n    .report-note {\r\n        font-size: 18px;\r\n        width: 18px;\r\n        height: 18px;\r\n        cursor: help;\r\n    }\r\n}\r\n"],"sourceRoot":""}]);
 // Exports
 module.exports = ___CSS_LOADER_EXPORT___.toString();
 
@@ -91496,7 +92982,7 @@ module.exports = "<div style=\"width: 100%;position: relative;\">\r\n    <div st
 /***/ ((module) => {
 
 "use strict";
-module.exports = "<div>\r\n    <h1 mat-dialog-title style=\"display:inline-block;cursor:move;\" mat-dialog-draggable>{{'dlg.app-settings-title' | translate}}</h1>\r\n    <mat-icon (click)=\"onNoClick()\" class=\"dialog-close-btn\" >clear</mat-icon>\r\n    <div mat-dialog-content class=\"dialog-content\">\r\n        <mat-tab-group class=\"tabs-container\">\r\n            <mat-tab label=\"{{'dlg.app-settings-system' | translate}}\">\r\n                <div class=\"block mt20 tab-system\">\r\n                    <div class=\"tab-system-columns\">\r\n                        <div class=\"tab-system-col tab-system-col-left\">\r\n                            <div class=\"my-form-field block system-input\">\r\n                                <span>{{'dlg.app-settings-language' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.language\" (selectionChange)=\"onLanguageChange($event.value)\">\r\n                                    <mat-option *ngFor=\"let language of languageType\" [value]=\"language.value\">\r\n                                        {{ language.text }}\r\n                                    </mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-server-port' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"settings.uiPort\" class=\"fx\" style=\"--w: 320px\" type=\"text\" disabled=\"true\">\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15\">\r\n                                <div class=\"my-form-field system-input\">\r\n                                    <span style=\"display: inline-block;\">{{'dlg.app-settings-auth-token' | translate}}</span>\r\n                                    <mat-icon class=\"my-form-field-info\" style=\"height: 16px\" matTooltip=\"{{authenticationTooltip}}\">error_outline</mat-icon>\r\n                                    <mat-select [(value)]=\"authentication\" style=\"display: block;\">\r\n                                        <mat-option *ngFor=\"let auth of authType\" [value]=\"auth.value\">\r\n                                            {{ auth.text }}\r\n                                        </mat-option>\r\n                                    </mat-select>\r\n                                </div>\r\n                            </div>\r\n                            <div class=\"auth-secret-row block mt15\" *ngIf=\"authentication\">\r\n                                <div class=\"my-form-field system-input auth-secret-field\">\r\n                                    <span>{{'dlg.app-settings-auth-secret' | translate}}</span>\r\n                                    <input autocomplete=\"off\" (keydown)=\"keyDownStopPropagation($event)\" [(ngModel)]=\"settings.secretCode\" class=\"fx\" style=\"--w: 180px\" type=\"password\">\r\n                                </div>\r\n                                <div class=\"my-form-field auth-only-editor-field\">\r\n                                    <div class=\"auth-only-editor-label\">\r\n                                        <span>{{'dlg.app-settings-auth-only-editor' | translate}}</span>\r\n                                        <mat-icon class=\"my-form-field-info\" style=\"height: 16px\" matTooltip=\"{{authOnlyEditorTooltip}}\">error_outline</mat-icon>\r\n                                    </div>\r\n                                    <mat-slide-toggle color=\"primary\" [(ngModel)]=\"settings.secureOnlyEditor\" [disabled]=\"authentication === ''\"></mat-slide-toggle>\r\n                                </div>\r\n                            </div>\r\n                            <div class=\"form-row mt15\" *ngIf=\"authentication\">\r\n                                <div class=\"my-form-field\">\r\n                                    <span>{{'dlg.app-settings-refresh-cookie' | translate}}</span>\r\n                                    <mat-slide-toggle color=\"primary\" [(ngModel)]=\"settings.enableRefreshCookieAuth\"></mat-slide-toggle>\r\n                                </div>\r\n                                <div class=\"my-form-field fw-s\" *ngIf=\"settings.enableRefreshCookieAuth\">\r\n                                    <span>{{'dlg.app-settings-refresh-expiration' | translate}}</span>\r\n                                    <mat-select [(value)]=\"settings.refreshTokenExpiresIn\">\r\n                                        <mat-option *ngFor=\"let value of refreshExpirations\" [value]=\"value\">{{ value }}</mat-option>\r\n                                    </mat-select>\r\n                                </div>\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-lazy-view-loading' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.lazyViewLoading\">\r\n                                    <mat-option [value]=\"true\">{{'general.enabled' | translate}}</mat-option>\r\n                                    <mat-option [value]=\"false\">{{'general.disabled' | translate}}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-client-broadcast' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.broadcastAll\">\r\n                                    <mat-option [value]=\"true\">{{'general.enabled' | translate}}</mat-option>\r\n                                    <mat-option [value]=\"false\">{{'general.disabled' | translate}}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-server-log-full' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.logFull\">\r\n                                    <mat-option [value]=\"true\">{{'general.enabled' | translate}}</mat-option>\r\n                                    <mat-option [value]=\"false\">{{'general.disabled' | translate}}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-user-group-label' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.userRole\">\r\n                                    <mat-option [value]=\"false\">{{'dlg.app-settings-user-group' | translate}}</mat-option>\r\n                                    <mat-option [value]=\"true\">{{'dlg.app-settings-user-roles' | translate}}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"tab-system-col tab-system-col-right\">\r\n                            <div class=\"my-form-field block system-input\">\r\n                                <span>{{'dlg.app-settings-node-red' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.nodeRedEnabled\">\r\n                                    <mat-option [value]=\"true\">{{'general.enabled' | translate}}</mat-option>\r\n                                    <mat-option [value]=\"false\">{{'general.disabled' | translate}}</mat-option>\r\n                                </mat-select>\r\n                                <div *ngIf=\"settings.nodeRedEnabled !== originalNodeRedEnabled\" class=\"node-red-info\">\r\n                                    {{ 'dlg.app-settings-node-red-info' | translate }}\r\n                                </div>\r\n                            </div>\r\n                            <div *ngIf=\"settings.nodeRedEnabled\" class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-node-red-auth' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.nodeRedAuthMode\" [disabled]=\"!settings.nodeRedEnabled\">\r\n                                    <mat-option *ngFor=\"let mode of nodeRedAuthModeType\" [value]=\"mode.value\">\r\n                                        {{ mode.text }}\r\n                                    </mat-option>\r\n                                </mat-select>\r\n                                <div *ngIf=\"settings.nodeRedAuthMode === 'legacy-open'\" class=\"node-red-info node-red-security-warning\">\r\n                                    {{ 'dlg.app-settings-node-red-auth-warning' | translate }}\r\n                                </div>\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-swagger' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.swaggerEnabled\">\r\n                                    <mat-option [value]=\"true\">{{'general.enabled' | translate}}</mat-option>\r\n                                    <mat-option [value]=\"false\">{{'general.disabled' | translate}}</mat-option>\r\n                                </mat-select>\r\n                                <div *ngIf=\"settings.swaggerEnabled !== originalSwaggerEnabled\" class=\"node-red-info\">\r\n                                    {{ 'dlg.app-settings-swagger-info' | translate }}\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-server' | translate}}\">\r\n                <div class=\"block mt20 tab-server\">\r\n                    <div *ngIf=\"serverLoadError\" class=\"srv-error\">{{ serverLoadError }}</div>\r\n                    <div *ngIf=\"serverInfo\">\r\n                        <div *ngIf=\"serverChanges('server')\" class=\"srv-warning\">\r\n                            {{'dlg.app-settings-server-restart' | translate: { value: serverChanges('server') } }}\r\n                        </div>\r\n                        <div class=\"srv-section mt10\">{{'dlg.app-settings-server-http' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-server-log-level' | translate}}</span>\r\n                                <mat-select [(value)]=\"serverForm.logApiLevel\" [disabled]=\"serverBusy\">\r\n                                    <mat-option *ngFor=\"let level of logApiLevels\" [value]=\"level\">{{ level }}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-server-heartbeat' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.heartbeatIntervalSec\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('heartbeatIntervalSec')\">{{ serverError('heartbeatIntervalSec') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"my-form-field block mt10 fw-xl\">\r\n                            <span>{{'dlg.app-settings-server-origins' | translate}}</span>\r\n                            <textarea [(ngModel)]=\"serverForm.allowedOrigins\" rows=\"4\" (keydown)=\"keyDownStopPropagation($event)\" placeholder=\"http://localhost&#10;http://192.168.*\"></textarea>\r\n                            <div class=\"srv-error\" *ngIf=\"serverError('allowedOrigins')\">{{ serverError('allowedOrigins') }}</div>\r\n                        </div>\r\n                        <div class=\"srv-note mt5\">{{'dlg.app-settings-server-origins-note' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-m\" *ngFor=\"let item of serverRateFields\">\r\n                                <span>{{ item.label | translate }}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm[item.key]\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError(item.key)\">{{ serverError(item.key) }}</div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div class=\"srv-section mt15\">{{'dlg.app-settings-server-devices' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-server-daq-enabled' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.daqEnabled\"></mat-slide-toggle>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-server-daq-tokenizer' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.daqTokenizer\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('daqTokenizer')\">{{ serverError('daqTokenizer') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-server-watchdog' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.deviceStaleReadWatchdog\"></mat-slide-toggle>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-server-webcam-cleanup' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.webcamSnapShotsCleanup\"></mat-slide-toggle>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-server-webcam-retain' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.webcamSnapShotsRetain\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('webcamSnapShotsRetain')\">{{ serverError('webcamSnapShotsRetain') }}</div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div class=\"srv-section mt15\">{{'dlg.app-settings-server-plugins' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-server-plugins-auto' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.pluginsAutoInstall\"></mat-slide-toggle>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-server-plugins-timeout' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.pluginsInstallTimeout\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('plugins.installTimeout')\">{{ serverError('plugins.installTimeout') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-server-plugins-registry' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.pluginsRegistry\" placeholder=\"https://registry.npmjs.org/\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('plugins.registry')\">{{ serverError('plugins.registry') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-server-plugins-offline' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.pluginsOfflineDir\" placeholder=\"_pkg/offline\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('plugins.offlineDir')\">{{ serverError('plugins.offlineDir') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-server-node-red-unsafe' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.nodeRedUnsafeModules\"></mat-slide-toggle>\r\n                            </div>\r\n                        </div>\r\n                        <div *ngIf=\"serverForm.nodeRedUnsafeModules\" class=\"node-red-info node-red-security-warning\">{{'dlg.app-settings-server-node-red-unsafe-warning' | translate}}</div>\r\n                        <div class=\"srv-note mt10\">{{'dlg.app-settings-server-note' | translate}}</div>\r\n                        <div class=\"form-row mt15 mb20\">\r\n                            <button mat-raised-button color=\"primary\" (click)=\"onServerSave('server')\" [disabled]=\"serverBusy\">{{'dlg.app-settings-server-save' | translate}}</button>\r\n                            <mat-spinner *ngIf=\"serverBusy\" diameter=\"20\"></mat-spinner>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-sso' | translate}}\">\r\n                <div class=\"block mt20 tab-sso\">\r\n                    <div *ngIf=\"serverLoadError\" class=\"srv-error\">{{ serverLoadError }}</div>\r\n                    <div *ngIf=\"serverInfo\">\r\n                        <div *ngIf=\"serverChanges('sso')\" class=\"srv-warning\">\r\n                            {{'dlg.app-settings-server-restart' | translate: { value: serverChanges('sso') } }}\r\n                        </div>\r\n                        <div *ngIf=\"!serverInfo.security?.secureEnabled || !serverInfo.security?.enableRefreshCookieAuth\" class=\"srv-warning mt5\">\r\n                            {{'dlg.app-settings-sso-needs' | translate}}\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-sso-enabled' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.oidc.enabled\" [disabled]=\"serverBusy\"></mat-slide-toggle>\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.enabled')\">{{ serverError('oidc.enabled') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-sso-display-name' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.displayName\" placeholder=\"SSO\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.displayName')\">{{ serverError('oidc.displayName') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"my-form-field block mt10 fw-full\">\r\n                            <span>{{'dlg.app-settings-sso-issuer' | translate}}</span>\r\n                            <input [(ngModel)]=\"serverForm.oidc.issuer\" placeholder=\"https://idp.example.com/realms/fuxa\" type=\"text\">\r\n                            <div class=\"srv-error\" *ngIf=\"serverError('oidc.issuer')\">{{ serverError('oidc.issuer') }}</div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-sso-client-id' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.clientId\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.clientId')\">{{ serverError('oidc.clientId') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-sso-client-secret' | translate}}</span>\r\n                                <input autocomplete=\"new-password\" (keydown)=\"keyDownStopPropagation($event)\" [(ngModel)]=\"serverForm.oidc.clientSecret\" [disabled]=\"serverForm.oidc.clearClientSecret\"\r\n                                       [placeholder]=\"serverForm.oidc.clientSecretSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" type=\"password\">\r\n                                <mat-checkbox *ngIf=\"serverForm.oidc.clientSecretSet\" [(ngModel)]=\"serverForm.oidc.clearClientSecret\">{{'dlg.app-settings-scale-clear' | translate}}</mat-checkbox>\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.clientSecret')\">{{ serverError('oidc.clientSecret') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"my-form-field block mt10 fw-full\">\r\n                            <span>{{'dlg.app-settings-sso-redirect' | translate}}</span>\r\n                            <input [(ngModel)]=\"serverForm.oidc.redirectUri\" placeholder=\"https://fuxa.example.com/api/auth/oidc/callback\" type=\"text\">\r\n                            <div class=\"srv-error\" *ngIf=\"serverError('oidc.redirectUri')\">{{ serverError('oidc.redirectUri') }}</div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-sso-scope' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.scope\" placeholder=\"openid profile email\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.scope')\">{{ serverError('oidc.scope') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-sso-token-method' | translate}}</span>\r\n                                <mat-select [(value)]=\"serverForm.oidc.tokenEndpointAuthMethod\">\r\n                                    <mat-option *ngFor=\"let method of oidcTokenMethods\" [value]=\"method\">{{ method }}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-sso-username-claim' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.usernameClaim\" placeholder=\"preferred_username\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.usernameClaim')\">{{ serverError('oidc.usernameClaim') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-sso-fullname-claim' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.fullnameClaim\" placeholder=\"name\" type=\"text\">\r\n                            </div>\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-sso-groups-claim' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.groupsClaim\" placeholder=\"groups\" type=\"text\">\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"my-form-field block mt10 fw-xl\">\r\n                            <span>{{'dlg.app-settings-sso-mapping' | translate}}</span>\r\n                            <textarea [(ngModel)]=\"serverForm.oidc.groupsMapping\" rows=\"3\" (keydown)=\"keyDownStopPropagation($event)\" placeholder=\"fuxa-engineers = engineer&#10;fuxa-admins = admin\"></textarea>\r\n                            <div class=\"srv-error\" *ngIf=\"serverError('oidc.groupsMapping')\">{{ serverError('oidc.groupsMapping') }}</div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-sso-default-role' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.defaultRole\" placeholder=\"operator\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.defaultRole')\">{{ serverError('oidc.defaultRole') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-sso-clock' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.oidc.clockTolerance\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.clockTolerance')\">{{ serverError('oidc.clockTolerance') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-sso-after-login' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.postLoginRedirect\" placeholder=\"/\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.postLoginRedirect')\">{{ serverError('oidc.postLoginRedirect') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <mat-checkbox [(ngModel)]=\"serverForm.oidc.autoProvisionUsers\">{{'dlg.app-settings-sso-auto-provision' | translate}}</mat-checkbox>\r\n                            <mat-checkbox [(ngModel)]=\"serverForm.oidc.linkExistingUsers\">{{'dlg.app-settings-sso-link-users' | translate}}</mat-checkbox>\r\n                            <mat-checkbox [(ngModel)]=\"serverForm.oidc.syncGroupsOnLogin\">{{'dlg.app-settings-sso-sync-groups' | translate}}</mat-checkbox>\r\n                        </div>\r\n                        <div class=\"srv-note mt10\">{{'dlg.app-settings-sso-note' | translate}}</div>\r\n                        <div class=\"form-row mt15 mb20\">\r\n                            <button mat-raised-button color=\"primary\" (click)=\"onServerSave('sso')\" [disabled]=\"serverBusy\">{{'dlg.app-settings-server-save' | translate}}</button>\r\n                            <mat-spinner *ngIf=\"serverBusy\" diameter=\"20\"></mat-spinner>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-smtp' | translate}}\">\r\n                <div class=\"block mt20 tab-smtp\">\r\n                    <div class=\"form-row\">\r\n                        <div class=\"my-form-field\">\r\n                            <span>{{'dlg.app-settings-smtp-host' | translate}}</span>\r\n                            <input [(ngModel)]=\"settings.smtp.host\" placeholder=\"smtp.example.com\" class=\"fx\" style=\"--w: 320px\" type=\"text\">\r\n                        </div>\r\n                        <div class=\"my-form-field\">\r\n                            <span>{{'dlg.app-settings-smtp-port' | translate}}</span>\r\n                            <input numberOnly [(ngModel)]=\"settings.smtp.port\" class=\"fx\" style=\"--w: 80px\" type=\"text\">\r\n                        </div>\r\n                    </div>\r\n                    <div class=\"my-form-field block mt15 w100\">\r\n                        <span>{{'dlg.app-settings-smtp-mailsender' | translate}}</span>\r\n                        <input [(ngModel)]=\"settings.smtp.mailsender\" placeholder=\"fuxa@example.com\" class=\"input-row\" type=\"text\">\r\n                    </div>\r\n                    <div class=\"my-form-field block mt15 w100\">\r\n                        <span>{{'dlg.app-settings-smtp-user' | translate}}</span>\r\n                        <input [(ngModel)]=\"settings.smtp.username\" placeholder=\"fuxa@example.com\" class=\"input-row\" type=\"text\">\r\n                    </div>\r\n                    <div class=\"my-form-field block mt15 w100\">\r\n                        <span>{{'dlg.app-settings-smtp-password' | translate}}</span>\r\n                        <input autocomplete=\"off\" (keydown)=\"keyDownStopPropagation($event)\" [type]=\"showPassword ? 'text' : 'password'\" [(ngModel)]=\"settings.smtp.password\" class=\"input-row\">\r\n                        <mat-icon matSuffix (click)=\"showPassword = !showPassword\" class=\"show-password\">{{showPassword ? 'visibility' : 'visibility_off'}}</mat-icon>\r\n                    </div>\r\n                    <div class=\"form-row mt15\">\r\n                        <div class=\"my-form-field\">\r\n                            <span>{{'dlg.app-settings-smtp-testaddress' | translate}}</span>\r\n                            <input [(ngModel)]=\"smtpTestAddress\" class=\"fx\" style=\"--w: 320px\" type=\"text\">\r\n                        </div>\r\n                        <div class=\"my-form-field\">\r\n                            <button mat-raised-button color=\"basic\" (click)=\"onSmtpTest()\" [disabled]=\"!isSmtpTestReady()\">{{'dlg.app-settings-smtp-test' | translate}}</button>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-daqstore' | translate}}\">\r\n                <div class=\"block mt20 tab-daq\">\r\n                    <div class=\"my-form-field block\">\r\n                        <span>{{'dlg.app-settings-daqstore-type' | translate}}</span>\r\n                        <mat-select [(value)]=\"settings.daqstore.type\" class=\"fx\" style=\"--w: 200px\">\r\n                            <mat-option *ngFor=\"let type of daqstoreType | enumToArray\" [value]=\"type.key\">\r\n                                {{ type.value }}\r\n                            </mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                    <div *ngIf=\"settings.daqstore.type\" class=\"block\">\r\n                        <div [ngSwitch]=\"settings.daqstore.type\">\r\n                            <div *ngSwitchCase=\"daqstoreType.SQlite\" class=\"my-form-field block mt15\">\r\n                                <span>{{'dlg.app-settings-daqstore-retention' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.daqstore.retention\" class=\"fx\" style=\"--w: 200px\">\r\n                                    <mat-option *ngFor=\"let retation of retationType | enumToArray\" [value]=\"retation.key\">\r\n                                        {{'store.retention-' + retation.value | translate}}\r\n                                    </mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div *ngSwitchCase=\"daqstoreType.influxDB\">\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-url' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.url\" placeholder=\"https://us-west-2-1.aws.cloud2.influxdata.com\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-token' | translate}}</span>\r\n                                    <input autocomplete=\"new-password\" [(ngModel)]=\"settings.daqstore.credentials.token\" [placeholder]=\"daqTokenSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"input-row\" type=\"password\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-bucket' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.bucket\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-organization' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.organization\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                            </div>\r\n                            <div *ngSwitchCase=\"'postgresql'\">\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-project-connection' | translate}}</span>\r\n                                    <mat-slide-toggle color=\"primary\" [(ngModel)]=\"settings.daqstore.useProjectConnection\"\r\n                                        [disabled]=\"!settings.daqstore.useProjectConnection && !isPrjStoragePostgres()\"></mat-slide-toggle>\r\n                                    <div *ngIf=\"!settings.daqstore.useProjectConnection && !isPrjStoragePostgres()\" class=\"daq-project-connection-hint\">\r\n                                        {{'dlg.app-settings-daqstore-project-connection-sqlite' | translate}}\r\n                                    </div>\r\n                                    <div *ngIf=\"settings.daqstore.useProjectConnection && !isPrjStoragePostgres()\" class=\"daq-project-connection-warning\">\r\n                                        {{'dlg.app-settings-daqstore-project-connection-fallback' | translate}}\r\n                                    </div>\r\n                                </div>\r\n                                <div *ngIf=\"!settings.daqstore.useProjectConnection\" class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-url' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.url\" placeholder=\"postgres://localhost:5432\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div *ngIf=\"!settings.daqstore.useProjectConnection\" class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-database' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.database\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div *ngIf=\"!settings.daqstore.useProjectConnection\" class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-schema' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.schema\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-table' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.tableName\" placeholder=\"data\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div *ngIf=\"!settings.daqstore.useProjectConnection\" class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.credentials.username\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div *ngIf=\"!settings.daqstore.useProjectConnection\" class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                    <input autocomplete=\"new-password\" [(ngModel)]=\"settings.daqstore.credentials.password\" [placeholder]=\"daqPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"input-row\" type=\"password\">\r\n                                </div>\r\n                            </div>\r\n                            <div *ngSwitchCase=\"influxDB18\">\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-url' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.url\" placeholder=\"http://localhost:8086\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-database' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.database\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.credentials.username\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                    <input autocomplete=\"new-password\" [(ngModel)]=\"settings.daqstore.credentials.password\" [placeholder]=\"daqPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"input-row\" type=\"password\">\r\n                                </div>\r\n                            </div>\r\n                            <div *ngSwitchCase=\"daqstoreType.TDengine\">\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-url' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.url\" placeholder=\"http://localhost:6041/rest/sql\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-database' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.database\" placeholder=\"fuxa\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.credentials.username\" placeholder=\"root\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                    <input autocomplete=\"new-password\" [(ngModel)]=\"settings.daqstore.credentials.password\" [placeholder]=\"daqPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : 'taosdata'\" class=\"input-row\" type=\"password\">\r\n                                </div>\r\n                            </div>\r\n                            <div *ngSwitchCase=\"daqstoreType.questDB\">\r\n                                <div class=\"block mt20 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-queryconn' | translate}}</span>\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-questdb-host' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.host\" placeholder=\"127.0.0.1\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-database' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.tableName\" placeholder=\"meters\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.credentials.username\" placeholder=\"admin\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                    <input autocomplete=\"new-password\" [(ngModel)]=\"settings.daqstore.credentials.password\" [placeholder]=\"daqPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : 'quest'\" class=\"input-row\" type=\"password\">\r\n                                </div>\r\n                                <div class=\"block mt20 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-ingestconn' | translate}}</span>\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-configurl' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.configurationString\" placeholder=\"http::addr=localhost:9000;\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-alarms' | translate}}\">\r\n                <div class=\"block mt20 tab-alarms\">\r\n                    <div class=\"my-form-field block\">\r\n                        <span>{{'dlg.app-settings-daqstore-retention' | translate}}</span>\r\n                        <mat-select [(value)]=\"settings.alarms.retention\" class=\"fx\" style=\"--w: 200px\">\r\n                            <mat-option *ngFor=\"let retation of alarmsRetationType | enumToArray\" [value]=\"retation.key\">\r\n                                {{'store.retention-' + retation.value | translate}}\r\n                            </mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                    <div class=\"form-row mt20 mb20\">\r\n                        <button mat-raised-button color=\"basic\" (click)=\"onAlarmsClear()\">{{'dlg.app-settings-alarms-clear' | translate}}</button>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-prjstorage' | translate}}\">\r\n                <div class=\"block mt20 tab-prjstorage\">\r\n                    <div class=\"my-form-field block\">\r\n                        <span>{{'dlg.app-settings-prjstorage-current' | translate}}</span>\r\n                        <div class=\"prjstorage-current\">{{ prjStorageCurrentText() }}</div>\r\n                    </div>\r\n                    <div class=\"my-form-field block mt15\">\r\n                        <span>{{'dlg.app-settings-daqstore-type' | translate}}</span>\r\n                        <mat-select [(value)]=\"prjStorage.type\" [disabled]=\"prjStorageBusy\" class=\"fx\" style=\"--w: 200px\">\r\n                            <mat-option value=\"sqlite\">SQLite</mat-option>\r\n                            <mat-option value=\"postgres\">PostgreSQL</mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                    <div *ngIf=\"prjStorage.type === 'postgres'\">\r\n                        <div class=\"form-row mt15\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-prjstorage-host' | translate}}</span>\r\n                                <input [(ngModel)]=\"prjStorage.postgres.host\" placeholder=\"localhost\" class=\"fx\" style=\"--w: 260px\" type=\"text\">\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-smtp-port' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"prjStorage.postgres.port\" placeholder=\"5432\" class=\"fx\" style=\"--w: 80px\" type=\"text\">\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt15\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-database' | translate}}</span>\r\n                                <input [(ngModel)]=\"prjStorage.postgres.database\" placeholder=\"fuxa\" class=\"fx\" style=\"--w: 170px\" type=\"text\">\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-schema' | translate}}</span>\r\n                                <input [(ngModel)]=\"prjStorage.postgres.schema\" placeholder=\"public\" class=\"fx\" style=\"--w: 170px\" type=\"text\">\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt15\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>\r\n                                <input [(ngModel)]=\"prjStorage.postgres.user\" placeholder=\"fuxa\" class=\"fx\" style=\"--w: 170px\" type=\"text\">\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                <input autocomplete=\"new-password\" (keydown)=\"keyDownStopPropagation($event)\" [(ngModel)]=\"prjStorage.postgres.password\"\r\n                                       [placeholder]=\"prjStoragePasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"fx\" style=\"--w: 170px\" type=\"password\">\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"my-form-field block mt15\">\r\n                            <span>SSL</span>\r\n                            <mat-slide-toggle color=\"primary\" [(ngModel)]=\"prjStorage.postgres.ssl\"></mat-slide-toggle>\r\n                        </div>\r\n                    </div>\r\n                    <div class=\"prjstorage-note mt15\">{{'dlg.app-settings-prjstorage-note' | translate}}</div>\r\n                    <div *ngIf=\"prjStorageCurrent?.type === 'postgres'\" class=\"block mt20\">\r\n                        <div class=\"my-form-field block\"><span>{{'dlg.app-settings-prjstorage-reader' | translate}}</span></div>\r\n                        <div class=\"form-row\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>\r\n                                <input [(ngModel)]=\"prjReader.user\" placeholder=\"fuxa_reader\" class=\"fx\" style=\"--w: 170px\" type=\"text\">\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                <input autocomplete=\"new-password\" (keydown)=\"keyDownStopPropagation($event)\" [(ngModel)]=\"prjReader.password\"\r\n                                       [placeholder]=\"prjReaderPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"fx\" style=\"--w: 170px\" type=\"password\">\r\n                            </div>\r\n                            <button mat-raised-button color=\"basic\" (click)=\"onPrjReaderSave()\" [disabled]=\"prjStorageBusy\">{{'dlg.app-settings-prjstorage-reader-save' | translate}}</button>\r\n                        </div>\r\n                        <div class=\"prjstorage-note mt5\">{{'dlg.app-settings-prjstorage-reader-note' | translate}}</div>\r\n                    </div>\r\n                    <div class=\"form-row mt15 mb20\">\r\n                        <button mat-raised-button color=\"basic\" (click)=\"onPrjStorageTest()\" [disabled]=\"prjStorageBusy || prjStorage.type !== 'postgres'\">{{'dlg.app-settings-prjstorage-test' | translate}}</button>\r\n                        <button mat-raised-button color=\"primary\" (click)=\"onPrjStorageSwitch('copy')\" [disabled]=\"!isPrjStorageSwitchReady()\">{{'dlg.app-settings-prjstorage-switch' | translate}}</button>\r\n                        <button mat-raised-button color=\"basic\" (click)=\"onPrjStorageSwitch('use')\" [disabled]=\"!isPrjStorageSwitchReady()\">{{'dlg.app-settings-prjstorage-use' | translate}}</button>\r\n                        <mat-spinner *ngIf=\"prjStorageBusy\" diameter=\"20\"></mat-spinner>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-availability' | translate}}\">\r\n                <div class=\"block mt20 tab-availability\">\r\n                    <div *ngIf=\"serverLoadError\" class=\"srv-error\">{{ serverLoadError }}</div>\r\n                    <div *ngIf=\"serverInfo\">\r\n                        <div *ngIf=\"serverChanges('availability')\" class=\"srv-warning\">\r\n                            {{'dlg.app-settings-server-restart' | translate: { value: serverChanges('availability') } }}\r\n                        </div>\r\n                        <div class=\"srv-section mt10\">{{'dlg.app-settings-availability-ha' | translate}}</div>\r\n                        <div *ngIf=\"serverForm.haEnabled && serverInfo.storageType !== 'postgres'\" class=\"srv-warning mt5\">\r\n                            {{'dlg.app-settings-availability-ha-storage' | translate}}\r\n                        </div>\r\n                        <div *ngIf=\"serverEnvText()\" class=\"srv-note mt5\">\r\n                            {{'dlg.app-settings-availability-env' | translate: { value: serverEnvText() } }}\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-availability-ha-enabled' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.haEnabled\" [disabled]=\"serverBusy\"></mat-slide-toggle>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-scale-node' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.haNode\" [placeholder]=\"'dlg.app-settings-availability-node-default' | translate\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('ha.node')\">{{ serverError('ha.node') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-availability-lease' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.haLeaseSeconds\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('ha.leaseSeconds')\">{{ serverError('ha.leaseSeconds') }}</div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div class=\"srv-section mt15\">{{'dlg.app-settings-availability-projects' | translate}}</div>\r\n                        <div class=\"srv-note mt5\">{{'dlg.app-settings-availability-projects-note' | translate}}</div>\r\n                        <div class=\"project-list mt10\">\r\n                            <div *ngIf=\"!projectChoices.length\" class=\"srv-note\">{{'dlg.app-settings-availability-no-projects' | translate}}</div>\r\n                            <mat-checkbox *ngFor=\"let name of projectChoices\" [checked]=\"serverForm.runtimeProjects.includes(name)\"\r\n                                          (change)=\"onRuntimeProjectToggle(name, $event.checked)\">\r\n                                {{ projectLabel(name) }}\r\n                                <span *ngIf=\"isUnknownProject(name)\" class=\"srv-warning\">({{'dlg.app-settings-availability-unknown' | translate}})</span>\r\n                            </mat-checkbox>\r\n                        </div>\r\n                        <div class=\"srv-error\" *ngIf=\"serverError('runtimeProjects')\">{{ serverError('runtimeProjects') }}</div>\r\n                        <div class=\"form-row mt15 mb20\">\r\n                            <button mat-raised-button color=\"primary\" (click)=\"onServerSave('availability')\" [disabled]=\"serverBusy\">{{'dlg.app-settings-server-save' | translate}}</button>\r\n                            <mat-spinner *ngIf=\"serverBusy\" diameter=\"20\"></mat-spinner>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-scale' | translate}}\">\r\n                <div class=\"block mt20 tab-scale\">\r\n                    <div *ngIf=\"scaleLoadError\" class=\"scale-error\">{{ scaleLoadError }}</div>\r\n                    <div *ngIf=\"scaleInfo\">\r\n                        <div class=\"my-form-field block\">\r\n                            <span>{{'dlg.app-settings-scale-running' | translate}}</span>\r\n                            <div class=\"scale-state\">\r\n                                <ng-container *ngIf=\"scaleInfo.running?.enabled; else scaleOff\">\r\n                                    {{'dlg.app-settings-scale-running-on' | translate: { role: scaleInfo.running.role, node: scaleInfo.running.node, state: scaleInfo.running.state } }}\r\n                                    <span *ngIf=\"scaleInfo.running.reason\" class=\"scale-error\"> {{ scaleInfo.running.reason }}</span>\r\n                                </ng-container>\r\n                                <ng-template #scaleOff>{{'dlg.app-settings-scale-running-off' | translate}}</ng-template>\r\n                            </div>\r\n                        </div>\r\n                        <div *ngIf=\"scaleInfo.restartRequired\" class=\"scale-warning mt5\">\r\n                            {{'dlg.app-settings-scale-restart' | translate: { value: scaleInfo.changes.join(', ') } }}\r\n                        </div>\r\n                        <div *ngIf=\"scaleForm.enabled && scaleInfo.storageType !== 'postgres'\" class=\"scale-warning mt5\">\r\n                            {{'dlg.app-settings-scale-storage' | translate}}\r\n                        </div>\r\n                        <div *ngIf=\"scaleEnvText()\" class=\"scale-note mt5\">\r\n                            {{'dlg.app-settings-scale-env' | translate: { value: scaleEnvText(), role: scaleInfo.next?.role, node: scaleInfo.next?.node } }}\r\n                        </div>\r\n\r\n                        <div class=\"form-row mt15\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-enabled' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"scaleForm.enabled\" [disabled]=\"scaleBusy\"></mat-slide-toggle>\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-role' | translate}}</span>\r\n                                <mat-select [(value)]=\"scaleForm.role\" [disabled]=\"scaleBusy\" class=\"fx\" style=\"--w: 200px\">\r\n                                    <mat-option *ngFor=\"let role of scaleRoles\" [value]=\"role\">{{'dlg.app-settings-scale-role-' + role | translate}}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-node' | translate}}</span>\r\n                                <input [(ngModel)]=\"scaleForm.node\" [placeholder]=\"scaleInfo.running?.node || ''\" class=\"fx\" style=\"--w: 200px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError('scale.node')\">{{ scaleError('scale.node') }}</div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div class=\"scale-section mt15\">{{'dlg.app-settings-scale-redis' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-redis-mode' | translate}}</span>\r\n                                <mat-select [(value)]=\"scaleForm.redisMode\" [disabled]=\"scaleBusy\" class=\"fx\" style=\"--w: 160px\">\r\n                                    <mat-option value=\"url\">{{'dlg.app-settings-scale-redis-mode-url' | translate}}</mat-option>\r\n                                    <mat-option value=\"sentinel\">{{'dlg.app-settings-scale-redis-mode-sentinel' | translate}}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div *ngIf=\"scaleForm.redisMode === 'url'\" class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-redis-url' | translate}}</span>\r\n                                <input [(ngModel)]=\"scaleForm.url\" placeholder=\"redis://127.0.0.1:6379\" class=\"fx\" style=\"--w: 300px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError('scale.redis.url')\">{{ scaleError('scale.redis.url') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div *ngIf=\"scaleForm.redisMode === 'sentinel'\" class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-redis-sentinels' | translate}}</span>\r\n                                <input [(ngModel)]=\"scaleForm.sentinels\" placeholder=\"10.0.0.1:26379, 10.0.0.2:26379\" class=\"fx\" style=\"--w: 300px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError('scale.redis.sentinels')\">{{ scaleError('scale.redis.sentinels') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-redis-name' | translate}}</span>\r\n                                <input [(ngModel)]=\"scaleForm.name\" placeholder=\"mymaster\" class=\"fx\" style=\"--w: 140px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError('scale.redis.name')\">{{ scaleError('scale.redis.name') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                <input autocomplete=\"new-password\" (keydown)=\"keyDownStopPropagation($event)\" [(ngModel)]=\"scaleForm.password\" [disabled]=\"scaleForm.clearPassword\"\r\n                                       [placeholder]=\"scaleForm.passwordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"fx\" style=\"--w: 170px\" type=\"password\">\r\n                                <mat-checkbox *ngIf=\"scaleForm.passwordSet\" class=\"ml10\" [(ngModel)]=\"scaleForm.clearPassword\">{{'dlg.app-settings-scale-clear' | translate}}</mat-checkbox>\r\n                            </div>\r\n                            <div *ngIf=\"scaleForm.redisMode === 'sentinel'\" class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-redis-sentinel-password' | translate}}</span>\r\n                                <input autocomplete=\"new-password\" (keydown)=\"keyDownStopPropagation($event)\" [(ngModel)]=\"scaleForm.sentinelPassword\" [disabled]=\"scaleForm.clearSentinelPassword\"\r\n                                       [placeholder]=\"scaleForm.sentinelPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"fx\" style=\"--w: 170px\" type=\"password\">\r\n                                <mat-checkbox *ngIf=\"scaleForm.sentinelPasswordSet\" class=\"ml10\" [(ngModel)]=\"scaleForm.clearSentinelPassword\">{{'dlg.app-settings-scale-clear' | translate}}</mat-checkbox>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>TLS</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"scaleForm.tls\"></mat-slide-toggle>\r\n                                <span *ngIf=\"scaleForm.tlsOptions && scaleForm.tls\" class=\"scale-note ml10\">{{'dlg.app-settings-scale-tls-options' | translate}}</span>\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-redis-prefix' | translate}}</span>\r\n                                <input [(ngModel)]=\"scaleForm.prefix\" placeholder=\"fuxa\" class=\"fx\" style=\"--w: 140px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError('scale.redis.prefix')\">{{ scaleError('scale.redis.prefix') }}</div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div class=\"scale-section mt15\">{{'dlg.app-settings-scale-cluster' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field scale-number\" *ngFor=\"let item of scaleClusterFields\">\r\n                                <span>{{ item.label | translate }}</span>\r\n                                <input numberOnly [(ngModel)]=\"scaleForm[item.key]\" class=\"fx\" style=\"--w: 120px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError(item.path)\">{{ scaleError(item.path) }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field scale-number\" *ngFor=\"let item of scaleStreamFields\">\r\n                                <span>{{ item.label | translate }}</span>\r\n                                <input numberOnly [(ngModel)]=\"scaleForm[item.key]\" class=\"fx\" style=\"--w: 120px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError(item.path)\">{{ scaleError(item.path) }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"scale-note mt5\">{{'dlg.app-settings-scale-match-note' | translate}}</div>\r\n\r\n                        <div class=\"scale-section mt15\">{{'dlg.app-settings-scale-performance' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field scale-number\" *ngFor=\"let item of scalePerfFields\">\r\n                                <span>{{ item.label | translate }}</span>\r\n                                <input numberOnly [(ngModel)]=\"scaleForm[item.key]\" class=\"fx\" style=\"--w: 120px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError(item.path)\">{{ scaleError(item.path) }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"scale-note mt10\">{{'dlg.app-settings-scale-note' | translate}}</div>\r\n                        <div *ngIf=\"scaleTestResult\" class=\"mt10\" [class.scale-ok]=\"scaleTestResult.ok\" [class.scale-error]=\"!scaleTestResult.ok\">{{ scaleTestResult.text }}</div>\r\n                        <div class=\"form-row mt15 mb20\">\r\n                            <button mat-raised-button color=\"basic\" (click)=\"onScaleTestRedis()\" [disabled]=\"scaleBusy\">{{'dlg.app-settings-scale-test' | translate}}</button>\r\n                            <button mat-raised-button color=\"primary\" (click)=\"onScaleSave()\" [disabled]=\"scaleBusy\">{{'dlg.app-settings-scale-save' | translate}}</button>\r\n                            <mat-spinner *ngIf=\"scaleBusy\" diameter=\"20\"></mat-spinner>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-logs' | translate}}\">\r\n                <div class=\"block mt20 tab-logs\">\r\n                    <div class=\"my-form-field block\">\r\n                        <span>{{'dlg.app-settings-daqstore-retention' | translate}}</span>\r\n                        <mat-select [(value)]=\"settings.logs.retention\" class=\"fx\" style=\"--w: 200px\">\r\n                            <mat-option *ngFor=\"let retation of logsRetationType | enumToArray\" [value]=\"retation.key\">\r\n                                {{'store.retention-' + retation.value | translate}}\r\n                            </mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n        </mat-tab-group>\r\n    </div>\r\n    <div mat-dialog-actions class=\"dialog-action\">\r\n        <button mat-raised-button (click)=\"onNoClick()\">{{'dlg.cancel' | translate}}</button>\r\n        <button mat-raised-button color=\"primary\" (click)=\"onOkClick()\" cdkFocusInitial>{{'dlg.ok' | translate}}</button>\r\n    </div>\r\n</div>\r\n";
+module.exports = "<div>\r\n    <h1 mat-dialog-title style=\"display:inline-block;cursor:move;\" mat-dialog-draggable>{{'dlg.app-settings-title' | translate}}</h1>\r\n    <mat-icon (click)=\"onNoClick()\" class=\"dialog-close-btn\" >clear</mat-icon>\r\n    <div mat-dialog-content class=\"dialog-content\">\r\n        <mat-tab-group class=\"tabs-container\">\r\n            <mat-tab label=\"{{'dlg.app-settings-system' | translate}}\">\r\n                <div class=\"block mt20 tab-system\">\r\n                    <div class=\"tab-system-columns\">\r\n                        <div class=\"tab-system-col tab-system-col-left\">\r\n                            <div class=\"my-form-field block system-input\">\r\n                                <span>{{'dlg.app-settings-language' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.language\" (selectionChange)=\"onLanguageChange($event.value)\">\r\n                                    <mat-option *ngFor=\"let language of languageType\" [value]=\"language.value\">\r\n                                        {{ language.text }}\r\n                                    </mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-server-port' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"settings.uiPort\" class=\"fx\" style=\"--w: 320px\" type=\"text\" disabled=\"true\">\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15\">\r\n                                <div class=\"my-form-field system-input\">\r\n                                    <span style=\"display: inline-block;\">{{'dlg.app-settings-auth-token' | translate}}</span>\r\n                                    <mat-icon class=\"my-form-field-info\" style=\"height: 16px\" matTooltip=\"{{authenticationTooltip}}\">error_outline</mat-icon>\r\n                                    <mat-select [(value)]=\"authentication\" style=\"display: block;\">\r\n                                        <mat-option *ngFor=\"let auth of authType\" [value]=\"auth.value\">\r\n                                            {{ auth.text }}\r\n                                        </mat-option>\r\n                                    </mat-select>\r\n                                </div>\r\n                            </div>\r\n                            <div class=\"auth-secret-row block mt15\" *ngIf=\"authentication\">\r\n                                <div class=\"my-form-field system-input auth-secret-field\">\r\n                                    <span>{{'dlg.app-settings-auth-secret' | translate}}</span>\r\n                                    <input autocomplete=\"off\" (keydown)=\"keyDownStopPropagation($event)\" [(ngModel)]=\"settings.secretCode\" class=\"fx\" style=\"--w: 180px\" type=\"password\">\r\n                                </div>\r\n                                <div class=\"my-form-field auth-only-editor-field\">\r\n                                    <div class=\"auth-only-editor-label\">\r\n                                        <span>{{'dlg.app-settings-auth-only-editor' | translate}}</span>\r\n                                        <mat-icon class=\"my-form-field-info\" style=\"height: 16px\" matTooltip=\"{{authOnlyEditorTooltip}}\">error_outline</mat-icon>\r\n                                    </div>\r\n                                    <mat-slide-toggle color=\"primary\" [(ngModel)]=\"settings.secureOnlyEditor\" [disabled]=\"authentication === ''\"></mat-slide-toggle>\r\n                                </div>\r\n                            </div>\r\n                            <div class=\"form-row mt15\" *ngIf=\"authentication\">\r\n                                <div class=\"my-form-field\">\r\n                                    <span>{{'dlg.app-settings-refresh-cookie' | translate}}</span>\r\n                                    <mat-slide-toggle color=\"primary\" [(ngModel)]=\"settings.enableRefreshCookieAuth\"></mat-slide-toggle>\r\n                                </div>\r\n                                <div class=\"my-form-field fw-s\" *ngIf=\"settings.enableRefreshCookieAuth\">\r\n                                    <span>{{'dlg.app-settings-refresh-expiration' | translate}}</span>\r\n                                    <mat-select [(value)]=\"settings.refreshTokenExpiresIn\">\r\n                                        <mat-option *ngFor=\"let value of refreshExpirations\" [value]=\"value\">{{ value }}</mat-option>\r\n                                    </mat-select>\r\n                                </div>\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-lazy-view-loading' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.lazyViewLoading\">\r\n                                    <mat-option [value]=\"true\">{{'general.enabled' | translate}}</mat-option>\r\n                                    <mat-option [value]=\"false\">{{'general.disabled' | translate}}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-client-broadcast' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.broadcastAll\">\r\n                                    <mat-option [value]=\"true\">{{'general.enabled' | translate}}</mat-option>\r\n                                    <mat-option [value]=\"false\">{{'general.disabled' | translate}}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-server-log-full' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.logFull\">\r\n                                    <mat-option [value]=\"true\">{{'general.enabled' | translate}}</mat-option>\r\n                                    <mat-option [value]=\"false\">{{'general.disabled' | translate}}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-user-group-label' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.userRole\">\r\n                                    <mat-option [value]=\"false\">{{'dlg.app-settings-user-group' | translate}}</mat-option>\r\n                                    <mat-option [value]=\"true\">{{'dlg.app-settings-user-roles' | translate}}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"tab-system-col tab-system-col-right\">\r\n                            <div class=\"my-form-field block system-input\">\r\n                                <span>{{'dlg.app-settings-node-red' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.nodeRedEnabled\">\r\n                                    <mat-option [value]=\"true\">{{'general.enabled' | translate}}</mat-option>\r\n                                    <mat-option [value]=\"false\">{{'general.disabled' | translate}}</mat-option>\r\n                                </mat-select>\r\n                                <div *ngIf=\"settings.nodeRedEnabled !== originalNodeRedEnabled\" class=\"node-red-info\">\r\n                                    {{ 'dlg.app-settings-node-red-info' | translate }}\r\n                                </div>\r\n                            </div>\r\n                            <div *ngIf=\"settings.nodeRedEnabled\" class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-node-red-auth' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.nodeRedAuthMode\" [disabled]=\"!settings.nodeRedEnabled\">\r\n                                    <mat-option *ngFor=\"let mode of nodeRedAuthModeType\" [value]=\"mode.value\">\r\n                                        {{ mode.text }}\r\n                                    </mat-option>\r\n                                </mat-select>\r\n                                <div *ngIf=\"settings.nodeRedAuthMode === 'legacy-open'\" class=\"node-red-info node-red-security-warning\">\r\n                                    {{ 'dlg.app-settings-node-red-auth-warning' | translate }}\r\n                                </div>\r\n                            </div>\r\n                            <div class=\"my-form-field block mt15 system-input\">\r\n                                <span>{{'dlg.app-settings-swagger' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.swaggerEnabled\">\r\n                                    <mat-option [value]=\"true\">{{'general.enabled' | translate}}</mat-option>\r\n                                    <mat-option [value]=\"false\">{{'general.disabled' | translate}}</mat-option>\r\n                                </mat-select>\r\n                                <div *ngIf=\"settings.swaggerEnabled !== originalSwaggerEnabled\" class=\"node-red-info\">\r\n                                    {{ 'dlg.app-settings-swagger-info' | translate }}\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-server' | translate}}\">\r\n                <div class=\"block mt20 tab-server\">\r\n                    <div *ngIf=\"serverLoadError\" class=\"srv-error\">{{ serverLoadError }}</div>\r\n                    <div *ngIf=\"serverInfo\">\r\n                        <div *ngIf=\"serverChanges('server')\" class=\"srv-warning\">\r\n                            {{'dlg.app-settings-server-restart' | translate: { value: serverChanges('server') } }}\r\n                        </div>\r\n                        <div class=\"srv-section mt10\">{{'dlg.app-settings-server-http' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-server-log-level' | translate}}</span>\r\n                                <mat-select [(value)]=\"serverForm.logApiLevel\" [disabled]=\"serverBusy\">\r\n                                    <mat-option *ngFor=\"let level of logApiLevels\" [value]=\"level\">{{ level }}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-server-heartbeat' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.heartbeatIntervalSec\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('heartbeatIntervalSec')\">{{ serverError('heartbeatIntervalSec') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"my-form-field block mt10 fw-xl\">\r\n                            <span>{{'dlg.app-settings-server-origins' | translate}}</span>\r\n                            <textarea [(ngModel)]=\"serverForm.allowedOrigins\" rows=\"4\" (keydown)=\"keyDownStopPropagation($event)\" placeholder=\"http://localhost&#10;http://192.168.*\"></textarea>\r\n                            <div class=\"srv-error\" *ngIf=\"serverError('allowedOrigins')\">{{ serverError('allowedOrigins') }}</div>\r\n                        </div>\r\n                        <div class=\"srv-note mt5\">{{'dlg.app-settings-server-origins-note' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-m\" *ngFor=\"let item of serverRateFields\">\r\n                                <span>{{ item.label | translate }}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm[item.key]\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError(item.key)\">{{ serverError(item.key) }}</div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div class=\"srv-section mt15\">{{'dlg.app-settings-server-devices' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-server-daq-enabled' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.daqEnabled\"></mat-slide-toggle>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-server-daq-tokenizer' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.daqTokenizer\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('daqTokenizer')\">{{ serverError('daqTokenizer') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-server-watchdog' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.deviceStaleReadWatchdog\"></mat-slide-toggle>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-server-webcam-cleanup' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.webcamSnapShotsCleanup\"></mat-slide-toggle>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-server-webcam-retain' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.webcamSnapShotsRetain\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('webcamSnapShotsRetain')\">{{ serverError('webcamSnapShotsRetain') }}</div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <!-- bSCADA: limits of the charts fed by Repeater data (spec 028) -->\r\n                        <div class=\"srv-section mt15\">{{'dlg.app-settings-server-reports' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-server-report-rows' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.reportMaxRows\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('reportMaxRows')\">{{ serverError('reportMaxRows') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-server-report-timeout' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.reportTimeoutSec\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('reportTimeoutSec')\">{{ serverError('reportTimeoutSec') }}</div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div class=\"srv-section mt15\">{{'dlg.app-settings-server-plugins' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-server-plugins-auto' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.pluginsAutoInstall\"></mat-slide-toggle>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-server-plugins-timeout' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.pluginsInstallTimeout\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('plugins.installTimeout')\">{{ serverError('plugins.installTimeout') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-server-plugins-registry' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.pluginsRegistry\" placeholder=\"https://registry.npmjs.org/\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('plugins.registry')\">{{ serverError('plugins.registry') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-server-plugins-offline' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.pluginsOfflineDir\" placeholder=\"_pkg/offline\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('plugins.offlineDir')\">{{ serverError('plugins.offlineDir') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-server-node-red-unsafe' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.nodeRedUnsafeModules\"></mat-slide-toggle>\r\n                            </div>\r\n                        </div>\r\n                        <div *ngIf=\"serverForm.nodeRedUnsafeModules\" class=\"node-red-info node-red-security-warning\">{{'dlg.app-settings-server-node-red-unsafe-warning' | translate}}</div>\r\n                        <div class=\"srv-note mt10\">{{'dlg.app-settings-server-note' | translate}}</div>\r\n                        <div class=\"form-row mt15 mb20\">\r\n                            <button mat-raised-button color=\"primary\" (click)=\"onServerSave('server')\" [disabled]=\"serverBusy\">{{'dlg.app-settings-server-save' | translate}}</button>\r\n                            <mat-spinner *ngIf=\"serverBusy\" diameter=\"20\"></mat-spinner>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-sso' | translate}}\">\r\n                <div class=\"block mt20 tab-sso\">\r\n                    <div *ngIf=\"serverLoadError\" class=\"srv-error\">{{ serverLoadError }}</div>\r\n                    <div *ngIf=\"serverInfo\">\r\n                        <div *ngIf=\"serverChanges('sso')\" class=\"srv-warning\">\r\n                            {{'dlg.app-settings-server-restart' | translate: { value: serverChanges('sso') } }}\r\n                        </div>\r\n                        <div *ngIf=\"!serverInfo.security?.secureEnabled || !serverInfo.security?.enableRefreshCookieAuth\" class=\"srv-warning mt5\">\r\n                            {{'dlg.app-settings-sso-needs' | translate}}\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-sso-enabled' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.oidc.enabled\" [disabled]=\"serverBusy\"></mat-slide-toggle>\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.enabled')\">{{ serverError('oidc.enabled') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-sso-display-name' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.displayName\" placeholder=\"SSO\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.displayName')\">{{ serverError('oidc.displayName') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"my-form-field block mt10 fw-full\">\r\n                            <span>{{'dlg.app-settings-sso-issuer' | translate}}</span>\r\n                            <input [(ngModel)]=\"serverForm.oidc.issuer\" placeholder=\"https://idp.example.com/realms/fuxa\" type=\"text\">\r\n                            <div class=\"srv-error\" *ngIf=\"serverError('oidc.issuer')\">{{ serverError('oidc.issuer') }}</div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-sso-client-id' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.clientId\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.clientId')\">{{ serverError('oidc.clientId') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-sso-client-secret' | translate}}</span>\r\n                                <input autocomplete=\"new-password\" (keydown)=\"keyDownStopPropagation($event)\" [(ngModel)]=\"serverForm.oidc.clientSecret\" [disabled]=\"serverForm.oidc.clearClientSecret\"\r\n                                       [placeholder]=\"serverForm.oidc.clientSecretSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" type=\"password\">\r\n                                <mat-checkbox *ngIf=\"serverForm.oidc.clientSecretSet\" [(ngModel)]=\"serverForm.oidc.clearClientSecret\">{{'dlg.app-settings-scale-clear' | translate}}</mat-checkbox>\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.clientSecret')\">{{ serverError('oidc.clientSecret') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"my-form-field block mt10 fw-full\">\r\n                            <span>{{'dlg.app-settings-sso-redirect' | translate}}</span>\r\n                            <input [(ngModel)]=\"serverForm.oidc.redirectUri\" placeholder=\"https://fuxa.example.com/api/auth/oidc/callback\" type=\"text\">\r\n                            <div class=\"srv-error\" *ngIf=\"serverError('oidc.redirectUri')\">{{ serverError('oidc.redirectUri') }}</div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-sso-scope' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.scope\" placeholder=\"openid profile email\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.scope')\">{{ serverError('oidc.scope') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-sso-token-method' | translate}}</span>\r\n                                <mat-select [(value)]=\"serverForm.oidc.tokenEndpointAuthMethod\">\r\n                                    <mat-option *ngFor=\"let method of oidcTokenMethods\" [value]=\"method\">{{ method }}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-sso-username-claim' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.usernameClaim\" placeholder=\"preferred_username\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.usernameClaim')\">{{ serverError('oidc.usernameClaim') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-sso-fullname-claim' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.fullnameClaim\" placeholder=\"name\" type=\"text\">\r\n                            </div>\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-sso-groups-claim' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.groupsClaim\" placeholder=\"groups\" type=\"text\">\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"my-form-field block mt10 fw-xl\">\r\n                            <span>{{'dlg.app-settings-sso-mapping' | translate}}</span>\r\n                            <textarea [(ngModel)]=\"serverForm.oidc.groupsMapping\" rows=\"3\" (keydown)=\"keyDownStopPropagation($event)\" placeholder=\"fuxa-engineers = engineer&#10;fuxa-admins = admin\"></textarea>\r\n                            <div class=\"srv-error\" *ngIf=\"serverError('oidc.groupsMapping')\">{{ serverError('oidc.groupsMapping') }}</div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-sso-default-role' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.defaultRole\" placeholder=\"operator\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.defaultRole')\">{{ serverError('oidc.defaultRole') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-sso-clock' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.oidc.clockTolerance\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.clockTolerance')\">{{ serverError('oidc.clockTolerance') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-m\">\r\n                                <span>{{'dlg.app-settings-sso-after-login' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.oidc.postLoginRedirect\" placeholder=\"/\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('oidc.postLoginRedirect')\">{{ serverError('oidc.postLoginRedirect') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <mat-checkbox [(ngModel)]=\"serverForm.oidc.autoProvisionUsers\">{{'dlg.app-settings-sso-auto-provision' | translate}}</mat-checkbox>\r\n                            <mat-checkbox [(ngModel)]=\"serverForm.oidc.linkExistingUsers\">{{'dlg.app-settings-sso-link-users' | translate}}</mat-checkbox>\r\n                            <mat-checkbox [(ngModel)]=\"serverForm.oidc.syncGroupsOnLogin\">{{'dlg.app-settings-sso-sync-groups' | translate}}</mat-checkbox>\r\n                        </div>\r\n                        <div class=\"srv-note mt10\">{{'dlg.app-settings-sso-note' | translate}}</div>\r\n                        <div class=\"form-row mt15 mb20\">\r\n                            <button mat-raised-button color=\"primary\" (click)=\"onServerSave('sso')\" [disabled]=\"serverBusy\">{{'dlg.app-settings-server-save' | translate}}</button>\r\n                            <mat-spinner *ngIf=\"serverBusy\" diameter=\"20\"></mat-spinner>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-smtp' | translate}}\">\r\n                <div class=\"block mt20 tab-smtp\">\r\n                    <div class=\"form-row\">\r\n                        <div class=\"my-form-field\">\r\n                            <span>{{'dlg.app-settings-smtp-host' | translate}}</span>\r\n                            <input [(ngModel)]=\"settings.smtp.host\" placeholder=\"smtp.example.com\" class=\"fx\" style=\"--w: 320px\" type=\"text\">\r\n                        </div>\r\n                        <div class=\"my-form-field\">\r\n                            <span>{{'dlg.app-settings-smtp-port' | translate}}</span>\r\n                            <input numberOnly [(ngModel)]=\"settings.smtp.port\" class=\"fx\" style=\"--w: 80px\" type=\"text\">\r\n                        </div>\r\n                    </div>\r\n                    <div class=\"my-form-field block mt15 w100\">\r\n                        <span>{{'dlg.app-settings-smtp-mailsender' | translate}}</span>\r\n                        <input [(ngModel)]=\"settings.smtp.mailsender\" placeholder=\"fuxa@example.com\" class=\"input-row\" type=\"text\">\r\n                    </div>\r\n                    <div class=\"my-form-field block mt15 w100\">\r\n                        <span>{{'dlg.app-settings-smtp-user' | translate}}</span>\r\n                        <input [(ngModel)]=\"settings.smtp.username\" placeholder=\"fuxa@example.com\" class=\"input-row\" type=\"text\">\r\n                    </div>\r\n                    <div class=\"my-form-field block mt15 w100\">\r\n                        <span>{{'dlg.app-settings-smtp-password' | translate}}</span>\r\n                        <input autocomplete=\"off\" (keydown)=\"keyDownStopPropagation($event)\" [type]=\"showPassword ? 'text' : 'password'\" [(ngModel)]=\"settings.smtp.password\" class=\"input-row\">\r\n                        <mat-icon matSuffix (click)=\"showPassword = !showPassword\" class=\"show-password\">{{showPassword ? 'visibility' : 'visibility_off'}}</mat-icon>\r\n                    </div>\r\n                    <div class=\"form-row mt15\">\r\n                        <div class=\"my-form-field\">\r\n                            <span>{{'dlg.app-settings-smtp-testaddress' | translate}}</span>\r\n                            <input [(ngModel)]=\"smtpTestAddress\" class=\"fx\" style=\"--w: 320px\" type=\"text\">\r\n                        </div>\r\n                        <div class=\"my-form-field\">\r\n                            <button mat-raised-button color=\"basic\" (click)=\"onSmtpTest()\" [disabled]=\"!isSmtpTestReady()\">{{'dlg.app-settings-smtp-test' | translate}}</button>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-daqstore' | translate}}\">\r\n                <div class=\"block mt20 tab-daq\">\r\n                    <div class=\"my-form-field block\">\r\n                        <span>{{'dlg.app-settings-daqstore-type' | translate}}</span>\r\n                        <mat-select [(value)]=\"settings.daqstore.type\" class=\"fx\" style=\"--w: 200px\">\r\n                            <mat-option *ngFor=\"let type of daqstoreType | enumToArray\" [value]=\"type.key\">\r\n                                {{ type.value }}\r\n                            </mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                    <div *ngIf=\"settings.daqstore.type\" class=\"block\">\r\n                        <div [ngSwitch]=\"settings.daqstore.type\">\r\n                            <div *ngSwitchCase=\"daqstoreType.SQlite\" class=\"my-form-field block mt15\">\r\n                                <span>{{'dlg.app-settings-daqstore-retention' | translate}}</span>\r\n                                <mat-select [(value)]=\"settings.daqstore.retention\" class=\"fx\" style=\"--w: 200px\">\r\n                                    <mat-option *ngFor=\"let retation of retationType | enumToArray\" [value]=\"retation.key\">\r\n                                        {{'store.retention-' + retation.value | translate}}\r\n                                    </mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div *ngSwitchCase=\"daqstoreType.influxDB\">\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-url' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.url\" placeholder=\"https://us-west-2-1.aws.cloud2.influxdata.com\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-token' | translate}}</span>\r\n                                    <input autocomplete=\"new-password\" [(ngModel)]=\"settings.daqstore.credentials.token\" [placeholder]=\"daqTokenSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"input-row\" type=\"password\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-bucket' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.bucket\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-organization' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.organization\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                            </div>\r\n                            <div *ngSwitchCase=\"'postgresql'\">\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-project-connection' | translate}}</span>\r\n                                    <mat-slide-toggle color=\"primary\" [(ngModel)]=\"settings.daqstore.useProjectConnection\"\r\n                                        [disabled]=\"!settings.daqstore.useProjectConnection && !isPrjStoragePostgres()\"></mat-slide-toggle>\r\n                                    <div *ngIf=\"!settings.daqstore.useProjectConnection && !isPrjStoragePostgres()\" class=\"daq-project-connection-hint\">\r\n                                        {{'dlg.app-settings-daqstore-project-connection-sqlite' | translate}}\r\n                                    </div>\r\n                                    <div *ngIf=\"settings.daqstore.useProjectConnection && !isPrjStoragePostgres()\" class=\"daq-project-connection-warning\">\r\n                                        {{'dlg.app-settings-daqstore-project-connection-fallback' | translate}}\r\n                                    </div>\r\n                                </div>\r\n                                <div *ngIf=\"!settings.daqstore.useProjectConnection\" class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-url' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.url\" placeholder=\"postgres://localhost:5432\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div *ngIf=\"!settings.daqstore.useProjectConnection\" class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-database' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.database\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div *ngIf=\"!settings.daqstore.useProjectConnection\" class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-schema' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.schema\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-table' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.tableName\" placeholder=\"data\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div *ngIf=\"!settings.daqstore.useProjectConnection\" class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.credentials.username\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div *ngIf=\"!settings.daqstore.useProjectConnection\" class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                    <input autocomplete=\"new-password\" [(ngModel)]=\"settings.daqstore.credentials.password\" [placeholder]=\"daqPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"input-row\" type=\"password\">\r\n                                </div>\r\n                            </div>\r\n                            <div *ngSwitchCase=\"influxDB18\">\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-url' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.url\" placeholder=\"http://localhost:8086\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-database' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.database\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.credentials.username\" placeholder=\"\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                    <input autocomplete=\"new-password\" [(ngModel)]=\"settings.daqstore.credentials.password\" [placeholder]=\"daqPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"input-row\" type=\"password\">\r\n                                </div>\r\n                            </div>\r\n                            <div *ngSwitchCase=\"daqstoreType.TDengine\">\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-url' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.url\" placeholder=\"http://localhost:6041/rest/sql\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-database' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.database\" placeholder=\"fuxa\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.credentials.username\" placeholder=\"root\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                    <input autocomplete=\"new-password\" [(ngModel)]=\"settings.daqstore.credentials.password\" [placeholder]=\"daqPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : 'taosdata'\" class=\"input-row\" type=\"password\">\r\n                                </div>\r\n                            </div>\r\n                            <div *ngSwitchCase=\"daqstoreType.questDB\">\r\n                                <div class=\"block mt20 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-queryconn' | translate}}</span>\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-questdb-host' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.host\" placeholder=\"127.0.0.1\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-database' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.tableName\" placeholder=\"meters\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.credentials.username\" placeholder=\"admin\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                    <input autocomplete=\"new-password\" [(ngModel)]=\"settings.daqstore.credentials.password\" [placeholder]=\"daqPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : 'quest'\" class=\"input-row\" type=\"password\">\r\n                                </div>\r\n                                <div class=\"block mt20 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-ingestconn' | translate}}</span>\r\n                                </div>\r\n                                <div class=\"my-form-field block mt15 w100\">\r\n                                    <span>{{'dlg.app-settings-daqstore-configurl' | translate}}</span>\r\n                                    <input [(ngModel)]=\"settings.daqstore.configurationString\" placeholder=\"http::addr=localhost:9000;\" class=\"input-row\" type=\"text\">\r\n                                </div>\r\n                            </div>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-alarms' | translate}}\">\r\n                <div class=\"block mt20 tab-alarms\">\r\n                    <div class=\"my-form-field block\">\r\n                        <span>{{'dlg.app-settings-daqstore-retention' | translate}}</span>\r\n                        <mat-select [(value)]=\"settings.alarms.retention\" class=\"fx\" style=\"--w: 200px\">\r\n                            <mat-option *ngFor=\"let retation of alarmsRetationType | enumToArray\" [value]=\"retation.key\">\r\n                                {{'store.retention-' + retation.value | translate}}\r\n                            </mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                    <div class=\"form-row mt20 mb20\">\r\n                        <button mat-raised-button color=\"basic\" (click)=\"onAlarmsClear()\">{{'dlg.app-settings-alarms-clear' | translate}}</button>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-prjstorage' | translate}}\">\r\n                <div class=\"block mt20 tab-prjstorage\">\r\n                    <div class=\"my-form-field block\">\r\n                        <span>{{'dlg.app-settings-prjstorage-current' | translate}}</span>\r\n                        <div class=\"prjstorage-current\">{{ prjStorageCurrentText() }}</div>\r\n                    </div>\r\n                    <div class=\"my-form-field block mt15\">\r\n                        <span>{{'dlg.app-settings-daqstore-type' | translate}}</span>\r\n                        <mat-select [(value)]=\"prjStorage.type\" [disabled]=\"prjStorageBusy\" class=\"fx\" style=\"--w: 200px\">\r\n                            <mat-option value=\"sqlite\">SQLite</mat-option>\r\n                            <mat-option value=\"postgres\">PostgreSQL</mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                    <div *ngIf=\"prjStorage.type === 'postgres'\">\r\n                        <div class=\"form-row mt15\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-prjstorage-host' | translate}}</span>\r\n                                <input [(ngModel)]=\"prjStorage.postgres.host\" placeholder=\"localhost\" class=\"fx\" style=\"--w: 260px\" type=\"text\">\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-smtp-port' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"prjStorage.postgres.port\" placeholder=\"5432\" class=\"fx\" style=\"--w: 80px\" type=\"text\">\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt15\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-database' | translate}}</span>\r\n                                <input [(ngModel)]=\"prjStorage.postgres.database\" placeholder=\"fuxa\" class=\"fx\" style=\"--w: 170px\" type=\"text\">\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-schema' | translate}}</span>\r\n                                <input [(ngModel)]=\"prjStorage.postgres.schema\" placeholder=\"public\" class=\"fx\" style=\"--w: 170px\" type=\"text\">\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt15\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>\r\n                                <input [(ngModel)]=\"prjStorage.postgres.user\" placeholder=\"fuxa\" class=\"fx\" style=\"--w: 170px\" type=\"text\">\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                <input autocomplete=\"new-password\" (keydown)=\"keyDownStopPropagation($event)\" [(ngModel)]=\"prjStorage.postgres.password\"\r\n                                       [placeholder]=\"prjStoragePasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"fx\" style=\"--w: 170px\" type=\"password\">\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"my-form-field block mt15\">\r\n                            <span>SSL</span>\r\n                            <mat-slide-toggle color=\"primary\" [(ngModel)]=\"prjStorage.postgres.ssl\"></mat-slide-toggle>\r\n                        </div>\r\n                    </div>\r\n                    <div class=\"prjstorage-note mt15\">{{'dlg.app-settings-prjstorage-note' | translate}}</div>\r\n                    <div *ngIf=\"prjStorageCurrent?.type === 'postgres'\" class=\"block mt20\">\r\n                        <div class=\"my-form-field block\"><span>{{'dlg.app-settings-prjstorage-reader' | translate}}</span></div>\r\n                        <div class=\"form-row\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-username' | translate}}</span>\r\n                                <input [(ngModel)]=\"prjReader.user\" placeholder=\"fuxa_reader\" class=\"fx\" style=\"--w: 170px\" type=\"text\">\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                <input autocomplete=\"new-password\" (keydown)=\"keyDownStopPropagation($event)\" [(ngModel)]=\"prjReader.password\"\r\n                                       [placeholder]=\"prjReaderPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"fx\" style=\"--w: 170px\" type=\"password\">\r\n                            </div>\r\n                            <button mat-raised-button color=\"basic\" (click)=\"onPrjReaderSave()\" [disabled]=\"prjStorageBusy\">{{'dlg.app-settings-prjstorage-reader-save' | translate}}</button>\r\n                        </div>\r\n                        <div class=\"prjstorage-note mt5\">{{'dlg.app-settings-prjstorage-reader-note' | translate}}</div>\r\n                    </div>\r\n                    <div class=\"form-row mt15 mb20\">\r\n                        <button mat-raised-button color=\"basic\" (click)=\"onPrjStorageTest()\" [disabled]=\"prjStorageBusy || prjStorage.type !== 'postgres'\">{{'dlg.app-settings-prjstorage-test' | translate}}</button>\r\n                        <button mat-raised-button color=\"primary\" (click)=\"onPrjStorageSwitch('copy')\" [disabled]=\"!isPrjStorageSwitchReady()\">{{'dlg.app-settings-prjstorage-switch' | translate}}</button>\r\n                        <button mat-raised-button color=\"basic\" (click)=\"onPrjStorageSwitch('use')\" [disabled]=\"!isPrjStorageSwitchReady()\">{{'dlg.app-settings-prjstorage-use' | translate}}</button>\r\n                        <mat-spinner *ngIf=\"prjStorageBusy\" diameter=\"20\"></mat-spinner>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-availability' | translate}}\">\r\n                <div class=\"block mt20 tab-availability\">\r\n                    <div *ngIf=\"serverLoadError\" class=\"srv-error\">{{ serverLoadError }}</div>\r\n                    <div *ngIf=\"serverInfo\">\r\n                        <div *ngIf=\"serverChanges('availability')\" class=\"srv-warning\">\r\n                            {{'dlg.app-settings-server-restart' | translate: { value: serverChanges('availability') } }}\r\n                        </div>\r\n                        <div class=\"srv-section mt10\">{{'dlg.app-settings-availability-ha' | translate}}</div>\r\n                        <div *ngIf=\"serverForm.haEnabled && serverInfo.storageType !== 'postgres'\" class=\"srv-warning mt5\">\r\n                            {{'dlg.app-settings-availability-ha-storage' | translate}}\r\n                        </div>\r\n                        <div *ngIf=\"serverEnvText()\" class=\"srv-note mt5\">\r\n                            {{'dlg.app-settings-availability-env' | translate: { value: serverEnvText() } }}\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-availability-ha-enabled' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"serverForm.haEnabled\" [disabled]=\"serverBusy\"></mat-slide-toggle>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-l\">\r\n                                <span>{{'dlg.app-settings-scale-node' | translate}}</span>\r\n                                <input [(ngModel)]=\"serverForm.haNode\" [placeholder]=\"'dlg.app-settings-availability-node-default' | translate\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('ha.node')\">{{ serverError('ha.node') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field fw-s\">\r\n                                <span>{{'dlg.app-settings-availability-lease' | translate}}</span>\r\n                                <input numberOnly [(ngModel)]=\"serverForm.haLeaseSeconds\" type=\"text\">\r\n                                <div class=\"srv-error\" *ngIf=\"serverError('ha.leaseSeconds')\">{{ serverError('ha.leaseSeconds') }}</div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div class=\"srv-section mt15\">{{'dlg.app-settings-availability-projects' | translate}}</div>\r\n                        <div class=\"srv-note mt5\">{{'dlg.app-settings-availability-projects-note' | translate}}</div>\r\n                        <div class=\"project-list mt10\">\r\n                            <div *ngIf=\"!projectChoices.length\" class=\"srv-note\">{{'dlg.app-settings-availability-no-projects' | translate}}</div>\r\n                            <mat-checkbox *ngFor=\"let name of projectChoices\" [checked]=\"serverForm.runtimeProjects.includes(name)\"\r\n                                          (change)=\"onRuntimeProjectToggle(name, $event.checked)\">\r\n                                {{ projectLabel(name) }}\r\n                                <span *ngIf=\"isUnknownProject(name)\" class=\"srv-warning\">({{'dlg.app-settings-availability-unknown' | translate}})</span>\r\n                            </mat-checkbox>\r\n                        </div>\r\n                        <div class=\"srv-error\" *ngIf=\"serverError('runtimeProjects')\">{{ serverError('runtimeProjects') }}</div>\r\n                        <div class=\"form-row mt15 mb20\">\r\n                            <button mat-raised-button color=\"primary\" (click)=\"onServerSave('availability')\" [disabled]=\"serverBusy\">{{'dlg.app-settings-server-save' | translate}}</button>\r\n                            <mat-spinner *ngIf=\"serverBusy\" diameter=\"20\"></mat-spinner>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-scale' | translate}}\">\r\n                <div class=\"block mt20 tab-scale\">\r\n                    <div *ngIf=\"scaleLoadError\" class=\"scale-error\">{{ scaleLoadError }}</div>\r\n                    <div *ngIf=\"scaleInfo\">\r\n                        <div class=\"my-form-field block\">\r\n                            <span>{{'dlg.app-settings-scale-running' | translate}}</span>\r\n                            <div class=\"scale-state\">\r\n                                <ng-container *ngIf=\"scaleInfo.running?.enabled; else scaleOff\">\r\n                                    {{'dlg.app-settings-scale-running-on' | translate: { role: scaleInfo.running.role, node: scaleInfo.running.node, state: scaleInfo.running.state } }}\r\n                                    <span *ngIf=\"scaleInfo.running.reason\" class=\"scale-error\"> {{ scaleInfo.running.reason }}</span>\r\n                                </ng-container>\r\n                                <ng-template #scaleOff>{{'dlg.app-settings-scale-running-off' | translate}}</ng-template>\r\n                            </div>\r\n                        </div>\r\n                        <div *ngIf=\"scaleInfo.restartRequired\" class=\"scale-warning mt5\">\r\n                            {{'dlg.app-settings-scale-restart' | translate: { value: scaleInfo.changes.join(', ') } }}\r\n                        </div>\r\n                        <div *ngIf=\"scaleForm.enabled && scaleInfo.storageType !== 'postgres'\" class=\"scale-warning mt5\">\r\n                            {{'dlg.app-settings-scale-storage' | translate}}\r\n                        </div>\r\n                        <div *ngIf=\"scaleEnvText()\" class=\"scale-note mt5\">\r\n                            {{'dlg.app-settings-scale-env' | translate: { value: scaleEnvText(), role: scaleInfo.next?.role, node: scaleInfo.next?.node } }}\r\n                        </div>\r\n\r\n                        <div class=\"form-row mt15\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-enabled' | translate}}</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"scaleForm.enabled\" [disabled]=\"scaleBusy\"></mat-slide-toggle>\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-role' | translate}}</span>\r\n                                <mat-select [(value)]=\"scaleForm.role\" [disabled]=\"scaleBusy\" class=\"fx\" style=\"--w: 200px\">\r\n                                    <mat-option *ngFor=\"let role of scaleRoles\" [value]=\"role\">{{'dlg.app-settings-scale-role-' + role | translate}}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-node' | translate}}</span>\r\n                                <input [(ngModel)]=\"scaleForm.node\" [placeholder]=\"scaleInfo.running?.node || ''\" class=\"fx\" style=\"--w: 200px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError('scale.node')\">{{ scaleError('scale.node') }}</div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div class=\"scale-section mt15\">{{'dlg.app-settings-scale-redis' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-redis-mode' | translate}}</span>\r\n                                <mat-select [(value)]=\"scaleForm.redisMode\" [disabled]=\"scaleBusy\" class=\"fx\" style=\"--w: 160px\">\r\n                                    <mat-option value=\"url\">{{'dlg.app-settings-scale-redis-mode-url' | translate}}</mat-option>\r\n                                    <mat-option value=\"sentinel\">{{'dlg.app-settings-scale-redis-mode-sentinel' | translate}}</mat-option>\r\n                                </mat-select>\r\n                            </div>\r\n                            <div *ngIf=\"scaleForm.redisMode === 'url'\" class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-redis-url' | translate}}</span>\r\n                                <input [(ngModel)]=\"scaleForm.url\" placeholder=\"redis://127.0.0.1:6379\" class=\"fx\" style=\"--w: 300px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError('scale.redis.url')\">{{ scaleError('scale.redis.url') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div *ngIf=\"scaleForm.redisMode === 'sentinel'\" class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-redis-sentinels' | translate}}</span>\r\n                                <input [(ngModel)]=\"scaleForm.sentinels\" placeholder=\"10.0.0.1:26379, 10.0.0.2:26379\" class=\"fx\" style=\"--w: 300px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError('scale.redis.sentinels')\">{{ scaleError('scale.redis.sentinels') }}</div>\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-redis-name' | translate}}</span>\r\n                                <input [(ngModel)]=\"scaleForm.name\" placeholder=\"mymaster\" class=\"fx\" style=\"--w: 140px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError('scale.redis.name')\">{{ scaleError('scale.redis.name') }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-daqstore-password' | translate}}</span>\r\n                                <input autocomplete=\"new-password\" (keydown)=\"keyDownStopPropagation($event)\" [(ngModel)]=\"scaleForm.password\" [disabled]=\"scaleForm.clearPassword\"\r\n                                       [placeholder]=\"scaleForm.passwordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"fx\" style=\"--w: 170px\" type=\"password\">\r\n                                <mat-checkbox *ngIf=\"scaleForm.passwordSet\" class=\"ml10\" [(ngModel)]=\"scaleForm.clearPassword\">{{'dlg.app-settings-scale-clear' | translate}}</mat-checkbox>\r\n                            </div>\r\n                            <div *ngIf=\"scaleForm.redisMode === 'sentinel'\" class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-redis-sentinel-password' | translate}}</span>\r\n                                <input autocomplete=\"new-password\" (keydown)=\"keyDownStopPropagation($event)\" [(ngModel)]=\"scaleForm.sentinelPassword\" [disabled]=\"scaleForm.clearSentinelPassword\"\r\n                                       [placeholder]=\"scaleForm.sentinelPasswordSet ? ('dlg.app-settings-prjstorage-password-saved' | translate) : ''\" class=\"fx\" style=\"--w: 170px\" type=\"password\">\r\n                                <mat-checkbox *ngIf=\"scaleForm.sentinelPasswordSet\" class=\"ml10\" [(ngModel)]=\"scaleForm.clearSentinelPassword\">{{'dlg.app-settings-scale-clear' | translate}}</mat-checkbox>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field\">\r\n                                <span>TLS</span>\r\n                                <mat-slide-toggle color=\"primary\" [(ngModel)]=\"scaleForm.tls\"></mat-slide-toggle>\r\n                                <span *ngIf=\"scaleForm.tlsOptions && scaleForm.tls\" class=\"scale-note ml10\">{{'dlg.app-settings-scale-tls-options' | translate}}</span>\r\n                            </div>\r\n                            <div class=\"my-form-field\">\r\n                                <span>{{'dlg.app-settings-scale-redis-prefix' | translate}}</span>\r\n                                <input [(ngModel)]=\"scaleForm.prefix\" placeholder=\"fuxa\" class=\"fx\" style=\"--w: 140px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError('scale.redis.prefix')\">{{ scaleError('scale.redis.prefix') }}</div>\r\n                            </div>\r\n                        </div>\r\n\r\n                        <div class=\"scale-section mt15\">{{'dlg.app-settings-scale-cluster' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field scale-number\" *ngFor=\"let item of scaleClusterFields\">\r\n                                <span>{{ item.label | translate }}</span>\r\n                                <input numberOnly [(ngModel)]=\"scaleForm[item.key]\" class=\"fx\" style=\"--w: 120px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError(item.path)\">{{ scaleError(item.path) }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field scale-number\" *ngFor=\"let item of scaleStreamFields\">\r\n                                <span>{{ item.label | translate }}</span>\r\n                                <input numberOnly [(ngModel)]=\"scaleForm[item.key]\" class=\"fx\" style=\"--w: 120px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError(item.path)\">{{ scaleError(item.path) }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"scale-note mt5\">{{'dlg.app-settings-scale-match-note' | translate}}</div>\r\n\r\n                        <div class=\"scale-section mt15\">{{'dlg.app-settings-scale-performance' | translate}}</div>\r\n                        <div class=\"form-row mt10\">\r\n                            <div class=\"my-form-field scale-number\" *ngFor=\"let item of scalePerfFields\">\r\n                                <span>{{ item.label | translate }}</span>\r\n                                <input numberOnly [(ngModel)]=\"scaleForm[item.key]\" class=\"fx\" style=\"--w: 120px\" type=\"text\">\r\n                                <div class=\"scale-error\" *ngIf=\"scaleError(item.path)\">{{ scaleError(item.path) }}</div>\r\n                            </div>\r\n                        </div>\r\n                        <div class=\"scale-note mt10\">{{'dlg.app-settings-scale-note' | translate}}</div>\r\n                        <div *ngIf=\"scaleTestResult\" class=\"mt10\" [class.scale-ok]=\"scaleTestResult.ok\" [class.scale-error]=\"!scaleTestResult.ok\">{{ scaleTestResult.text }}</div>\r\n                        <div class=\"form-row mt15 mb20\">\r\n                            <button mat-raised-button color=\"basic\" (click)=\"onScaleTestRedis()\" [disabled]=\"scaleBusy\">{{'dlg.app-settings-scale-test' | translate}}</button>\r\n                            <button mat-raised-button color=\"primary\" (click)=\"onScaleSave()\" [disabled]=\"scaleBusy\">{{'dlg.app-settings-scale-save' | translate}}</button>\r\n                            <mat-spinner *ngIf=\"scaleBusy\" diameter=\"20\"></mat-spinner>\r\n                        </div>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n            <mat-tab label=\"{{'dlg.app-settings-logs' | translate}}\">\r\n                <div class=\"block mt20 tab-logs\">\r\n                    <div class=\"my-form-field block\">\r\n                        <span>{{'dlg.app-settings-daqstore-retention' | translate}}</span>\r\n                        <mat-select [(value)]=\"settings.logs.retention\" class=\"fx\" style=\"--w: 200px\">\r\n                            <mat-option *ngFor=\"let retation of logsRetationType | enumToArray\" [value]=\"retation.key\">\r\n                                {{'store.retention-' + retation.value | translate}}\r\n                            </mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                </div>\r\n            </mat-tab>\r\n        </mat-tab-group>\r\n    </div>\r\n    <div mat-dialog-actions class=\"dialog-action\">\r\n        <button mat-raised-button (click)=\"onNoClick()\">{{'dlg.cancel' | translate}}</button>\r\n        <button mat-raised-button color=\"primary\" (click)=\"onOkClick()\" cdkFocusInitial>{{'dlg.ok' | translate}}</button>\r\n    </div>\r\n</div>\r\n";
 
 /***/ }),
 
@@ -91518,7 +93004,7 @@ module.exports = "<div>\r\n    <h1 mat-dialog-title class=\"force-lbk pointer-mo
 /***/ ((module) => {
 
 "use strict";
-module.exports = "<div>\r\n    <h1 mat-dialog-title class=\"dialog-title\" mat-dialog-draggable>{{'chart.config-title' | translate}}</h1>\r\n    <mat-icon (click)=\"onNoClick()\" class=\"dialog-close-btn\">clear</mat-icon>\r\n    <div class=\"toolbox-toadd\">\r\n        <button mat-icon-button (click)=\"onEditChart(null)\">\r\n            <mat-icon>add_circle_outline</mat-icon>\r\n        </button>\r\n    </div>\r\n    <div mat-dialog-content class=\"content\">\r\n        <div class=\"panelTop\">\r\n            <div *ngFor=\"let chart of data.charts; index as i\" class=\"mychips\" (click)=\"onSelectChart(chart)\" [ngClass]=\"isChartSelected(chart)\">\r\n                <mat-icon (click)=\"onSelectChart(chart);onRemoveChart(i)\">cancel</mat-icon>\r\n                <span>\r\n                    {{chart.name}}\r\n                </span>\r\n                <mat-icon (click)=\"onSelectChart(chart)\" [matMenuTriggerFor]=\"optionsgMenu\">more_vert</mat-icon>\r\n                <mat-menu #optionsgMenu [overlapTrigger]=\"false\">\r\n                    <button mat-menu-item (click)=\"onAddChartLine(chart)\" style=\"font-size: 14px;\">\r\n                        <mat-icon style=\"margin-right: unset\">link</mat-icon>\r\n                        {{'chart.config-addline' | translate}}\r\n                    </button>\r\n                    <button mat-menu-item (click)=\"onAddChartLinePlaceholder(chart)\" style=\"font-size: 14px;\">\r\n                        <mat-icon style=\"margin-right: unset\">link</mat-icon>\r\n                        {{'chart.config-addlinePlaceholder' | translate}}\r\n                    </button>\r\n                    <button mat-menu-item (click)=\"onEditChart(chart)\" style=\"font-size: 14px;\">{{'chart.config-rename' | translate}}</button>\r\n                </mat-menu>\r\n            </div>\r\n        </div>\r\n        <div class=\"panelBottom\">\r\n            <mat-list class=\"list\">\r\n                <mat-list-item class=\"list-item list-header\">\r\n                    <span class=\"list-item-remove\"></span>\r\n                    <span class=\"list-item-name\">{{'chart.config-line-name' | translate}}</span>\r\n                    <span class=\"list-item-label\">{{'chart.config-line-label' | translate}}</span>\r\n                    <span class=\"list-item-device\">{{'chart.config-devices' | translate}}</span>\r\n                    <span class=\"list-item-yaxis\">{{'chart.config-line-yaxis' | translate}}</span>\r\n                    <span class=\"list-item-interpolation\">{{'chart.config-line-interpolation' | translate}}</span>\r\n                    <span class=\"list-item-color\">{{'chart.config-line-color' | translate}}</span>\r\n                    <span class=\"list-item-color\">{{'chart.config-line-fill' | translate}}</span>\r\n                </mat-list-item>\r\n                <div class=\"list-panel\">\r\n                    <mat-list-item *ngFor=\"let line of selectedChart.lines\" class=\"list-item list-item-hover\" (click)=\"editChartLine(line)\">\r\n                        <mat-icon (click)=\"$event.stopPropagation();removeChartLine(line)\" class=\"list-item-remove\" style=\"color:gray;font-size: 20px\">delete</mat-icon>\r\n                        <div class=\"list-item-text list-item-name\">\r\n                            <span>{{getDeviceTagName(line)}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-label\">\r\n                            <span>{{line.label}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-device\">\r\n                            <span>{{line.device}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-yaxis\">\r\n                            <span>{{line.type === 'state' ? ('chart.config-line-state' | translate) : line.yaxis}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-interpolation\">\r\n                            <span *ngIf=\"line.type !== 'state'\">{{getLineInterpolationName(line)}}</span>\r\n                        </div>\r\n                        <div [style.background-color]=\"line.color\" class=\"list-item-color\">\r\n                            &nbsp;\r\n                        </div>\r\n                        <div [style.background-color]=\"line.fill\" class=\"list-item-color\">\r\n                            &nbsp;\r\n                        </div>\r\n                    </mat-list-item>\r\n                </div>\r\n            </mat-list>\r\n        </div>\r\n    </div>\r\n    <div mat-dialog-actions class=\"dialog-action\">\r\n        <button mat-raised-button (click)=\"onNoClick()\">{{'dlg.cancel' | translate}}</button>\r\n        <button mat-raised-button color=\"primary\" (click)=\"onOkClick()\" cdkFocusInitial>{{'dlg.ok' | translate}}</button>\r\n    </div>\r\n</div>\r\n";
+module.exports = "<div>\r\n    <h1 mat-dialog-title class=\"dialog-title\" mat-dialog-draggable>{{'chart.config-title' | translate}}</h1>\r\n    <mat-icon (click)=\"onNoClick()\" class=\"dialog-close-btn\">clear</mat-icon>\r\n    <div class=\"toolbox-toadd\">\r\n        <button mat-icon-button (click)=\"onEditChart(null)\">\r\n            <mat-icon>add_circle_outline</mat-icon>\r\n        </button>\r\n    </div>\r\n    <div mat-dialog-content class=\"content\">\r\n        <div class=\"panelTop\">\r\n            <div *ngFor=\"let chart of data.charts; index as i\" class=\"mychips\" (click)=\"onSelectChart(chart)\" [ngClass]=\"isChartSelected(chart)\">\r\n                <mat-icon (click)=\"onSelectChart(chart);onRemoveChart(i)\">cancel</mat-icon>\r\n                <span>\r\n                    {{chart.name}}\r\n                </span>\r\n                <mat-icon (click)=\"onSelectChart(chart)\" [matMenuTriggerFor]=\"optionsgMenu\">more_vert</mat-icon>\r\n                <mat-menu #optionsgMenu [overlapTrigger]=\"false\">\r\n                    <button mat-menu-item (click)=\"onEditSource(chart)\" style=\"font-size: 14px;\">\r\n                        <mat-icon style=\"margin-right: unset\">table_rows</mat-icon>\r\n                        {{'report.source-menu' | translate}}\r\n                    </button>\r\n                    <button mat-menu-item *ngIf=\"!chart.source\" (click)=\"onAddChartLine(chart)\" style=\"font-size: 14px;\">\r\n                        <mat-icon style=\"margin-right: unset\">link</mat-icon>\r\n                        {{'chart.config-addline' | translate}}\r\n                    </button>\r\n                    <button mat-menu-item *ngIf=\"!chart.source\" (click)=\"onAddChartLinePlaceholder(chart)\" style=\"font-size: 14px;\">\r\n                        <mat-icon style=\"margin-right: unset\">link</mat-icon>\r\n                        {{'chart.config-addlinePlaceholder' | translate}}\r\n                    </button>\r\n                    <button mat-menu-item (click)=\"onEditChart(chart)\" style=\"font-size: 14px;\">{{'chart.config-rename' | translate}}</button>\r\n                </mat-menu>\r\n            </div>\r\n        </div>\r\n        <div class=\"panelBottom\">\r\n            <mat-list class=\"list\">\r\n                <mat-list-item class=\"list-item list-header\">\r\n                    <span class=\"list-item-remove\"></span>\r\n                    <span class=\"list-item-name\">{{'chart.config-line-name' | translate}}</span>\r\n                    <span class=\"list-item-label\">{{'chart.config-line-label' | translate}}</span>\r\n                    <span class=\"list-item-device\">{{'chart.config-devices' | translate}}</span>\r\n                    <span class=\"list-item-yaxis\">{{'chart.config-line-yaxis' | translate}}</span>\r\n                    <span class=\"list-item-interpolation\">{{'chart.config-line-interpolation' | translate}}</span>\r\n                    <span class=\"list-item-color\">{{'chart.config-line-color' | translate}}</span>\r\n                    <span class=\"list-item-color\">{{'chart.config-line-fill' | translate}}</span>\r\n                </mat-list-item>\r\n                <!-- bSCADA: a chart fed by Repeater data shows its value columns (spec 028) -->\r\n                <div class=\"list-panel\" *ngIf=\"selectedChart.source\">\r\n                    <mat-list-item class=\"list-item list-item-hover\" (click)=\"onEditSource(selectedChart)\">\r\n                        <span class=\"list-item-remove\"></span>\r\n                        <div class=\"list-item-text\">\r\n                            <span>{{'report.source-list' | translate: { value: getSourceName(selectedChart.source) } }}</span>\r\n                        </div>\r\n                    </mat-list-item>\r\n                    <mat-list-item *ngFor=\"let value of selectedChart.source.values\" class=\"list-item list-item-hover\" (click)=\"onEditSource(selectedChart)\">\r\n                        <span class=\"list-item-remove\"></span>\r\n                        <div class=\"list-item-text list-item-name\">\r\n                            <span>{{value.column}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-label\">\r\n                            <span>{{value.label}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-device\">\r\n                            <span>{{selectedChart.source.series}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-yaxis\">\r\n                            <span>{{value.yaxis}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-interpolation\"></div>\r\n                        <div [style.background-color]=\"value.color\" class=\"list-item-color\">\r\n                            &nbsp;\r\n                        </div>\r\n                        <div [style.background-color]=\"value.fill\" class=\"list-item-color\">\r\n                            &nbsp;\r\n                        </div>\r\n                    </mat-list-item>\r\n                </div>\r\n                <div class=\"list-panel\" *ngIf=\"!selectedChart.source\">\r\n                    <mat-list-item *ngFor=\"let line of selectedChart.lines\" class=\"list-item list-item-hover\" (click)=\"editChartLine(line)\">\r\n                        <mat-icon (click)=\"$event.stopPropagation();removeChartLine(line)\" class=\"list-item-remove\" style=\"color:gray;font-size: 20px\">delete</mat-icon>\r\n                        <div class=\"list-item-text list-item-name\">\r\n                            <span>{{getDeviceTagName(line)}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-label\">\r\n                            <span>{{line.label}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-device\">\r\n                            <span>{{line.device}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-yaxis\">\r\n                            <span>{{line.type === 'state' ? ('chart.config-line-state' | translate) : line.yaxis}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-interpolation\">\r\n                            <span *ngIf=\"line.type !== 'state'\">{{getLineInterpolationName(line)}}</span>\r\n                        </div>\r\n                        <div [style.background-color]=\"line.color\" class=\"list-item-color\">\r\n                            &nbsp;\r\n                        </div>\r\n                        <div [style.background-color]=\"line.fill\" class=\"list-item-color\">\r\n                            &nbsp;\r\n                        </div>\r\n                    </mat-list-item>\r\n                </div>\r\n            </mat-list>\r\n        </div>\r\n    </div>\r\n    <div mat-dialog-actions class=\"dialog-action\">\r\n        <button mat-raised-button (click)=\"onNoClick()\">{{'dlg.cancel' | translate}}</button>\r\n        <button mat-raised-button color=\"primary\" (click)=\"onOkClick()\" cdkFocusInitial>{{'dlg.ok' | translate}}</button>\r\n    </div>\r\n</div>\r\n";
 
 /***/ }),
 
@@ -91584,7 +93070,7 @@ module.exports = "﻿<div *ngIf=\"isLoading\" style=\"position:absolute;top:0px;
 /***/ ((module) => {
 
 "use strict";
-module.exports = "<div>\r\n    <h1 mat-dialog-title class=\"dialog-title\" mat-dialog-draggable>{{'graph.config-title' | translate}}</h1>\r\n    <mat-icon (click)=\"onNoClick()\" class=\"dialog-close-btn\">clear</mat-icon>\r\n    <div class=\"toolbox-toadd\">\r\n        <button mat-icon-button (click)=\"onEditGraph(null)\">\r\n            <mat-icon>add_circle_outline</mat-icon>\r\n        </button>\r\n    </div>\r\n    <div mat-dialog-content class=\"content\">\r\n        <div class=\"panelTop\">\r\n            <div *ngFor=\"let graph of data.graphs; index as i\" class=\"mychips\" (click)=\"onSelectGraph(graph)\" [ngClass]=\"isGraphSelected(graph)\">\r\n                <mat-icon (click)=\"onSelectGraph(graph);onRemoveGraph(i)\">cancel</mat-icon>\r\n                <span>\r\n                    {{graph.name}}\r\n                </span>\r\n                <mat-icon (click)=\"onSelectGraph(graph)\" [matMenuTriggerFor]=\"optionsgMenu\">more_vert</mat-icon>\r\n                <mat-menu #optionsgMenu [overlapTrigger]=\"false\">\r\n                    <button mat-menu-item (click)=\"onAddGraphSource(graph)\" style=\"font-size: 14px;\">\r\n                        <mat-icon style=\"margin-right: unset\">link</mat-icon>\r\n                        {{'graph.config-source-tag' | translate}}\r\n                    </button>\r\n                    <button mat-menu-item (click)=\"onAddGraphSourcePlaceholder(graph)\" style=\"font-size: 14px;\">\r\n                        <mat-icon style=\"margin-right: unset\">link</mat-icon>\r\n                        {{'chart.config-addlinePlaceholder' | translate}}\r\n                    </button>\r\n                    <button mat-menu-item (click)=\"onEditGraph(graph)\" style=\"font-size: 14px;\">{{'graph.config-rename' | translate}}</button>\r\n                </mat-menu>\r\n            </div>\r\n        </div>\r\n        <div class=\"panelBottom\">\r\n            <div class=\"section-panel section-category\">\r\n                <div class=\"section-header\">\r\n                    <span>{{'graph.property-xtype' | translate}}</span>\r\n                </div>\r\n                <div class=\"section-list\">\r\n                    <div class=\"my-form-field section-item\" *ngIf=\"isSelection()\">\r\n                        <mat-select [(value)]=\"selectedGraph.property.xtype\" (selectionChange)=\"onGraphXTypeChanged($event.value)\"\r\n                            placeholder=\"{{'graph.property-xtype' | translate}}\">\r\n                            <!-- <mat-option (click)=\"onAddGraphSource('tag');\">{{'graph.config-category-tag' | translate}}</mat-option> -->\r\n                            <mat-option *ngFor=\"let ev of barXType | enumToArray\" [value]=\"ev.key\">\r\n                                {{ ev.value }}\r\n                            </mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                    <div class=\"my-form-field section-item\" *ngIf=\"selectedGraph.property.xtype === xTypeDate\">\r\n                        <mat-select [(value)]=\"dateFunction.type\" (selectionChange)=\"onGraphDateFunctionTypeChanged($event.value)\" placeholder=\"{{'graph.property-fnctype' | translate}}\">\r\n                            <mat-option *ngFor=\"let ev of barDateFunctionType | enumToArray\" [value]=\"ev.key\">\r\n                                {{ ev.value }}\r\n                            </mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                </div>\r\n            </div>\r\n            <div class=\"section-panel section-sources\">\r\n                <div class=\"section-header\">\r\n                    <span>{{'graph.property-sources' | translate}}</span>\r\n                    <!-- <span class=\"list-item-remove\">&nbsp;</span>\r\n                    <span class=\"list-item-name\">{{'graph.config-source-name' | translate}}</span>\r\n                    <span class=\"list-item-label\">{{'graph.config-source-label' | translate}}</span>\r\n                    <span class=\"list-item-device\">{{'graph.config-device' | translate}}</span>\r\n                    <span class=\"list-item-color\">{{'graph.config-bar-color' | translate}}</span>\r\n                    <span class=\"list-item-color\">{{'graph.config-bar-fill' | translate}}</span> -->\r\n                </div>\r\n                <div class=\"section-list\">\r\n                    <mat-list class=\"list\">\r\n                        <mat-list-item *ngFor=\"let source of selectedGraph.sources\" class=\"list-item list-item-hover\" (click)=\"editGraphSource(source)\">\r\n                            <mat-icon (click)=\"$event.stopPropagation();removeGraphSource(source)\" class=\"list-item-remove\">delete</mat-icon>\r\n                            <div class=\"list-item-text list-item-name\">\r\n                                <span>{{getDeviceTagName(source)}}</span>\r\n                            </div>\r\n                            <div class=\"list-item-text list-item-label\">\r\n                                <span>{{source.label}}</span>\r\n                            </div>\r\n                            <div class=\"list-item-text list-item-device\">\r\n                                <span>{{source.device}}</span>\r\n                            </div>\r\n                            <div [style.border-color]=\"source.color\" [style.background-color]=\"source.fill\" class=\"list-item-color\">\r\n                                &nbsp;\r\n                            </div>\r\n                        </mat-list-item>\r\n                    </mat-list>\r\n                </div>\r\n            </div>\r\n\r\n            <!-- <mat-list class=\"list\">\r\n                <mat-list-item class=\"list-item list-header\">\r\n                    <span class=\"list-item-remove\">&nbsp;</span>\r\n                    <span class=\"list-item-name\">{{'graph.config-source-name' | translate}}</span>\r\n                    <span class=\"list-item-label\">{{'graph.config-source-label' | translate}}</span>\r\n                    <span class=\"list-item-category\">{{'graph.config-category' | translate}}</span>\r\n                    <span class=\"list-item-device\">{{'graph.config-device' | translate}}</span>\r\n                    <span class=\"list-item-color\">{{'graph.config-bar-color' | translate}}</span>\r\n                    <span class=\"list-item-color\">{{'graph.config-bar-fill' | translate}}</span>\r\n                </mat-list-item>\r\n                <div class=\"list-panel\">\r\n                    <mat-list-item *ngFor=\"let source of selectedGraph.sources\" class=\"list-item list-item-hover\" (click)=\"editGraphSource(source)\">\r\n                        <mat-icon (click)=\"$event.stopPropagation();removeGraphSource(source)\" class=\"list-item-remove\">delete</mat-icon>\r\n                        <div class=\"list-item-text list-item-name\">\r\n                            <span>{{getDeviceTagName(source)}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-label\">\r\n                            <span>{{source.label}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-category\">\r\n                            <span>{{source.category}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-device\">\r\n                            <span>{{source.device}}</span>\r\n                        </div>\r\n                        <div [style.background-color]=\"source.color\" class=\"list-item-color\">\r\n                            &nbsp;\r\n                        </div>\r\n                        <div [style.background-color]=\"source.fill\" class=\"list-item-color\">\r\n                            &nbsp;\r\n                        </div>\r\n                    </mat-list-item>\r\n                </div>\r\n            </mat-list> -->\r\n            <!-- <div class=\"section-panel section-category\">\r\n                <div [ngClass]=\"isSelection() ? 'showEditor' : 'hideEditor'\">\r\n                    <div class=\"my-form-field section-header\">\r\n                        <mat-select placeholder=\"{{'graph.config-category-add' | translate}}\" value=\"\">\r\n                            <mat-option (click)=\"onAddGraphSource('tag');\">{{'graph.config-category-tag' | translate}}</mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                    <div class=\"section-list\">\r\n\r\n                    </div>\r\n                </div>\r\n            </div> -->\r\n        </div>\r\n    </div>\r\n    <div mat-dialog-actions class=\"dialog-action\" style=\"padding:unset\">\r\n        <button mat-raised-button (click)=\"onNoClick()\">{{'dlg.cancel' | translate}}</button>\r\n        <button mat-raised-button color=\"primary\" (click)=\"onOkClick()\" cdkFocusInitial>{{'dlg.ok' | translate}}</button>\r\n    </div>\r\n</div>";
+module.exports = "<div>\r\n    <h1 mat-dialog-title class=\"dialog-title\" mat-dialog-draggable>{{'graph.config-title' | translate}}</h1>\r\n    <mat-icon (click)=\"onNoClick()\" class=\"dialog-close-btn\">clear</mat-icon>\r\n    <div class=\"toolbox-toadd\">\r\n        <button mat-icon-button (click)=\"onEditGraph(null)\">\r\n            <mat-icon>add_circle_outline</mat-icon>\r\n        </button>\r\n    </div>\r\n    <div mat-dialog-content class=\"content\">\r\n        <div class=\"panelTop\">\r\n            <div *ngFor=\"let graph of data.graphs; index as i\" class=\"mychips\" (click)=\"onSelectGraph(graph)\" [ngClass]=\"isGraphSelected(graph)\">\r\n                <mat-icon (click)=\"onSelectGraph(graph);onRemoveGraph(i)\">cancel</mat-icon>\r\n                <span>\r\n                    {{graph.name}}\r\n                </span>\r\n                <mat-icon (click)=\"onSelectGraph(graph)\" [matMenuTriggerFor]=\"optionsgMenu\">more_vert</mat-icon>\r\n                <mat-menu #optionsgMenu [overlapTrigger]=\"false\">\r\n                    <button mat-menu-item (click)=\"onEditSource(graph)\" style=\"font-size: 14px;\">\r\n                        <mat-icon style=\"margin-right: unset\">table_rows</mat-icon>\r\n                        {{'report.source-menu' | translate}}\r\n                    </button>\r\n                    <button mat-menu-item *ngIf=\"!graph.source\" (click)=\"onAddGraphSource(graph)\" style=\"font-size: 14px;\">\r\n                        <mat-icon style=\"margin-right: unset\">link</mat-icon>\r\n                        {{'graph.config-source-tag' | translate}}\r\n                    </button>\r\n                    <button mat-menu-item *ngIf=\"!graph.source\" (click)=\"onAddGraphSourcePlaceholder(graph)\" style=\"font-size: 14px;\">\r\n                        <mat-icon style=\"margin-right: unset\">link</mat-icon>\r\n                        {{'chart.config-addlinePlaceholder' | translate}}\r\n                    </button>\r\n                    <button mat-menu-item (click)=\"onEditGraph(graph)\" style=\"font-size: 14px;\">{{'graph.config-rename' | translate}}</button>\r\n                </mat-menu>\r\n            </div>\r\n        </div>\r\n        <div class=\"panelBottom\">\r\n            <div class=\"section-panel section-category\" *ngIf=\"!selectedGraph.source\">\r\n                <div class=\"section-header\">\r\n                    <span>{{'graph.property-xtype' | translate}}</span>\r\n                </div>\r\n                <div class=\"section-list\">\r\n                    <div class=\"my-form-field section-item\" *ngIf=\"isSelection()\">\r\n                        <mat-select [(value)]=\"selectedGraph.property.xtype\" (selectionChange)=\"onGraphXTypeChanged($event.value)\"\r\n                            placeholder=\"{{'graph.property-xtype' | translate}}\">\r\n                            <!-- <mat-option (click)=\"onAddGraphSource('tag');\">{{'graph.config-category-tag' | translate}}</mat-option> -->\r\n                            <mat-option *ngFor=\"let ev of barXType | enumToArray\" [value]=\"ev.key\">\r\n                                {{ ev.value }}\r\n                            </mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                    <div class=\"my-form-field section-item\" *ngIf=\"selectedGraph.property.xtype === xTypeDate\">\r\n                        <mat-select [(value)]=\"dateFunction.type\" (selectionChange)=\"onGraphDateFunctionTypeChanged($event.value)\" placeholder=\"{{'graph.property-fnctype' | translate}}\">\r\n                            <mat-option *ngFor=\"let ev of barDateFunctionType | enumToArray\" [value]=\"ev.key\">\r\n                                {{ ev.value }}\r\n                            </mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                </div>\r\n            </div>\r\n            <div class=\"section-panel section-sources\">\r\n                <div class=\"section-header\">\r\n                    <span>{{'graph.property-sources' | translate}}</span>\r\n                    <!-- <span class=\"list-item-remove\">&nbsp;</span>\r\n                    <span class=\"list-item-name\">{{'graph.config-source-name' | translate}}</span>\r\n                    <span class=\"list-item-label\">{{'graph.config-source-label' | translate}}</span>\r\n                    <span class=\"list-item-device\">{{'graph.config-device' | translate}}</span>\r\n                    <span class=\"list-item-color\">{{'graph.config-bar-color' | translate}}</span>\r\n                    <span class=\"list-item-color\">{{'graph.config-bar-fill' | translate}}</span> -->\r\n                </div>\r\n                <!-- bSCADA: a graph fed by Repeater data shows its value columns (spec 028) -->\r\n                <div class=\"section-list\" *ngIf=\"selectedGraph.source\">\r\n                    <mat-list class=\"list\">\r\n                        <mat-list-item class=\"list-item list-item-hover\" (click)=\"onEditSource(selectedGraph)\">\r\n                            <div class=\"list-item-text\">\r\n                                <span>{{'report.source-list' | translate: { value: getSourceName(selectedGraph.source) } }}</span>\r\n                            </div>\r\n                        </mat-list-item>\r\n                        <mat-list-item *ngFor=\"let value of selectedGraph.source.values\" class=\"list-item list-item-hover\" (click)=\"onEditSource(selectedGraph)\">\r\n                            <div class=\"list-item-text list-item-name\">\r\n                                <span>{{value.column}}</span>\r\n                            </div>\r\n                            <div class=\"list-item-text list-item-label\">\r\n                                <span>{{value.label}}</span>\r\n                            </div>\r\n                            <div class=\"list-item-text list-item-device\">\r\n                                <span>{{selectedGraph.source.axis}}</span>\r\n                            </div>\r\n                            <div [style.border-color]=\"value.color\" [style.background-color]=\"value.fill\" class=\"list-item-color\">\r\n                                &nbsp;\r\n                            </div>\r\n                        </mat-list-item>\r\n                    </mat-list>\r\n                </div>\r\n                <div class=\"section-list\" *ngIf=\"!selectedGraph.source\">\r\n                    <mat-list class=\"list\">\r\n                        <mat-list-item *ngFor=\"let source of selectedGraph.sources\" class=\"list-item list-item-hover\" (click)=\"editGraphSource(source)\">\r\n                            <mat-icon (click)=\"$event.stopPropagation();removeGraphSource(source)\" class=\"list-item-remove\">delete</mat-icon>\r\n                            <div class=\"list-item-text list-item-name\">\r\n                                <span>{{getDeviceTagName(source)}}</span>\r\n                            </div>\r\n                            <div class=\"list-item-text list-item-label\">\r\n                                <span>{{source.label}}</span>\r\n                            </div>\r\n                            <div class=\"list-item-text list-item-device\">\r\n                                <span>{{source.device}}</span>\r\n                            </div>\r\n                            <div [style.border-color]=\"source.color\" [style.background-color]=\"source.fill\" class=\"list-item-color\">\r\n                                &nbsp;\r\n                            </div>\r\n                        </mat-list-item>\r\n                    </mat-list>\r\n                </div>\r\n            </div>\r\n\r\n            <!-- <mat-list class=\"list\">\r\n                <mat-list-item class=\"list-item list-header\">\r\n                    <span class=\"list-item-remove\">&nbsp;</span>\r\n                    <span class=\"list-item-name\">{{'graph.config-source-name' | translate}}</span>\r\n                    <span class=\"list-item-label\">{{'graph.config-source-label' | translate}}</span>\r\n                    <span class=\"list-item-category\">{{'graph.config-category' | translate}}</span>\r\n                    <span class=\"list-item-device\">{{'graph.config-device' | translate}}</span>\r\n                    <span class=\"list-item-color\">{{'graph.config-bar-color' | translate}}</span>\r\n                    <span class=\"list-item-color\">{{'graph.config-bar-fill' | translate}}</span>\r\n                </mat-list-item>\r\n                <div class=\"list-panel\">\r\n                    <mat-list-item *ngFor=\"let source of selectedGraph.sources\" class=\"list-item list-item-hover\" (click)=\"editGraphSource(source)\">\r\n                        <mat-icon (click)=\"$event.stopPropagation();removeGraphSource(source)\" class=\"list-item-remove\">delete</mat-icon>\r\n                        <div class=\"list-item-text list-item-name\">\r\n                            <span>{{getDeviceTagName(source)}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-label\">\r\n                            <span>{{source.label}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-category\">\r\n                            <span>{{source.category}}</span>\r\n                        </div>\r\n                        <div class=\"list-item-text list-item-device\">\r\n                            <span>{{source.device}}</span>\r\n                        </div>\r\n                        <div [style.background-color]=\"source.color\" class=\"list-item-color\">\r\n                            &nbsp;\r\n                        </div>\r\n                        <div [style.background-color]=\"source.fill\" class=\"list-item-color\">\r\n                            &nbsp;\r\n                        </div>\r\n                    </mat-list-item>\r\n                </div>\r\n            </mat-list> -->\r\n            <!-- <div class=\"section-panel section-category\">\r\n                <div [ngClass]=\"isSelection() ? 'showEditor' : 'hideEditor'\">\r\n                    <div class=\"my-form-field section-header\">\r\n                        <mat-select placeholder=\"{{'graph.config-category-add' | translate}}\" value=\"\">\r\n                            <mat-option (click)=\"onAddGraphSource('tag');\">{{'graph.config-category-tag' | translate}}</mat-option>\r\n                        </mat-select>\r\n                    </div>\r\n                    <div class=\"section-list\">\r\n\r\n                    </div>\r\n                </div>\r\n            </div> -->\r\n        </div>\r\n    </div>\r\n    <div mat-dialog-actions class=\"dialog-action\" style=\"padding:unset\">\r\n        <button mat-raised-button (click)=\"onNoClick()\">{{'dlg.cancel' | translate}}</button>\r\n        <button mat-raised-button color=\"primary\" (click)=\"onOkClick()\" cdkFocusInitial>{{'dlg.ok' | translate}}</button>\r\n    </div>\r\n</div>";
 
 /***/ }),
 
@@ -91673,6 +93159,17 @@ module.exports = "<div>\r\n    <h1 mat-dialog-title class=\"dialog-title\" mat-d
 
 "use strict";
 module.exports = "<div>\r\n    <h1 mat-dialog-title style=\"display:inline-block; cursor:move;\" mat-dialog-draggable>{{'repeater.config-lines' | translate}}</h1>\r\n    <mat-icon (click)=\"onNoClick()\" style=\"float:right;margin-right:-10px;margin-top:-10px;cursor:pointer;color:gray;\">clear</mat-icon>\r\n    <div mat-dialog-content>\r\n        <div class=\"my-form-field\" style=\"display: block;margin-bottom: 10px;\">\r\n            <span>{{'repeater.config-line-name' | translate}}</span>\r\n            <input [(ngModel)]=\"data.name\" type=\"text\" style=\"width:300px\">\r\n        </div>\r\n        <div class=\"my-form-field\" style=\"display: block;margin-bottom: 10px;\">\r\n            <span>{{'repeater.config-line-type' | translate}}</span>\r\n            <mat-select [(value)]=\"data.type\" style=\"width:300px\">\r\n                <mat-option value=\"url\">URL</mat-option>\r\n                <mat-option value=\"db\">DB</mat-option>\r\n            </mat-select>\r\n        </div>\r\n        <ng-container *ngIf=\"data.type === 'db'\">\r\n            <div class=\"my-form-field\" style=\"display: block;margin-bottom: 10px;\">\r\n                <span>{{'repeater.config-line-daq' | translate}}</span>\r\n                <mat-select [(value)]=\"data.daq\" style=\"width:300px\">\r\n                    <mat-option *ngFor=\"let node of daqNodes\" [value]=\"node.id\">{{node.name}} ({{node.type}})</mat-option>\r\n                </mat-select>\r\n                <div *ngIf=\"!daqNodes.length\" style=\"font-size: 11px; color: gray; width: 300px; margin-top: 3px;\">\r\n                    {{daqError || ('repeater.config-line-daq-none' | translate)}}\r\n                </div>\r\n            </div>\r\n            <div class=\"my-form-field\" style=\"display: block;margin-bottom: 10px;\">\r\n                <span>{{'repeater.config-line-sql' | translate}}</span>\r\n                <textarea [(ngModel)]=\"data.sql\" rows=\"6\" style=\"width:300px; font-family: monospace; resize: vertical;\"\r\n                    placeholder=\"SELECT m.name, d.value, d.dt FROM data d JOIN map.data m ON m.mapid = d.id\"></textarea>\r\n                <div *ngIf=\"data.daq === '@project'\" style=\"font-size: 11px; color: gray; width: 300px; margin-top: 3px;\">\r\n                    {{'repeater.config-line-project-hint' | translate}}\r\n                </div>\r\n                <div *ngIf=\"data.daq === '@project-pg'\" style=\"font-size: 11px; color: gray; width: 300px; margin-top: 3px;\">\r\n                    {{'repeater.config-line-project-pg-hint' | translate}}\r\n                </div>\r\n            </div>\r\n            <div class=\"my-form-field\" style=\"display: block;margin-bottom: 10px;\">\r\n                <span>{{'repeater.config-line-access' | translate}}</span>\r\n                <button mat-stroked-button type=\"button\" (click)=\"onAccessClick()\">\r\n                    {{'repeater.config-line-access' | translate}}\r\n                    <span *ngIf=\"hasLinePermission()\">({{ 'repeater.config-line-access-set' | translate }})</span>\r\n                </button>\r\n                <div style=\"font-size: 11px; color: gray; width: 300px; margin-top: 3px;\">\r\n                    {{'repeater.config-line-access-hint' | translate}}\r\n                </div>\r\n            </div>\r\n            <div style=\"display: block; margin-bottom: 10px;\">\r\n                <button mat-stroked-button type=\"button\" (click)=\"onTestSql()\" [disabled]=\"testing || !data.daq || !data.sql\">\r\n                    {{'repeater.config-line-test' | translate}}\r\n                </button>\r\n                <span *ngIf=\"testResult\" style=\"font-size: 12px; margin-left: 8px;\">\r\n                    {{'repeater.config-line-test-rows' | translate: { value: testResult.count } }}\r\n                </span>\r\n                <div *ngIf=\"testError\" style=\"font-size: 12px; color: #f44336; width: 300px; margin-top: 5px; white-space: pre-wrap; word-break: break-word;\">{{testError}}</div>\r\n                <div *ngIf=\"testResult?.rows?.length\" class=\"repeater-test-result\">\r\n                    <table>\r\n                        <tr><th *ngFor=\"let col of testColumns\">{{col}}</th></tr>\r\n                        <tr *ngFor=\"let row of testResult.rows\"><td *ngFor=\"let col of testColumns\">{{testCell(row[col])}}</td></tr>\r\n                    </table>\r\n                </div>\r\n            </div>\r\n        </ng-container>\r\n        <ng-container *ngIf=\"data.type !== 'db'\">\r\n        <div class=\"my-form-field\" style=\"display: block;margin-bottom: 10px;\">\r\n            <span>{{'repeater.config-line-url' | translate}}</span>\r\n            <input [(ngModel)]=\"data.url\" type=\"text\" style=\"width:300px\">\r\n        </div>\r\n        <div class=\"my-form-field\" style=\"display: block;margin-bottom: 10px;\">\r\n            <span>{{'repeater.config-line-url-data-type' | translate}}</span>\r\n            <mat-select [(value)]=\"data.url_data_type\" style=\"width:300px\">\r\n                <mat-option value=\"json\">JSON</mat-option>\r\n                <mat-option value=\"csv\">CSV</mat-option>\r\n            </mat-select>\r\n        </div>\r\n        <div class=\"my-form-field\" style=\"display: block;margin-bottom: 10px;\">\r\n            <span>{{'repeater.config-line-url-data-properties' | translate}}</span>\r\n            <input [(ngModel)]=\"data.url_data_properties\" type=\"text\" style=\"width:300px\">\r\n        </div>\r\n        <div class=\"my-form-field\" style=\"display: block;margin-bottom: 10px;\" *ngIf=\"data.url_data_type !== 'csv'\">\r\n            <span>{{'repeater.config-line-url-data-path' | translate}}</span>\r\n            <input [(ngModel)]=\"data.url_data_path\" type=\"text\" style=\"width:300px\" placeholder=\"data\">\r\n        </div>\r\n        <div style=\"display: block; margin-bottom: 10px; width: 300px;\">\r\n            <mat-checkbox [(ngModel)]=\"data.url_server\">{{'repeater.config-line-url-server' | translate}}</mat-checkbox>\r\n            <div style=\"font-size: 11px; color: gray; margin-top: 3px;\">{{'repeater.config-line-url-server-hint' | translate}}</div>\r\n        </div>\r\n        <div class=\"my-form-field\" style=\"display: block;margin-bottom: 10px;\" *ngIf=\"data.url_server\">\r\n            <span>{{'repeater.config-line-access' | translate}}</span>\r\n            <button mat-stroked-button type=\"button\" (click)=\"onAccessClick()\">\r\n                {{'repeater.config-line-access' | translate}}\r\n                <span *ngIf=\"hasLinePermission()\">({{ 'repeater.config-line-access-set' | translate }})</span>\r\n            </button>\r\n            <div style=\"font-size: 11px; color: gray; width: 300px; margin-top: 3px;\">\r\n                {{'repeater.config-line-access-hint' | translate}}\r\n            </div>\r\n        </div>\r\n        </ng-container>\r\n    </div>\r\n    <div mat-dialog-actions class=\"dialog-action\">\r\n        <button mat-raised-button (click)=\"onNoClick()\">{{'dlg.cancel' | translate}}</button>\r\n        <button mat-raised-button color=\"primary\" [mat-dialog-close]=\"data\" >{{'dlg.ok' | translate}}</button>\r\n    </div>\r\n</div>";
+
+/***/ }),
+
+/***/ 76272:
+/*!******************************************************************************!*\
+  !*** ./src/app/editor/report-source/report-source.component.html?ngResource ***!
+  \******************************************************************************/
+/***/ ((module) => {
+
+"use strict";
+module.exports = "<div>\n    <h1 mat-dialog-title class=\"dialog-title\">{{'report.source-title' | translate}}<span *ngIf=\"data?.name\">: {{data.name}}</span></h1>\n    <mat-icon (click)=\"onNoClick()\" class=\"dialog-close-btn\">clear</mat-icon>\n    <div mat-dialog-content class=\"dialog-content\">\n        <div class=\"form-row\">\n            <div class=\"my-form-field fw-l\">\n                <span>{{'report.source-kind' | translate}}</span>\n                <mat-select [(value)]=\"kind\">\n                    <mat-option value=\"tags\">{{'report.source-tags' | translate}}</mat-option>\n                    <mat-option value=\"repeater\">{{'report.source-repeater' | translate}}</mat-option>\n                </mat-select>\n            </div>\n        </div>\n        <ng-container *ngIf=\"kind === 'repeater'\">\n            <div class=\"form-row mt10\">\n                <div class=\"my-form-field fw-m\">\n                    <span>{{'report.source-dataset' | translate}}</span>\n                    <mat-select [(value)]=\"form.repeater\" (selectionChange)=\"onRepeaterChanged()\">\n                        <mat-option *ngFor=\"let repeater of repeaters\" [value]=\"repeater.id\">{{repeater.name}}</mat-option>\n                    </mat-select>\n                </div>\n                <div class=\"my-form-field fw-m\">\n                    <span>{{'report.source-line' | translate}}</span>\n                    <mat-select [(value)]=\"form.line\" (selectionChange)=\"onLineChanged()\">\n                        <mat-option *ngFor=\"let line of lines\" [value]=\"line.id\">\n                            {{line.name || line.id}} ({{'report.source-line-' + lineType(line) | translate}})\n                        </mat-option>\n                    </mat-select>\n                </div>\n                <button mat-stroked-button (click)=\"onLoadColumns()\" [disabled]=\"!line || loading\">{{'report.source-load' | translate}}</button>\n                <mat-spinner *ngIf=\"loading\" diameter=\"20\"></mat-spinner>\n            </div>\n            <div class=\"load-info\" *ngIf=\"loadCount !== null || loadError || params.length\">\n                <span *ngIf=\"loadCount !== null\">{{'report.source-loaded' | translate: { value: loadCount } }}</span>\n                <span *ngIf=\"params.length\"> {{'report.source-params' | translate}}: {{params.join(', ')}}</span>\n                <span *ngIf=\"loadError\" class=\"load-error\">{{loadError}}</span>\n            </div>\n            <div class=\"hint\">{{'report.source-hint' | translate}}</div>\n            <div class=\"form-row mt10\">\n                <div class=\"my-form-field fw-m\">\n                    <span>{{(data?.chart ? 'report.source-axis-time' : 'report.source-axis-label') | translate}}</span>\n                    <input [(ngModel)]=\"form.axis\" type=\"text\" [matAutocomplete]=\"columnsAuto\">\n                </div>\n                <div class=\"my-form-field fw-m\">\n                    <span>{{'report.source-series' | translate}}</span>\n                    <input [(ngModel)]=\"form.series\" type=\"text\" [matAutocomplete]=\"columnsAuto\">\n                </div>\n                <div class=\"my-form-field fw-s\">\n                    <span>{{'report.source-refresh' | translate}}</span>\n                    <input [(ngModel)]=\"form.refreshSec\" type=\"number\" min=\"0\" step=\"1\" [title]=\"'report.source-refresh-hint' | translate: { value: minRefresh }\">\n                </div>\n            </div>\n            <div class=\"values-header mt10\">\n                <span>{{'report.source-values' | translate}}</span>\n                <button mat-icon-button (click)=\"onAddValue()\">\n                    <mat-icon>add_circle_outline</mat-icon>\n                </button>\n            </div>\n            <div class=\"hint\" *ngIf=\"data?.pie\">{{'report.source-value-pie' | translate}}</div>\n            <div class=\"form-row value-row\" *ngFor=\"let value of form.values; index as i\">\n                <div class=\"my-form-field fw-m\">\n                    <span>{{'report.source-value-column' | translate}}</span>\n                    <input [(ngModel)]=\"value.column\" type=\"text\" [matAutocomplete]=\"columnsAuto\">\n                </div>\n                <div class=\"my-form-field fw-s\">\n                    <span>{{'report.source-value-label' | translate}}</span>\n                    <input [(ngModel)]=\"value.label\" type=\"text\">\n                </div>\n                <div class=\"my-form-field color-field\">\n                    <span>{{'chart.config-line-color' | translate}}</span>\n                    <input [(colorPicker)]=\"value.color\" [cpAlphaChannel]=\"'always'\" class=\"input-color\" [style.background]=\"value.color\" [cpPresetColors]=\"defaultColor\"\n                        [cpOKButton]=\"true\" [cpCancelButton]=\"true\" [cpCancelButtonClass]=\"'cpCancelButtonClass'\" [cpCancelButtonText]=\"'Cancel'\" [cpOKButtonText]=\"'OK'\"\n                        [cpOKButtonClass]=\"'cpOKButtonClass'\" [cpPosition]=\"'bottom'\" />\n                </div>\n                <div class=\"my-form-field color-field\">\n                    <span>{{'chart.config-line-fill' | translate}}</span>\n                    <input [(colorPicker)]=\"value.fill\" [cpAlphaChannel]=\"'always'\" class=\"input-color\" [style.background]=\"value.fill\" [cpPresetColors]=\"defaultColor\"\n                        [cpOKButton]=\"true\" [cpCancelButton]=\"true\" [cpCancelButtonClass]=\"'cpCancelButtonClass'\" [cpCancelButtonText]=\"'Cancel'\" [cpOKButtonText]=\"'OK'\"\n                        [cpOKButtonClass]=\"'cpOKButtonClass'\" [cpPosition]=\"'bottom'\" />\n                </div>\n                <div class=\"my-form-field fw-xs\" *ngIf=\"data?.chart\">\n                    <span>{{'chart.config-line-yaxis' | translate}}</span>\n                    <mat-select [(value)]=\"value.yaxis\">\n                        <mat-option *ngFor=\"let y of yaxisList\" [value]=\"y\">{{y}}</mat-option>\n                    </mat-select>\n                </div>\n                <button mat-icon-button (click)=\"onRemoveValue(i)\" [title]=\"'report.source-value-remove' | translate\">\n                    <mat-icon>delete</mat-icon>\n                </button>\n            </div>\n            <mat-autocomplete #columnsAuto=\"matAutocomplete\">\n                <mat-option *ngFor=\"let column of columns\" [value]=\"column\">{{column}}</mat-option>\n            </mat-autocomplete>\n            <div class=\"errors\" *ngIf=\"errors.length\">\n                <div *ngFor=\"let error of errors\">{{error | translate}}</div>\n            </div>\n        </ng-container>\n        <div class=\"hint mt10\" *ngIf=\"kind === 'tags'\">{{'report.source-tags-hint' | translate}}</div>\n    </div>\n    <div mat-dialog-actions class=\"dialog-action\">\n        <button mat-raised-button (click)=\"onNoClick()\">{{'dlg.cancel' | translate}}</button>\n        <button mat-raised-button color=\"primary\" (click)=\"onOkClick()\" cdkFocusInitial>{{'dlg.ok' | translate}}</button>\n    </div>\n</div>\n";
 
 /***/ }),
 
@@ -91870,7 +93367,7 @@ module.exports = "<div stopInputPropagation class=\"element-property\">\r\n    <
 /***/ ((module) => {
 
 "use strict";
-module.exports = "<div class=\"mychart-panel\" #chartPanel>\r\n    <div class=\"mychart-toolbar\" *ngIf=\"withToolbar\" [style.display]=\"(options.hideToolbar)?'none':'block'\">\r\n        <div style=\"display: block; padding-right: 5px;text-align: center;\" class=\"my-form-field\">\r\n                <button mat-flat-button class=\"mychart-toolbar-srange\"\r\n                    [style.color]=\"options.axisLabelColor\"\r\n                    [style.backgroundColor]=\"options.colorBackground\"\r\n                    [matMenuTriggerFor]=\"rangeMenu\">\r\n                    {{ getRangeTypeLabel() | translate }}\r\n                </button>\r\n                <mat-menu #rangeMenu=\"matMenu\" class=\"my-select-panel-class\" [overlapTrigger]=\"false\"\r\n                          [style.color]=\"options.axisLabelColor\"\r\n                          [style.backgroundColor]=\"options.colorBackground\">\r\n                    <button mat-menu-item *ngFor=\"let ev of rangeType | enumToArray\" (click)=\"onRangeChanged(ev.key)\"\r\n                            [style.color]=\"options.axisLabelColor\"\r\n                            [style.backgroundColor]=\"options.colorBackground\">\r\n                        {{ ev.value | translate }}\r\n                    </button>\r\n                </mat-menu>\r\n            <button mat-flat-button class=\"mychart-toolbar-step\" [style.color]=\"options.axisLabelColor\" [style.background-color]=\"options.colorBackground\"\r\n                (click)=\"onDateRange()\">\r\n                <mat-icon aria-label=\"time range\">access_time</mat-icon>\r\n            </button>\r\n            <button mat-flat-button class=\"mychart-toolbar-step\" [style.color]=\"options.axisLabelColor\" [style.background-color]=\"options.colorBackground\"\r\n                (click)=\"onClick('B')\">\r\n                <mat-icon aria-label=\"back\">skip_previous</mat-icon>\r\n            </button>\r\n            <button mat-flat-button class=\"mychart-toolbar-step\" [style.color]=\"options.axisLabelColor\" [style.background-color]=\"options.colorBackground\"\r\n                (click)=\"onClick('F')\">\r\n                <mat-icon aria-label=\"forward\">skip_next</mat-icon>\r\n            </button>\r\n        </div>\r\n    </div>\r\n    <ngx-uplot class=\"mychart-graph\" #nguplot></ngx-uplot>\r\n    <div *ngIf=\"!isEditor && withToolbar\" class=\"reload-btn\">\r\n        <button mat-icon-button (click)=\"onRefresh(true)\" class=\"small-icon-button default-color\" [style.color]=\"options.axisLabelColor\">\r\n            <mat-icon  [ngClass]=\"{'reload-active': reloadActive}\">autorenew</mat-icon>\r\n        </button>\r\n    </div>\r\n    <div *ngIf=\"loading\" class=\"spinner\">\r\n        <mat-spinner style=\"margin: auto\" diameter=\"40\"></mat-spinner>\r\n    </div>\r\n</div>\r\n";
+module.exports = "<div class=\"mychart-panel\" #chartPanel>\r\n    <div class=\"mychart-toolbar\" *ngIf=\"withToolbar\" [style.display]=\"(options.hideToolbar)?'none':'block'\">\r\n        <div style=\"display: block; padding-right: 5px;text-align: center;\" class=\"my-form-field\">\r\n                <button mat-flat-button class=\"mychart-toolbar-srange\"\r\n                    [style.color]=\"options.axisLabelColor\"\r\n                    [style.backgroundColor]=\"options.colorBackground\"\r\n                    [matMenuTriggerFor]=\"rangeMenu\">\r\n                    {{ getRangeTypeLabel() | translate }}\r\n                </button>\r\n                <mat-menu #rangeMenu=\"matMenu\" class=\"my-select-panel-class\" [overlapTrigger]=\"false\"\r\n                          [style.color]=\"options.axisLabelColor\"\r\n                          [style.backgroundColor]=\"options.colorBackground\">\r\n                    <button mat-menu-item *ngFor=\"let ev of rangeType | enumToArray\" (click)=\"onRangeChanged(ev.key)\"\r\n                            [style.color]=\"options.axisLabelColor\"\r\n                            [style.backgroundColor]=\"options.colorBackground\">\r\n                        {{ ev.value | translate }}\r\n                    </button>\r\n                </mat-menu>\r\n            <button mat-flat-button class=\"mychart-toolbar-step\" [style.color]=\"options.axisLabelColor\" [style.background-color]=\"options.colorBackground\"\r\n                (click)=\"onDateRange()\">\r\n                <mat-icon aria-label=\"time range\">access_time</mat-icon>\r\n            </button>\r\n            <button mat-flat-button class=\"mychart-toolbar-step\" [style.color]=\"options.axisLabelColor\" [style.background-color]=\"options.colorBackground\"\r\n                (click)=\"onClick('B')\">\r\n                <mat-icon aria-label=\"back\">skip_previous</mat-icon>\r\n            </button>\r\n            <button mat-flat-button class=\"mychart-toolbar-step\" [style.color]=\"options.axisLabelColor\" [style.background-color]=\"options.colorBackground\"\r\n                (click)=\"onClick('F')\">\r\n                <mat-icon aria-label=\"forward\">skip_next</mat-icon>\r\n            </button>\r\n            <button *ngIf=\"report\" mat-flat-button class=\"mychart-toolbar-step\" [style.color]=\"options.axisLabelColor\" [style.background-color]=\"options.colorBackground\"\r\n                (click)=\"onExportData()\" [title]=\"'report.export' | translate\">\r\n                <mat-icon aria-label=\"export\">download</mat-icon>\r\n            </button>\r\n        </div>\r\n    </div>\r\n    <ngx-uplot class=\"mychart-graph\" #nguplot></ngx-uplot>\r\n    <div *ngIf=\"!isEditor && withToolbar\" class=\"reload-btn\">\r\n        <button mat-icon-button (click)=\"onRefresh(true)\" class=\"small-icon-button default-color\" [style.color]=\"options.axisLabelColor\">\r\n            <mat-icon  [ngClass]=\"{'reload-active': reloadActive}\">autorenew</mat-icon>\r\n        </button>\r\n    </div>\r\n    <!-- bSCADA: what a chart fed by Repeater data left out, or why it could not load (spec 028) -->\r\n    <div *ngIf=\"reportNote\" class=\"report-note\" [title]=\"reportNote\" [style.color]=\"reportNoteWarn ? '#e6a100' : options.axisLabelColor\">\r\n        <mat-icon>{{ reportNoteWarn ? 'warning' : 'info' }}</mat-icon>\r\n    </div>\r\n    <div *ngIf=\"loading\" class=\"spinner\">\r\n        <mat-spinner style=\"margin: auto\" diameter=\"40\"></mat-spinner>\r\n    </div>\r\n</div>\r\n";
 
 /***/ }),
 
@@ -91892,7 +93389,7 @@ module.exports = "";
 /***/ ((module) => {
 
 "use strict";
-module.exports = "<div style=\"display: block;\" [style.height]=\"height + 'px'\" [style.width]=\"width + 'px'\"\r\n    [style.backgroundColor]=\"barChartOptions.backgroundColor\">\r\n    <canvas baseChart #ngchart \r\n            [datasets]=\"barChartData\" \r\n            [labels]=\"barChartLabels\" \r\n            [options]=\"barChartOptions\" \r\n            [plugins]=\"barChartPlugins\"\r\n            [type]=\"barChartType\">\r\n    </canvas>\r\n</div>\r\n<div class=\"graph-toolbar\" *ngIf=\"barChartOptions.offline\">\r\n    <button mat-icon-button (click)=\"onRefresh(true)\" class=\"small-icon-button default-color\" [style.color]=\"barChartOptions.plugins?.title?.color || 'black'\">\r\n        <mat-icon  [ngClass]=\"{'reload-active': reloadActive}\">autorenew</mat-icon>\r\n    </button>\r\n</div>\r\n";
+module.exports = "<div style=\"display: block;\" [style.height]=\"height + 'px'\" [style.width]=\"width + 'px'\"\r\n    [style.backgroundColor]=\"barChartOptions.backgroundColor\">\r\n    <canvas baseChart #ngchart \r\n            [datasets]=\"barChartData\" \r\n            [labels]=\"barChartLabels\" \r\n            [options]=\"barChartOptions\" \r\n            [plugins]=\"barChartPlugins\"\r\n            [type]=\"barChartType\">\r\n    </canvas>\r\n</div>\r\n<div class=\"graph-toolbar\" *ngIf=\"barChartOptions.offline && !report\">\r\n    <button mat-icon-button (click)=\"onRefresh(true)\" class=\"small-icon-button default-color\" [style.color]=\"barChartOptions.plugins?.title?.color || 'black'\">\r\n        <mat-icon  [ngClass]=\"{'reload-active': reloadActive}\">autorenew</mat-icon>\r\n    </button>\r\n</div>\r\n<!-- bSCADA: the period, refresh and note of a graph fed by Repeater data (spec 028) -->\r\n<div class=\"graph-toolbar report-toolbar\" *ngIf=\"report && !isEditor\" [style.color]=\"barChartOptions.plugins?.title?.color || 'gray'\">\r\n    <button mat-button class=\"report-range\" [matMenuTriggerFor]=\"reportRangeMenu\" [style.color]=\"barChartOptions.plugins?.title?.color || 'gray'\">\r\n        {{ reportRangeLabel() | translate }}\r\n    </button>\r\n    <mat-menu #reportRangeMenu=\"matMenu\" [overlapTrigger]=\"false\">\r\n        <button mat-menu-item *ngFor=\"let ev of reportRangeTypes | enumToArray\" (click)=\"onReportRange(ev.key)\">\r\n            {{ ev.value | translate }}\r\n        </button>\r\n    </mat-menu>\r\n    <button mat-icon-button (click)=\"onReportDateRange()\" class=\"small-icon-button\" [style.color]=\"barChartOptions.plugins?.title?.color || 'gray'\">\r\n        <mat-icon aria-label=\"time range\">access_time</mat-icon>\r\n    </button>\r\n    <button mat-icon-button (click)=\"onRefresh(true)\" class=\"small-icon-button\" [style.color]=\"barChartOptions.plugins?.title?.color || 'gray'\">\r\n        <mat-icon [ngClass]=\"{'reload-active': reloadActive}\">autorenew</mat-icon>\r\n    </button>\r\n    <mat-icon *ngIf=\"reportNote\" class=\"report-note\" [title]=\"reportNote\" [style.color]=\"reportNoteWarn ? '#e6a100' : null\">\r\n        {{ reportNoteWarn ? 'warning' : 'info' }}\r\n    </mat-icon>\r\n</div>\r\n";
 
 /***/ }),
 
@@ -91903,7 +93400,7 @@ module.exports = "<div style=\"display: block;\" [style.height]=\"height + 'px'\
 /***/ ((module) => {
 
 "use strict";
-module.exports = "<div style=\"display: block;\" [style.height]=\"height + 'px'\" [style.width]=\"width + 'px'\">\r\n    <canvas baseChart #chart  \r\n            [data]=\"pieChartData\"\r\n            [options]=\"pieChartOptions\"\r\n            [plugins]=\"pieChartPlugins\"\r\n            [type]=\"pieChartType\">\r\n    </canvas>\r\n</div>";
+module.exports = "<div style=\"display: block;\" [style.height]=\"height + 'px'\" [style.width]=\"width + 'px'\">\r\n    <canvas baseChart #chart  \r\n            [data]=\"pieChartData\"\r\n            [options]=\"pieChartOptions\"\r\n            [plugins]=\"pieChartPlugins\"\r\n            [type]=\"pieChartType\">\r\n    </canvas>\r\n</div>\r\n<!-- bSCADA: the period, refresh and note of a graph fed by Repeater data (spec 028) -->\r\n<div class=\"graph-toolbar report-toolbar\" *ngIf=\"report && !isEditor\" [style.color]=\"pieChartOptions.plugins?.title?.color || 'gray'\">\r\n    <button mat-button class=\"report-range\" [matMenuTriggerFor]=\"reportRangeMenu\" [style.color]=\"pieChartOptions.plugins?.title?.color || 'gray'\">\r\n        {{ reportRangeLabel() | translate }}\r\n    </button>\r\n    <mat-menu #reportRangeMenu=\"matMenu\" [overlapTrigger]=\"false\">\r\n        <button mat-menu-item *ngFor=\"let ev of reportRangeTypes | enumToArray\" (click)=\"onReportRange(ev.key)\">\r\n            {{ ev.value | translate }}\r\n        </button>\r\n    </mat-menu>\r\n    <button mat-icon-button (click)=\"onReportDateRange()\" class=\"small-icon-button\" [style.color]=\"pieChartOptions.plugins?.title?.color || 'gray'\">\r\n        <mat-icon aria-label=\"time range\">access_time</mat-icon>\r\n    </button>\r\n    <button mat-icon-button (click)=\"onRefresh(true)\" class=\"small-icon-button\" [style.color]=\"pieChartOptions.plugins?.title?.color || 'gray'\">\r\n        <mat-icon [ngClass]=\"{'reload-active': reloadActive}\">autorenew</mat-icon>\r\n    </button>\r\n    <mat-icon *ngIf=\"reportNote\" class=\"report-note\" [title]=\"reportNote\" [style.color]=\"reportNoteWarn ? '#e6a100' : null\">\r\n        {{ reportNoteWarn ? 'warning' : 'info' }}\r\n    </mat-icon>\r\n</div>\r\n";
 
 /***/ }),
 
@@ -93157,7 +94654,7 @@ module.exports = "<div id=\"container\"  class=\"view-container\" #container>\r\
 /***/ ((module) => {
 
 "use strict";
-module.exports = /*#__PURE__*/JSON.parse('{"name":"bscada","version":"1.3.7-3599","keywords":[],"author":"Bogdan Vaduva <11473648+bogdanvaduva@users.noreply.github.com>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/bSCADA.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
+module.exports = /*#__PURE__*/JSON.parse('{"name":"bscada","version":"1.3.7-3612","keywords":[],"author":"Bogdan Vaduva <11473648+bogdanvaduva@users.noreply.github.com>","description":"Web-based Process Visualization (SCADA/HMI/Dashboard) software","repository":{"type":"git","url":"https://github.com/bogdanvaduva/bSCADA.git"},"scripts":{"ng":"ng","start":"ng serve","start:lan":"ng serve --host 0.0.0.0 --disable-host-check","demo":"ng serve -c demo","client":"ng serve -c client","prebuild":"node scripts/stamp-version.js","build":"ng build","lint":"ng lint","test:scripts":"node --test test/home-scheduled-scripts.test.cjs","test:internal-tags":"node --test test/internal-tag-init.test.cjs","test:input-confirm":"node --test test/input-confirm.test.cjs","test:chart-states":"node --test test/chart-states.test.cjs","test:connection-overlay":"node --test test/connection-overlay.test.cjs","test:tag-paste":"node --test test/pasted-tag-selection.test.cjs","test:svg-colors":"node --test test/svg-widget-colors.test.cjs","test:shape-actions":"node --test test/shape-concurrent-actions.test.cjs","test:treetable-ordering":"node --test test/treetable-ordering.test.cjs","test:script-authorization":"node --test test/script-authorization.test.cjs","test:dialog-page-navigation":"node --test test/dialog-page-navigation.test.cjs","test:device-import":"node --test test/device-import-duplicates.test.cjs","test:graph-change-detection":"node --test test/graph-change-detection.test.cjs","test:widget-bindings":"node --test test/widget-shared-tag-bindings.test.cjs","test:script-console":"node --test test/script-test-console.test.cjs","test:project-access":"node --test test/project-access.test.cjs","test:runtime-project":"node --test test/runtime-project.test.cjs","test:project-revisions":"node --test test/project-revisions.test.cjs","test:editor-presence":"node --test test/editor-presence.test.cjs","e2e":"ng e2e"},"dependencies":{"@angular/animations":"18.2.14","@angular/cdk":"18.2.14","@angular/common":"18.2.14","@angular/compiler":"18.2.14","@angular/core":"18.2.14","@angular/forms":"18.2.14","@angular/material":"18.2.14","@angular/material-moment-adapter":"18.2.14","@angular/platform-browser":"18.2.14","@angular/platform-browser-dynamic":"18.2.14","@angular/router":"18.2.14","@ctrl/ngx-codemirror":"^5.1.1","@ngx-translate/core":"^14.0.0","@ngx-translate/http-loader":"^7.0.0","acorn":"^8.15.0","angular-gridster2":"^18.0.1","angular2-draggable":"^16.0.0","bcryptjs":"^2.4.3","body-parser":"^1.20.3","chart.js":"^3.9.1","chartjs-plugin-datalabels":"^2.1.0","codemirror":"^5.65.12","fecha":"^4.2.3","file-saver":"2.0.5","html5-qrcode":"^2.3.8","leaflet":"^1.9.4","material-icons":"^1.13.2","moment":"^2.29.4","ng2-charts":"^4.1.1","ngx-color-picker":"^13.0.0","ngx-toastr":"^16.2.0","panzoom":"^9.4.3","pdfmake":"^0.2.7","qrcode":"^1.5.4","rxjs":"^7.8.0","socket.io-client":"4.8.1","tslib":"^2.5.0","uplot":"1.6.32","xgplayer":"3.0.13","xgplayer-flv.js":"3.0.13","xgplayer-hls.js":"3.0.13","zone.js":"~0.14.10"},"devDependencies":{"@angular-devkit/build-angular":"18.2.21","@angular-eslint/builder":"18.4.3","@angular-eslint/eslint-plugin":"18.4.3","@angular-eslint/eslint-plugin-template":"18.4.3","@angular-eslint/schematics":"18.4.3","@angular-eslint/template-parser":"18.4.3","@angular/cli":"18.2.21","@angular/compiler-cli":"18.2.14","@angular/language-service":"18.2.14","@types/codemirror":"^5.60.7","@types/leaflet":"^1.9.16","@types/node":"^18.0.0","@types/qrcode":"^1.5.6","@typescript-eslint/eslint-plugin":"^7.11.0","@typescript-eslint/parser":"^7.11.0","@typescript-eslint/types":"^7.11.0","@typescript-eslint/utils":"^7.11.0","eslint":"^8.57.1","eslint-plugin-import":"2.26.0","eslint-plugin-jsdoc":"39.5.0","eslint-plugin-prefer-arrow":"1.2.3","eslint-plugin-unused-imports":"^3.2.0","playwright":"1.56.1","sass":"^1.36.0","ts-node":"~10.9.1","typescript":"~5.4.5"}}');
 
 /***/ })
 
