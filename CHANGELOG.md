@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**Layout settings fit the window.** The dialog had a minimum size of 950 × 700 px and, on a window less than 920 px
+tall, a fixed height of 700 px, so on a laptop or a small window its title, tabs or OK / Cancel went off screen. It
+now takes the window's size, as the Settings dialog does: the fields shrink and wrap, a long tab scrolls inside the
+dialog, the header preview scrolls sideways, and on a phone the fields go under each other.
+
+**A gauge keeps its zone color after a resize.** With *Needle and value in zone color*, resizing the window (or a
+control sized in percent) redrew the needle in the pointer color while the value kept the zone color. Both now keep
+the zone color.
+
 **No more flicker on a view with controls sized in percent.** When such a view was a few pixels larger than the
 window (a control 100 % wide that does not start at the left edge), the page's scrollbars appeared and disappeared
 every frame and the whole page flickered. The layout now notices when it keeps returning to the same sizes and

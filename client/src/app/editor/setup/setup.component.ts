@@ -530,8 +530,9 @@ export class SetupComponent implements OnInit, OnDestroy {
         const dialogRef = this.dialog.open(LayoutPropertyComponent, {
             position: { top: '60px' },
             width: '80vw',
-            minWidth: '950px',
-            maxWidth: 'none',
+            // bSCADA: 950 px wide at least on a desktop, never wider than the window
+            minWidth: 'min(950px, calc(100vw - 16px))',
+            maxWidth: 'calc(100vw - 16px)',
             data: <ILayoutPropertyData>{ layout: templayout, views: hmi.views, securityEnabled: this.projectService.isSecurityEnabled() }
         });
         dialogRef.afterClosed().subscribe(result => {

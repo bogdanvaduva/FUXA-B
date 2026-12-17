@@ -1,14 +1,14 @@
-<div style="position: relative;" class="dialog-mdsd-main">
+<div style="position: relative;">
     <h1 mat-dialog-title class="dialog-title" mat-dialog-draggable>{{'dlg.layout-title' | translate}}</h1>
     <mat-icon (click)="onNoClick()" class="dialog-close-btn">clear</mat-icon>
-    <div mat-dialog-content class="dialog-mdsd-content content">
+    <div mat-dialog-content class="content">
         <mat-tab-group (selectedTabChange)="onTabChanged($event)">
             <mat-tab label="{{'dlg.layout-general' | translate}}">
-                <div class="container-split-ver mt25">
+                <div class="container-split-ver general-tab mt25">
                     <div>
                         <div class="my-form-field block">
                             <span>{{'dlg.layout-lbl-sview' | translate}}</span>
-                            <mat-select [(value)]="data.layout.start" style="width: 400px">
+                            <mat-select [(value)]="data.layout.start" class="fx" style="--w: 400px">
                                 <mat-option *ngFor="let view of data.views" [value]="view.id">
                                     {{ view.name }}
                                 </mat-option>
@@ -16,14 +16,14 @@
                         </div>
                         <div class="my-form-field block mt10">
                             <span>{{'dlg.layout-lbl-login-start' | translate}}</span>
-                            <mat-select [(value)]="data.layout.loginonstart" style="width: 400px">
+                            <mat-select [(value)]="data.layout.loginonstart" class="fx" style="--w: 400px">
                                 <mat-option [value]="true">{{'general.enabled' | translate}}</mat-option>
                                 <mat-option [value]="false">{{'general.disabled' | translate}}</mat-option>
                             </mat-select>
                         </div>
                         <div class="my-form-field block mt10" *ngIf="data.layout.loginonstart">
                             <span>{{'dlg.layout-lbl-login-overlay-color' | translate}}</span>
-                            <mat-select [(value)]="data.layout.loginoverlaycolor" style="width: 400px">
+                            <mat-select [(value)]="data.layout.loginoverlaycolor" class="fx" style="--w: 400px">
                                 <mat-option *ngFor="let color of loginOverlayColor | enumToArray" [value]="color.key">
                                     {{ 'item.overlaycolor-' + color.value | translate }}
                                 </mat-option>
@@ -31,7 +31,7 @@
                         </div>
                         <div class="my-form-field block mt10">
                             <span>{{'dlg.layout-lbl-zoom' | translate}}</span>
-                            <mat-select [(value)]="data.layout.zoom" style="width: 400px">
+                            <mat-select [(value)]="data.layout.zoom" class="fx" style="--w: 400px">
                                 <mat-option *ngFor="let type of zoomMode | enumToArray" [value]="type.key">
                                     {{ type.value }}
                                 </mat-option>
@@ -39,7 +39,7 @@
                         </div>
                         <div class="my-form-field block mt10">
                             <span>{{'dlg.layout-input-dialog' | translate}}</span>
-                            <mat-select [(value)]="data.layout.inputdialog" style="width: 400px">
+                            <mat-select [(value)]="data.layout.inputdialog" class="fx" style="--w: 400px">
                                 <mat-option *ngFor="let type of inputMode | enumToArray" [value]="type.key">
                                     {{ type.value }}
                                 </mat-option>
@@ -47,7 +47,7 @@
                         </div>
                         <div class="my-form-field block mt10">
                             <span>{{'dlg.layout-navigation-mode' | translate}}</span>
-                            <mat-select [(value)]="data.layout.hidenavigation" style="width: 400px">
+                            <mat-select [(value)]="data.layout.hidenavigation" class="fx" style="--w: 400px">
                                 <mat-option *ngFor="let type of headerMode | enumToArray" [value]="type.key">
                                     {{ type.value }}
                                 </mat-option>
@@ -55,14 +55,14 @@
                         </div>
                         <div class="my-form-field block mt10">
                             <span>{{'dlg.layout-connection-message' | translate}}</span>
-                            <mat-select [(value)]="data.layout.show_connection_error" style="width: 400px">
+                            <mat-select [(value)]="data.layout.show_connection_error" class="fx" style="--w: 400px">
                                 <mat-option [value]="true">{{'general.enabled' | translate}}</mat-option>
                                 <mat-option [value]="false">{{'general.disabled' | translate}}</mat-option>
                             </mat-select>
                         </div>
                     </div>
                     <div>
-                        <div style="display: inline-block;margin-left: 180px;">
+                        <div style="display: inline-block;">
                             <button mat-icon-button style="color: rgba(255,255,255,1);background-color: rgba(68,138,255, 1);">
                                 <mat-icon>menu</mat-icon>
                             </button>
@@ -179,7 +179,7 @@
                         <div class="config-right mr10">
                             <div class="my-form-field" style="display: block;">
                                 <span>{{'dlg.layout-lbl-smode' | translate}}</span>
-                                <mat-select [(value)]="data.layout.navigation.mode" style="width: 300px">
+                                <mat-select [(value)]="data.layout.navigation.mode" class="fx" style="--w: 300px">
                                     <mat-option *ngFor="let mode of navMode | enumToArray" [value]="mode.key">
                                         {{ mode.value }}
                                     </mat-option>
@@ -187,7 +187,7 @@
                             </div>
                             <div class="my-form-field" style="display: block; margin-top: 10px">
                                 <span>{{'dlg.layout-lbl-type' | translate}}</span>
-                                <mat-select [(value)]="data.layout.navigation.type" style="width: 300px">
+                                <mat-select [(value)]="data.layout.navigation.type" class="fx" style="--w: 300px">
                                     <mat-option *ngFor="let type of navType | enumToArray" [value]="type.key">
                                         {{ type.value }}
                                     </mat-option>
@@ -209,7 +209,7 @@
                             </div>
                             <div class="my-form-field" style="display: inline-block;margin-top: 10px;">
                                 <span>{{'dlg.layout-lbl-logo' | translate}}</span>
-                                <mat-select [(value)]="data.layout.navigation.logo" style="width: 300px">
+                                <mat-select [(value)]="data.layout.navigation.logo" class="fx" style="--w: 300px">
                                     <mat-option (click)="data.layout.navigation.logo = null;"></mat-option>
                                     <mat-option *ngFor="let resource of resources" [value]="resource.path">
                                         {{ resource.name }}
@@ -218,7 +218,7 @@
                             </div>
                             <div class="my-form-field" style="display: block; margin-top: 10px;">
                                 <span>{{'dlg.layout-lbl-nav-items-data' | translate}}</span>
-                                <mat-select [(value)]="data.layout.navigation.repeaterData" style="width: 300px"
+                                <mat-select [(value)]="data.layout.navigation.repeaterData" class="fx" style="--w: 300px"
                                             (selectionChange)="onNavRepeaterDataChanged()">
                                     <mat-option [value]="''">{{'dlg.layout-nav-items-none' | translate}}</mat-option>
                                     <mat-option *ngFor="let repeater of repeatersData" [value]="repeater.id">
@@ -229,7 +229,7 @@
                             <div class="my-form-field" style="display: block; margin-top: 10px;"
                                  *ngIf="selectedNavRepeater?.lines?.length > 1">
                                 <span>{{'dlg.layout-lbl-nav-items-line' | translate}}</span>
-                                <mat-select [(value)]="data.layout.navigation.repeaterLine" style="width: 300px">
+                                <mat-select [(value)]="data.layout.navigation.repeaterLine" class="fx" style="--w: 300px">
                                     <mat-option [value]="''">{{'dlg.layout-nav-items-first-line' | translate}}</mat-option>
                                     <mat-option *ngFor="let line of selectedNavRepeater.lines" [value]="line.id">
                                         {{ line.name || line.id }}
@@ -404,7 +404,7 @@
                         <div class="config-right mr10">
                             <div class="my-form-field block">
                                 <span>{{'dlg.layout-lbl-login-info' | translate}}</span>
-                                <mat-select [(value)]="data.layout.header.loginInfo" style="width: 260px">
+                                <mat-select [(value)]="data.layout.header.loginInfo" class="fx" style="--w: 260px">
                                     <mat-option *ngFor="let type of loginInfoType" [value]="type">
                                         {{ 'item.logininfo-type-' + type | translate }}
                                     </mat-option>
@@ -413,7 +413,7 @@
                             </div>
                             <div class="my-form-field block mt10">
                                 <span>{{'dlg.layout-lbl-show-language' | translate}}</span>
-                                <mat-select [(value)]="data.layout.header.language" style="width: 260px">
+                                <mat-select [(value)]="data.layout.header.language" class="fx" style="--w: 260px">
                                     <mat-option *ngFor="let type of languageShowModeType" [value]="type">
                                         {{ 'item.language-show-mode-' + type | translate }}
                                     </mat-option>
@@ -422,11 +422,11 @@
                             </div>
                             <div class="my-form-field block mt10">
                                 <span>{{'dlg.layout-lbl-datetime' | translate}}</span>
-                                <input [(ngModel)]="data.layout.header.dateTimeDisplay" (input)="checkTimer()" type="text" style="width: 253px">
+                                <input [(ngModel)]="data.layout.header.dateTimeDisplay" (input)="checkTimer()" type="text" class="fx" style="--w: 253px">
                             </div>
                             <div class="my-form-field block mt10">
                                 <span>{{'dlg.layout-lbl-alarms' | translate}}</span>
-                                <mat-select [(value)]="data.layout.header.alarms" style="width: 260px">
+                                <mat-select [(value)]="data.layout.header.alarms" class="fx" style="--w: 260px">
                                     <mat-option *ngFor="let mode of notifyMode | enumToArray" [value]="mode.key">
                                         {{ mode.value }}
                                     </mat-option>
@@ -435,7 +435,7 @@
                             </div>
                             <div class="my-form-field block mt10">
                                 <span>{{'dlg.layout-lbl-infos' | translate}}</span>
-                                <mat-select [(value)]="data.layout.header.infos" style="width: 260px">
+                                <mat-select [(value)]="data.layout.header.infos" class="fx" style="--w: 260px">
                                     <mat-option *ngFor="let mode of notifyMode | enumToArray" [value]="mode.key">
                                         {{ mode.value }}
                                     </mat-option>
@@ -445,7 +445,7 @@
                             <div class="my-form-field block mt10">
                                 <div class="my-form-field lbk">
                                     <span>{{'dlg.layout-lbl-font' | translate}}</span>
-                                    <mat-select [(ngModel)]="data.layout.header.fontFamily" style="width: 180px">
+                                    <mat-select [(ngModel)]="data.layout.header.fontFamily" class="fx" style="--w: 180px">
                                         <mat-option *ngFor="let font of fonts" [style.fontFamily]="font" [value]="font">
                                             {{font}}
                                         </mat-option>
@@ -459,7 +459,7 @@
                             <div class="my-form-field block mt10">
                                 <div class="my-form-field lbk">
                                     <span>{{'dlg.layout-lbl-anchor' | translate}}</span>
-                                    <mat-select [(ngModel)]="data.layout.header.itemsAnchor" style="width: 180px">
+                                    <mat-select [(ngModel)]="data.layout.header.itemsAnchor" class="fx" style="--w: 180px">
                                         <mat-option *ngFor="let type of anchorType" [value]="type">
                                             {{ 'item.headeranchor-' + type | translate }}
                                         </mat-option>

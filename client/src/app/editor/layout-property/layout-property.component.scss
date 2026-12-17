@@ -1,17 +1,50 @@
 :host {
+    // bSCADA: as large as before on a desktop, never larger than the window (same rules as the Settings
+    // dialog, spec 023 ADR-004): the title and OK / Cancel stay on screen, a long tab scrolls inside
     .content {
-        min-width: 950px;
-        min-height: 700px;
+        width: 100%;
+        max-width: 100%;
         box-sizing: border-box;
+        max-height: calc(100vh - 190px) !important; // over the global unset of material-overrides.scss
+        max-height: calc(100dvh - 190px) !important;
+        overflow-y: auto;
+        overflow-x: hidden;
+
+        .my-form-field {
+            max-width: 100%;
+        }
+        .my-form-field > span {
+            white-space: normal;
+        }
+    }
+
+    // preferred width of a field (style --w), capped by the room left
+    .fx {
+        width: var(--w);
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    // the general tab: the fields and the menu button preview wrap under each other on a narrow window
+    .general-tab {
+        flex-wrap: wrap;
+        gap: 20px 40px;
+
+        > div {
+            flex: 1 1 300px;
+            min-width: 0;
+        }
     }
 
     .tab-container {
         display: block;
         margin-top: 10px;
         width: 100%;
-        min-height: 500px;
+        min-height: 200px;
         overflow-y: auto;
-        height: 650px;
+        overflow-x: hidden;
+        height: min(650px, calc(100vh - 290px));
+        height: min(650px, calc(100dvh - 290px));
     }
 
     .layout-menu-item-icon {
@@ -33,9 +66,16 @@
 
     .nav-config {
         overflow-y: auto;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 20px;
 
         .config-left {
             display: inline-block;
+            // room for the item tools placed to the right of the menu (.nav-item, right: -300px)
+            margin-right: 300px;
+            max-width: 100%;
 
             .nav-item {
                 display: flex;
@@ -87,13 +127,16 @@
         }
 
         .config-right {
-            float: right;
             margin-top: 30px;
+            max-width: 100%;
         }
     }
 
     .header-layout {
         display: flex;
+        // the header preview is as wide as a real header: it scrolls sideways in a narrow dialog
+        overflow-x: auto;
+        overflow-y: hidden;
         box-shadow: 0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 3px 1px -2px rgba(0, 0, 0, 0.12), 0 1px 5px 0 rgba(0, 0, 0, 0.2) !important;
         --default-header-height: 46px;
         --default-header-button-height: 36px;
@@ -313,6 +356,10 @@
     .header-config {
         padding-top: 30px;
         overflow-y: auto;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 20px;
 
         .config-left {
             display: inline-block;
@@ -383,12 +430,13 @@
         }
 
         .config-right {
-            float: right;
+            max-width: 100%;
 
             .colors {
                 display: block;
                 margin-top: 10px;
                 width: 330px;
+                max-width: 100%;
             }
 
             .header-size-input {
@@ -558,4 +606,25 @@
   font-size: 28px;
   width: 28px;
   height: 28px;
+}
+
+// phones and narrow windows
+@media (max-width: 600px) {
+    :host {
+        .content {
+            padding-left: 12px;
+            padding-right: 12px;
+            max-height: calc(100vh - 150px) !important;
+            max-height: calc(100dvh - 150px) !important;
+        }
+        .tab-container {
+            // the custom styles editor fills the tab: keep a height, the one left on the phone
+            height: calc(100vh - 260px);
+            height: calc(100dvh - 260px);
+            min-height: 200px;
+        }
+        .nav-config .config-left {
+            margin-right: 0;
+        }
+    }
 }
