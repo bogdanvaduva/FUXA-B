@@ -1,7 +1,9 @@
 /**
  * bSCADA: rows of a Repeater data line -> the data a Chart or Graph draws (spec 028, design §2.2).
  * Pure functions, no Angular: tested with node (client/test/report-rows.test.cjs). The parameter and URL rules
- * are those of server/runtime/project/report-params.js: change both together.
+ * are those of server/runtime/project/report-params.js: change both together. The chart rules (toChartData and
+ * what it uses) are copied for the PDF reports in server/runtime/project/report-chart-rows.js (spec 029): change
+ * both together, client/test/report-chart-rows-parity.test.cjs compares them.
  */
 import type { ReportSource, ReportValueColumn } from '../_models/report-source';
 
