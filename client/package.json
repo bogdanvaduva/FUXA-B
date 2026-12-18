@@ -35,8 +35,7 @@
     "test:project-access": "node --test test/project-access.test.cjs",
     "test:runtime-project": "node --test test/runtime-project.test.cjs",
     "test:project-revisions": "node --test test/project-revisions.test.cjs",
-    "test:editor-presence": "node --test test/editor-presence.test.cjs",
-    "e2e": "ng e2e"
+    "test:editor-presence": "node --test test/editor-presence.test.cjs"
   },
   "dependencies": {
     "@angular/animations": "18.2.14",

@@ -484,6 +484,10 @@ script list, and the runtime header shadow fix.
   See docs/HowTo-High-Availability.md.
 
 ### Changed
+- **Client: the unused Karma and Protractor test setup is gone**: the leftover `e2e/` folder, the one
+  `repeater-config.component.spec.ts`, `src/tsconfig.spec.json`, the `test` / `e2e` targets of `angular.json` and the
+  `npm run e2e` script were removed (their runners and config files were already missing, so `ng test` / `ng e2e`
+  failed). The client tests are the `node --test test/*.test.cjs` suite; the root `tsconfig.json` now type-checks.
 - **SQLite history keeps the sample time** (spec 021): samples are stored with their own time like on the other
   DAQ databases (before: the time of the insert), so a gateway backfill lands at its original time; a burst of
   values no longer loses the samples that arrived while the previous write was running.
