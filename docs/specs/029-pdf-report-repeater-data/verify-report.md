@@ -43,6 +43,19 @@ approved by the owner ("Upgrade in spec 029").
 - The chart image in the report is drawn by the upgraded plugin (chart.js 4): a tag chart's image looks like a
   chart.js 4 chart (FR-10 amended, first paragraph of the CHANGELOG entry).
 
+## Review after the gate (2026-12-18)
+
+- **Points in row order**: the image configuration tells chart.js the data is sorted (`parsing: false`,
+  `normalized: true`), but `image-generator` kept the order of the rows, so a line whose SQL has no
+  `ORDER BY` (or a URL in another order) would draw a zigzag. The points of each series are now sorted by time;
+  test "points in time order whatever the order of the rows" in `Report chart image configuration`.
+- **Failed preview kept**: the report editor cached a failed chart preview as an empty one, so it never asked
+  again until the item changed. A failed request is no longer kept.
+- **Update path checked for real** (Node 22.23.3, npm 12.2.0): from `chart.js@2.9.4` + `chartjs-node-canvas@3.2.0`
+  the two installs in the order of `addPlugin` (chart.js 4.5.1 first: npm only warns about the old peer, then
+  chartjs-node-canvas 5.0.0 with `allowScripts.canvas`) leave a working renderer that draws a PNG.
+- Server suite without PostgreSQL/Redis: 2083 passing, 113 pending, 0 failing; client 296 passing.
+
 ## Remaining limitations (docs/index.md)
 
 Bar and pie graphs are not report items; reports run only for the open project; a report chart needs the

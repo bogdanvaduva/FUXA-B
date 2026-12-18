@@ -14,7 +14,9 @@ tag. A report can show charts but no bar graph, and reports run only for the ope
 chartjs-node-canvas 5, installed together: it draws on the supported Node 22 on Windows and Linux without build
 tools, also with an npm that asks to approve install scripts. A server with the old plugin shows **Update** on
 the Plugins page; until then a report chart prints a note asking for the update. Tag charts in reports keep
-their lines, labels and colors, drawn by chart.js 4.
+their lines, labels and colors, drawn by chart.js 4. A Repeater data chart in a report is drawn in time order
+also when the line's SQL or URL returns its rows in another order, and the report editor asks again for a chart
+preview that failed to load instead of keeping it blank.
 
 **Two quick edits of a view no longer look like another user's change.** Changing a view twice within one save
 round trip (for example **Chart to show** and then **Date range** in a chart's Property panel within half a second)

@@ -43,6 +43,14 @@ describe('Report chart image configuration (spec 029)', function () {
         assert.deepEqual(scales.x.ticks.callback(new Date(2026, 0, 1, 14).getTime()), '14:00');
     });
 
+    it('points in time order whatever the order of the rows (chart.js is told the data is sorted)', function () {
+        const t0 = new Date(2026, 0, 1, 10).getTime();
+        const config = generator.configuration({}, [[{ x: t0 + 7200000, y: 3 }, { x: t0, y: 1 }, { x: t0 + 3600000, y: 2 }]],
+            { series: [{ label: 'a', color: '#111111', yaxis: 1 }], range: { begin: t0, end: t0 + 7200000 } });
+        assert.deepEqual(config.data.datasets[0].data.map(p => p.y), [1, 2, 3]);
+        assert.equal(config.options.parsing, false);
+    });
+
     it('ticks: whole hours or days of the period, at most 12, labelled in local time', function () {
         const at = (...p) => new Date(...p).getTime();
         const hours = generator.ticksFor(at(2026, 2, 9, 10, 30), at(2026, 2, 10, 10, 30));

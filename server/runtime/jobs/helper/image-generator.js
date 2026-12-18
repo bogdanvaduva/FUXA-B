@@ -86,7 +86,9 @@ function _points(list) {
             points.push({ x, y });
         }
     });
-    return points;
+    // in time order: the configuration tells chart.js the data is sorted (parsing: false, normalized: true),
+    // and the rows of a Repeater data line come in the order of its SQL or URL
+    return points.sort((a, b) => a.x - b.x);
 }
 
 /**

@@ -143,7 +143,8 @@ export class ReportEditorComponent implements OnInit, AfterViewInit, OnDestroy {
             // first resolve async images from server
             this.checkImages(report.content.items.filter(item => item.type === this.itemChartType)).subscribe((images: ImageItem[] ) => {
                 images.forEach((item: ImageItem) => {
-                    if (!this.imagesList[item.id]) {
+                    // a failed request (no content) is not kept: the next redraw asks again
+                    if (item.content && !this.imagesList[item.id]) {
                         this.imagesList[item.id] = item.content;
                     }
                 });
@@ -195,7 +196,7 @@ export class ReportEditorComponent implements OnInit, AfterViewInit, OnDestroy {
                     map(result => ({ id: key, content: result })),
                     catchError(err => {
                         console.error('get Resources images error: ' + (err?.message || err));
-                        return of({ id: key, content: <ChartPreview>{ image: null, notes: [] } });
+                        return of({ id: key, content: <ChartPreview>null });
                     })
                 ));
             }
