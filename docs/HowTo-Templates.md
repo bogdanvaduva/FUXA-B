@@ -182,6 +182,20 @@ The content view can hold **any control**, a Repeater and another Panel: a neste
 
 Inside a Repeater item, leave the parameters you want per item unbound (or bind them to **Item field**) and the item's fields are inherited.
 
+#### Panel with parameters or Repeater?
+
+Both repeat a designed view, but at different levels: the Repeater repeats a design **per data item**, the Panel instantiates a design **once per element** with explicit values.
+
+| | Panel with parameters | Repeater |
+|---|---|---|
+| Copies | one per Panel you place | one per item of the data line |
+| Values from | the instance: parameters (tag of any device, value, item field) and the values inherited from the hosting view | each item: the fields of a URL JSON/CSV row or of a SQL row |
+| Placeholder in the design | `@name`, filled by the parameter of that name | `@field`, filled by the item |
+| Live tags | a tag parameter binds the control live | a tag entry of the item binds live |
+| Layout of the copies | the Panel's rectangle (**Scale mode** contain / stretch) | the Repeater's flex layout (direction, wrap, gap) |
+| Choose it when | you have a designed sub-view with an interface (a faceplate) and a few instances, each with its own devices or tags | you have a query or a list and want one card per row, many items, one design |
+| Composes with the other | a Panel inside a Repeater item inherits the item fields | a Repeater can sit in a template view (do not repeat the view it is in) |
+
 ## 4. Device (connection) templates
 
 Export a finished connection and re-import it as a template to create independent copies —
