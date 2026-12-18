@@ -169,6 +169,19 @@ The **Variable mapping** section below the parameters is the older way to bind a
 
 The Panel scales its content with **Scale mode** (None, Contain, Stretch) and can be the target of a navigation ("set view in panel"). A Repeater is still the control to repeat one design per data item; the Panel with parameters is for a designed view placed as an element with its own values (also inside a Repeater item, where it composes).
 
+The content view can hold **any control**, a Repeater and another Panel: a nested Panel gets the values of the outer one as its parent's placeholders.
+
+#### A tank card, step by step
+
+1. New view **Tank card** (320 x 200): a text control whose text is `@title`, an **Output** control whose tag is `@level`, a text `@unit`.
+2. Open its properties → **Parameters**: add `@title` (default `Tank`), `@level` (**Required**), `@unit` (default `%`).
+3. In the plant view: **Insert a template** → *Tank card* → draw the Panel. Its dialog opens with the view and the three parameters (the default values filled).
+4. Fill them: `@level` → **Tag** of tank 1's device, `@title` → **Value** `Tank 1`, `@unit` → **Value** `%`.
+5. Draw a second Panel from the same template for tank 2, with the tag of its own device (another device is fine).
+6. Run the view: each card shows the live level of its tank, writable if the Output is an Input.
+
+Inside a Repeater item, leave the parameters you want per item unbound (or bind them to **Item field**) and the item's fields are inherited.
+
 ## 4. Device (connection) templates
 
 Export a finished connection and re-import it as a template to create independent copies —
