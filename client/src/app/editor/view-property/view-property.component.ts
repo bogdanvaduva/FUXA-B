@@ -1,7 +1,7 @@
 import { Component, Inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { Utils } from '../../_helpers/utils';
 import { Script } from '../../_models/script';
-import { DocAlignType, DocProfile, ViewProperty, ViewType } from '../../_models/hmi';
+import { DocAlignType, DocProfile, ViewParameter, ViewProperty, ViewType } from '../../_models/hmi';
 import { TranslateService } from '@ngx-translate/core';
 import { MAT_DIALOG_DATA as MAT_DIALOG_DATA, MatDialogRef as MatDialogRef } from '@angular/material/dialog';
 import { AbstractControl, UntypedFormBuilder, UntypedFormGroup, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
@@ -46,6 +46,12 @@ export class ViewPropertyComponent implements OnInit, OnDestroy {
     }
 
     ngOnInit() {
+        if (!this.data.property) {
+            this.data.property = new ViewProperty();
+        }
+        if (!this.data.property.parameters) {
+            this.data.property.parameters = [];
+        }
         this.formGroup = this.fb.group({
             name: [{value: this.data.name, disabled: this.data.name}, Validators.required],
             type: [{value: this.data.type, disabled: this.data.name}],
@@ -119,6 +125,15 @@ export class ViewPropertyComponent implements OnInit, OnDestroy {
 
     onAddEvent() {
         this.flexEvent.onAddEvent();
+    }
+
+    onAddParameter() {
+        this.data.property.parameters = this.data.property.parameters || [];
+        this.data.property.parameters.push(<ViewParameter>{ name: '', default: null, required: false });
+    }
+
+    onRemoveParameter(index: number) {
+        this.data.property.parameters.splice(index, 1);
     }
 }
 

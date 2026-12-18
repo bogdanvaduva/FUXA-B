@@ -11,6 +11,7 @@ where its limits are.
 |---|---|---|
 | Show the detail page of many same-type devices through one page | One template view + Target Device / variables mapping / internal adapter / `?tagName=` | [2](#2-one-view-for-many-devices) |
 | Repeat a designed card/row once per item of a list, table or URL | Repeater control with a content (template) view | [3](#3-repeater-template-view) |
+| Place one designed view as an element with parameters (tags of several devices, fixed values, item fields) | Panel control with a content view and parameters | [3.1](#31-panel-with-parameters) |
 | Create the same connection on many machines | Export connections (JSON/CSV), then *Import Connections with template* | [4](#4-device-connection-templates) |
 | Give many tags the same alarms | *Create alarms* on a device, or export/import alarm definitions | [5](#5-alarm-templates) |
 | Reuse a set of tag values with per-product values | Recipe **type** (template) + instances | [6](#6-recipe-templates-types) |
@@ -137,6 +138,63 @@ between the data and the template view.
 * The content view is a normal view: opened on its own it has no item, so its placeholders
   resolve to nothing. Preview it inside the Repeater (the editor shows the items of the saved
   data). A Repeater nested inside its own template view is not repeated.
+
+### 3.1 Panel with parameters
+
+The **Panel** control (Controls group of the editor) embeds another view, and that view can be a template: its content is designed with **names only** (`@p1`, `@label`, `@PR` ...), never with a tag, and each Panel instance fills them.
+
+1. Design the content view: a gauge's tag `@p1`, a text `@label`, a chart line `@PR` ...
+2. Draw a **Panel** in the host view and open its properties: choose the **View name**, keep **Inherit the values of the view that holds the template** on, then in **Parameters of the content view** add one parameter per name (the view's placeholders are listed to add them all at once) and fill it with:
+   - **Tag** - a tag of any device (one parameter can read device A, another device B),
+   - **Value** - a fixed text or number,
+   - **Item field** - a field of the view or Repeater item that holds the Panel (`@name`).
+3. At runtime the gauges of the content view bound to `@p1` are bound to that tag, live and writable with their own settings, and a text `@label` shows the value.
+
+What the content view receives:
+
+| Parameter | Value in the content view |
+|---|---|
+| `@p1` -> Tag | the tag entry `{ id, name, value, timestamp }`; a gauge bound to `@p1` (or `@p1.value`) is bound to it live |
+| `@label` -> Value | the text |
+| `@title` -> Item field `@name` | the item's `name` |
+| every other `@name` | the values of the view that holds the Panel (a Repeater item's fields, a view opened from one), when inheriting |
+
+A parameter wins over an inherited value of the same name. A text bound to a tag parameter shows the tag entry; bind `@p1.value` to show the value. A Panel without a view draws nothing but a hint in the editor.
+
+**Declaring the interface.** In the properties of the view used as the template, **Parameters** lists the names it expects, each with a default value and a **Required** flag. A Panel that shows such a view lists them (`*` for a required one), adds a parameter with the default for each name not filled yet, and shows a warning while a required one is empty. The declaration helps the designer; it is not a runtime check: a missing parameter simply resolves to nothing.
+
+**The template library.** A view that declares parameters is a template, so the library needs no separate storage: the **Insert a template** button of the Controls group lists them (name and parameters, `*` for required; a search field and a preview of the selected view). Pick one and draw the Panel that follows: it already has the view and a parameter row per declared name (with its default), and its properties open at once; fill the targets (tag, value or item field).
+
+The **Variable mapping** section below the parameters is the older way to bind a content view's `@name` to tags: it still works (the tag rows bind, and they are read as parameters), and **Convert to parameters** moves its rows into the parameter table.
+
+The Panel scales its content with **Scale mode** (None, Contain, Stretch) and can be the target of a navigation ("set view in panel"). A Repeater is still the control to repeat one design per data item; the Panel with parameters is for a designed view placed as an element with its own values (also inside a Repeater item, where it composes).
+
+The content view can hold **any control**, a Repeater and another Panel: a nested Panel gets the values of the outer one as its parent's placeholders.
+
+#### A tank card, step by step
+
+1. New view **Tank card** (320 x 200): a text control whose text is `@title`, an **Output** control whose tag is `@level`, a text `@unit`.
+2. Open its properties → **Parameters**: add `@title` (default `Tank`), `@level` (**Required**), `@unit` (default `%`).
+3. In the plant view: **Insert a template** → *Tank card* → draw the Panel. Its dialog opens with the view and the three parameters (the default values filled).
+4. Fill them: `@level` → **Tag** of tank 1's device, `@title` → **Value** `Tank 1`, `@unit` → **Value** `%`.
+5. Draw a second Panel from the same template for tank 2, with the tag of its own device (another device is fine).
+6. Run the view: each card shows the live level of its tank, writable if the Output is an Input.
+
+Inside a Repeater item, leave the parameters you want per item unbound (or bind them to **Item field**) and the item's fields are inherited.
+
+#### Panel with parameters or Repeater?
+
+Both repeat a designed view, but at different levels: the Repeater repeats a design **per data item**, the Panel instantiates a design **once per element** with explicit values.
+
+| | Panel with parameters | Repeater |
+|---|---|---|
+| Copies | one per Panel you place | one per item of the data line |
+| Values from | the instance: parameters (tag of any device, value, item field) and the values inherited from the hosting view | each item: the fields of a URL JSON/CSV row or of a SQL row |
+| Placeholder in the design | `@name`, filled by the parameter of that name | `@field`, filled by the item |
+| Live tags | a tag parameter binds the control live | a tag entry of the item binds live |
+| Layout of the copies | the Panel's rectangle (**Scale mode** contain / stretch) | the Repeater's flex layout (direction, wrap, gap) |
+| Choose it when | you have a designed sub-view with an interface (a faceplate) and a few instances, each with its own devices or tags | you have a query or a list and want one card per row, many items, one design |
+| Composes with the other | a Panel inside a Repeater item inherits the item fields | a Repeater can sit in a template view (do not repeat the view it is in) |
 
 ## 4. Device (connection) templates
 

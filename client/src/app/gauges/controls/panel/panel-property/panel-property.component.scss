@@ -6,6 +6,7 @@
         overflow-y: auto;
         overflow-x: hidden;
         padding-top: 10px;
+        box-sizing: border-box;
     }
 
     .section-item {
@@ -27,5 +28,96 @@
 
     .mapping-wrapper {
         padding-left: 25px;
+    }
+
+    .params-wrapper {
+        padding-left: 25px;
+    }
+
+    .section-title {
+        font-weight: 500;
+        margin-bottom: 5px;
+    }
+
+    .params-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .params-add-all {
+        margin-left: 20px;
+    }
+
+    .params-placeholders {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-top: 5px;
+
+        .params-placeholders-title {
+            margin-right: 10px;
+        }
+    }
+
+    // responsive layout (spec 023 ADR-004 style): rows wrap, fields shrink to the available width
+    .param-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        margin-top: 8px;
+    }
+
+    .param-field {
+        max-width: 100%;
+        box-sizing: border-box;
+
+        input, mat-select {
+            width: 100%;
+            box-sizing: border-box;
+        }
+    }
+
+    .fw-s {
+        width: 140px;
+    }
+
+    .fw-m {
+        width: 220px;
+    }
+
+    .fw-full {
+        width: 100%;
+    }
+
+    .params-empty {
+        margin-top: 8px;
+        opacity: 0.7;
+    }
+
+    .params-warning {
+        margin-top: 8px;
+        color: #d32f2f;
+    }
+}
+
+// phones and narrow windows
+@media (max-width: 600px) {
+    :host {
+        .panel-dialog-content {
+            max-height: calc(100vh - 150px);
+            max-height: calc(100dvh - 150px);
+            padding-left: 6px;
+            padding-right: 6px;
+        }
+
+        .params-wrapper, .mapping-wrapper {
+            padding-left: 0;
+        }
+
+        .param-field.fw-s, .param-field.fw-m {
+            width: 100%;
+        }
     }
 }

@@ -31,6 +31,8 @@ Which view opens first, and the menu to reach the others, are set in the layout:
 Controls show a tag's value or let the operator write it. Place a control on the view, open its properties and choose
 the tag in the **Properties** tab.
 
+A control can also be bound to a **name** (`@p1`) instead of a tag: a view designed that way is a template, and a Panel that shows it fills the names with tags of any device, fixed values or item fields. See [Templates](HowTo-Templates.md#31-panel-with-parameters).
+
 | Control | Use it to |
 |---|---|
 | **Output** | Show a value (a level, a temperature) with its unit and format |

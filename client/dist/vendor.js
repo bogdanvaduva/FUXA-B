@@ -179826,131 +179826,6 @@ var PIP = /* @__PURE__ */function (_IconPlugin) {
 
 /***/ }),
 
-/***/ 94033:
-/*!************************************************************!*\
-  !*** ./node_modules/xgplayer/es/plugins/playNext/index.js ***!
-  \************************************************************/
-/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
-
-"use strict";
-__webpack_require__.r(__webpack_exports__);
-/* harmony export */ __webpack_require__.d(__webpack_exports__, {
-/* harmony export */   "default": () => (/* binding */ PlayNextIcon)
-/* harmony export */ });
-/* harmony import */ var _virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ../../_virtual/_rollupPluginBabelHelpers.js */ 37466);
-/* harmony import */ var _utils_sniffer_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../../utils/sniffer.js */ 60563);
-/* harmony import */ var _events_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../../events.js */ 965);
-/* harmony import */ var _plugin_plugin_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ../../plugin/plugin.js */ 47201);
-/* harmony import */ var _common_iconTools_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../common/iconTools.js */ 79255);
-/* harmony import */ var _assets_playNext_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../assets/playNext.js */ 53288);
-
-
-
-
-
-
-
-
-var PlayNextIcon = /* @__PURE__ */function (_Plugin) {
-  (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.inherits)(PlayNextIcon2, _Plugin);
-  var _super = (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.createSuper)(PlayNextIcon2);
-  function PlayNextIcon2(options) {
-    var _this;
-    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.classCallCheck)(this, PlayNextIcon2);
-    _this = _super.call(this, options);
-    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.defineProperty)((0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this), "playNext", function (e) {
-      var _assertThisInitialize = (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this),
-        player = _assertThisInitialize.player;
-      e.preventDefault();
-      e.stopPropagation();
-      if (_this.idx + 1 < _this.config.urlList.length) {
-        _this.idx++;
-        _this.nextHandler(_this.config.urlList[_this.idx], _this.idx);
-        player.emit(_events_js__WEBPACK_IMPORTED_MODULE_1__.PLAYNEXT, _this.idx + 1);
-      } else {
-        _this.nextHandler();
-        player.emit(_events_js__WEBPACK_IMPORTED_MODULE_1__.PLAYNEXT);
-      }
-    });
-    _this.idx = -1;
-    return _this;
-  }
-  (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.createClass)(PlayNextIcon2, [{
-    key: "afterCreate",
-    value: function afterCreate() {
-      if (!this.config.urlList || this.config.urlList.length === 0) {
-        return;
-      }
-      this.appendChild(".xgplayer-icon", this.icons.playNext);
-      this.initEvents();
-    }
-  }, {
-    key: "registerIcons",
-    value: function registerIcons() {
-      return {
-        playNext: _assets_playNext_js__WEBPACK_IMPORTED_MODULE_2__["default"]
-      };
-    }
-  }, {
-    key: "initEvents",
-    value: function initEvents() {
-      this.nextHandler = this.hook("nextClick", this.changeSrc);
-      var event = _utils_sniffer_js__WEBPACK_IMPORTED_MODULE_3__["default"].device === "mobile" ? "touchend" : "click";
-      this.bind(event, this.playNext);
-      this.show();
-    }
-  }, {
-    key: "changeSrc",
-    value: function changeSrc(url) {
-      var player = this.player;
-      if (!url) {
-        return;
-      }
-      player.pause();
-      player.currentTime = 0;
-      if (player.switchURL) {
-        player.switchURL(url);
-      } else {
-        player.src = url;
-      }
-      player.config.url = url;
-      player.play();
-    }
-  }, {
-    key: "destroy",
-    value: function destroy() {
-      this.unbind(["touchend", "click"], this.playNext);
-    }
-  }, {
-    key: "render",
-    value: function render() {
-      if (!this.config.urlList || this.config.urlList.length === 0) {
-        return;
-      }
-      return '\n     <xg-icon class="xgplayer-playnext">\n      <div class="xgplayer-icon">\n      </div>\n      '.concat((0,_common_iconTools_js__WEBPACK_IMPORTED_MODULE_4__.xgIconTips)(this, "PLAYNEXT_TIPS", this.playerConfig.isHideTips), "\n     </xg-icon>\n    ");
-    }
-  }], [{
-    key: "pluginName",
-    get: function get() {
-      return "playNext";
-    }
-  }, {
-    key: "defaultConfig",
-    get: function get() {
-      return {
-        position: _plugin_plugin_js__WEBPACK_IMPORTED_MODULE_5__.POSITIONS.CONTROLS_LEFT,
-        index: 1,
-        url: null,
-        urlList: []
-      };
-    }
-  }]);
-  return PlayNextIcon2;
-}(_plugin_plugin_js__WEBPACK_IMPORTED_MODULE_5__["default"]);
-
-
-/***/ }),
-
 /***/ 87672:
 /*!********************************************************!*\
   !*** ./node_modules/xgplayer/es/plugins/play/index.js ***!
@@ -180096,6 +179971,131 @@ var Play = /* @__PURE__ */function (_IconPlugin) {
   }]);
   return Play2;
 }(_common_iconPlugin_js__WEBPACK_IMPORTED_MODULE_6__["default"]);
+
+
+/***/ }),
+
+/***/ 94033:
+/*!************************************************************!*\
+  !*** ./node_modules/xgplayer/es/plugins/playNext/index.js ***!
+  \************************************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (/* binding */ PlayNextIcon)
+/* harmony export */ });
+/* harmony import */ var _virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ../../_virtual/_rollupPluginBabelHelpers.js */ 37466);
+/* harmony import */ var _utils_sniffer_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../../utils/sniffer.js */ 60563);
+/* harmony import */ var _events_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../../events.js */ 965);
+/* harmony import */ var _plugin_plugin_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ../../plugin/plugin.js */ 47201);
+/* harmony import */ var _common_iconTools_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../common/iconTools.js */ 79255);
+/* harmony import */ var _assets_playNext_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../assets/playNext.js */ 53288);
+
+
+
+
+
+
+
+
+var PlayNextIcon = /* @__PURE__ */function (_Plugin) {
+  (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.inherits)(PlayNextIcon2, _Plugin);
+  var _super = (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.createSuper)(PlayNextIcon2);
+  function PlayNextIcon2(options) {
+    var _this;
+    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.classCallCheck)(this, PlayNextIcon2);
+    _this = _super.call(this, options);
+    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.defineProperty)((0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this), "playNext", function (e) {
+      var _assertThisInitialize = (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this),
+        player = _assertThisInitialize.player;
+      e.preventDefault();
+      e.stopPropagation();
+      if (_this.idx + 1 < _this.config.urlList.length) {
+        _this.idx++;
+        _this.nextHandler(_this.config.urlList[_this.idx], _this.idx);
+        player.emit(_events_js__WEBPACK_IMPORTED_MODULE_1__.PLAYNEXT, _this.idx + 1);
+      } else {
+        _this.nextHandler();
+        player.emit(_events_js__WEBPACK_IMPORTED_MODULE_1__.PLAYNEXT);
+      }
+    });
+    _this.idx = -1;
+    return _this;
+  }
+  (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.createClass)(PlayNextIcon2, [{
+    key: "afterCreate",
+    value: function afterCreate() {
+      if (!this.config.urlList || this.config.urlList.length === 0) {
+        return;
+      }
+      this.appendChild(".xgplayer-icon", this.icons.playNext);
+      this.initEvents();
+    }
+  }, {
+    key: "registerIcons",
+    value: function registerIcons() {
+      return {
+        playNext: _assets_playNext_js__WEBPACK_IMPORTED_MODULE_2__["default"]
+      };
+    }
+  }, {
+    key: "initEvents",
+    value: function initEvents() {
+      this.nextHandler = this.hook("nextClick", this.changeSrc);
+      var event = _utils_sniffer_js__WEBPACK_IMPORTED_MODULE_3__["default"].device === "mobile" ? "touchend" : "click";
+      this.bind(event, this.playNext);
+      this.show();
+    }
+  }, {
+    key: "changeSrc",
+    value: function changeSrc(url) {
+      var player = this.player;
+      if (!url) {
+        return;
+      }
+      player.pause();
+      player.currentTime = 0;
+      if (player.switchURL) {
+        player.switchURL(url);
+      } else {
+        player.src = url;
+      }
+      player.config.url = url;
+      player.play();
+    }
+  }, {
+    key: "destroy",
+    value: function destroy() {
+      this.unbind(["touchend", "click"], this.playNext);
+    }
+  }, {
+    key: "render",
+    value: function render() {
+      if (!this.config.urlList || this.config.urlList.length === 0) {
+        return;
+      }
+      return '\n     <xg-icon class="xgplayer-playnext">\n      <div class="xgplayer-icon">\n      </div>\n      '.concat((0,_common_iconTools_js__WEBPACK_IMPORTED_MODULE_4__.xgIconTips)(this, "PLAYNEXT_TIPS", this.playerConfig.isHideTips), "\n     </xg-icon>\n    ");
+    }
+  }], [{
+    key: "pluginName",
+    get: function get() {
+      return "playNext";
+    }
+  }, {
+    key: "defaultConfig",
+    get: function get() {
+      return {
+        position: _plugin_plugin_js__WEBPACK_IMPORTED_MODULE_5__.POSITIONS.CONTROLS_LEFT,
+        index: 1,
+        url: null,
+        urlList: []
+      };
+    }
+  }]);
+  return PlayNextIcon2;
+}(_plugin_plugin_js__WEBPACK_IMPORTED_MODULE_5__["default"]);
 
 
 /***/ }),
@@ -180408,798 +180408,6 @@ var Poster = /* @__PURE__ */function (_Plugin) {
   }]);
   return Poster2;
 }(_plugin_plugin_js__WEBPACK_IMPORTED_MODULE_3__["default"]);
-
-
-/***/ }),
-
-/***/ 78391:
-/*!*********************************************************************!*\
-  !*** ./node_modules/xgplayer/es/plugins/progressPreview/dotsApi.js ***!
-  \*********************************************************************/
-/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
-
-"use strict";
-__webpack_require__.r(__webpack_exports__);
-/* harmony export */ __webpack_require__.d(__webpack_exports__, {
-/* harmony export */   "default": () => (/* binding */ initDotsAPI)
-/* harmony export */ });
-/* harmony import */ var _utils_util_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../../utils/util.js */ 15085);
-/* harmony import */ var _events_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../events.js */ 965);
-/* harmony import */ var delegate__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! delegate */ 97508);
-/* harmony import */ var delegate__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(delegate__WEBPACK_IMPORTED_MODULE_0__);
-
-
-
-
-var ISPOT = {
-  time: 0,
-  text: "",
-  id: 1,
-  duration: 1,
-  color: "#fff",
-  style: {},
-  width: 6,
-  height: 6
-};
-function mergeISPOT(iSpot) {
-  Object.keys(ISPOT).map(function (key) {
-    if (iSpot[key] === void 0) {
-      iSpot[key] = ISPOT[key];
-    }
-  });
-}
-var APIS = {
-  _updateDotDom: function _updateDotDom(iSpot, dotDom) {
-    if (!dotDom) {
-      return;
-    }
-    var ret = this.calcuPosition(iSpot.time, iSpot.duration);
-    var style = iSpot.style || {};
-    style.left = "".concat(ret.left, "%");
-    style.width = "".concat(ret.width, "%");
-    dotDom.setAttribute("data-text", iSpot.text);
-    dotDom.setAttribute("data-time", iSpot.time);
-    if (ret.isMini) {
-      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(dotDom, "mini");
-    } else {
-      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(dotDom, "mini");
-    }
-    Object.keys(style).map(function (key) {
-      dotDom.style[key] = style[key];
-    });
-  },
-  initDots: function initDots() {
-    var _this = this;
-    this._ispots.map(function (item) {
-      _this.createDot(item, false);
-    });
-    this.ispotsInit = true;
-  },
-  createDot: function createDot(iSpot) {
-    var isNew = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : true;
-    var progress = this.player.plugins.progress;
-    if (!progress) {
-      return;
-    }
-    if (isNew) {
-      mergeISPOT(iSpot);
-      this._ispots.push(iSpot);
-    }
-    if (!this.ispotsInit && isNew) {
-      return;
-    }
-    var ret = this.calcuPosition(iSpot.time, iSpot.duration);
-    var style = iSpot.style || {};
-    style.left = "".concat(ret.left, "%");
-    style.width = "".concat(ret.width, "%");
-    var className = "xgspot_".concat(iSpot.id, " xgplayer-spot");
-    ret.isMini && (className += " mini");
-    var _t = iSpot.template ? '<div class="xgplayer-spot-pop">'.concat(iSpot.template, "</div>") : "";
-    var dotDom = _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].createDom("xg-spot", _t, {
-      "data-text": iSpot.text,
-      "data-time": iSpot.time,
-      "data-id": iSpot.id
-    }, className);
-    Object.keys(style).map(function (key) {
-      dotDom.style[key] = style[key];
-    });
-    progress.outer && progress.outer.appendChild(dotDom);
-    this.positionDot(dotDom, iSpot.id);
-  },
-  findDot: function findDot(id) {
-    if (!this.player.plugins.progress) {
-      return;
-    }
-    var ret = this._ispots.filter(function (cur, index) {
-      return cur.id === id;
-    });
-    return ret.length > 0 ? ret[0] : null;
-  },
-  updateDot: function updateDot(iSpot) {
-    var needShow = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : false;
-    var progress = this.player.plugins.progress;
-    if (!progress) {
-      return;
-    }
-    var dot = this.findDot(iSpot.id);
-    if (dot) {
-      Object.keys(iSpot).map(function (key) {
-        dot[key] = iSpot[key];
-      });
-    }
-    if (!this.ispotsInit) {
-      return;
-    }
-    var dotDom = progress.find('xg-spot[data-id="'.concat(iSpot.id, '"]'));
-    if (!dotDom) {
-      return;
-    }
-    this._updateDotDom(iSpot, dotDom);
-    if (needShow) {
-      this.showDot(iSpot.id);
-    }
-  },
-  deleteDot: function deleteDot(id) {
-    var _ispots = this._ispots;
-    var progress = this.player.plugins.progress;
-    if (!progress) {
-      return;
-    }
-    var del = [];
-    for (var i = 0; i < _ispots.length; i++) {
-      if (_ispots[i].id === id) {
-        del.push(i);
-      }
-    }
-    var len = del.length;
-    for (var _i = len - 1; _i >= 0; _i--) {
-      _ispots.splice(del[_i], 1);
-      if (this.ispotsInit) {
-        var dotDom = progress.find('xg-spot[data-id="'.concat(id, '"]'));
-        if (dotDom) {
-          dotDom.parentElement.removeChild(dotDom);
-        }
-      }
-    }
-  },
-  deleteAllDots: function deleteAllDots() {
-    var progress = this.player.plugins.progress;
-    if (!progress) {
-      return;
-    }
-    if (!this.ispotsInit) {
-      this._ispots = [];
-      return;
-    }
-    var dotDoms = progress.root.getElementsByTagName("xg-spot");
-    for (var i = dotDoms.length - 1; i >= 0; i--) {
-      progress.outer.removeChild(dotDoms[i]);
-    }
-    this._ispots = [];
-  },
-  updateAllDots: function updateAllDots() {
-    var _this2 = this;
-    var iSpots = arguments.length > 0 && arguments[0] !== void 0 ? arguments[0] : [];
-    var progress = this.player.plugins.progress;
-    if (!progress) {
-      return;
-    }
-    if (!this.ispotsInit) {
-      this._ispots = iSpots;
-      return;
-    }
-    this._ispots = [];
-    var dotDoms = progress.root.getElementsByTagName("xg-spot");
-    var len = dotDoms.length;
-    if (len > iSpots.length) {
-      for (var i = len - 1; i > iSpots.length - 1; i--) {
-        progress.outer.removeChild(dotDoms[i]);
-      }
-    }
-    iSpots.forEach(function (ispot, index) {
-      if (index < len) {
-        dotDoms[index].setAttribute("data-id", "".concat(ispot.id));
-        _this2._ispots.push(ispot);
-        _this2.updateDot(ispot);
-      } else {
-        _this2.createDot(ispot);
-      }
-    });
-  },
-  positionDots: function positionDots() {
-    var _this3 = this;
-    var _ispots = this._ispots,
-      playerSize = this.playerSize;
-    var sizeInfo = this.player.sizeInfo;
-    var progress = this.player.plugins.progress;
-    if (!progress || sizeInfo.width === playerSize.width) {
-      return;
-    }
-    playerSize.width = sizeInfo.width;
-    playerSize.left = sizeInfo.left;
-    _ispots.forEach(function (item) {
-      var dotDom = progress.find('xg-spot[data-id="'.concat(item.id, '"]'));
-      dotDom && _this3.positionDot(dotDom, item.id);
-    });
-  },
-  positionDot: function positionDot(dotDom, id) {
-    var _pop = _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].findDom(dotDom, ".xgplayer-spot-pop");
-    if (!_pop) {
-      return;
-    }
-    var pRect = this.playerSize;
-    var rect1 = dotDom.getBoundingClientRect();
-    var rect = _pop.getBoundingClientRect();
-    var _left = rect1.left - pRect.left;
-    var _diff = pRect.width - _left - rect1.width / 2;
-    if (_left < rect.width / 2 || pRect.width < rect.width) {
-      var t = rect.width / 2 - _left;
-      _pop.style.left = "".concat(t, "px");
-    } else if (_diff < rect.width / 2) {
-      var _t2 = _diff - rect.width / 2 + rect1.width / 2;
-      _pop.style.left = "".concat(_t2, "px");
-    } else {
-      _pop.style.left = "50%";
-    }
-  },
-  updateDuration: function updateDuration() {
-    var _this4 = this;
-    var progress = this.player.plugins.progress;
-    if (!progress) {
-      return;
-    }
-    var _ispots = this._ispots;
-    _ispots.forEach(function (item) {
-      var dotDom = progress.find('xg-spot[data-id="'.concat(item.id, '"]'));
-      _this4._updateDotDom(item, dotDom);
-    });
-  },
-  getAllDotsDom: function getAllDotsDom() {
-    var progress = this.player.plugins.progress;
-    if (!progress) {
-      return [];
-    }
-    var dotDoms = progress.root.getElementsByTagName("xg-spot");
-    return dotDoms;
-  },
-  getDotDom: function getDotDom(id) {
-    var progress = this.player.plugins.progress;
-    if (!progress) {
-      return;
-    }
-    return progress.find('xg-spot[data-id="'.concat(id, '"]'));
-  }
-};
-function initDotsAPI(plugin) {
-  var config = plugin.config,
-    player = plugin.player;
-  Object.keys(APIS).map(function (item) {
-    plugin[item] = APIS[item].bind(plugin);
-  });
-  var ispots = player.config.progressDot || config.ispots || [];
-  plugin._ispots = ispots.map(function (item) {
-    mergeISPOT(item);
-    return item;
-  });
-  plugin.ispotsInit = false;
-  plugin.playerSize = {
-    left: player.sizeInfo.left,
-    width: player.sizeInfo.width
-  };
-  plugin.on(_events_js__WEBPACK_IMPORTED_MODULE_2__.DURATION_CHANGE, function () {
-    if (!plugin.ispotsInit) {
-      plugin.initDots();
-    } else {
-      plugin.updateDuration();
-    }
-  });
-  plugin.on(_events_js__WEBPACK_IMPORTED_MODULE_2__.VIDEO_RESIZE, function () {
-    plugin.positionDots();
-  });
-}
-
-
-/***/ }),
-
-/***/ 80815:
-/*!*******************************************************************!*\
-  !*** ./node_modules/xgplayer/es/plugins/progressPreview/index.js ***!
-  \*******************************************************************/
-/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
-
-"use strict";
-__webpack_require__.r(__webpack_exports__);
-/* harmony export */ __webpack_require__.d(__webpack_exports__, {
-/* harmony export */   "default": () => (/* binding */ ProgressPreview)
-/* harmony export */ });
-/* harmony import */ var _virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ../../_virtual/_rollupPluginBabelHelpers.js */ 37466);
-/* harmony import */ var _utils_util_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../../utils/util.js */ 15085);
-/* harmony import */ var _utils_sniffer_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../../utils/sniffer.js */ 60563);
-/* harmony import */ var _events_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../../events.js */ 965);
-/* harmony import */ var _plugin_plugin_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ../../plugin/plugin.js */ 47201);
-/* harmony import */ var _dotsApi_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./dotsApi.js */ 78391);
-
-
-
-
-
-
-
-var CALLBACK_MAP = {
-  dragmove: "onProgressMove",
-  dragstart: "onProgressDragStart",
-  dragend: "onProgressDragEnd",
-  click: "onProgressClick",
-  mouseover: "onProgressMouseOver",
-  mouseenter: "onProgressMouseOver"
-};
-var ProgressPreview = /* @__PURE__ */function (_Plugin) {
-  (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.inherits)(ProgressPreview2, _Plugin);
-  var _super = (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.createSuper)(ProgressPreview2);
-  function ProgressPreview2(args) {
-    var _this;
-    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.classCallCheck)(this, ProgressPreview2);
-    _this = _super.call(this, args);
-    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.defineProperty)((0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this), "onMousemove", function (e) {
-      if (_this.config.disable) {
-        return;
-      }
-      if (_utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].hasClass(e.target, "xg-spot-content") && _this.config.isHideThumbnailHover) {
-        _this.player.plugins.progress.onMouseLeave(e);
-        return;
-      }
-      if (_this._state.f || _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].hasClass(e.target, "xg-spot-content")) {
-        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].event(e);
-        e.stopPropagation();
-      }
-    });
-    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.defineProperty)((0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this), "onMousedown", function (e) {
-      if (_this.config.disable) {
-        return;
-      }
-      if (_this._state.f || _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].hasClass(e.target, "xg-spot-content")) {
-        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].event(e);
-        e.stopPropagation();
-      }
-    });
-    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.defineProperty)((0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this), "onMouseup", function (e) {
-      if (!_this.isDrag) {
-        return;
-      }
-      var progress = _this.player.plugins.progress;
-      if (progress && progress.pos) {
-        progress.onMouseUp(e);
-        !progress.pos.isEnter && progress.onMouseLeave(e);
-      }
-    });
-    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.defineProperty)((0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this), "onDotMouseLeave", function (e) {
-      if (_this.config.disable) {
-        return;
-      }
-      _this._curDot.removeEventListener("mouseleave", _this.onDotMouseLeave);
-      _this.blurDot(e.target);
-      _this._curDot = null;
-      var progress = _this.player.plugins.progress;
-      progress && progress.enableBlur();
-      _this.show();
-    });
-    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.defineProperty)((0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this), "onProgressMouseOver", function (data, e) {
-      if (_this.config.disable) {
-        return;
-      }
-      if (_utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].hasClass(e.target, "xgplayer-spot") && !_this._curDot) {
-        _this._curDot = e.target;
-        _this.focusDot(e.target);
-        if (_this._curDot.children.length > 0) {
-          _this.hide();
-        }
-        var progress = _this.player.plugins.progress;
-        progress && progress.disableBlur();
-        _this._curDot.addEventListener("mouseleave", _this.onDotMouseLeave);
-      }
-    });
-    _this._ispots = [];
-    _this.videoPreview = null;
-    _this.videothumbnail = null;
-    _this.thumbnail = null;
-    _this.timeStr = "";
-    _this._state = {
-      now: 0,
-      f: false
-    };
-    return _this;
-  }
-  (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.createClass)(ProgressPreview2, [{
-    key: "beforeCreate",
-    value: function beforeCreate(args) {
-      var progress = args.player.plugins.progress;
-      if (progress) {
-        args.root = progress.root;
-      }
-    }
-  }, {
-    key: "afterCreate",
-    value: function afterCreate() {
-      var _this2 = this;
-      this._curDot = null;
-      this.handlerSpotClick = this.hook("spotClick", function (_event, data) {
-        if (data.seekTime) {
-          _this2.player.seek(data.seekTime);
-        }
-      });
-      this.transformTimeHook = this.hook("transformTime", function (time) {
-        _this2.setTimeContent(_utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].format(time));
-      });
-      (0,_dotsApi_js__WEBPACK_IMPORTED_MODULE_2__["default"])(this);
-      this.on(_events_js__WEBPACK_IMPORTED_MODULE_3__.DURATION_CHANGE, function () {
-        _this2.show();
-      });
-      if (this.config.disable) {
-        this.disable();
-      }
-      this.extTextRoot = this.find(".xg-spot-ext-text");
-    }
-  }, {
-    key: "setConfig",
-    value: function setConfig(config) {
-      var _this3 = this;
-      if (!config) {
-        return;
-      }
-      Object.keys(config).map(function (key) {
-        _this3.config[key] = config[key];
-      });
-    }
-  }, {
-    key: "onPluginsReady",
-    value: function onPluginsReady() {
-      var player = this.player;
-      if (!player.plugins.progress) {
-        return;
-      }
-      this.previewLine = this.find(".xg-spot-line");
-      this.timePoint = this.find(".xgplayer-progress-point");
-      this.timeText = this.find(".xg-spot-time");
-      this.tipText = this.find(".spot-inner-text");
-      this._hasThumnail = false;
-      this.registerThumbnail();
-      this.bindEvents();
-    }
-  }, {
-    key: "bindEvents",
-    value: function bindEvents() {
-      var _this4 = this;
-      var progress = this.player.plugins.progress;
-      if (!progress) {
-        return;
-      }
-      Object.keys(CALLBACK_MAP).map(function (key) {
-        _this4[CALLBACK_MAP[key]] = _this4[CALLBACK_MAP[key]].bind(_this4);
-        progress.addCallBack(key, _this4[CALLBACK_MAP[key]]);
-      });
-      if (_utils_sniffer_js__WEBPACK_IMPORTED_MODULE_4__["default"].device === "mobile") return;
-      this.bind(".xg-spot-info", "mousemove", this.onMousemove);
-      this.bind(".xg-spot-info", "mousedown", this.onMousedown);
-      this.bind(".xg-spot-info", "mouseup", this.onMouseup);
-      var fun = this.hook("previewClick", function () {});
-      this.handlerPreviewClick = function (e) {
-        e.stopPropagation();
-        fun(parseInt(_this4._state.now * 1e3, 10) / 1e3, e);
-      };
-      this.bind(".xg-spot-content", "mouseup", this.handlerPreviewClick);
-    }
-  }, {
-    key: "onProgressMove",
-    value: function onProgressMove(data, e) {
-      if (this.config.disable || !this.player.duration) {
-        return;
-      }
-      this.updatePosition(data.offset, data.width, data.currentTime, data.e);
-    }
-  }, {
-    key: "onProgressDragStart",
-    value: function onProgressDragStart(data) {
-      if (this.config.disable || !this.player.duration) {
-        return;
-      }
-      this.isDrag = true;
-      this.videoPreview && _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.videoPreview, "show");
-    }
-  }, {
-    key: "onProgressDragEnd",
-    value: function onProgressDragEnd(data) {
-      if (this.config.disable || !this.player.duration) {
-        return;
-      }
-      this.isDrag = false;
-      this.videoPreview && _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.videoPreview, "show");
-    }
-  }, {
-    key: "onProgressClick",
-    value: function onProgressClick(data, e) {
-      if (this.config.disable) {
-        return;
-      }
-      if (_utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].hasClass(e.target, "xgplayer-spot")) {
-        e.stopPropagation();
-        e.preventDefault();
-        ["time", "id", "text"].map(function (key) {
-          data[key] = e.target.getAttribute("data-".concat(key));
-        });
-        data.time && (data.time = Number(data.time));
-        this.handlerSpotClick(e, data);
-      }
-    }
-  }, {
-    key: "updateLinePos",
-    value: function updateLinePos(offset, cwidth) {
-      var root = this.root,
-        previewLine = this.previewLine,
-        player = this.player,
-        config = this.config;
-      var mode = player.controls.mode;
-      var isflex = mode === "flex";
-      var lwidth = root.getBoundingClientRect().width;
-      if (!lwidth && this._hasThumnail) {
-        return;
-      }
-      lwidth = this._hasThumnail && lwidth < config.width ? config.width : lwidth;
-      var x = offset - lwidth / 2;
-      var _t;
-      if (x < 0 && !isflex) {
-        x = 0;
-        _t = offset - lwidth / 2;
-      } else if (x > cwidth - lwidth && !isflex) {
-        _t = x - (cwidth - lwidth);
-        x = cwidth - lwidth;
-      } else {
-        _t = 0;
-      }
-      _t !== void 0 && (previewLine.style.transform = "translateX(".concat(_t.toFixed(2), "px)"));
-      root.style.transform = "translateX(".concat(x.toFixed(2), "px) translateZ(0)");
-    }
-  }, {
-    key: "updateTimeText",
-    value: function updateTimeText(timeStr) {
-      var timeText = this.timeText,
-        timePoint = this.timePoint;
-      timeText.innerHTML = timeStr;
-      !this.thumbnail && (timePoint.innerHTML = timeStr);
-    }
-  }, {
-    key: "updatePosition",
-    value: function updatePosition(offset, cwidth, time, e) {
-      var root = this.root,
-        config = this.config,
-        _state = this._state;
-      if (!root) {
-        return;
-      }
-      _state.now = time;
-      this.transformTimeHook(time);
-      var timeStr = this.timeStr;
-      if (e && e.target && _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].hasClass(e.target, "xgplayer-spot")) {
-        this.showTips(e.target.getAttribute("data-text"), false, timeStr);
-        this.focusDot(e.target);
-        _state.f = true;
-        config.isFocusDots && _state.f && (_state.now = parseInt(e.target.getAttribute("data-time"), 10));
-      } else if (config.defaultText) {
-        _state.f = false;
-        this.showTips(config.defaultText, true, timeStr);
-      } else {
-        _state.f = false;
-        this.hideTips("");
-      }
-      this.updateTimeText(timeStr);
-      this.updateThumbnails(_state.now);
-      this.updateLinePos(offset, cwidth);
-    }
-  }, {
-    key: "setTimeContent",
-    value: function setTimeContent(str) {
-      this.timeStr = str;
-    }
-  }, {
-    key: "updateThumbnails",
-    value: function updateThumbnails(time) {
-      var player = this.player,
-        videoPreview = this.videoPreview,
-        config = this.config;
-      var thumbnail = player.plugins.thumbnail;
-      if (thumbnail && thumbnail.usable) {
-        this.thumbnail && thumbnail.update(this.thumbnail, time, config.width, config.height);
-        var rect = videoPreview && videoPreview.getBoundingClientRect();
-        this.videothumbnail && thumbnail.update(this.videothumbnail, time, rect.width, rect.height);
-      }
-    }
-  }, {
-    key: "registerThumbnail",
-    value: function registerThumbnail() {
-      var thumbnailConfig = arguments.length > 0 && arguments[0] !== void 0 ? arguments[0] : {};
-      if (_utils_sniffer_js__WEBPACK_IMPORTED_MODULE_4__["default"].device === "mobile") {
-        return;
-      }
-      var player = this.player,
-        config = this.config;
-      var thumbnail = player.getPlugin("thumbnail");
-      if (thumbnail) {
-        thumbnail.setConfig(thumbnailConfig);
-      }
-      if (!thumbnail || !thumbnail.usable || !config.isShowThumbnail) {
-        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.root, "short-line no-thumbnail");
-        return;
-      } else {
-        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.root, "short-line no-thumbnail");
-      }
-      if (config.mode === "short") {
-        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.root, "short-line");
-      }
-      this._hasThumnail = true;
-      var tRoot = this.find(".xg-spot-thumbnail");
-      this.thumbnail = thumbnail.createThumbnail(tRoot, "progress-thumbnail");
-      if (config.isShowCoverPreview) {
-        this.videoPreview = _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].createDom("xg-video-preview", "", {}, "xgvideo-preview");
-        player.root.appendChild(this.videoPreview);
-        this.videothumbnail = thumbnail.createThumbnail(this.videoPreview, "xgvideo-thumbnail");
-      }
-      this.updateThumbnails(0);
-    }
-  }, {
-    key: "calcuPosition",
-    value: function calcuPosition(time, duration) {
-      var progress = this.player.plugins.progress;
-      var player = this.player;
-      var totalWidth = progress.root.getBoundingClientRect().width;
-      var widthPerSeconds = player.duration / totalWidth * 6;
-      if (time + duration > player.duration) {
-        duration = player.duration - time;
-      }
-      time / player.duration * 100;
-      duration / player.duration;
-      return {
-        left: time / player.duration * 100,
-        width: duration / player.duration * 100,
-        isMini: duration < widthPerSeconds
-      };
-    }
-  }, {
-    key: "showDot",
-    value: function showDot(id) {
-      var dot = this.findDot(id);
-      if (dot) {
-        var rect = this.root.getBoundingClientRect();
-        var width = rect.width;
-        var offset = dot.time / this.player.duration * width;
-        this.updatePosition(offset, width, dot.time);
-      }
-    }
-  }, {
-    key: "focusDot",
-    value: function focusDot(target, id) {
-      if (!target) {
-        return;
-      }
-      if (!id) {
-        id = target.getAttribute("data-id");
-      }
-      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(target, "active");
-      this._activeDotId = id;
-    }
-  }, {
-    key: "blurDot",
-    value: function blurDot(target) {
-      if (!target) {
-        var id = this._activeDotId;
-        target = this.getDotDom(id);
-      }
-      if (!target) {
-        return;
-      }
-      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(target, "active");
-      this._activeDotId = null;
-    }
-  }, {
-    key: "showTips",
-    value: function showTips(text, isDefault) {
-      var timeStr = arguments.length > 2 && arguments[2] !== void 0 ? arguments[2] : "";
-      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.root, "no-timepoint");
-      if (!text) {
-        return;
-      }
-      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.find(".xg-spot-content"), "show-text");
-      if (isDefault && this.config.mode === "production") {
-        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.root, "product");
-        this.tipText.textContent = text;
-      } else {
-        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.root, "product");
-        this.tipText.textContent = this._hasThumnail ? text : "".concat(timeStr, " ").concat(text);
-      }
-    }
-  }, {
-    key: "hideTips",
-    value: function hideTips() {
-      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.root, "no-timepoint");
-      this.tipText.textContent = "";
-      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.find(".xg-spot-content"), "show-text");
-      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.root, "product");
-    }
-  }, {
-    key: "hide",
-    value: function hide() {
-      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.root, "hide");
-    }
-  }, {
-    key: "show",
-    value: function show(value) {
-      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.root, "hide");
-    }
-  }, {
-    key: "enable",
-    value: function enable() {
-      var config = this.config,
-        playerConfig = this.playerConfig;
-      this.config.disable = false;
-      this.show();
-      if (!this.thumbnail && config.isShowThumbnail) {
-        this.registerThumbnail(playerConfig.thumbnail || {});
-      }
-    }
-  }, {
-    key: "disable",
-    value: function disable() {
-      this.config.disable = true;
-      this.hide();
-    }
-  }, {
-    key: "destroy",
-    value: function destroy() {
-      var _this5 = this;
-      var progress = this.player.plugins.progress;
-      progress && Object.keys(CALLBACK_MAP).map(function (key) {
-        progress.removeCallBack(key, _this5[CALLBACK_MAP[key]]);
-      });
-      this.videothumbnail = null;
-      this.thumbnail = null;
-      this.videoPreview && this.player.root.removeChild(this.videoPreview);
-      this.unbind(".xg-spot-info", "mousemove", this.onMousemove);
-      this.unbind(".xg-spot-info", "mousedown", this.onMousedown);
-      this.unbind(".xg-spot-info", "mouseup", this.onMouseup);
-      this.unbind(".xg-spot-content", "mouseup", this.handlerPreviewClick);
-    }
-  }, {
-    key: "render",
-    value: function render() {
-      if (_utils_sniffer_js__WEBPACK_IMPORTED_MODULE_4__["default"].device === "mobile" || this.playerConfig.isMobileSimulateMode === "mobile") {
-        return "";
-      }
-      return '<div class="xg-spot-info hide '.concat(this.config.mode === "short" ? "short-line" : "", '">\n      <div class="xg-spot-content">\n        <div class="xg-spot-thumbnail">\n          <span class="xg-spot-time"></span>\n        </div>\n        <div class="xg-spot-text"><span class="spot-inner-text"></span></div>\n      </div>\n      <div class="xgplayer-progress-point">00:00</div>\n      <div class="xg-spot-ext-text"></div>\n      <div class="xg-spot-line"></div>\n    </div>');
-    }
-  }], [{
-    key: "pluginName",
-    get: function get() {
-      return "progresspreview";
-    }
-  }, {
-    key: "defaultConfig",
-    get: function get() {
-      return {
-        index: 1,
-        miniWidth: 6,
-        ispots: [],
-        defaultText: "",
-        isFocusDots: true,
-        isHideThumbnailHover: true,
-        isShowThumbnail: true,
-        isShowCoverPreview: false,
-        mode: "",
-        disable: false,
-        width: 160,
-        height: 90
-      };
-    }
-  }]);
-  return ProgressPreview2;
-}(_plugin_plugin_js__WEBPACK_IMPORTED_MODULE_5__["default"]);
 
 
 /***/ }),
@@ -182341,6 +181549,798 @@ var MiniProgress = /* @__PURE__ */function (_Plugin) {
   }]);
   return MiniProgress2;
 }(_plugin_plugin_js__WEBPACK_IMPORTED_MODULE_1__["default"]);
+
+
+/***/ }),
+
+/***/ 78391:
+/*!*********************************************************************!*\
+  !*** ./node_modules/xgplayer/es/plugins/progressPreview/dotsApi.js ***!
+  \*********************************************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (/* binding */ initDotsAPI)
+/* harmony export */ });
+/* harmony import */ var _utils_util_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../../utils/util.js */ 15085);
+/* harmony import */ var _events_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ../../events.js */ 965);
+/* harmony import */ var delegate__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! delegate */ 97508);
+/* harmony import */ var delegate__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(delegate__WEBPACK_IMPORTED_MODULE_0__);
+
+
+
+
+var ISPOT = {
+  time: 0,
+  text: "",
+  id: 1,
+  duration: 1,
+  color: "#fff",
+  style: {},
+  width: 6,
+  height: 6
+};
+function mergeISPOT(iSpot) {
+  Object.keys(ISPOT).map(function (key) {
+    if (iSpot[key] === void 0) {
+      iSpot[key] = ISPOT[key];
+    }
+  });
+}
+var APIS = {
+  _updateDotDom: function _updateDotDom(iSpot, dotDom) {
+    if (!dotDom) {
+      return;
+    }
+    var ret = this.calcuPosition(iSpot.time, iSpot.duration);
+    var style = iSpot.style || {};
+    style.left = "".concat(ret.left, "%");
+    style.width = "".concat(ret.width, "%");
+    dotDom.setAttribute("data-text", iSpot.text);
+    dotDom.setAttribute("data-time", iSpot.time);
+    if (ret.isMini) {
+      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(dotDom, "mini");
+    } else {
+      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(dotDom, "mini");
+    }
+    Object.keys(style).map(function (key) {
+      dotDom.style[key] = style[key];
+    });
+  },
+  initDots: function initDots() {
+    var _this = this;
+    this._ispots.map(function (item) {
+      _this.createDot(item, false);
+    });
+    this.ispotsInit = true;
+  },
+  createDot: function createDot(iSpot) {
+    var isNew = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : true;
+    var progress = this.player.plugins.progress;
+    if (!progress) {
+      return;
+    }
+    if (isNew) {
+      mergeISPOT(iSpot);
+      this._ispots.push(iSpot);
+    }
+    if (!this.ispotsInit && isNew) {
+      return;
+    }
+    var ret = this.calcuPosition(iSpot.time, iSpot.duration);
+    var style = iSpot.style || {};
+    style.left = "".concat(ret.left, "%");
+    style.width = "".concat(ret.width, "%");
+    var className = "xgspot_".concat(iSpot.id, " xgplayer-spot");
+    ret.isMini && (className += " mini");
+    var _t = iSpot.template ? '<div class="xgplayer-spot-pop">'.concat(iSpot.template, "</div>") : "";
+    var dotDom = _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].createDom("xg-spot", _t, {
+      "data-text": iSpot.text,
+      "data-time": iSpot.time,
+      "data-id": iSpot.id
+    }, className);
+    Object.keys(style).map(function (key) {
+      dotDom.style[key] = style[key];
+    });
+    progress.outer && progress.outer.appendChild(dotDom);
+    this.positionDot(dotDom, iSpot.id);
+  },
+  findDot: function findDot(id) {
+    if (!this.player.plugins.progress) {
+      return;
+    }
+    var ret = this._ispots.filter(function (cur, index) {
+      return cur.id === id;
+    });
+    return ret.length > 0 ? ret[0] : null;
+  },
+  updateDot: function updateDot(iSpot) {
+    var needShow = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : false;
+    var progress = this.player.plugins.progress;
+    if (!progress) {
+      return;
+    }
+    var dot = this.findDot(iSpot.id);
+    if (dot) {
+      Object.keys(iSpot).map(function (key) {
+        dot[key] = iSpot[key];
+      });
+    }
+    if (!this.ispotsInit) {
+      return;
+    }
+    var dotDom = progress.find('xg-spot[data-id="'.concat(iSpot.id, '"]'));
+    if (!dotDom) {
+      return;
+    }
+    this._updateDotDom(iSpot, dotDom);
+    if (needShow) {
+      this.showDot(iSpot.id);
+    }
+  },
+  deleteDot: function deleteDot(id) {
+    var _ispots = this._ispots;
+    var progress = this.player.plugins.progress;
+    if (!progress) {
+      return;
+    }
+    var del = [];
+    for (var i = 0; i < _ispots.length; i++) {
+      if (_ispots[i].id === id) {
+        del.push(i);
+      }
+    }
+    var len = del.length;
+    for (var _i = len - 1; _i >= 0; _i--) {
+      _ispots.splice(del[_i], 1);
+      if (this.ispotsInit) {
+        var dotDom = progress.find('xg-spot[data-id="'.concat(id, '"]'));
+        if (dotDom) {
+          dotDom.parentElement.removeChild(dotDom);
+        }
+      }
+    }
+  },
+  deleteAllDots: function deleteAllDots() {
+    var progress = this.player.plugins.progress;
+    if (!progress) {
+      return;
+    }
+    if (!this.ispotsInit) {
+      this._ispots = [];
+      return;
+    }
+    var dotDoms = progress.root.getElementsByTagName("xg-spot");
+    for (var i = dotDoms.length - 1; i >= 0; i--) {
+      progress.outer.removeChild(dotDoms[i]);
+    }
+    this._ispots = [];
+  },
+  updateAllDots: function updateAllDots() {
+    var _this2 = this;
+    var iSpots = arguments.length > 0 && arguments[0] !== void 0 ? arguments[0] : [];
+    var progress = this.player.plugins.progress;
+    if (!progress) {
+      return;
+    }
+    if (!this.ispotsInit) {
+      this._ispots = iSpots;
+      return;
+    }
+    this._ispots = [];
+    var dotDoms = progress.root.getElementsByTagName("xg-spot");
+    var len = dotDoms.length;
+    if (len > iSpots.length) {
+      for (var i = len - 1; i > iSpots.length - 1; i--) {
+        progress.outer.removeChild(dotDoms[i]);
+      }
+    }
+    iSpots.forEach(function (ispot, index) {
+      if (index < len) {
+        dotDoms[index].setAttribute("data-id", "".concat(ispot.id));
+        _this2._ispots.push(ispot);
+        _this2.updateDot(ispot);
+      } else {
+        _this2.createDot(ispot);
+      }
+    });
+  },
+  positionDots: function positionDots() {
+    var _this3 = this;
+    var _ispots = this._ispots,
+      playerSize = this.playerSize;
+    var sizeInfo = this.player.sizeInfo;
+    var progress = this.player.plugins.progress;
+    if (!progress || sizeInfo.width === playerSize.width) {
+      return;
+    }
+    playerSize.width = sizeInfo.width;
+    playerSize.left = sizeInfo.left;
+    _ispots.forEach(function (item) {
+      var dotDom = progress.find('xg-spot[data-id="'.concat(item.id, '"]'));
+      dotDom && _this3.positionDot(dotDom, item.id);
+    });
+  },
+  positionDot: function positionDot(dotDom, id) {
+    var _pop = _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].findDom(dotDom, ".xgplayer-spot-pop");
+    if (!_pop) {
+      return;
+    }
+    var pRect = this.playerSize;
+    var rect1 = dotDom.getBoundingClientRect();
+    var rect = _pop.getBoundingClientRect();
+    var _left = rect1.left - pRect.left;
+    var _diff = pRect.width - _left - rect1.width / 2;
+    if (_left < rect.width / 2 || pRect.width < rect.width) {
+      var t = rect.width / 2 - _left;
+      _pop.style.left = "".concat(t, "px");
+    } else if (_diff < rect.width / 2) {
+      var _t2 = _diff - rect.width / 2 + rect1.width / 2;
+      _pop.style.left = "".concat(_t2, "px");
+    } else {
+      _pop.style.left = "50%";
+    }
+  },
+  updateDuration: function updateDuration() {
+    var _this4 = this;
+    var progress = this.player.plugins.progress;
+    if (!progress) {
+      return;
+    }
+    var _ispots = this._ispots;
+    _ispots.forEach(function (item) {
+      var dotDom = progress.find('xg-spot[data-id="'.concat(item.id, '"]'));
+      _this4._updateDotDom(item, dotDom);
+    });
+  },
+  getAllDotsDom: function getAllDotsDom() {
+    var progress = this.player.plugins.progress;
+    if (!progress) {
+      return [];
+    }
+    var dotDoms = progress.root.getElementsByTagName("xg-spot");
+    return dotDoms;
+  },
+  getDotDom: function getDotDom(id) {
+    var progress = this.player.plugins.progress;
+    if (!progress) {
+      return;
+    }
+    return progress.find('xg-spot[data-id="'.concat(id, '"]'));
+  }
+};
+function initDotsAPI(plugin) {
+  var config = plugin.config,
+    player = plugin.player;
+  Object.keys(APIS).map(function (item) {
+    plugin[item] = APIS[item].bind(plugin);
+  });
+  var ispots = player.config.progressDot || config.ispots || [];
+  plugin._ispots = ispots.map(function (item) {
+    mergeISPOT(item);
+    return item;
+  });
+  plugin.ispotsInit = false;
+  plugin.playerSize = {
+    left: player.sizeInfo.left,
+    width: player.sizeInfo.width
+  };
+  plugin.on(_events_js__WEBPACK_IMPORTED_MODULE_2__.DURATION_CHANGE, function () {
+    if (!plugin.ispotsInit) {
+      plugin.initDots();
+    } else {
+      plugin.updateDuration();
+    }
+  });
+  plugin.on(_events_js__WEBPACK_IMPORTED_MODULE_2__.VIDEO_RESIZE, function () {
+    plugin.positionDots();
+  });
+}
+
+
+/***/ }),
+
+/***/ 80815:
+/*!*******************************************************************!*\
+  !*** ./node_modules/xgplayer/es/plugins/progressPreview/index.js ***!
+  \*******************************************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (/* binding */ ProgressPreview)
+/* harmony export */ });
+/* harmony import */ var _virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ../../_virtual/_rollupPluginBabelHelpers.js */ 37466);
+/* harmony import */ var _utils_util_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../../utils/util.js */ 15085);
+/* harmony import */ var _utils_sniffer_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../../utils/sniffer.js */ 60563);
+/* harmony import */ var _events_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ../../events.js */ 965);
+/* harmony import */ var _plugin_plugin_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ../../plugin/plugin.js */ 47201);
+/* harmony import */ var _dotsApi_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./dotsApi.js */ 78391);
+
+
+
+
+
+
+
+var CALLBACK_MAP = {
+  dragmove: "onProgressMove",
+  dragstart: "onProgressDragStart",
+  dragend: "onProgressDragEnd",
+  click: "onProgressClick",
+  mouseover: "onProgressMouseOver",
+  mouseenter: "onProgressMouseOver"
+};
+var ProgressPreview = /* @__PURE__ */function (_Plugin) {
+  (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.inherits)(ProgressPreview2, _Plugin);
+  var _super = (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.createSuper)(ProgressPreview2);
+  function ProgressPreview2(args) {
+    var _this;
+    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.classCallCheck)(this, ProgressPreview2);
+    _this = _super.call(this, args);
+    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.defineProperty)((0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this), "onMousemove", function (e) {
+      if (_this.config.disable) {
+        return;
+      }
+      if (_utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].hasClass(e.target, "xg-spot-content") && _this.config.isHideThumbnailHover) {
+        _this.player.plugins.progress.onMouseLeave(e);
+        return;
+      }
+      if (_this._state.f || _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].hasClass(e.target, "xg-spot-content")) {
+        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].event(e);
+        e.stopPropagation();
+      }
+    });
+    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.defineProperty)((0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this), "onMousedown", function (e) {
+      if (_this.config.disable) {
+        return;
+      }
+      if (_this._state.f || _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].hasClass(e.target, "xg-spot-content")) {
+        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].event(e);
+        e.stopPropagation();
+      }
+    });
+    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.defineProperty)((0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this), "onMouseup", function (e) {
+      if (!_this.isDrag) {
+        return;
+      }
+      var progress = _this.player.plugins.progress;
+      if (progress && progress.pos) {
+        progress.onMouseUp(e);
+        !progress.pos.isEnter && progress.onMouseLeave(e);
+      }
+    });
+    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.defineProperty)((0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this), "onDotMouseLeave", function (e) {
+      if (_this.config.disable) {
+        return;
+      }
+      _this._curDot.removeEventListener("mouseleave", _this.onDotMouseLeave);
+      _this.blurDot(e.target);
+      _this._curDot = null;
+      var progress = _this.player.plugins.progress;
+      progress && progress.enableBlur();
+      _this.show();
+    });
+    (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.defineProperty)((0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.assertThisInitialized)(_this), "onProgressMouseOver", function (data, e) {
+      if (_this.config.disable) {
+        return;
+      }
+      if (_utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].hasClass(e.target, "xgplayer-spot") && !_this._curDot) {
+        _this._curDot = e.target;
+        _this.focusDot(e.target);
+        if (_this._curDot.children.length > 0) {
+          _this.hide();
+        }
+        var progress = _this.player.plugins.progress;
+        progress && progress.disableBlur();
+        _this._curDot.addEventListener("mouseleave", _this.onDotMouseLeave);
+      }
+    });
+    _this._ispots = [];
+    _this.videoPreview = null;
+    _this.videothumbnail = null;
+    _this.thumbnail = null;
+    _this.timeStr = "";
+    _this._state = {
+      now: 0,
+      f: false
+    };
+    return _this;
+  }
+  (0,_virtual_rollupPluginBabelHelpers_js__WEBPACK_IMPORTED_MODULE_0__.createClass)(ProgressPreview2, [{
+    key: "beforeCreate",
+    value: function beforeCreate(args) {
+      var progress = args.player.plugins.progress;
+      if (progress) {
+        args.root = progress.root;
+      }
+    }
+  }, {
+    key: "afterCreate",
+    value: function afterCreate() {
+      var _this2 = this;
+      this._curDot = null;
+      this.handlerSpotClick = this.hook("spotClick", function (_event, data) {
+        if (data.seekTime) {
+          _this2.player.seek(data.seekTime);
+        }
+      });
+      this.transformTimeHook = this.hook("transformTime", function (time) {
+        _this2.setTimeContent(_utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].format(time));
+      });
+      (0,_dotsApi_js__WEBPACK_IMPORTED_MODULE_2__["default"])(this);
+      this.on(_events_js__WEBPACK_IMPORTED_MODULE_3__.DURATION_CHANGE, function () {
+        _this2.show();
+      });
+      if (this.config.disable) {
+        this.disable();
+      }
+      this.extTextRoot = this.find(".xg-spot-ext-text");
+    }
+  }, {
+    key: "setConfig",
+    value: function setConfig(config) {
+      var _this3 = this;
+      if (!config) {
+        return;
+      }
+      Object.keys(config).map(function (key) {
+        _this3.config[key] = config[key];
+      });
+    }
+  }, {
+    key: "onPluginsReady",
+    value: function onPluginsReady() {
+      var player = this.player;
+      if (!player.plugins.progress) {
+        return;
+      }
+      this.previewLine = this.find(".xg-spot-line");
+      this.timePoint = this.find(".xgplayer-progress-point");
+      this.timeText = this.find(".xg-spot-time");
+      this.tipText = this.find(".spot-inner-text");
+      this._hasThumnail = false;
+      this.registerThumbnail();
+      this.bindEvents();
+    }
+  }, {
+    key: "bindEvents",
+    value: function bindEvents() {
+      var _this4 = this;
+      var progress = this.player.plugins.progress;
+      if (!progress) {
+        return;
+      }
+      Object.keys(CALLBACK_MAP).map(function (key) {
+        _this4[CALLBACK_MAP[key]] = _this4[CALLBACK_MAP[key]].bind(_this4);
+        progress.addCallBack(key, _this4[CALLBACK_MAP[key]]);
+      });
+      if (_utils_sniffer_js__WEBPACK_IMPORTED_MODULE_4__["default"].device === "mobile") return;
+      this.bind(".xg-spot-info", "mousemove", this.onMousemove);
+      this.bind(".xg-spot-info", "mousedown", this.onMousedown);
+      this.bind(".xg-spot-info", "mouseup", this.onMouseup);
+      var fun = this.hook("previewClick", function () {});
+      this.handlerPreviewClick = function (e) {
+        e.stopPropagation();
+        fun(parseInt(_this4._state.now * 1e3, 10) / 1e3, e);
+      };
+      this.bind(".xg-spot-content", "mouseup", this.handlerPreviewClick);
+    }
+  }, {
+    key: "onProgressMove",
+    value: function onProgressMove(data, e) {
+      if (this.config.disable || !this.player.duration) {
+        return;
+      }
+      this.updatePosition(data.offset, data.width, data.currentTime, data.e);
+    }
+  }, {
+    key: "onProgressDragStart",
+    value: function onProgressDragStart(data) {
+      if (this.config.disable || !this.player.duration) {
+        return;
+      }
+      this.isDrag = true;
+      this.videoPreview && _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.videoPreview, "show");
+    }
+  }, {
+    key: "onProgressDragEnd",
+    value: function onProgressDragEnd(data) {
+      if (this.config.disable || !this.player.duration) {
+        return;
+      }
+      this.isDrag = false;
+      this.videoPreview && _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.videoPreview, "show");
+    }
+  }, {
+    key: "onProgressClick",
+    value: function onProgressClick(data, e) {
+      if (this.config.disable) {
+        return;
+      }
+      if (_utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].hasClass(e.target, "xgplayer-spot")) {
+        e.stopPropagation();
+        e.preventDefault();
+        ["time", "id", "text"].map(function (key) {
+          data[key] = e.target.getAttribute("data-".concat(key));
+        });
+        data.time && (data.time = Number(data.time));
+        this.handlerSpotClick(e, data);
+      }
+    }
+  }, {
+    key: "updateLinePos",
+    value: function updateLinePos(offset, cwidth) {
+      var root = this.root,
+        previewLine = this.previewLine,
+        player = this.player,
+        config = this.config;
+      var mode = player.controls.mode;
+      var isflex = mode === "flex";
+      var lwidth = root.getBoundingClientRect().width;
+      if (!lwidth && this._hasThumnail) {
+        return;
+      }
+      lwidth = this._hasThumnail && lwidth < config.width ? config.width : lwidth;
+      var x = offset - lwidth / 2;
+      var _t;
+      if (x < 0 && !isflex) {
+        x = 0;
+        _t = offset - lwidth / 2;
+      } else if (x > cwidth - lwidth && !isflex) {
+        _t = x - (cwidth - lwidth);
+        x = cwidth - lwidth;
+      } else {
+        _t = 0;
+      }
+      _t !== void 0 && (previewLine.style.transform = "translateX(".concat(_t.toFixed(2), "px)"));
+      root.style.transform = "translateX(".concat(x.toFixed(2), "px) translateZ(0)");
+    }
+  }, {
+    key: "updateTimeText",
+    value: function updateTimeText(timeStr) {
+      var timeText = this.timeText,
+        timePoint = this.timePoint;
+      timeText.innerHTML = timeStr;
+      !this.thumbnail && (timePoint.innerHTML = timeStr);
+    }
+  }, {
+    key: "updatePosition",
+    value: function updatePosition(offset, cwidth, time, e) {
+      var root = this.root,
+        config = this.config,
+        _state = this._state;
+      if (!root) {
+        return;
+      }
+      _state.now = time;
+      this.transformTimeHook(time);
+      var timeStr = this.timeStr;
+      if (e && e.target && _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].hasClass(e.target, "xgplayer-spot")) {
+        this.showTips(e.target.getAttribute("data-text"), false, timeStr);
+        this.focusDot(e.target);
+        _state.f = true;
+        config.isFocusDots && _state.f && (_state.now = parseInt(e.target.getAttribute("data-time"), 10));
+      } else if (config.defaultText) {
+        _state.f = false;
+        this.showTips(config.defaultText, true, timeStr);
+      } else {
+        _state.f = false;
+        this.hideTips("");
+      }
+      this.updateTimeText(timeStr);
+      this.updateThumbnails(_state.now);
+      this.updateLinePos(offset, cwidth);
+    }
+  }, {
+    key: "setTimeContent",
+    value: function setTimeContent(str) {
+      this.timeStr = str;
+    }
+  }, {
+    key: "updateThumbnails",
+    value: function updateThumbnails(time) {
+      var player = this.player,
+        videoPreview = this.videoPreview,
+        config = this.config;
+      var thumbnail = player.plugins.thumbnail;
+      if (thumbnail && thumbnail.usable) {
+        this.thumbnail && thumbnail.update(this.thumbnail, time, config.width, config.height);
+        var rect = videoPreview && videoPreview.getBoundingClientRect();
+        this.videothumbnail && thumbnail.update(this.videothumbnail, time, rect.width, rect.height);
+      }
+    }
+  }, {
+    key: "registerThumbnail",
+    value: function registerThumbnail() {
+      var thumbnailConfig = arguments.length > 0 && arguments[0] !== void 0 ? arguments[0] : {};
+      if (_utils_sniffer_js__WEBPACK_IMPORTED_MODULE_4__["default"].device === "mobile") {
+        return;
+      }
+      var player = this.player,
+        config = this.config;
+      var thumbnail = player.getPlugin("thumbnail");
+      if (thumbnail) {
+        thumbnail.setConfig(thumbnailConfig);
+      }
+      if (!thumbnail || !thumbnail.usable || !config.isShowThumbnail) {
+        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.root, "short-line no-thumbnail");
+        return;
+      } else {
+        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.root, "short-line no-thumbnail");
+      }
+      if (config.mode === "short") {
+        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.root, "short-line");
+      }
+      this._hasThumnail = true;
+      var tRoot = this.find(".xg-spot-thumbnail");
+      this.thumbnail = thumbnail.createThumbnail(tRoot, "progress-thumbnail");
+      if (config.isShowCoverPreview) {
+        this.videoPreview = _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].createDom("xg-video-preview", "", {}, "xgvideo-preview");
+        player.root.appendChild(this.videoPreview);
+        this.videothumbnail = thumbnail.createThumbnail(this.videoPreview, "xgvideo-thumbnail");
+      }
+      this.updateThumbnails(0);
+    }
+  }, {
+    key: "calcuPosition",
+    value: function calcuPosition(time, duration) {
+      var progress = this.player.plugins.progress;
+      var player = this.player;
+      var totalWidth = progress.root.getBoundingClientRect().width;
+      var widthPerSeconds = player.duration / totalWidth * 6;
+      if (time + duration > player.duration) {
+        duration = player.duration - time;
+      }
+      time / player.duration * 100;
+      duration / player.duration;
+      return {
+        left: time / player.duration * 100,
+        width: duration / player.duration * 100,
+        isMini: duration < widthPerSeconds
+      };
+    }
+  }, {
+    key: "showDot",
+    value: function showDot(id) {
+      var dot = this.findDot(id);
+      if (dot) {
+        var rect = this.root.getBoundingClientRect();
+        var width = rect.width;
+        var offset = dot.time / this.player.duration * width;
+        this.updatePosition(offset, width, dot.time);
+      }
+    }
+  }, {
+    key: "focusDot",
+    value: function focusDot(target, id) {
+      if (!target) {
+        return;
+      }
+      if (!id) {
+        id = target.getAttribute("data-id");
+      }
+      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(target, "active");
+      this._activeDotId = id;
+    }
+  }, {
+    key: "blurDot",
+    value: function blurDot(target) {
+      if (!target) {
+        var id = this._activeDotId;
+        target = this.getDotDom(id);
+      }
+      if (!target) {
+        return;
+      }
+      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(target, "active");
+      this._activeDotId = null;
+    }
+  }, {
+    key: "showTips",
+    value: function showTips(text, isDefault) {
+      var timeStr = arguments.length > 2 && arguments[2] !== void 0 ? arguments[2] : "";
+      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.root, "no-timepoint");
+      if (!text) {
+        return;
+      }
+      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.find(".xg-spot-content"), "show-text");
+      if (isDefault && this.config.mode === "production") {
+        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.root, "product");
+        this.tipText.textContent = text;
+      } else {
+        _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.root, "product");
+        this.tipText.textContent = this._hasThumnail ? text : "".concat(timeStr, " ").concat(text);
+      }
+    }
+  }, {
+    key: "hideTips",
+    value: function hideTips() {
+      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.root, "no-timepoint");
+      this.tipText.textContent = "";
+      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.find(".xg-spot-content"), "show-text");
+      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.root, "product");
+    }
+  }, {
+    key: "hide",
+    value: function hide() {
+      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].addClass(this.root, "hide");
+    }
+  }, {
+    key: "show",
+    value: function show(value) {
+      _utils_util_js__WEBPACK_IMPORTED_MODULE_1__["default"].removeClass(this.root, "hide");
+    }
+  }, {
+    key: "enable",
+    value: function enable() {
+      var config = this.config,
+        playerConfig = this.playerConfig;
+      this.config.disable = false;
+      this.show();
+      if (!this.thumbnail && config.isShowThumbnail) {
+        this.registerThumbnail(playerConfig.thumbnail || {});
+      }
+    }
+  }, {
+    key: "disable",
+    value: function disable() {
+      this.config.disable = true;
+      this.hide();
+    }
+  }, {
+    key: "destroy",
+    value: function destroy() {
+      var _this5 = this;
+      var progress = this.player.plugins.progress;
+      progress && Object.keys(CALLBACK_MAP).map(function (key) {
+        progress.removeCallBack(key, _this5[CALLBACK_MAP[key]]);
+      });
+      this.videothumbnail = null;
+      this.thumbnail = null;
+      this.videoPreview && this.player.root.removeChild(this.videoPreview);
+      this.unbind(".xg-spot-info", "mousemove", this.onMousemove);
+      this.unbind(".xg-spot-info", "mousedown", this.onMousedown);
+      this.unbind(".xg-spot-info", "mouseup", this.onMouseup);
+      this.unbind(".xg-spot-content", "mouseup", this.handlerPreviewClick);
+    }
+  }, {
+    key: "render",
+    value: function render() {
+      if (_utils_sniffer_js__WEBPACK_IMPORTED_MODULE_4__["default"].device === "mobile" || this.playerConfig.isMobileSimulateMode === "mobile") {
+        return "";
+      }
+      return '<div class="xg-spot-info hide '.concat(this.config.mode === "short" ? "short-line" : "", '">\n      <div class="xg-spot-content">\n        <div class="xg-spot-thumbnail">\n          <span class="xg-spot-time"></span>\n        </div>\n        <div class="xg-spot-text"><span class="spot-inner-text"></span></div>\n      </div>\n      <div class="xgplayer-progress-point">00:00</div>\n      <div class="xg-spot-ext-text"></div>\n      <div class="xg-spot-line"></div>\n    </div>');
+    }
+  }], [{
+    key: "pluginName",
+    get: function get() {
+      return "progresspreview";
+    }
+  }, {
+    key: "defaultConfig",
+    get: function get() {
+      return {
+        index: 1,
+        miniWidth: 6,
+        ispots: [],
+        defaultText: "",
+        isFocusDots: true,
+        isHideThumbnailHover: true,
+        isShowThumbnail: true,
+        isShowCoverPreview: false,
+        mode: "",
+        disable: false,
+        width: 160,
+        height: 90
+      };
+    }
+  }]);
+  return ProgressPreview2;
+}(_plugin_plugin_js__WEBPACK_IMPORTED_MODULE_5__["default"]);
 
 
 /***/ }),
@@ -210085,7 +210085,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   "ɵparseCookieValue": () => (/* binding */ parseCookieValue),
 /* harmony export */   "ɵsetRootDomAdapter": () => (/* binding */ setRootDomAdapter)
 /* harmony export */ });
-/* harmony import */ var C_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./node_modules/@babel/runtime/helpers/esm/asyncToGenerator.js */ 89204);
+/* harmony import */ var _home_bogdanvaduva_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./node_modules/@babel/runtime/helpers/esm/asyncToGenerator.js */ 89204);
 /* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! @angular/core */ 37580);
 
 /**
@@ -217704,7 +217704,7 @@ function assetPriorityCountBelowThreshold(_x) {
  * This assert function is meant to only run on the browser.
  */
 function _assetPriorityCountBelowThreshold() {
-  _assetPriorityCountBelowThreshold = (0,C_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__["default"])(function* (appRef) {
+  _assetPriorityCountBelowThreshold = (0,_home_bogdanvaduva_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__["default"])(function* (appRef) {
     if (IMGS_WITH_PRIORITY_ATTR_COUNT === 0) {
       IMGS_WITH_PRIORITY_ATTR_COUNT++;
       yield (0,_angular_core__WEBPACK_IMPORTED_MODULE_1__["ɵwhenStable"])(appRef);
@@ -217832,7 +217832,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   "ɵREQUESTS_CONTRIBUTE_TO_STABILITY": () => (/* binding */ REQUESTS_CONTRIBUTE_TO_STABILITY),
 /* harmony export */   "ɵwithHttpTransferCache": () => (/* binding */ withHttpTransferCache)
 /* harmony export */ });
-/* harmony import */ var C_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./node_modules/@babel/runtime/helpers/esm/asyncToGenerator.js */ 89204);
+/* harmony import */ var _home_bogdanvaduva_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./node_modules/@babel/runtime/helpers/esm/asyncToGenerator.js */ 89204);
 /* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! @angular/core */ 37580);
 /* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! rxjs */ 59452);
 /* harmony import */ var rxjs__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! rxjs */ 43942);
@@ -219366,7 +219366,7 @@ class FetchBackend {
   }
   doRequest(request, signal, observer) {
     var _this = this;
-    return (0,C_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__["default"])(function* () {
+    return (0,_home_bogdanvaduva_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__["default"])(function* () {
       const init = _this.createRequestInit(request);
       let response;
       try {
@@ -219423,7 +219423,7 @@ class FetchBackend {
         // Perform response processing outside of Angular zone to
         // ensure no excessive change detection runs are executed
         // Here calling the async ReadableStreamDefaultReader.read() is responsible for triggering CD
-        yield _this.ngZone.runOutsideAngular(/*#__PURE__*/(0,C_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__["default"])(function* () {
+        yield _this.ngZone.runOutsideAngular(/*#__PURE__*/(0,_home_bogdanvaduva_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__["default"])(function* () {
           while (true) {
             const {
               done,
@@ -357719,7 +357719,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   CodemirrorComponent: () => (/* binding */ CodemirrorComponent),
 /* harmony export */   CodemirrorModule: () => (/* binding */ CodemirrorModule)
 /* harmony export */ });
-/* harmony import */ var C_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./node_modules/@babel/runtime/helpers/esm/asyncToGenerator.js */ 89204);
+/* harmony import */ var _home_bogdanvaduva_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./node_modules/@babel/runtime/helpers/esm/asyncToGenerator.js */ 89204);
 /* harmony import */ var _angular_core__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! @angular/core */ 37580);
 /* harmony import */ var _angular_forms__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! @angular/forms */ 34456);
 
@@ -357783,7 +357783,7 @@ class CodemirrorComponent {
   }
   ngAfterViewInit() {
     var _this = this;
-    this._ngZone.runOutsideAngular(/*#__PURE__*/(0,C_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__["default"])(function* () {
+    this._ngZone.runOutsideAngular(/*#__PURE__*/(0,_home_bogdanvaduva_Bogdan_bSCADA_client_node_modules_babel_runtime_helpers_esm_asyncToGenerator_js__WEBPACK_IMPORTED_MODULE_0__["default"])(function* () {
       const codeMirrorObj = yield _this.codeMirrorGlobal;
       const codeMirror = codeMirrorObj?.default ? codeMirrorObj.default : codeMirrorObj;
       _this.codeMirror = codeMirror.fromTextArea(_this.ref.nativeElement, _this._options);

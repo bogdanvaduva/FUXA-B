@@ -113,6 +113,21 @@
                                [min]="0"
                                type="number">
                     </div>
+                    <div class="my-form-field block mt5">
+                        <span>{{'dlg.docproperty-parameters' | translate}}</span>
+                        <button mat-icon-button (click)="onAddParameter()">
+                            <mat-icon>add_circle_outline</mat-icon>
+                        </button>
+                    </div>
+                    <div class="view-param-row" *ngFor="let param of data.property?.parameters; index as i">
+                        <input [(ngModel)]="param.name" [ngModelOptions]="{standalone: true}" placeholder="&#64;p1" type="text">
+                        <input [(ngModel)]="param.default" [ngModelOptions]="{standalone: true}" placeholder="{{'dlg.docproperty-parameter-default' | translate}}" type="text">
+                        <mat-checkbox [(ngModel)]="param.required" [ngModelOptions]="{standalone: true}">{{'dlg.docproperty-parameter-required' | translate}}</mat-checkbox>
+                        <button mat-icon-button (click)="onRemoveParameter(i)">
+                            <mat-icon>clear</mat-icon>
+                        </button>
+                    </div>
+                    <div class="view-param-hint">{{'dlg.docproperty-parameters-hint' | translate}}</div>
                 </div>
             </mat-tab>
 

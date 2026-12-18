@@ -41,6 +41,8 @@ import { IElementPreview } from './svg-selector/svg-selector.component';
 import { TagIdRef, TagsIdsConfigComponent, TagsIdsData } from './tags-ids-config/tags-ids-config.component';
 import { UploadFile } from '../_models/project';
 import { ViewPropertyComponent, ViewPropertyType } from './view-property/view-property.component';
+import { TemplateLibraryComponent } from './template-library/template-library.component';
+import { TemplateParams } from '../_helpers/template-params';
 import { HtmlImageComponent } from '../gauges/controls/html-image/html-image.component';
 import { LibWidgetsService } from '../resources/lib-widgets/lib-widgets.service';
 import { PipePropertyData } from '../gauges/controls/pipe/pipe-property/pipe-property.component';
@@ -1173,6 +1175,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
      * @param ga
      */
     checkGaugeAdded(ga: GaugeSettings) {
+        const modeParam = this.setModeParam;
         this.gaugesManager.chackSetModeParamToAddedGauge(ga, this.setModeParam);
         let gauge = this.gaugesManager.initElementAdded(ga, this.resolver, this.viewContainerRef, false);
         if (gauge) {
@@ -1184,13 +1187,36 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
             this.setGaugeSettings(ga);
         }
         this.setModeParam = null; // reset the mode param to null, because the gauge is added and not a new one;
+        // spec 030: a Panel inserted from the template library opens its dialog to fill the parameters
+        if (modeParam?.viewName) {
+            setTimeout(() => this.openEditGauge(ga, data => this.setGaugeSettings(data)), 100);
+        }
+    }
+
+    /**
+     * insert a template from the library (the views that declare parameters): the next Panel drawn
+     * takes the chosen view and its interface (checkGaugeAdded applies setModeParam)
+     */
+    onInsertTemplate() {
+        const dialogRef = this.dialog.open(TemplateLibraryComponent, {
+            position: { top: '60px' },
+            data: { views: this.projectService.getHmi()?.views ?? [] }
+        });
+        dialogRef.afterClosed().subscribe((view: View) => {
+            if (view) {
+                this.setModeParam = {
+                    viewName: view.name,
+                    params: TemplateParams.syncDeclared([], TemplateParams.declared(view))
+                };
+                this.setMode('own_ctrl-panel');
+            }
+        });
     }
 
     /**
      * dialog to define hyperlink
      */
-    onMakeHyperlink() {
-        let dialogRef = this.dialog.open(DialogLinkProperty, {
+    onMakeHyperlink() {        let dialogRef = this.dialog.open(DialogLinkProperty, {
             data: { url: 'https://' },
             position: { top: '60px' }
         });
