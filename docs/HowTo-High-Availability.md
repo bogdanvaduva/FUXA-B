@@ -118,6 +118,9 @@ On **each** server, give it a unique node name. Choose one way:
 * **Editor**: **Settings → Availability**: **High availability** on, **Node name** `scada-a` (on B: `scada-b`),
   **Takeover time** 15 s, **Save**. The tab says which settings wait for a restart, and shows the environment
   variables that win over them.
+
+  ![Settings → Availability](images/settings-availability.png)
+
 * **settings.js** of the server:
 
     ```js

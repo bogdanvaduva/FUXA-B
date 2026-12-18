@@ -17,6 +17,8 @@ The rail on the left of the editor groups everything you configure, in the order
 
 The search field at the top finds a setting, a connection or a page by name.
 
+![The Setup rail with the Automate group open](images/editor-setup-rail.png)
+
 ## Projects
 
 A server has one **open** project: the editor works on it and it runs. Other projects of the same store can run at the

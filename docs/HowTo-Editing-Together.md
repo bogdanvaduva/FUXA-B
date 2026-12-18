@@ -6,6 +6,8 @@ Several engineers can open the editor of the same project at the same time, on o
 
 In the editor's views list, a view that someone else is editing shows an orange people icon after its name. Hover it to see who: "Also editing this view: bob". The icon disappears when they open another view or close the editor.
 
+![MainView is being edited by another engineer: the orange people icon after its name](images/editing-together-presence.png)
+
 With several servers on one PostgreSQL project store, you also see the engineers working on the other servers. If a server stops or loses its connection to the store, its engineers disappear from the list within 30 seconds. All the servers need this version: a server of an older version neither shows the engineers of the others nor tells them about its own. The save protection below works between servers either way.
 
 ## Your change was not saved

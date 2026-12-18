@@ -327,6 +327,8 @@ The fields: **Scaled mode**, **Role**, **Node name** (empty: the default below);
 streams** (heartbeat, command time limit, shard lease, minimum rebalance interval, the three stream lengths); **Live
 values and history** (the live-value window and the history queue, see [Settings](Settings.md)).
 
+![Settings → Scaling](images/settings-scaling.png)
+
 * **Test Redis** sends one PING to the Redis in the form (with the saved password when the field is empty) and shows
   the time taken, or the error (for example `connect ECONNREFUSED 10.0.0.5:6379`). Nothing is saved.
 * **Save** checks the values (the field in error is marked; see the limits below) and saves them for this server.

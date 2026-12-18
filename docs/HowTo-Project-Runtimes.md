@@ -15,6 +15,8 @@ runtimeProjects: ['line-2', 'utilities'],
 Or from the editor: **Settings → Availability**, tick the projects (a name no longer in the store is shown and
 marked), **Save**, and restart the server.
 
+![Settings → Availability: high availability and the projects that run in addition to the open one](images/settings-availability.png)
+
 The open project always runs; leave it out of the list (if you list it, it is ignored). The list is applied when the server starts and whenever the settings are saved. A name that is not in the store is skipped and logged once.
 
 To check what runs, an administrator calls `GET /api/runtimes`:

@@ -42,6 +42,8 @@ The page lists all recipe types in a table with **Name**, **Description**, **Ent
 - **Export**: Downloads the recipe as a JSON or CSV file
 - **Import**: Loads a recipe from a JSON or CSV file
 
+![The recipe list](images/recipes-list.png)
+
 ### Recipe Editor Dialog
 
 The editor dialog lets you define or change a recipe type:
@@ -51,6 +53,8 @@ The editor dialog lets you define or change a recipe type:
 - **Entries**: A table of tag entries with tag name, tag id and tag type; at least one entry is required
 
 Use **Add entry** to open the tag browser and pick tags from your project's devices, and the remove button to drop an entry. Saving requires a name and at least one entry.
+
+![The recipe editor dialog with four entries](images/recipe-edit.png)
 
 ### Tag Browser
 

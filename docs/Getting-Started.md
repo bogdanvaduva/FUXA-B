@@ -27,6 +27,8 @@ Security is on by default, so the editor asks for a sign-in; the views don't, un
 The default account is created only when the users store is empty: on the first start, or with a new PostgreSQL users
 store.
 
+![The sign-in dialog of the editor](images/signin.png)
+
 ### The sign-in doesn't work
 
 * **"Too many requests" or nothing happens.** The server limits the requests of each address: 100 sign-ins and 1000
@@ -51,6 +53,8 @@ browse the device and pick the tags.
 
 No device at hand? Add a connection of type **internal**: its tags live in bSCADA and you can set them from the view,
 which is enough to try everything below.
+
+![A connection's tags with their live values in Connect → Connections](images/connections-tags.png)
 
 Details for each type: [Devices and Tags](HowTo-Devices-and-Tags.md); [ODBC](HowTo-ODBC.md) for SQL databases,
 [SNMP](HowTo-SNMP.md) for network equipment.
@@ -77,6 +81,8 @@ your other views. See [UI Layout](HowTo-UI-Layout.md).
 Open `http://localhost:1881` in another tab: you see your view with live values. Change a value in the editor's
 device or on the PLC and watch it change.
 
+![A runtime view with live values, the side menu and the header](images/runtime-home.png)
+
 ## 5. Record a trend
 
 1. In **Connect → Connections**, open the tag's **Tag Options** and turn on **Registration Enabled**: the value is
@@ -96,11 +102,17 @@ Show the alarms to the operators with the alarm button in the header or a menu e
 ([UI Layout](HowTo-UI-Layout.md)). Raise the value into the range: the alarm appears; acknowledge it. See
 [Alarms](HowTo-setup-Alarms.md).
 
+![An alarm on the tag Tank level: level High, active from 75 to 100](images/alarm-edit.png)
+
+![The active alarms, opened from the header's alarm button in the runtime](images/alarms-runtime.png)
+
 ## 7. Give the operators an account
 
 **Access → Users**, add a user for each operator, in the **operator** group (engineers who edit the project need the
 **administrator** group). If operators must sign in to use the views, turn off *sign-in only for the editor* in
 **Settings → System**. Sign in to the runtime view as the operator to check what they may do.
+
+![Users and their groups in Access → Users](images/users.png)
 
 ## 8. Keep a copy
 

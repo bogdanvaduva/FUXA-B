@@ -42,6 +42,8 @@ stays on the server (an empty field keeps it). The options are used from the nex
 sign-on is on, **OK** refuses to turn the authentication or the refresh-cookie sign-in off. See
 [Settings › From the editor](Settings.md#from-the-editor).
 
+![Settings → Single sign-on](images/settings-sso.png)
+
 Or by hand:
 
 In `server/_appdata/settings.js` (restart bSCADA):

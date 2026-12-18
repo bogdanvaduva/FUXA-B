@@ -5,6 +5,8 @@ An administrator changes most settings in the editor: **Settings** (gear icon â€
 screen, from a phone (320 px) to a desktop: fields go to the next line when there is no room, labels wrap, a long tab
 scrolls inside the dialog with **OK** and **Cancel** kept in view, and the tab bar scrolls with its arrows.
 
+![The Server tab of the Settings dialog](images/settings-server.png)
+
 | Tab | What | Saved with |
 |---|---|---|
 | System | language, port (read only), authentication and its token expiration, secret, sign-in only for the editor, **refresh-cookie sign-in** and its expiration, lazy view loading, broadcast, log full mode, groups or roles, Node-RED, Swagger | OK |
@@ -329,6 +331,8 @@ that storage installs the recorded plugins it is missing, at their recorded vers
 devices, alarms, scripts and the scheduler start and before the web server answers. A project
 moved to another server therefore brings its drivers with it: the SQLite file `project.fuxap.db`
 copied to another machine, a second or standby server on the same PostgreSQL store, a rebuilt server.
+
+![The Plugins page: the drivers and report plugins, installed or not, and the version recorded in the project store](images/plugins.png)
 
 - The list changes only when a plugin is installed or removed in **Settings â†’ Plugins**. On the
   first start after the update, the store's list is filled once with the plugins installed on that

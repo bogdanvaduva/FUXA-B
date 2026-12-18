@@ -51,6 +51,10 @@ The history records when each alarm came, cleared and was acknowledged, and by w
 The active alarms and the alarm history are shown from the header's alarm button or a menu entry, set in the layout:
 see [UI Layout](HowTo-UI-Layout.md).
 
+![The alarm definitions in Automate → Alarms](images/alarms-list.png)
+
+![The active alarms in the runtime, opened from the header](images/alarms-runtime.png)
+
 ![](images/fuxa-alarms2.gif)
 
 ## Make an alarm act
